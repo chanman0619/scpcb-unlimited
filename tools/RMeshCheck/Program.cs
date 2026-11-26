@@ -9,6 +9,34 @@ string root = args.Length > 0 ? args[0]
     : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../SCP - Containment Breach v1.3.11"));
 Console.WriteLine($"Game data: {root}");
 
+if (args.Length > 2 && args[1] == "--map")
+{
+    var mini = IniFile.Load(Path.Combine(root, "Data", "rooms.ini"));
+    var templates = RoomTemplate.LoadAll(mini, out _);
+    var extCache = new Dictionary<string, (System.Numerics.Vector3, System.Numerics.Vector3)?>();
+    (System.Numerics.Vector3, System.Numerics.Vector3)? Ext(RoomTemplate rt)
+    {
+        if (rt.MeshPath == "" || !rt.MeshPath.EndsWith(".rmesh", StringComparison.OrdinalIgnoreCase)) return null;
+        if (extCache.TryGetValue(rt.Name, out var c)) return c;
+        var rm = RMesh.Load(Path.Combine(root, rt.MeshPath));
+        var mn = new System.Numerics.Vector3(float.PositiveInfinity); var mx = new System.Numerics.Vector3(float.NegativeInfinity);
+        foreach (var s in rm.Surfaces) foreach (var p in s.Positions) { mn = System.Numerics.Vector3.Min(mn, p); mx = System.Numerics.Vector3.Max(mx, p); }
+        return extCache[rt.Name] = (mn, mx);
+    }
+    var gen = new ScpcbD.Sim.Map.MapGenerator(templates, Ext);
+    var layout = gen.Generate(args[2]);
+    Console.WriteLine($"seed '{args[2]}' -> {layout.Rooms.Count} rooms, {layout.Doors.Count} doors, rng state {gen.Rng.State}");
+    var byCell = layout.Rooms.Where(r => r.Y == 0).GroupBy(r => (r.GridX, r.GridY)).ToDictionary(g => g.Key, g => g.First());
+    for (int gy = 0; gy <= layout.Height; gy++)
+    {
+        var sb = new System.Text.StringBuilder();
+        for (int gx = 0; gx <= layout.Width; gx++)
+            sb.Append(byCell.TryGetValue((gx, gy), out var rr) ? $"{rr.Template.Name,-14}".Substring(0, 14) + " " : "      .        ");
+        Console.WriteLine(sb.ToString().TrimEnd());
+    }
+    return 0;
+}
+
 if (args.Length > 2 && args[1] == "--dump")
 {
     var dm = RMesh.Load(Path.Combine(root, args[2]));

@@ -8,5 +8,6 @@
   <ItemGroup>
     <!-- Engine-independent format code shared with the Godot project -->
     <Compile Include="..\..\game\src\Formats\*.cs" Link="Formats\%(Filename)%(Extension)" />
+    <Compile Include="..\..\game\src\Sim\**\*.cs" Link="Sim\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

@@ -1,11 +1,11 @@
-; Engine configuration file.
+﻿; Engine configuration file.
 config_version=5
 
 [application]
 
 config/name="SCPCB-D"
 config/description="SCP - Containment Breach rebuilt in Godot 4, aiming at a containment room for every SCP."
-run/main_scene="res://scenes/RoomViewer.tscn"
+run/main_scene="res://scenes/Game.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 
 [display]
