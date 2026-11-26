@@ -34,6 +34,9 @@ public partial class GameRoot : Node3D
             else if (a.StartsWith("--give=")) _give = a[7..].Split(',', System.StringSplitOptions.RemoveEmptyEntries);
             else if (a == "--items") _testItems = true;
             else if (a == "--no173") _no173 = true;
+            else if (a == "--no106") _no106 = true;
+            else if (a == "--106now") _106now = true;
+            else if (a == "--waypoints") _waypointTest = true;
             else if (a == "--173near") _173near = true;
             else if (a.StartsWith("--blinkat=")) _blinkAt = int.Parse(a[10..]);
             else if (a == "--log173") _log173 = true;
@@ -104,6 +107,16 @@ public partial class GameRoot : Node3D
                 : Units.FromBlitz(0, -30, 0);
         }
 
+        // Curr106 = CreateNPC(NPCtypeOldMan, 0, -30, 0) : Curr106\State = 70*60*Rand(12,17)
+        if (!_no106)
+        {
+            Scp106 = new ScpcbD.World.Npcs.Npc106 { Name = "SCP-106", Player = _player, Facility = _facility, ProcessMode = ProcessModeEnum.Pausable };
+            Scp106.State = _106now ? 0 : _facility.Init.Curr106State;
+            Scp106.OnCatch = MoveToPocketDimension;
+            AddChild(Scp106);
+            Scp106.B = new Vector3(0, -30, 0);
+        }
+
         _events = new ScpcbD.Game.Events.EventSystem { Name = "Events", Facility = _facility, Player = _player, Scp173 = Scp173, ProcessMode = ProcessModeEnum.Pausable };
         AddChild(_events);
         if (_give != null) GiveItems(_give);
@@ -125,6 +138,20 @@ public partial class GameRoot : Node3D
     string _hudBase = "";
     Interaction _interaction = null!;
     public ScpcbD.World.Npcs.Npc173? Scp173;
+    public ScpcbD.World.Npcs.Npc106? Scp106;
+    bool _no106, _106now, _waypointTest;
+
+    /// <summary>MoveToPocketDimension (NPCs.bb).</summary>
+    void MoveToPocketDimension()
+    {
+        var pd = _facility.FindRoom("pocketdimension");
+        if (pd == null) return;
+        Sfx.Play2D(this, "SFX\\SCP\\914\\PlayerUse.ogg");
+        Sfx.Play2D(this, "SFX\\Room\\PocketDimension\\Enter.ogg");
+        _player.EndFall(Units.FromBlitz(pd.X, 0.8f - 0.3f, pd.Z));
+        _facility.PlayerRoom = pd;
+        Messages.Show("(The pocket dimension's events aren't ported yet. Press N to noclip back out.)", 70 * 8);
+    }
     ScpcbD.Game.Events.EventSystem _events = null!;
     bool _no173, _173near;
     int _blinkAt = -1;
@@ -355,7 +382,7 @@ public partial class GameRoot : Node3D
         var p = _player.GlobalPosition / Units.BlitzToMeters;
         int gx = Mathf.RoundToInt(p.X / 8f), gy = Mathf.RoundToInt(-p.Z / 8f);
         var here = _facility.PlayerRoom;
-        _hud.Text = _hudBase + $"\nroom: {here?.Template.Name ?? "-"} ({gx},{gy})   173: {(Scp173 != null ? (Scp173.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters).ToString("0.0") : "-")}   button: {(_interaction.ClosestDoor != null ? "Door" + _interaction.ClosestDoor.Data.Index : "-")}   item: {_inventory.ClosestItem?.Data.Name ?? "-"}   {_atmo.Describe()}   {Engine.GetFramesPerSecond()} fps";
+        _hud.Text = _hudBase + $"\nroom: {here?.Template.Name ?? "-"} ({gx},{gy})   106: {(Scp106 != null ? (Scp106.State > 0 ? $"under map, {Scp106.State / 70:0}s" : (Scp106.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters).ToString("0.0")) : "-")}   173: {(Scp173 != null ? (Scp173.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters).ToString("0.0") : "-")}   button: {(_interaction.ClosestDoor != null ? "Door" + _interaction.ClosestDoor.Data.Index : "-")}   item: {_inventory.ClosestItem?.Data.Name ?? "-"}   {_atmo.Describe()}   {Engine.GetFramesPerSecond()} fps";
 
         _frames++;
         _atmo.FogFar = _player.WearingNightVision > 0 ? 30f : 6f; // CameraFogFar = 30 with goggles on
@@ -379,6 +406,20 @@ public partial class GameRoot : Node3D
             _player.GlobalPosition = _player.GlobalPosition.MoveToward(to, 0.1f);
         }
         if (_teslaTest && _frames % 20 == 0 && _frames > 30 && _frames < 600) GD.Print($"tesla t={_frames}: killTimer {_player.KillTimer:0} msg {_player.DeathMsg}");
+        if (_waypointTest && _frames == 10)
+        {
+            var g = _facility.GetWaypointGraph(GetWorld3D().DirectSpaceState);
+            var from = _player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1);
+            foreach (var name in new[] { "room2closets", "room012", "914", "checkpoint1" })
+            {
+                var r = _facility.FindRoom(name); if (r == null) continue;
+                var path = new ScpcbD.World.Waypoint?[20];
+                int st = g.FindPath(from, new Vector3(r.X, 0.5f, r.Z), path, (a, b) => true);
+                int n = System.Array.FindAll(path, p => p != null).Length;
+                GD.Print($"path start -> {name}: status {st}, {n} points, first {path.FirstOrDefault(p => p != null)?.B}, last {path.LastOrDefault(p => p != null)?.B}");
+            }
+        }
+        if (_106now && _frames == 20) _player.GlobalPosition += _player.GlobalBasis.Z.Normalized() * 1.5f; // step back to watch it rise
         if (_frames == 3 && _look != 0) _player.SetPitch(Mathf.DegToRad(_look));
         if (_pickTest && _frames == 120)
         {

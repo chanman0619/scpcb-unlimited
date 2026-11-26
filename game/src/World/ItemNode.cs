@@ -19,7 +19,7 @@ public partial class ItemNode : Node3D
     static readonly Dictionary<string, Material> OverrideMats = new();
 
     /// <summary>Collision layer the item rays test (rooms, props, doors; the player is on another).</summary>
-    public const uint MapMask = 1;
+    public const uint MapMask = 1 | DoorNode.DoorLayer;
 
     public static ItemNode Create(ItemInstance item)
     {

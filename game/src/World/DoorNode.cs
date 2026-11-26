@@ -37,6 +37,8 @@ public partial class DoorNode : Node3D
 
     /// <summary>Collision layer of button pick shapes (the player doesn't collide with it).</summary>
     public const uint ButtonLayer = 2;
+    /// <summary>Door leaves: their own layer so InitWayPoints-style rays can ignore them.</summary>
+    public const uint DoorLayer = 16;
 
     Node3D _obj = null!;
     Node3D? _obj2;
@@ -145,7 +147,7 @@ public partial class DoorNode : Node3D
 
     AnimatableBody3D WrapInBody(Node3D model, string name)
     {
-        var body = new AnimatableBody3D { Name = name, SyncToPhysics = false };
+        var body = new AnimatableBody3D { Name = name, SyncToPhysics = false, CollisionLayer = DoorLayer, CollisionMask = 0 };
         var faces = new List<Vector3>();
         ModelBuilder.AppendCollisionFaces(model, model.Transform, faces);
         if (faces.Count > 0)

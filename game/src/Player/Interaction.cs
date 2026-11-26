@@ -49,7 +49,7 @@ public partial class Interaction : Node
                 if (dist >= 0.7f || dist >= best) continue;
 
                 var q = PhysicsRayQueryParameters3D.Create(from, from + (bp - from).Normalized() * 0.6f * k,
-                    1 | DoorNode.ButtonLayer, new Godot.Collections.Array<Rid> { Player.GetRid() });
+                    1 | DoorNode.ButtonLayer | DoorNode.DoorLayer, new Godot.Collections.Array<Rid> { Player.GetRid() });
                 var hit = space.IntersectRay(q);
                 if (hit.Count == 0 || hit["collider"].AsGodotObject() != pick.GetParent()) continue;
 

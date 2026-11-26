@@ -228,5 +228,17 @@ public partial class Facility : Node3D
     readonly Dictionary<DoorInstance, DoorNode> _doorByData = new();
     public DoorNode? DoorFor(DoorInstance? d) => d != null && _doorByData.TryGetValue(d, out var n) ? n : null;
 
+    WaypointGraph? _graph;
+    /// <summary>InitWayPoints, built on first use (needs the physics world for sight checks).</summary>
+    public WaypointGraph GetWaypointGraph(PhysicsDirectSpaceState3D space)
+    {
+        if (_graph != null) return _graph;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        _graph = WaypointGraph.Build(this, space);
+        int links = 0; foreach (var w in _graph.All) foreach (var c in w.Connected) if (c != null) links++;
+        GD.Print($"Waypoints: {_graph.All.Count} points, {links / 2} links, {sw.ElapsedMilliseconds} ms");
+        return _graph;
+    }
+
     public RoomInstance? FindRoom(string name) => Layout.Rooms.Find(r => r.Template.Name == name);
 }

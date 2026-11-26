@@ -42,6 +42,29 @@ public partial class PlayerController : CharacterBody3D
     public System.Func<float>? StaminaCap;
     /// <summary>CB KillTimer: 0 alive, negative counting down after death (-360: death menu).</summary>
     public float KillTimer;
+    /// <summary>CB FallTimer: negative while collapsing after SCP-106's grab.</summary>
+    public float FallTimer;
+
+    /// <summary>Start the collapse (FallTimer = Min(-1, FallTimer)); the head drops like on death.</summary>
+    public void Fall()
+    {
+        if (FallTimer < 0 || KillTimer < 0) return;
+        FallTimer = -1;
+        _killAnim = Rand(0, 1);
+        _headDrop = 0;
+        Playable = false;
+    }
+
+    /// <summary>MoveToPocketDimension: end the fall at a new spot with the eyes shut.</summary>
+    public void EndFall(Vector3 feet)
+    {
+        FallTimer = 0;
+        Teleport(feet);
+        BlinkTimer = -10;
+        Injuries += 0.5f;
+        Playable = true;
+        Camera.Position = new Vector3(0, 0.6f * K, 0);
+    }
     public string DeathMsg = "";
     int _killAnim;
     float _headDrop;
@@ -73,7 +96,7 @@ public partial class PlayerController : CharacterBody3D
         _collider = new CollisionShape3D { Shape = shape };
         AddChild(_collider);
         CollisionLayer = 4; // players; rooms/props/doors are layer 1, button picks layer 2
-        CollisionMask = 1;
+        CollisionMask = 1 | DoorNode.DoorLayer;
         Camera = new Camera3D { Position = new Vector3(0, 0.6f * K, 0), Near = 0.02f, Far = 120f, Fov = 74f, Current = true };
         AddChild(Camera);
         FloorMaxAngle = Mathf.DegToRad(55);
@@ -188,6 +211,14 @@ public partial class PlayerController : CharacterBody3D
         }
 
         if (KillTimer < 0) { UpdateDeath(fps); return; }
+        if (FallTimer < 0)
+        {
+            FallTimer -= fps;
+            float dark = DarkA;
+            HeadDrop();
+            DarkA = Mathf.Max(dark, Mathf.Min(Mathf.Abs(FallTimer / 400f), 1f));
+            return;
+        }
 
         // ---- blinking (KeyDown keeps the eyes shut)
         if (Playable && Input.IsActionPressed("blink") && BlinkTimer < -10) BlinkTimer = -10;
@@ -208,12 +239,17 @@ public partial class PlayerController : CharacterBody3D
     {
         KillTimer -= fps * 0.8f;
         DarkA = Mathf.Max(0, Mathf.Min(Mathf.Abs(KillTimer / 400f), 1f));
+        HeadDrop();
+    }
+
+    void HeadDrop()
+    {
         // Head falls to the floor, pitching 90 degrees (KillAnim picks forward/back).
         float floorY = 0.05f * K;
         var cp = Camera.Position;
         if (cp.Y > -0.25f * K + floorY)
         {
-            _headDrop -= 0.002f * fps;
+            _headDrop -= 0.002f;
             cp.Y = Mathf.Max(cp.Y + _headDrop * K * 4f, -0.25f * K + floorY);
             Camera.Position = cp;
         }

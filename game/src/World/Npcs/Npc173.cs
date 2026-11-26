@@ -43,7 +43,7 @@ public partial class Npc173 : CharacterBody3D
         // EntityRadius 0.23, 0.32 (ellipsoid) -> capsule
         AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = 0.23f * K, Height = 0.64f * K } });
         CollisionLayer = 8; // NPCs
-        CollisionMask = 1;
+        CollisionMask = 1 | DoorNode.DoorLayer;
         FloorMaxAngle = Mathf.DegToRad(60);
 
         _obj = ModelBuilder.Instantiate(GamePaths.Resolve("GFX\\npcs\\173_2.b3d")) ?? new Node3D();
@@ -100,7 +100,7 @@ public partial class Npc173 : CharacterBody3D
     /// <summary>EntityVisible(collider, player collider): nothing on the map layer in between.</summary>
     bool Visible()
     {
-        var q = PhysicsRayQueryParameters3D.Create(GlobalPosition, Player.GlobalPosition, 1);
+        var q = PhysicsRayQueryParameters3D.Create(GlobalPosition, Player.GlobalPosition, 1 | DoorNode.DoorLayer);
         return GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
     }
 
