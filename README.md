@@ -28,6 +28,9 @@ Requires the Godot 4.7.2 .NET build and the .NET 8 SDK.
 ```powershell
 cd game
 dotnet build
+# the game: seeded facility (random seed if omitted). WASD/Shift/Ctrl, click door buttons,
+# N noclip, F2 debug view, F3 fog. --spawn=<room>, --topdown overview, --usedoor test hook
+Godot_v4.7.2-stable_mono_win64.exe --path . -- --seed=d9341 --spawn=room2closets
 # room viewer (PgUp/PgDn cycle rooms, N noclip, F12 screenshot)
 Godot_v4.7.2-stable_mono_win64.exe --path . -- --room=room2
 # headless-style capture: renders, saves, quits

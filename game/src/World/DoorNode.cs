@@ -1,28 +1,49 @@
+using System.Collections.Generic;
 using Godot;
 using ScpcbD.Core;
 using ScpcbD.Formats;
+using ScpcbD.Player;
 using ScpcbD.Sim.Map;
 
 namespace ScpcbD.World;
 
 /// <summary>
 /// A CB door (CreateDoor in Main.bb): frame, two sliding halves and two buttons, built from the
-/// original meshes. Opening and closing port UpdateDoors' per-tick MoveEntity steps, so the
-/// halves follow CB's sine-eased slide at 70 ticks/s.
-/// Interaction (buttons, keycards, codes), sounds and auto-close come with the gameplay layer.
+/// original meshes. <see cref="_PhysicsProcess"/> ports UpdateDoors (sine-eased slide at 70
+/// ticks/s, open timer, remote auto-close, pushing the player out of a closing doorway) and
+/// <see cref="Use"/> ports UseDoor. Keycard/scanner checks wait on the inventory; keypads on
+/// the keypad screen.
 /// </summary>
 public partial class DoorNode : Node3D
 {
+    /// <summary>Players the doors push and auto-close for (one now; several in multiplayer).</summary>
+    public static readonly List<PlayerController> Players = new();
+    /// <summary>CB's RemoteDoorOn (remote door control lever in the electrical room).</summary>
+    public static bool RemoteDoorOn = true;
+
     public DoorInstance Data = null!;
     public bool Open;
     public float OpenState; // 0 closed .. 180 open
     public int FastOpen;
+    public bool Locked;
+    public bool AutoClose;
+    /// <summary>Ticks a door stays open before closing itself (0 = never); timerstate counts it down.</summary>
+    public float Timer, TimerState;
+    public DoorNode? LinkedDoor;
+
+    /// <summary>Button models (CB d\buttons) and the pick shapes used to aim at them.</summary>
+    public readonly Node3D?[] Buttons = new Node3D?[2];
+    public readonly CollisionShape3D?[] ButtonPicks = new CollisionShape3D?[2];
+
+    /// <summary>Collision layer of button pick shapes (the player doesn't collide with it).</summary>
+    public const uint ButtonLayer = 2;
 
     Node3D _obj = null!;
     Node3D? _obj2;
     AnimatableBody3D? _body1, _body2;
 
     const float RS = RMesh.RoomScale;
+    static float K => Units.BlitzToMeters;
 
     public static DoorNode Create(DoorInstance d)
     {
@@ -37,8 +58,9 @@ public partial class DoorNode : Node3D
         Position = Units.FromBlitz(d.X, d.Y, d.Z);
         Rotation = new Vector3(0, Mathf.DegToRad(d.Angle), 0);
         Open = d.Open;
+        AutoClose = d.AutoClose;
 
-        float k = Units.BlitzToMeters;
+        float k = K;
         Node3D? frame;
         switch (d.Kind)
         {
@@ -62,7 +84,7 @@ public partial class DoorNode : Node3D
                     // ScaleEntity(obj, 204*RS/MeshWidth, 312*RS/MeshHeight, 16*RS/MeshDepth)
                     var path = GamePaths.Resolve("GFX\\map\\door01.x");
                     _obj = ModelBuilder.Instantiate(path) ?? new Node3D();
-                    var size = MeshSize(_obj);
+                    var size = MeshAabb(_obj).Size;
                     var sc = new Vector3(204 * RS / size.X, 312 * RS / size.Y, 16 * RS / size.Z) * k;
                     _obj.Scale = sc;
                     _obj2 = ModelBuilder.Instantiate(path) ?? new Node3D();
@@ -99,16 +121,31 @@ public partial class DoorNode : Node3D
                 if (i == 1) b.Rotation = new Vector3(0, Mathf.Pi, 0);
             }
             AddChild(b);
+            Buttons[i] = b;
+            ButtonPicks[i] = AddPickShape(b);
         }
 
-        // Start fully open if the map spawned it open (CB animates from 0; skip straight to the end).
+        // CB starts open doors at the frame and animates them open; skip straight to the end.
         if (Open) { while (OpenState < 180) Step(1f); }
+        else PlaceClosed();
+    }
+
+    /// <summary>EntityPickMode(button, 2): a box around the button mesh on its own layer, so
+    /// the camera ray can tell it was the first thing hit.</summary>
+    static CollisionShape3D AddPickShape(Node3D button)
+    {
+        var box = MeshAabb(button);
+        var body = new StaticBody3D { Name = "Pick", CollisionLayer = ButtonLayer, CollisionMask = 0 };
+        var shape = new CollisionShape3D { Shape = new BoxShape3D { Size = box.Size }, Position = box.GetCenter() };
+        body.AddChild(shape);
+        button.AddChild(body);
+        return shape;
     }
 
     AnimatableBody3D WrapInBody(Node3D model, string name)
     {
         var body = new AnimatableBody3D { Name = name, SyncToPhysics = false };
-        var faces = new System.Collections.Generic.List<Vector3>();
+        var faces = new List<Vector3>();
         ModelBuilder.AppendCollisionFaces(model, model.Transform, faces);
         if (faces.Count > 0)
         {
@@ -130,7 +167,8 @@ public partial class DoorNode : Node3D
         return n;
     }
 
-    static Vector3 MeshSize(Node3D n)
+    /// <summary>Bounds of all meshes under <paramref name="n"/>, in n's own (unscaled) space.</summary>
+    static Aabb MeshAabb(Node3D n)
     {
         Aabb box = default; bool any = false;
         void Visit(Node3D node, Transform3D t)
@@ -139,20 +177,133 @@ public partial class DoorNode : Node3D
             foreach (var c in node.GetChildren()) if (c is Node3D c3) Visit(c3, t * c3.Transform);
         }
         Visit(n, Transform3D.Identity);
-        return any ? box.Size : Vector3.One;
+        return any ? box : new Aabb(-Vector3.One / 2, Vector3.One);
     }
+
+    public bool Moving => OpenState > 0 && OpenState < 180;
+
+    // ---------------------------------------------------------------- UseDoor
+
+    /// <summary>UseDoor(d, showmsg, playsfx). No inventory yet, so a keycard or hand is never
+    /// selected and those doors refuse like CB does with empty hands.</summary>
+    public void Use(bool showMsg = true, bool playSfx = true)
+    {
+        if (Data.KeyCard > 0)
+        {
+            if (showMsg && (!Messages.Text.Contains("The keycard") && !Messages.Text.Contains("A keycard with") || Messages.Timer < 70 * 3))
+                Messages.Show("A keycard is required to operate this door.", 70 * 7);
+            return;
+        }
+        if (Data.KeyCard < 0)
+        {
+            if (showMsg)
+            {
+                Sfx.Play2D(this, "SFX\\Interact\\ScannerUse2.ogg");
+                Messages.Show("You placed your palm onto the scanner. The scanner reads: \"DNA does not match known sample. Access denied.\"", 70 * 10);
+            }
+            return;
+        }
+        if (Locked)
+        {
+            if (showMsg)
+            {
+                Sfx.Play2D(this, "SFX\\Interact\\Button2.ogg");
+                Messages.Show(Open ? "You pushed the button but nothing happened." : "The door appears to be locked.", 70 * 5);
+            }
+            return;
+        }
+
+        Open = !Open;
+        if (LinkedDoor != null) LinkedDoor.Open = !LinkedDoor.Open;
+        if (Open)
+        {
+            if (LinkedDoor != null) LinkedDoor.TimerState = LinkedDoor.Timer;
+            TimerState = Timer;
+        }
+        if (playSfx) PlayDoorSound(Open);
+    }
+
+    static readonly string[] OpenSfx = { "SFX\\Door\\DoorOpen", "SFX\\Door\\BigDoorOpen", "SFX\\Door\\Door2Open", "SFX\\Door\\ElevatorOpen" };
+    static readonly string[] CloseSfx = { "SFX\\Door\\DoorClose", "SFX\\Door\\BigDoorClose", "SFX\\Door\\Door2Close", "SFX\\Door\\ElevatorClose" };
+
+    void PlayDoorSound(bool open, int? dirOverride = null)
+    {
+        int dir = Mathf.Clamp(dirOverride ?? Data.Kind, 0, 3);
+        int n = dir == 1 ? Sfx.Rand(0, 1) : Sfx.Rand(0, 2);
+        Sfx.Play3D(_body1!, (open ? OpenSfx : CloseSfx)[dir] + (n + 1) + ".ogg");
+    }
+
+    // ---------------------------------------------------------------- UpdateDoors
 
     public override void _PhysicsProcess(double delta)
     {
-        if (Open ? OpenState < 180 : OpenState > 0) Step(1f); // FPSfactor = 1 at 70 Hz
+        const float fps = 1f; // FPSfactor at 70 Hz
+        if (Open)
+        {
+            if (OpenState < 180) Step(fps);
+            else
+            {
+                FastOpen = 0;
+                if (TimerState > 0)
+                {
+                    TimerState = Mathf.Max(0, TimerState - fps);
+                    if (TimerState + fps > 110 && TimerState <= 110) Sfx.Play3D(_body1!, "SFX\\Room\\LockroomSiren.ogg");
+                    if (TimerState == 0) { Open = false; PlayDoorSound(false); }
+                }
+                if (AutoClose && RemoteDoorOn)
+                {
+                    foreach (var p in Players)
+                    {
+                        if (p.Camera.GlobalPosition.DistanceTo(_body1!.GlobalPosition) >= 2.1f * K) continue;
+                        Sfx.Play2D(this, "SFX\\Horror\\Horror7.ogg"); // (unless wearing SCP-714)
+                        Open = false; AutoClose = false;
+                        PlayDoorSound(false, Mathf.Min(Data.Kind, 1));
+                        break;
+                    }
+                }
+            }
+        }
+        else if (OpenState > 0)
+        {
+            Step(fps);
+            PushPlayersOut();
+        }
     }
 
-    /// <summary>One UpdateDoors tick. MoveEntity moves along the half's own (rotated) local x axis.</summary>
+    /// <summary>A closing door shoves anyone standing in the doorway (within 0.15 units of the
+    /// door plane) out to the nearer side.</summary>
+    void PushPlayersOut()
+    {
+        float halfWidth = 0.7f * (Data.Kind * 2 + 1);
+        foreach (var p in Players)
+        {
+            if (p.Noclip) continue;
+            var local = ToLocal(p.GlobalPosition) / K; // door space, Blitz units
+            if (Mathf.Abs(local.Z) >= 0.15f || Mathf.Abs(local.X) >= halfWidth) continue;
+            float side = local.Z >= 0 ? 1f : -1f;
+            local.Z = Units.CurveValue(0.15f * side, local.Z, 5f);
+            p.GlobalPosition = ToGlobal(local * K);
+        }
+    }
+
+    /// <summary>Closed rest pose: halves at the frame; normal doors' two leaves sit 8 units out
+    /// along their own z (back to back).</summary>
+    void PlaceClosed()
+    {
+        FastOpen = 0;
+        _body1!.Position = Vector3.Zero;
+        if (_body2 != null) _body2.Position = Vector3.Zero;
+        if (_body2 != null && Data.Kind == 0)
+        {
+            MoveLocal(_body1, new Vector3(0, 0, 8 * RS));
+            MoveLocal(_body2, new Vector3(0, 0, 8 * RS));
+        }
+    }
+
+    /// <summary>One UpdateDoors tick. MoveEntity moves along the half's own (rotated) axes.</summary>
     void Step(float fps)
     {
-        float k = Units.BlitzToMeters;
-        float s = Mathf.Sin(Mathf.DegToRad(OpenState));
-        float m1 = 0, m2 = 0;
+        float m1 = 0, m2 = 0, s;
         if (Open)
         {
             switch (Data.Kind)
@@ -173,12 +324,17 @@ public partial class DoorNode : Node3D
                 default: OpenState = Mathf.Max(0, OpenState - fps * 2 * (FastOpen + 1)); s = Sin(); m1 = -s * (FastOpen + 1) * fps / 162f; m2 = -s * (FastOpen + 1) * fps / 162f; break;
             }
         }
-        if (OpenState <= 0 && !Open) { _body1!.Position = Vector3.Zero; if (_body2 != null) _body2.Position = Vector3.Zero; return; }
-        MoveLocalX(_body1!, m1 * k);
-        if (_body2 != null) MoveLocalX(_body2, m2 * k);
+        MoveLocal(_body1!, new Vector3(m1, 0, 0));
+        if (_body2 != null) MoveLocal(_body2, new Vector3(m2, 0, 0));
+        if (OpenState <= 0 && !Open) PlaceClosed();
 
         float Sin() => Mathf.Sin(Mathf.DegToRad(OpenState));
     }
 
-    static void MoveLocalX(Node3D n, float d) => n.Position += n.Basis.X.Normalized() * d;
+    /// <summary>MoveEntity: a Blitz-space offset along the node's own axes (unscaled).</summary>
+    static void MoveLocal(Node3D n, Vector3 blitz)
+    {
+        var b = n.Basis.Orthonormalized();
+        n.Position += b * new Vector3(blitz.X, blitz.Y, -blitz.Z) * K;
+    }
 }

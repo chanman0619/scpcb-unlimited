@@ -30,6 +30,7 @@ public partial class GameRoot : Node3D
             else if (a.StartsWith("--screenshot=")) _screenshot = a[13..];
             else if (a == "--topdown") _topdown = true;
             else if (a.StartsWith("--shotframe=")) _shotFrame = int.Parse(a[12..]);
+            else if (a == "--usedoor") _useDoorTest = true;
         }
         if (seed == "") seed = RandomSeed();
 
@@ -40,6 +41,11 @@ public partial class GameRoot : Node3D
         AddChild(_player);
         _atmo = new CbAtmosphere { Name = "Atmosphere", Camera = _player.Camera };
         AddChild(_atmo);
+        DoorNode.Players.Clear();
+        DoorNode.Players.Add(_player);
+        _interaction = new Interaction { Name = "Interaction", Player = _player, Facility = _facility };
+        AddChild(_interaction);
+        AddChild(new GameHud { Name = "Hud", Interaction = _interaction, Camera = _player.Camera });
 
         var room = _facility.FindRoom(spawn) ?? _facility.FindRoom("start") ?? _facility.Layout.Rooms[0];
         var node = _facility.RoomNodes[room];
@@ -55,11 +61,13 @@ public partial class GameRoot : Node3D
         layer.AddChild(_hud);
         AddChild(layer);
         _hudBase = $"seed: {seed}   {_facility.Layout.Rooms.Count} rooms, {_facility.Layout.Doors.Count} doors   spawn: {room.Template.Name}\n" +
-                   "WASD move  Shift sprint  Ctrl crouch  N noclip  F2 debug view  F3 fog";
+                   "WASD move  Shift sprint  Ctrl crouch  Click buttons  N noclip  F2 debug view  F3 fog";
         if (_topdown) CallDeferred(nameof(SetupTopdown));
     }
 
     string _hudBase = "";
+    Interaction _interaction = null!;
+    bool _useDoorTest;
     bool _topdown;
     int _shotFrame = 20;
 
@@ -82,6 +90,32 @@ public partial class GameRoot : Node3D
         AddChild(cam);
     }
 
+    /// <summary>--usedoor: stand in front of the nearest door (frame 5), report whether its
+    /// button is targeted (frame 10), then press it like a click would. Test hook for screenshots.</summary>
+    DoorNode? _testDoor;
+    void UseDoorTest()
+    {
+        if (_frames == 5)
+        {
+            float bd = float.MaxValue;
+            foreach (var d in _facility.Doors)
+            {
+                float dist = d.GlobalPosition.DistanceTo(_player.GlobalPosition);
+                if (dist < bd && d.Data.Kind == 0) { bd = dist; _testDoor = d; }
+            }
+            if (_testDoor == null) return;
+            // Blitz door-local (0.35, 0, -0.55), facing the door (+z).
+            _player.Teleport(_testDoor.ToGlobal(Units.FromBlitz(0.35f, 0f, -0.55f)), _testDoor.Rotation.Y);
+        }
+        else if (_frames == 10 && _testDoor != null)
+        {
+            var target = _interaction.ClosestDoor;
+            GD.Print($"usedoor: Door{_testDoor.Data.Index} open={_testDoor.Open} keycard={_testDoor.Data.KeyCard}; targeted button: " +
+                     (target != null ? $"Door{target.Data.Index} #{_interaction.ClosestButtonIndex}" : "none"));
+            _testDoor.Use();
+            GD.Print($"usedoor: now open={_testDoor.Open}  msg=\"{Messages.Text}\"");
+        }
+    }
     /// <summary>CB's menu seed: random letters/digits, 5..15 chars long, per Menu.bb's generator.</summary>
     static string RandomSeed()
     {
@@ -97,9 +131,11 @@ public partial class GameRoot : Node3D
         var p = _player.GlobalPosition / Units.BlitzToMeters;
         int gx = Mathf.RoundToInt(p.X / 8f), gy = Mathf.RoundToInt(-p.Z / 8f);
         var here = _facility.Layout.Rooms.Find(r => r.Y == 0 && r.GridX == gx && r.GridY == gy);
-        _hud.Text = _hudBase + $"\nroom: {here?.Template.Name ?? "-"} ({gx},{gy})   {_atmo.Describe()}   {Engine.GetFramesPerSecond()} fps";
+        _hud.Text = _hudBase + $"\nroom: {here?.Template.Name ?? "-"} ({gx},{gy})   button: {(_interaction.ClosestDoor != null ? "Door" + _interaction.ClosestDoor.Data.Index : "-")}   {_atmo.Describe()}   {Engine.GetFramesPerSecond()} fps";
 
-        if (_screenshot != null && ++_frames == _shotFrame)
+        _frames++;
+        if (_useDoorTest) UseDoorTest();
+        if (_screenshot != null && _frames == _shotFrame)
         {
             GD.Print($"fps at frame {_frames}: {Engine.GetFramesPerSecond()}  draw calls: {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)}  " +
                      $"objects: {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalObjectsInFrame)}");

@@ -1,0 +1,80 @@
+using Godot;
+using ScpcbD.Core;
+using ScpcbD.World;
+
+namespace ScpcbD.Player;
+
+/// <summary>
+/// Door-button targeting and use, ported from UpdateDoors' ClosestButton search and the
+/// MouseUp1 handler in DrawGUI. A button counts when the player stands within 0.7 units of it
+/// (horizontally), the door isn't moving, and a 0.6-unit pick from the camera toward the button
+/// hits the button first. Releasing the left mouse button presses it.
+/// </summary>
+public partial class Interaction : Node
+{
+    public PlayerController Player = null!;
+    public Facility Facility = null!;
+
+    public DoorNode? ClosestDoor { get; private set; }
+    public int ClosestButtonIndex { get; private set; } = -1;
+    public Node3D? ClosestButton => ClosestDoor?.ButtonPicks[ClosestButtonIndex];
+
+    bool _armed, _wasCaptured;
+
+    public override void _PhysicsProcess(double delta)
+    {
+        ClosestDoor = null;
+        ClosestButtonIndex = -1;
+        if (Player.Noclip) return;
+
+        float k = Units.BlitzToMeters, best = float.MaxValue;
+        var pp = Player.GlobalPosition;
+        var from = Player.Camera.GlobalPosition;
+        var space = Player.GetWorld3D().DirectSpaceState;
+
+        foreach (var door in Facility.Doors)
+        {
+            if (door.Moving) continue;
+            for (int i = 0; i < 2; i++)
+            {
+                var pick = door.ButtonPicks[i];
+                if (pick == null) continue;
+                var bp = pick.GlobalPosition;
+                float dx = (pp.X - bp.X) / k, dz = (pp.Z - bp.Z) / k;
+                if (Mathf.Abs(dx) >= 1f || Mathf.Abs(dz) >= 1f) continue;
+                float dist = Mathf.Sqrt(dx * dx + dz * dz);
+                if (dist >= 0.7f || dist >= best) continue;
+
+                var q = PhysicsRayQueryParameters3D.Create(from, from + (bp - from).Normalized() * 0.6f * k,
+                    1 | DoorNode.ButtonLayer, new Godot.Collections.Array<Rid> { Player.GetRid() });
+                var hit = space.IntersectRay(q);
+                if (hit.Count == 0 || hit["collider"].AsGodotObject() != pick.GetParent()) continue;
+
+                best = dist;
+                ClosestDoor = door;
+                ClosestButtonIndex = i;
+            }
+        }
+    }
+
+    public override void _Process(double delta) => _wasCaptured = Input.MouseMode == Input.MouseModeEnum.Captured;
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (e is not InputEventMouseButton { ButtonIndex: MouseButton.Left } mb) return;
+        if (mb.Pressed) { _armed = _wasCaptured; return; }
+        if (!_armed) return;
+        _armed = false;
+        if (ClosestDoor == null) return;
+
+        var door = ClosestDoor;
+        if (door.Data.Code != "")
+        {
+            // CB opens the keypad screen (SelectedDoor); not built yet.
+            Messages.Show("This door has a keypad. (Keypad screen not implemented yet.)", 70 * 5);
+            return;
+        }
+        Sfx.Play3D(door.Buttons[ClosestButtonIndex]!, "SFX\\Interact\\Button.ogg");
+        door.Use();
+    }
+}

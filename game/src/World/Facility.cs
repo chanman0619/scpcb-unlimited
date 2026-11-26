@@ -17,6 +17,7 @@ public partial class Facility : Node3D
     public FacilityLayout Layout { get; private set; } = null!;
     public List<RoomTemplate> Templates { get; private set; } = new();
     public readonly Dictionary<RoomInstance, Node3D> RoomNodes = new();
+    public readonly List<DoorNode> Doors = new();
 
     readonly Dictionary<string, Node3D> _protos = new();
     readonly Dictionary<string, (System.Numerics.Vector3, System.Numerics.Vector3)?> _extents = new();
@@ -56,7 +57,12 @@ public partial class Facility : Node3D
 
         var doors = new Node3D { Name = "Doors" };
         AddChild(doors);
-        foreach (var d in Layout.Doors) doors.AddChild(DoorNode.Create(d));
+        foreach (var d in Layout.Doors)
+        {
+            var dn = DoorNode.Create(d);
+            Doors.Add(dn);
+            doors.AddChild(dn);
+        }
 
         GD.Print($"Facility '{seed}': {Layout.Rooms.Count} rooms ({_protos.Count} templates), {Layout.Doors.Count} doors; " +
                  $"generate {genMs} ms, build {sw.ElapsedMilliseconds - genMs} ms");
