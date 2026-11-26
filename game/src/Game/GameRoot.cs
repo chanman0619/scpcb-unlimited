@@ -39,6 +39,7 @@ public partial class GameRoot : Node3D
             else if (a == "--waypoints") _waypointTest = true;
             else if (a == "--pd") _pdTest = 1;
             else if (a == "--pdwalk") _pdTest = 2;
+            else if (a.StartsWith("--pdarea=")) { _pdArea = a[9..]; _pdTest = 1; }
             else if (a == "--173near") _173near = true;
             else if (a.StartsWith("--blinkat=")) _blinkAt = int.Parse(a[10..]);
             else if (a == "--log173") _log173 = true;
@@ -146,6 +147,7 @@ public partial class GameRoot : Node3D
     public ScpcbD.World.Npcs.Npc106? Scp106;
     bool _no106, _106now, _waypointTest;
     int _pdTest;
+    string? _pdArea;
 
     /// <summary>MoveToPocketDimension (NPCs.bb).</summary>
     void MoveToPocketDimension()
@@ -426,6 +428,19 @@ public partial class GameRoot : Node3D
             }
         }
         if (_pdTest > 0 && _frames == 10) MoveToPocketDimension();
+        if (_pdArea != null && _frames == 20)
+        {
+            var pd = _facility.FindRoom("pocketdimension")!;
+            const float RS = 8f / 2048f;
+            var o8 = pd.Objects[8]; var o12 = pd.Objects[12];
+            var ev = _facility.Init.Events.Find(x => x.Name == "pocketdimension")!;
+            switch (_pdArea)
+            {
+                case "throne": ev.State2 = 1; _player.Teleport(Units.FromBlitz(o8.X, 0.2f, o8.Z), 0); break;
+                case "exit": ev.State2 = 1; _player.Teleport(Units.FromBlitz(o8.X - 400 * RS, -304 * RS - 0.3f, o8.Z), 0); break;
+                case "pillar": ev.State2 = 15; _player.Teleport(Units.FromBlitz(o12.X, 0.3f, o12.Z), 0); break;
+            }
+        }
         if (_pdTest == 2 && _frames > 30 && _frames % 120 == 0 && _player.KillTimer >= 0)
         {
             var pd = _facility.FindRoom("pocketdimension")!;
