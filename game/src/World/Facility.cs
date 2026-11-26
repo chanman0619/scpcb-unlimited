@@ -142,5 +142,45 @@ public partial class Facility : Node3D
     public ItemNode SpawnItem(string name, string tempName, float x, float y, float z) =>
         AddItemNode(ItemFactory.Create(name, tempName, x, y, z, _runtimeRng));
 
+    List<System.Numerics.Vector3>? _waypointsN;
+    List<Vector3>? _waypoints;
+
+    /// <summary>Room waypoints (TempWayPoints from the rmesh files) in Blitz world units; CB's
+    /// "w\door = Null" waypoints that SCP-173 teleports between.</summary>
+    public List<Vector3> Waypoints
+    {
+        get
+        {
+            if (_waypoints != null) return _waypoints;
+            _waypoints = new List<Vector3>();
+            foreach (var (room, node) in RoomNodes)
+            {
+                var ents = node.GetNodeOrNull<Node3D>("Entities");
+                if (ents == null) continue;
+                foreach (var c in ents.GetChildren())
+                    if (c is Node3D m && m.HasMeta("kind") && (string)m.GetMeta("kind") == "waypoint")
+                    {
+                        var g = node.Transform * (ents.Transform * m.Position);
+                        _waypoints.Add(new Vector3(g.X, g.Y, -g.Z) / Units.BlitzToMeters);
+                    }
+            }
+            return _waypoints;
+        }
+    }
+
+    /// <summary>The room whose 8x8 cell contains a Godot-space point (closest floor level).</summary>
+    public RoomInstance? RoomAt(Vector3 godotPos)
+    {
+        var b = new Vector3(godotPos.X, godotPos.Y, -godotPos.Z) / Units.BlitzToMeters;
+        RoomInstance? best = null; float bestDy = float.MaxValue;
+        foreach (var r in Layout.Rooms)
+        {
+            if (Mathf.Abs(r.X - b.X) > 4f || Mathf.Abs(r.Z - b.Z) > 4f) continue;
+            float dy = Mathf.Abs(r.Y - b.Y);
+            if (dy < bestDy) { bestDy = dy; best = r; }
+        }
+        return best;
+    }
+
     public RoomInstance? FindRoom(string name) => Layout.Rooms.Find(r => r.Template.Name == name);
 }

@@ -33,6 +33,9 @@ public partial class GameRoot : Node3D
             else if (a == "--usedoor") _useDoorTest = true;
             else if (a.StartsWith("--give=")) _give = a[7..].Split(',', System.StringSplitOptions.RemoveEmptyEntries);
             else if (a == "--items") _testItems = true;
+            else if (a == "--no173") _no173 = true;
+            else if (a == "--173near") _173near = true;
+            else if (a.StartsWith("--blinkat=")) _blinkAt = int.Parse(a[10..]);
             else if (a.StartsWith("--look=")) _look = float.Parse(a[7..], System.Globalization.CultureInfo.InvariantCulture);
             else if (a == "--pick") _pickTest = true;
             else if (a.StartsWith("--goto-item=")) _gotoItem = a[12..];
@@ -43,7 +46,8 @@ public partial class GameRoot : Node3D
             else if (a == "--openinv") _openInv = true;
             else if (a.StartsWith("--hold=")) _hold = int.Parse(a[7..]);
         }
-        if (seed == "") seed = RandomSeed();
+        if (seed == "") seed = LastSeed ?? RandomSeed();
+        LastSeed = seed;
         // The inventory pauses the tree (CB FPSfactor = 0); this node keeps the HUD and test hooks alive.
         ProcessMode = ProcessModeEnum.Always;
 
@@ -75,6 +79,16 @@ public partial class GameRoot : Node3D
         var spawnPos = marker != null ? node.ToGlobal(marker.Position) : node.GlobalPosition + new Vector3(0, 0.05f, 0);
         _player.Teleport(spawnPos, node.Rotation.Y);
         if (_testItems) SpawnTestItems(spawnPos, node.Rotation.Y);
+
+        // Curr173 = CreateNPC(NPCtype173, 0, -30.0, 0): starts under the map and roams in.
+        if (!_no173)
+        {
+            Scp173 = new ScpcbD.World.Npcs.Npc173 { Name = "SCP-173", Player = _player, Facility = _facility, ProcessMode = ProcessModeEnum.Pausable };
+            AddChild(Scp173);
+            Scp173.GlobalPosition = _173near
+                ? spawnPos + new Vector3(-Mathf.Sin(node.Rotation.Y), 0, -Mathf.Cos(node.Rotation.Y)) * 3f + Vector3.Up * 0.7f
+                : Units.FromBlitz(0, -30, 0);
+        }
         if (_give != null) GiveItems(_give);
 
         var layer = new CanvasLayer();
@@ -90,6 +104,17 @@ public partial class GameRoot : Node3D
 
     string _hudBase = "";
     Interaction _interaction = null!;
+    public ScpcbD.World.Npcs.Npc173? Scp173;
+    bool _no173, _173near;
+    int _blinkAt = -1;
+    /// <summary>Seed of the running game, reused when restarting after death.</summary>
+    static string? LastSeed;
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (e is InputEventKey { Pressed: true, Keycode: Key.R } && _player.KillTimer < -360)
+            GetTree().ReloadCurrentScene();
+    }
     Inventory _inventory = null!;
     KeypadUi _keypad = null!;
     string? _keypadTest;
@@ -299,13 +324,15 @@ public partial class GameRoot : Node3D
         var p = _player.GlobalPosition / Units.BlitzToMeters;
         int gx = Mathf.RoundToInt(p.X / 8f), gy = Mathf.RoundToInt(-p.Z / 8f);
         var here = _facility.Layout.Rooms.Find(r => r.Y == 0 && r.GridX == gx && r.GridY == gy);
-        _hud.Text = _hudBase + $"\nroom: {here?.Template.Name ?? "-"} ({gx},{gy})   button: {(_interaction.ClosestDoor != null ? "Door" + _interaction.ClosestDoor.Data.Index : "-")}   item: {_inventory.ClosestItem?.Data.Name ?? "-"}   {_atmo.Describe()}   {Engine.GetFramesPerSecond()} fps";
+        _hud.Text = _hudBase + $"\nroom: {here?.Template.Name ?? "-"} ({gx},{gy})   173: {(Scp173 != null ? (Scp173.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters).ToString("0.0") : "-")}   button: {(_interaction.ClosestDoor != null ? "Door" + _interaction.ClosestDoor.Data.Index : "-")}   item: {_inventory.ClosestItem?.Data.Name ?? "-"}   {_atmo.Describe()}   {Engine.GetFramesPerSecond()} fps";
 
         _frames++;
         if (_useDoorTest) UseDoorTest();
         if (_dblSlot >= 0 && _frames >= 20 && _frames <= 90) DoubleClickTest();
         if (_frames == 4 && (_gotoItem != null || _gotoDoor >= 0)) GotoTest();
         if (_keypadTest != null) KeypadTest();
+        if (_frames == _blinkAt) { _player.BlinkTimer = 0; GD.Print($"blink at {_frames}, 173 dist {Scp173?.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.00}"); }
+        if (_blinkAt > 0 && _frames == _blinkAt + 40) GD.Print($"after blink: killTimer {_player.KillTimer:0.0} msg \"{_player.DeathMsg}\" 173 dist {Scp173?.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.00}");
         if (_frames == 3 && _look != 0) _player.SetPitch(Mathf.DegToRad(_look));
         if (_pickTest && _frames == 120)
         {

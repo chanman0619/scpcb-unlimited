@@ -18,6 +18,7 @@ public partial class GameHud : CanvasLayer
 
     Label _msg = null!, _msgShadow = null!;
     ColorRect _dark = null!;
+    Label _death = null!;
     TextureRect _hand = null!, _hand2 = null!;
 
     public override void _Ready()
@@ -34,6 +35,11 @@ public partial class GameHud : CanvasLayer
 
         _msgShadow = MakeLabel(font, Colors.Black);
         _msg = MakeLabel(font, Colors.White);
+
+        _death = new Label { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, AutowrapMode = TextServer.AutowrapMode.WordSmart, Visible = false };
+        if (font != null) _death.AddThemeFontOverride("font", font);
+        _death.AddThemeFontSizeOverride("font_size", 18);
+        AddChild(_death);
 
         _hand = new TextureRect { Texture = LoadMasked("GFX\\handsymbol.png"), Visible = false, Size = new Vector2(64, 64) };
         AddChild(_hand);
@@ -59,6 +65,14 @@ public partial class GameHud : CanvasLayer
     {
         var screen = GetViewport().GetVisibleRect().Size;
         _dark.Color = new Color(0, 0, 0, Player.DarkA);
+        // Death menu (CB: MenuOpen once KillTimer < -360): YOU DIED + DeathMSG.
+        _death.Visible = Player.KillTimer < -360;
+        if (_death.Visible)
+        {
+            _death.Size = new Vector2(Mathf.Min(600, screen.X - 40), screen.Y);
+            _death.Position = new Vector2((screen.X - _death.Size.X) / 2, 0);
+            _death.Text = "YOU DIED\n\n" + Player.DeathMsg + "\n\n[R] restart this seed";
+        }
 
         float a = Mathf.Min(Messages.Timer / 2f, 255f) / 255f;
         _msg.Visible = _msgShadow.Visible = Messages.Timer > 0;

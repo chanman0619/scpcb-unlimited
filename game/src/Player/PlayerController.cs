@@ -35,6 +35,25 @@ public partial class PlayerController : CharacterBody3D
     /// <summary>How loud the player is (NPC hearing), decays each tick.</summary>
     public float PlayerSoundVolume;
     public bool Playable = true;
+    /// <summary>CB KillTimer: 0 alive, negative counting down after death (-360: death menu).</summary>
+    public float KillTimer;
+    public string DeathMsg = "";
+    int _killAnim;
+    float _headDrop;
+
+    /// <summary>Kill(): death sound, KillTimer starts, the head drops (KillAnim 0 or 1 picks the
+    /// fall direction). <paramref name="neckSnap"/> turns the view 80-100 degrees like SCP-173.</summary>
+    public void Kill(string deathMsg, bool neckSnap = false)
+    {
+        if (KillTimer < 0) return;
+        DeathMsg = deathMsg;
+        _breath?.Stop();
+        _killAnim = Rand(0, 1);
+        Sfx.Play2D(this, "SFX\\Character\\D9341\\Damage1.ogg");
+        KillTimer = Mathf.Min(-1, KillTimer);
+        Playable = false;
+        if (neckSnap) _yaw += Mathf.DegToRad(Rand(0, 1) == 1 ? Rand(80, 100) : -Rand(80, 100));
+    }
 
     CollisionShape3D _collider = null!;
     float _yaw, _pitch;
@@ -158,6 +177,8 @@ public partial class PlayerController : CharacterBody3D
             else DropSpeed = Mathf.Clamp(DropSpeed - 0.006f * fps, -2f, 0f);
         }
 
+        if (KillTimer < 0) { UpdateDeath(fps); return; }
+
         // ---- blinking (KeyDown keeps the eyes shut)
         if (Playable && Input.IsActionPressed("blink") && BlinkTimer < -10) BlinkTimer = -10;
         UpdateBlink(fps);
@@ -170,6 +191,25 @@ public partial class PlayerController : CharacterBody3D
         float roll = Mathf.Clamp(Mathf.Sin(Mathf.DegToRad(Shake / 2)) * 2.5f * Mathf.Min(Injuries + 0.25f, 3f), -8f, 8f);
         Camera.Position = new Vector3(0, (up + 0.6f - CrouchState * 0.3f) * K, 0);
         ApplyLook(roll);
+    }
+
+    /// <summary>The KillTimer block of the main loop plus MouseLook's head drop.</summary>
+    void UpdateDeath(float fps)
+    {
+        KillTimer -= fps * 0.8f;
+        DarkA = Mathf.Max(0, Mathf.Min(Mathf.Abs(KillTimer / 400f), 1f));
+        // Head falls to the floor, pitching 90 degrees (KillAnim picks forward/back).
+        float floorY = 0.05f * K;
+        var cp = Camera.Position;
+        if (cp.Y > -0.25f * K + floorY)
+        {
+            _headDrop -= 0.002f * fps;
+            cp.Y = Mathf.Max(cp.Y + _headDrop * K * 4f, -0.25f * K + floorY);
+            Camera.Position = cp;
+        }
+        float target = Mathf.DegToRad(_killAnim == 0 ? -90f + 40f : 90f - 40f);
+        _pitch = Mathf.LerpAngle(_pitch, target, 1f / 20f);
+        ApplyLook(0);
     }
 
     void UpdateBlink(float fps)
