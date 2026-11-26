@@ -117,6 +117,8 @@ public partial class GameRoot : Node3D
             Scp106.B = new Vector3(0, -30, 0);
         }
 
+        AddChild(new AudioDirector { Name = "Audio", Player = _player, Facility = _facility, Scp106 = Scp106, ProcessMode = ProcessModeEnum.Pausable });
+
         _events = new ScpcbD.Game.Events.EventSystem { Name = "Events", Facility = _facility, Player = _player, Scp173 = Scp173, ProcessMode = ProcessModeEnum.Pausable };
         AddChild(_events);
         if (_give != null) GiveItems(_give);
