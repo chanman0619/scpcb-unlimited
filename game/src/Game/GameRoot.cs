@@ -37,6 +37,8 @@ public partial class GameRoot : Node3D
             else if (a == "--no106") _no106 = true;
             else if (a == "--106now") _106now = true;
             else if (a == "--waypoints") _waypointTest = true;
+            else if (a == "--pd") _pdTest = 1;
+            else if (a == "--pdwalk") _pdTest = 2;
             else if (a == "--173near") _173near = true;
             else if (a.StartsWith("--blinkat=")) _blinkAt = int.Parse(a[10..]);
             else if (a == "--log173") _log173 = true;
@@ -117,9 +119,10 @@ public partial class GameRoot : Node3D
             Scp106.B = new Vector3(0, -30, 0);
         }
 
-        AddChild(new AudioDirector { Name = "Audio", Player = _player, Facility = _facility, Scp106 = Scp106, ProcessMode = ProcessModeEnum.Pausable });
+        var audio = new AudioDirector { Name = "Audio", Player = _player, Facility = _facility, Scp106 = Scp106, ProcessMode = ProcessModeEnum.Pausable };
+        AddChild(audio);
 
-        _events = new ScpcbD.Game.Events.EventSystem { Name = "Events", Facility = _facility, Player = _player, Scp173 = Scp173, ProcessMode = ProcessModeEnum.Pausable };
+        _events = new ScpcbD.Game.Events.EventSystem { Name = "Events", Facility = _facility, Player = _player, Scp173 = Scp173, Scp106 = Scp106, Audio = audio, ProcessMode = ProcessModeEnum.Pausable };
         AddChild(_events);
         if (_give != null) GiveItems(_give);
         foreach (var s in _inventory.Slots) if (s?.Data.TempName == "nav") s.Data.State = 100; // test: charged S-NAVs
@@ -142,6 +145,7 @@ public partial class GameRoot : Node3D
     public ScpcbD.World.Npcs.Npc173? Scp173;
     public ScpcbD.World.Npcs.Npc106? Scp106;
     bool _no106, _106now, _waypointTest;
+    int _pdTest;
 
     /// <summary>MoveToPocketDimension (NPCs.bb).</summary>
     void MoveToPocketDimension()
@@ -152,7 +156,7 @@ public partial class GameRoot : Node3D
         Sfx.Play2D(this, "SFX\\Room\\PocketDimension\\Enter.ogg");
         _player.EndFall(Units.FromBlitz(pd.X, 0.8f - 0.3f, pd.Z));
         _facility.PlayerRoom = pd;
-        Messages.Show("(The pocket dimension's events aren't ported yet. Press N to noclip back out.)", 70 * 8);
+
     }
     ScpcbD.Game.Events.EventSystem _events = null!;
     bool _no173, _173near;
@@ -420,6 +424,14 @@ public partial class GameRoot : Node3D
                 int n = System.Array.FindAll(path, p => p != null).Length;
                 GD.Print($"path start -> {name}: status {st}, {n} points, first {path.FirstOrDefault(p => p != null)?.B}, last {path.LastOrDefault(p => p != null)?.B}");
             }
+        }
+        if (_pdTest > 0 && _frames == 10) MoveToPocketDimension();
+        if (_pdTest == 2 && _frames > 30 && _frames % 120 == 0 && _player.KillTimer >= 0)
+        {
+            var pd = _facility.FindRoom("pocketdimension")!;
+            var b = _player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1);
+            GD.Print($"pdwalk t={_frames}: room {_facility.PlayerRoom?.Template.Name} at {b:F1}");
+            if (_facility.PlayerRoom == pd) _player.Teleport(Units.FromBlitz(pd.X + 7f, 0.2f, pd.Z), 0); // step out of the hub ring
         }
         if (_106now && _frames == 20) _player.GlobalPosition += _player.GlobalBasis.Z.Normalized() * 1.5f; // step back to watch it rise
         if (_frames == 3 && _look != 0) _player.SetPitch(Mathf.DegToRad(_look));

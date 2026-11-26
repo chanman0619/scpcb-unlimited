@@ -296,6 +296,7 @@ public sealed class RoomFiller
                 Item("9V Battery", "bat", x + 1061 * RS, y + 161 * RS, z + 494 * RS);
                 Item("ReVision Eyedrops", "eyedrops", x + 1930 * RS, y + 225 * RS, z + 128 * RS);
                 Decal(3, x + 1334 * RS, -796 * RS + 0.01f, z - 220 * RS, 90, Rnd(360), 0);
+                Obj(0, x + 1560 * RS, y, z + 250 * RS); // pocket dimension exit point
                 break;
 
             case "room2poffices":
@@ -739,6 +740,7 @@ public sealed class RoomFiller
                 break;
 
             case "room106":
+                Obj(10, x, y, z - 720 * RS); // pocket dimension exit point
                 Item("Level 5 Key Card", "key5", x - 752 * RS, y - 592 * RS, z + 3026 * RS);
                 Item("Dr. Allok's Note", "paper", x - 416 * RS, y - 576 * RS, z + 2492 * RS);
                 Item("Recall Protocol RP-106-N", "paper", x + 268 * RS, y - 576 * RS, z + 2593 * RS);
@@ -804,6 +806,15 @@ public sealed class RoomFiller
 
             case "pocketdimension":
                 Item("Burnt Note", "paper", x, 0.5f, z + 3.5f, parented: false);
+                // Area meshes far from the hub: 8 = throne/trench/exit rooms, 11 = pillar room,
+                // 12-16 = pillar-room spots (106 stands on 13-15, 16 is the way back).
+                Obj(8, x, y, z + 32f);
+                Obj(11, x, y, z + 64f);
+                Obj(12, x, y + 200 * RS, z + 64f);
+                Obj(13, x + 390 * RS, y + 200 * RS, z + 64f + 272 * RS);
+                Obj(14, x + 838 * RS, y + 200 * RS, z + 64f - 551 * RS);
+                Obj(15, x - 139 * RS, y + 200 * RS, z + 64f + 1201 * RS);
+                Obj(16, x - 1238 * RS, y - 1664 * RS, z + 64f + 381 * RS);
                 r.RoomDoors[0] = Door(0, x, 2048 * RS, z + 32f - 1024 * RS, 0, false);
                 r.RoomDoors[1] = Door(0, x, 2048 * RS, z + 32f + 1024 * RS, 180, false);
                 Rnd(0.8f, 0.8f);

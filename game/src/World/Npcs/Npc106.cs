@@ -25,6 +25,10 @@ public partial class Npc106 : Node3D
     public Facility Facility = null!;
     public System.Action? OnCatch;
 
+    /// <summary>CB n\Idle: an event drives position and animation (pocket dimension).</summary>
+    public bool Idle;
+    public float Yaw { get => _yaw; set => _yaw = value; }
+    public void AnimateExt(float start, float quit, float speed, bool loop = true) => Animate(start, quit, speed, loop);
     public float State, State3, Speed = 0.012f, CurrSpeed, Frame = 110, PrevY, Reload, PathTimer;
     public int PathStatus, PathLocation;
     readonly Waypoint?[] _path = new Waypoint?[20];
@@ -119,6 +123,7 @@ public partial class Npc106 : Node3D
     public override void _PhysicsProcess(double delta)
     {
         const float fps = 1f;
+        if (Idle) { Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0); _eyes.Visible = false; if (_breath.Playing) _breath.Stop(); return; }
         var me = B; var pl = PB;
         float dist = me.DistanceTo(pl);
         string room = RoomName;

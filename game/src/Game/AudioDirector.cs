@@ -34,6 +34,8 @@ public partial class AudioDirector : Node3D
     static readonly int[] AmbientAmount = { 8, 11, 12, 15, 5, 10 };
 
     public int ShouldPlay = 0;
+    /// <summary>Music an event asks for this tick (CB events set ShouldPlay), or -1.</summary>
+    public int EventMusic = -1;
     int _nowPlaying = -1;
     float _currVolume, _musicVolume = 0.5f;
     AudioStreamPlayer _music = null!;
@@ -77,7 +79,8 @@ public partial class AudioDirector : Node3D
 
         // ---- ShouldPlay
         ShouldPlay = Mathf.Min(zone, 2);
-        if (Scp106 != null && Scp106.State <= 0 && room != "gatea") ShouldPlay = Scp106.State > -10 ? 66 : 10;
+        if (Scp106 != null && Scp106.State <= 0 && !Scp106.Idle && room != "gatea") ShouldPlay = Scp106.State > -10 ? 66 : 10;
+        if (EventMusic >= 0) ShouldPlay = EventMusic;
         UpdateMusic();
 
         // ---- ambient stingers

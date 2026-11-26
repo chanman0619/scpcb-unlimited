@@ -102,6 +102,8 @@ public partial class Facility : Node3D
             RoomNodes[r] = node;
         }
 
+        BuildPocketDimension();
+
         var doors = new Node3D { Name = "Doors" };
         AddChild(doors);
         var byData = new Dictionary<DoorInstance, DoorNode>();
@@ -238,6 +240,53 @@ public partial class Facility : Node3D
         int links = 0; foreach (var w in _graph.All) foreach (var c in w.Connected) if (c != null) links++;
         GD.Print($"Waypoints: {_graph.All.Count} points, {links / 2} links, {sw.ElapsedMilliseconds} ms");
         return _graph;
+    }
+
+    /// <summary>The pocket dimension's extra meshes (FillRoom "pocketdimension"): pillars 9/10 move.</summary>
+    public AnimatableBody3D? PdPillar9, PdPillar10;
+
+    void BuildPocketDimension()
+    {
+        var pd = FindRoom("pocketdimension");
+        if (pd == null) return;
+        const float RS = 8f / 2048f;
+        float k = Units.BlitzToMeters;
+        var root = new Node3D { Name = "PocketDimension" };
+        AddChild(root);
+        Node3D? Piece(string file, Vector3 blitzPos, float yawDeg, Vector3 scale, bool moving = false)
+        {
+            var m = ModelBuilder.Instantiate(GamePaths.Resolve("GFX\\map\\" + file));
+            if (m == null) return null;
+            m.Scale = scale * RS * k;
+            Node3D holder = moving ? new AnimatableBody3D { SyncToPhysics = false, CollisionLayer = 1, CollisionMask = 0 } : new StaticBody3D { CollisionLayer = 1, CollisionMask = 0 };
+            holder.Name = file;
+            holder.Position = Units.FromBlitz(blitzPos.X, blitzPos.Y, blitzPos.Z);
+            holder.Rotation = new Vector3(0, Mathf.DegToRad(yawDeg), 0);
+            var faces = new List<Vector3>();
+            ModelBuilder.AppendCollisionFaces(m, m.Transform, faces);
+            if (faces.Count > 0)
+            {
+                var shape = new ConcavePolygonShape3D { BackfaceCollision = true };
+                shape.SetFaces(faces.ToArray());
+                holder.AddChild(new CollisionShape3D { Shape = shape });
+            }
+            holder.AddChild(m);
+            root.AddChild(holder);
+            return holder;
+        }
+        // 8 hallways around the hub: RotateEntity angle-90, at 512 units out.
+        for (int i = 1; i <= 8; i++)
+        {
+            float angle = (i - 1) * (360f / 8f);
+            float a = Mathf.DegToRad(angle);
+            Piece("pocketdimension2.b3d", new Vector3(pd.X + Mathf.Cos(a) * 512 * RS, 0, pd.Z + Mathf.Sin(a) * 512 * RS), angle - 90, Vector3.One);
+        }
+        var o8 = pd.Objects[8]; var o11 = pd.Objects[11];
+        Piece("pocketdimension3.b3d", new Vector3(o8.X, o8.Y, o8.Z), 0, Vector3.One);
+        PdPillar9 = Piece("pocketdimension4.b3d", new Vector3(o8.X, o8.Y, o8.Z), 0, Vector3.One, true) as AnimatableBody3D;
+        PdPillar10 = Piece("pocketdimension4.b3d", new Vector3(o8.X, o8.Y, o8.Z), 0, new Vector3(1.5f, 2.0f, 1.5f), true) as AnimatableBody3D;
+        Piece("pocketdimension5.b3d", new Vector3(o11.X, o11.Y, o11.Z), 0, Vector3.One);
+        Piece("pocketdimensionterrain.b3d", new Vector3(pd.X, pd.Y + 2944 * RS, pd.Z + 32), 0, Vector3.One);
     }
 
     public RoomInstance? FindRoom(string name) => Layout.Rooms.Find(r => r.Template.Name == name);

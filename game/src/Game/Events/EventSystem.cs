@@ -19,6 +19,8 @@ public partial class EventSystem : Node3D
     public Facility Facility = null!;
     public PlayerController Player = null!;
     public Npc173? Scp173;
+    public Npc106? Scp106;
+    public AudioDirector? Audio;
 
     readonly List<EventInstance> _events = new();
     readonly Dictionary<EventInstance, Node3D> _visuals = new();
@@ -29,7 +31,7 @@ public partial class EventSystem : Node3D
     const float RS = 8f / 2048f, K = Units.BlitzToMeters;
 
     public static bool DebugTesla = OS.GetCmdlineUserArgs().Contains("--tesla");
-    public static readonly HashSet<string> Ported = new() { "lockroom173", "room2doors173", "testroom173", "room2offices3", "room2tesla" };
+    public static readonly HashSet<string> Ported = new() { "lockroom173", "room2doors173", "testroom173", "room2offices3", "room2tesla", "pocketdimension" };
 
     public override void _Ready()
     {
@@ -53,6 +55,7 @@ public partial class EventSystem : Node3D
     {
         Facility.UpdatePlayerRoom(Player.GlobalPosition);
         PlayerRoom = Facility.PlayerRoom;
+        if (Audio != null) Audio.EventMusic = -1;
         if (PlayerRoom != null)
         {
             int gx = (int)Mathf.Floor(PlayerRoom.X / 8f), gz = (int)Mathf.Floor(PlayerRoom.Z / 8f);
@@ -68,6 +71,7 @@ public partial class EventSystem : Node3D
                 "testroom173" => Testroom173(e),
                 "room2offices3" => Room2Offices3(e),
                 "room2tesla" => Room2Tesla(e),
+                "pocketdimension" => PocketDimension(e),
                 _ => false,
             };
             if (remove) RemoveEvent(e);
@@ -149,6 +153,212 @@ public partial class EventSystem : Node3D
         {
             door.Open = false;
             return true;
+        }
+        return false;
+    }
+
+    // ---------------------------------------------------------------- pocket dimension
+
+    /// <summary>PositionEntity Collider at a Blitz collider-centre position.</summary>
+    void PutPlayer(float x, float y, float z) { Player.Teleport(Units.FromBlitz(x, y - 0.3f, z), Player.Rotation.Y); Player.DropSpeed = 0; }
+
+    void LeavePd(EventInstance e, RoomInstance to, Vector3 at, float state106)
+    {
+        e.State = 0; e.State2 = 0;
+        Player.BlinkTimer = -10;
+        PutPlayer(at.X, 0.4f + 0.3f, at.Z);
+        Facility.PlayerRoom = to;
+        if (Scp106 != null) { Scp106.State = state106; Scp106.Idle = false; }
+    }
+
+    bool PocketDimension(EventInstance e)
+    {
+        var r = e.Room;
+        if (PlayerRoom != r) { e.State = e.State2 = e.State3 = 0; e.Str = "0"; return false; }
+        var p = PB;
+        Player.Injuries += 0.00005f;
+        if (Audio != null) Audio.EventMusic = (p.Y < 2000 * RS || e.State3 == 0 || p.Y > 2608 * RS) ? 3 : 0;
+        if (e.State == 0) e.State = 0.1f;
+        e.State += 1;
+        var o8 = e.Room.Objects[8];
+
+        if (e.State2 == 0 && Scp106 != null)
+        {
+            if (Facility.DoorFor(r.RoomDoors[0]) is { } d0) d0.Open = false;
+            if (Facility.DoorFor(r.RoomDoors[1]) is { } d1) d1.Open = false;
+            if (Scp106.State > 0)
+            {
+                // SCP-106 circles the hub (CB uses the room's x for z too).
+                float angle = (e.State / 10) % 360;
+                float y = 0.2f + 0.35f + Mathf.Sin(Mathf.DegToRad(e.State / 14f + 8 * 20f)) * 0.4f;
+                Scp106.Idle = true;
+                Scp106.Yaw = angle;
+                float a = Mathf.DegToRad(angle + 90f);
+                float rad = 6.0f - Mathf.Sin(Mathf.DegToRad(e.State / 10f));
+                Scp106.B = new Vector3(r.X + Mathf.Cos(a) * rad, y, r.X + Mathf.Sin(a) * rad);
+                Scp106.AnimateExt(55, 104, 0.5f);
+                Scp106.Yaw = angle + 90;
+                if (e.State > 65 * 70 && Rand(800) == 1)
+                {
+                    Sfx.Play2D(this, "SFX\\Horror\\Horror8.ogg");
+                    Scp106.State = -0.1f; Scp106.Idle = false;
+                    e.State = 601;
+                }
+            }
+        }
+        if (Scp106 != null && Scp106.GlobalPosition.DistanceTo(Player.GlobalPosition) / K < 0.3f) { Scp106.Idle = false; Scp106.State = -10; }
+
+        if (e.State2 == 1)
+        {
+            // Moving pillars (Objects 9/10) in the throne area.
+            if (Facility.PdPillar9 is { } p9)
+            {
+                p9.Position = Units.FromBlitz(o8.X + 3384 * RS + Mathf.Cos(Mathf.DegToRad(e.State * 0.8f)) * 5, 0, o8.Z + Mathf.Sin(Mathf.DegToRad(e.State * 1.6f)) * 4);
+                p9.Rotation = new Vector3(0, Mathf.DegToRad(e.State * 2), 0);
+            }
+            if (Facility.PdPillar10 is { } p10)
+            {
+                p10.Position = Units.FromBlitz(o8.X + Mathf.Sin(Mathf.DegToRad(e.State * 1.6f)) * 4, 0, o8.Z + 3384 * RS + Mathf.Cos(Mathf.DegToRad(e.State * 0.8f)) * 5);
+                p10.Rotation = new Vector3(0, Mathf.DegToRad(e.State * 2), 0);
+            }
+            if (e.State3 == 1 || e.State3 == 2)
+            {
+                if (p.Y < 5.0f) e.State3 = 0; // the "trick room" (its door scare isn't ported)
+            }
+            else if (p.Y > 6.0f)
+            {
+                // The trench (the plane isn't ported): falling back below 8.5 drops you in the exit room.
+                if (Audio != null) Audio.EventMusic = 15;
+                if (p.Y < 8.5f)
+                {
+                    e.State2 = 1;
+                    Player.BlinkTimer = -10;
+                    PutPlayer(o8.X - 400 * RS, -304 * RS, o8.Z);
+                }
+            }
+            else
+            {
+                e.State3 = 0;
+                foreach (var pillar in new[] { Facility.PdPillar9, Facility.PdPillar10 })
+                {
+                    if (pillar == null) continue;
+                    var pb = B(pillar.GlobalPosition);
+                    float dist = new Vector2(p.X - pb.X, p.Z - pb.Z).Length();
+                    if (dist < 100 * RS && Player.KillTimer >= 0)
+                    {
+                        Sfx.Play2D(this, "SFX\\Room\\PocketDimension\\Impact.ogg");
+                        Player.Kill("In addition to the decomposed appearance typical of SCP-106's victims, the body exhibits injuries that have not been observed before: massive skull fracture, three broken ribs, fractured shoulder and multiple heavy lacerations.");
+                    }
+                }
+                if (p.Y < -180 * RS)
+                {
+                    float temp = new Vector2(p.X - (o8.X + 1024 * RS), p.Z - o8.Z).Length();
+                    if (temp < 640 * RS)
+                    {
+                        Player.CurrSpeed = Units.CurveValue(0, Player.CurrSpeed, Mathf.Max(temp * 10, 1));
+                        if (temp < 130 * RS && Facility.FindRoom("room2shaft") is { } shaft && shaft.Objects.TryGetValue(0, out var exit))
+                        {
+                            Sfx.Play2D(this, "SFX\\Room\\PocketDimension\\Exit.ogg");
+                            LeavePd(e, shaft, new Vector3(exit.X, exit.Y, exit.Z), 10000);
+                            return false;
+                        }
+                    }
+                }
+            }
+            if (p.Y < -1600 * RS)
+            {
+                if (p.DistanceTo(new Vector3(o8.X, o8.Y, o8.Z)) > 4750 * RS && Facility.FindRoom("room106") is { } r106 && r106.Objects.TryGetValue(10, out var ex))
+                    LeavePd(e, r106, new Vector3(ex.X, ex.Y, ex.Z), 10000);
+                else if (Player.KillTimer >= 0)
+                {
+                    Sfx.Play2D(this, "SFX\\Horror\\Horror8.ogg");
+                    Player.Kill("In addition to the decomposed appearance typical of the victims of SCP-106, the subject seems to have suffered multiple heavy fractures to both of his legs.");
+                }
+            }
+        }
+        else if (e.State2 == 0)
+        {
+            float dist = PB.DistanceTo(new Vector3(r.X, r.Y, r.Z));
+            if (dist > 1700 * RS)
+            {
+                Player.BlinkTimer = -10;
+                switch (Rand(25))
+                {
+                    case 1: case 2: case 3: case 4:
+                        {
+                            Sfx.Play2D(this, "SFX\\SCP\\106\\Laugh.ogg");
+                            // through the centre to the far side
+                            var dir = new Vector3(r.X - p.X, 0, r.Z - p.Z).Normalized();
+                            var np = p + dir * dist * 1.9f;
+                            PutPlayer(np.X, p.Y, np.Z);
+                            break;
+                        }
+                    case 5: case 6: case 7: case 8: case 9: case 10:
+                        e.State2 = 1;
+                        Sfx.Play2D(this, "SFX\\SCP\\106\\Laugh.ogg");
+                        PutPlayer(o8.X, 0.5f, o8.Z);
+                        break;
+                    case 11: case 12:
+                        PutPlayer(r.X, 0.5f, r.Z);
+                        break;
+                    case 13: case 14: case 15:
+                        e.State2 = 1;
+                        PutPlayer(o8.X - 400 * RS, -304 * RS, o8.Z);
+                        break;
+                    case 16: case 17: case 18: case 19:
+                        if (Facility.FindRoom("tunnel") is { } tun) { LeavePd(e, tun, new Vector3(tun.X, 0, tun.Z), 250); return false; }
+                        break;
+                    case 20: case 21: case 22:
+                        {
+                            var o12 = r.Objects[12];
+                            PutPlayer(o12.X, 0.6f, o12.Z);
+                            e.State2 = 15;
+                            break;
+                        }
+                    case 23: case 24: case 25:
+                        e.State2 = 1; e.State3 = 1;
+                        Sfx.Play2D(this, "SFX\\SCP\\106\\Laugh.ogg");
+                        PutPlayer(o8.X, 2288 * RS, o8.Z);
+                        break;
+                }
+            }
+        }
+        else
+        {
+            // Pillar room: SCP-106 watches from a pillar top, hopping closer while you blink.
+            if (Scp106 != null)
+            {
+                if (e.State2 > 12)
+                {
+                    var spot = r.Objects[(int)e.State2];
+                    Scp106.Idle = true;
+                    Scp106.B = new Vector3(spot.X, 0.27f, spot.Z);
+                    Scp106.Yaw = Mathf.RadToDeg(Mathf.Atan2(-(p.X - spot.X), p.Z - spot.Z)) + Mathf.Sin(Time.GetTicksMsec() / 20f * Mathf.Pi / 180f) * 6f;
+                    if (Rand(750) == 1) { Player.BlinkTimer = -10; e.State2 -= 1; Sfx.Play2D(this, "SFX\\Horror\\Horror8.ogg"); }
+                    if (e.State2 == 12)
+                    {
+                        Player.CameraShake = 1.0f;
+                        var s12 = r.Objects[12];
+                        Scp106.B = new Vector3(s12.X, -1.0f, s12.Z);
+                        Scp106.State = -10; Scp106.Idle = false;
+                    }
+                }
+                else { Scp106.State = -10; Scp106.Idle = false; }
+            }
+            if (p.Y < -1600 * RS)
+            {
+                var o16 = r.Objects[16];
+                if (new Vector2(o16.X - p.X, o16.Z - p.Z).Length() < 144 * RS)
+                {
+                    PutPlayer(r.X, 0.5f, r.Z);
+                    e.State2 = 0;
+                }
+                else if (Player.KillTimer >= 0)
+                {
+                    Sfx.Play2D(this, "SFX\\Horror\\Horror8.ogg");
+                    Player.Kill("In addition to the decomposed appearance typical of the victims of SCP-106, the subject seems to have suffered multiple heavy fractures to both of his legs.");
+                }
+            }
         }
         return false;
     }
