@@ -1,51 +1,71 @@
 using Godot;
 using ScpcbD.Core;
+using ScpcbD.World;
 
 namespace ScpcbD.Player;
 
 /// <summary>
-/// First-person controller tuned to CB's MovePlayer (Main.bb): walk 0.015 Blitz units per
-/// tick at 70 ticks/s, sprint x2.5, crouch halves speed and lowers the eye 0.3 units, and
-/// speed eases with CurveValue(.., 20). Collider is CB's ellipsoid (r 0.15, half-height 0.30)
-/// as a capsule. Press N to toggle noclip flying.
-///
-/// This is a local test controller. For multiplayer it becomes the client input side of a
-/// server-authoritative player simulation.
+/// First-person player ported from CB's MovePlayer, MouseLook and the blink block of the main
+/// loop (Main.bb). All rates are per 70 Hz tick in Blitz units, as in CB:
+///  - walk 0.018/tick, sprint x2.5 while stamina lasts (-0.4/tick, -20 when emptied),
+///    crouch is a toggle that divides speed by (1 + CrouchState); speed eases with
+///    CurveValue(.., 20) and stops at once when no key is held
+///  - gravity DropSpeed -0.006/tick^2 (capped at -2), landing hard plays a step
+///  - head bob from Shake (+7 * min(sprint,1.5) per tick), footstep on every half cycle
+///  - blinking: BlinkTimer counts down from BLINKFREQ (Rnd(455,665), normal difficulty) by 0.6
+///    a tick, the eyes stay shut from 0 to -20; Space blinks, holding it keeps them shut
+/// The collider is CB's ellipsoid (r 0.15, half-height 0.30) as a capsule.
+/// For multiplayer this becomes the client side of a server-run player simulation.
 /// </summary>
 public partial class PlayerController : CharacterBody3D
 {
-    const float WalkSpeed = 0.015f * Units.TickRate * Units.BlitzToMeters; // m/s
-    const float SprintMul = 2.5f;
-    const float EyeHeight = 0.6f * Units.BlitzToMeters;   // above collider centre
-    const float CrouchDrop = 0.3f * Units.BlitzToMeters;
-    const float Gravity = 9.8f;
+    const float K = Units.BlitzToMeters;
 
     public Camera3D Camera { get; private set; } = null!;
     public bool Noclip;
 
+    // CB player state
+    public float Stamina = 100f, StaminaEffect = 1f;
+    public float BlinkTimer, BlinkFreq, BlinkEffect = 1f, EyeIrritation;
+    public bool Crouch;
+    public float CrouchState, CurrSpeed, Shake, DropSpeed, Injuries, Bloodloss;
+    public float CameraShake;
+    /// <summary>Darkness of the screen overlay this tick (CB darkA): blinking etc.</summary>
+    public float DarkA { get; private set; }
+    /// <summary>How loud the player is (NPC hearing), decays each tick.</summary>
+    public float PlayerSoundVolume;
+    public bool Playable = true;
+
     CollisionShape3D _collider = null!;
-    float _yaw, _pitch, _currSpeed, _crouch;
-    Vector3 _moveDir;
+    float _yaw, _pitch;
+    AudioStreamPlayer? _breath;
+    static readonly System.Random Rng = new();
+    static float Rnd(float a, float b) => a + (float)Rng.NextDouble() * (b - a);
+    static int Rand(int a, int b) => Rng.Next(a, b + 1);
 
     public override void _Ready()
     {
-        var shape = new CapsuleShape3D { Radius = 0.15f * Units.BlitzToMeters, Height = 0.6f * Units.BlitzToMeters };
+        var shape = new CapsuleShape3D { Radius = 0.15f * K, Height = 0.6f * K };
         _collider = new CollisionShape3D { Shape = shape };
         AddChild(_collider);
         CollisionLayer = 4; // players; rooms/props/doors are layer 1, button picks layer 2
         CollisionMask = 1;
-        Camera = new Camera3D { Position = new Vector3(0, EyeHeight, 0), Near = 0.02f, Far = 120f, Fov = 74f, Current = true };
+        Camera = new Camera3D { Position = new Vector3(0, 0.6f * K, 0), Near = 0.02f, Far = 120f, Fov = 74f, Current = true };
         AddChild(Camera);
         FloorMaxAngle = Mathf.DegToRad(55);
-        FloorSnapLength = 0.3f;
+        FloorSnapLength = 0.1f;
+        BlinkFreq = Rnd(455, 665);
+        BlinkTimer = BlinkFreq;
     }
 
     public void Teleport(Vector3 feet, float yaw = 0)
     {
-        GlobalPosition = feet + new Vector3(0, 0.3f * Units.BlitzToMeters + 0.05f, 0);
-        _yaw = yaw; _pitch = 0; Velocity = Vector3.Zero;
-        ApplyLook();
+        GlobalPosition = feet + new Vector3(0, 0.3f * K + 0.05f, 0);
+        _yaw = yaw; _pitch = 0; Velocity = Vector3.Zero; DropSpeed = 0;
+        ApplyLook(0);
     }
+
+    public void SetPitch(float radians) { _pitch = Mathf.Clamp(radians, -1.5f, 1.5f); ApplyLook(0); }
 
     public override void _UnhandledInput(InputEvent e)
     {
@@ -56,51 +76,147 @@ public partial class PlayerController : CharacterBody3D
         else if (e is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured)
         {
             _yaw -= mm.Relative.X * 0.003f;
-            _pitch = Mathf.Clamp(_pitch - mm.Relative.Y * 0.003f, -1.5f, 1.5f);
-            ApplyLook();
+            // CB limits pitch to +-70 degrees
+            _pitch = Mathf.Clamp(_pitch - mm.Relative.Y * 0.003f, Mathf.DegToRad(-70), Mathf.DegToRad(70));
         }
         else if (e.IsActionPressed("noclip"))
         {
             Noclip = !Noclip;
             _collider.Disabled = Noclip;
         }
+        else if (e.IsActionPressed("crouch") && Playable) Crouch = !Crouch; // KeyHit(KEY_CROUCH)
+        else if (e.IsActionPressed("blink") && Playable) BlinkTimer = 0;   // KeyHit(KEY_BLINK)
     }
 
-    public void SetPitch(float radians) { _pitch = Mathf.Clamp(radians, -1.5f, 1.5f); ApplyLook(); }
-
-    void ApplyLook()
+    void ApplyLook(float rollDeg)
     {
         Rotation = new Vector3(0, _yaw, 0);
-        Camera.Rotation = new Vector3(_pitch, 0, 0);
+        float shakeP = CameraShake > 0 ? Mathf.DegToRad(Rnd(-CameraShake, CameraShake)) : 0;
+        float shakeY = CameraShake > 0 ? Mathf.DegToRad(Rnd(-CameraShake, CameraShake)) : 0;
+        Camera.Rotation = new Vector3(_pitch + shakeP, shakeY, Mathf.DegToRad(-rollDeg));
     }
 
     public override void _PhysicsProcess(double delta)
     {
-        float dt = (float)delta;
-        var input = Input.GetVector("move_left", "move_right", "move_forward", "move_back");
-        bool sprint = Input.IsActionPressed("sprint");
-        bool crouch = Input.IsActionPressed("crouch");
+        const float fps = 1f; // FPSfactor at 70 ticks/s
+        bool sprintKey = Input.IsActionPressed("sprint");
+        var input = Playable ? Input.GetVector("move_left", "move_right", "move_forward", "move_back") : Vector2.Zero;
+        bool moving = input != Vector2.Zero;
 
-        _crouch = Units.CurveValue(crouch ? 1f : 0f, _crouch, 10f);
-        Camera.Position = new Vector3(0, EyeHeight - _crouch * CrouchDrop, 0);
+        // ---- stamina
+        Stamina = Mathf.Min(Stamina + 0.15f * fps * (CurrSpeed > 0 ? 1f / 1.25f : 1.25f), 100f);
+        if (sprintKey) UpdateBreath();
 
-        float target = input == Vector2.Zero ? 0 : WalkSpeed * (sprint && !crouch ? SprintMul : 1f) / (1f + _crouch);
-        if (Noclip) target *= 3f;
-        _currSpeed = Units.CurveValue(target, _currSpeed, 20f);
+        // ---- crouch
+        float crouchTarget = Crouch ? 1f : 0f;
+        CrouchState = Mathf.Abs(CrouchState - crouchTarget) < 0.001f ? crouchTarget : Units.CurveValue(crouchTarget, CrouchState, 10f);
 
-        var basis = Noclip ? Camera.GlobalBasis : GlobalBasis;
-        if (input != Vector2.Zero)
+        float sprint = 1f, speed = 0.018f;
+        if (!Noclip && moving)
         {
-            var dir = basis * new Vector3(input.X, 0, input.Y);
-            if (!Noclip) dir.Y = 0;
-            _moveDir = dir.Normalized();
+            if (!Crouch && sprintKey && Stamina > 0f)
+            {
+                sprint = 2.5f;
+                Stamina -= fps * 0.4f * StaminaEffect;
+                if (Stamina <= 0) Stamina = -20f;
+            }
+            float prev = Shake % 360;
+            Shake = (Shake + fps * Mathf.Min(sprint, 1.5f) * 7) % 720;
+            if (prev < 180 && Shake % 360 >= 180) Footstep(sprint);
+        }
+        else if (Noclip)
+        {
+            if (sprintKey) sprint = 2.5f;
+            else if (Input.IsActionPressed("crouch")) sprint = 0.5f;
         }
 
-        var v = _moveDir * _currSpeed;
-        if (Noclip) { Velocity = v; GlobalPosition += v * dt; return; }
+        float temp2 = speed * sprint / (1f + CrouchState);
 
-        v.Y = IsOnFloor() ? -0.1f : Velocity.Y - Gravity * dt;
-        Velocity = v;
-        MoveAndSlide();
+        if (Noclip)
+        {
+            Shake = 0; CurrSpeed = 0; CrouchState = 0; Crouch = false;
+            var dir = Camera.GlobalBasis * new Vector3(input.X, 0, input.Y);
+            if (moving) GlobalPosition += dir.Normalized() * temp2 * 3f * 70f * K * (float)delta;
+            Velocity = Vector3.Zero;
+        }
+        else
+        {
+            temp2 /= Mathf.Max((Injuries + 3f) / 3f, 1f);
+            if (Injuries > 0.5f) temp2 *= Mathf.Min(Mathf.Sin(Mathf.DegToRad(Shake / 2)) + 1.2f, 1f);
+            CurrSpeed = moving ? Units.CurveValue(temp2, CurrSpeed, 20f) : Mathf.Max(Units.CurveValue(0f, CurrSpeed - 0.1f, 1f), 0f);
+
+            var wish = moving ? (GlobalBasis * new Vector3(input.X, 0, input.Y)).Normalized() : Vector3.Zero;
+            var v = wish * CurrSpeed * 70f * K;
+            v.Y = DropSpeed * 70f * K;
+            Velocity = v;
+            MoveAndSlide();
+            if (IsOnFloor())
+            {
+                if (DropSpeed < -0.07f) { Footstep(1f); PlayerSoundVolume = Mathf.Max(3f, PlayerSoundVolume); }
+                DropSpeed = 0;
+            }
+            else DropSpeed = Mathf.Clamp(DropSpeed - 0.006f * fps, -2f, 0f);
+        }
+
+        // ---- blinking (KeyDown keeps the eyes shut)
+        if (Playable && Input.IsActionPressed("blink") && BlinkTimer < -10) BlinkTimer = -10;
+        UpdateBlink(fps);
+
+        PlayerSoundVolume = Units.CurveValue(0f, PlayerSoundVolume, 5f);
+        CameraShake = Mathf.Max(CameraShake - fps / 10f, 0);
+
+        // ---- camera: MouseLook's bob (up) and injury roll
+        float up = Mathf.Sin(Mathf.DegToRad(Shake)) / (20f + CrouchState * 20f) * 0.6f;
+        float roll = Mathf.Clamp(Mathf.Sin(Mathf.DegToRad(Shake / 2)) * 2.5f * Mathf.Min(Injuries + 0.25f, 3f), -8f, 8f);
+        Camera.Position = new Vector3(0, (up + 0.6f - CrouchState * 0.3f) * K, 0);
+        ApplyLook(roll);
+    }
+
+    void UpdateBlink(float fps)
+    {
+        float dark = 0f;
+        if (BlinkTimer < 0)
+        {
+            if (BlinkTimer > -5) dark = Mathf.Max(dark, Mathf.Sin(Mathf.DegToRad(Mathf.Abs(BlinkTimer * 18f))));
+            else if (BlinkTimer > -15) dark = 1f;
+            else dark = Mathf.Max(dark, Mathf.Abs(Mathf.Sin(Mathf.DegToRad(BlinkTimer * 18f))));
+            if (BlinkTimer <= -20)
+            {
+                BlinkFreq = Rnd(455, 665); // NORMAL difficulty
+                BlinkTimer = BlinkFreq;
+            }
+            BlinkTimer -= fps;
+        }
+        else
+        {
+            BlinkTimer -= fps * 0.6f * BlinkEffect;
+            if (EyeIrritation > 0) BlinkTimer -= Mathf.Min(EyeIrritation / 100f + 1f, 4f) * fps;
+        }
+        EyeIrritation = Mathf.Max(0, EyeIrritation - fps);
+        DarkA = dark;
+    }
+
+    /// <summary>True while the eyes are shut (what SCP-173 and friends check).</summary>
+    public bool EyesClosed => BlinkTimer < -3 && BlinkTimer > -20;
+
+    void Footstep(float sprint)
+    {
+        // GetStepSound picks metal/normal from the floor texture (materials.ini); normal for now.
+        string path = sprint == 1f ? $"SFX\\Step\\Step{Rand(0, 7) + 1}.ogg" : $"SFX\\Step\\Run{Rand(0, 7) + 1}.ogg";
+        PlayerSoundVolume = Mathf.Max(sprint == 1f ? 4f : 2.5f - (Crouch ? 0.6f : 0f), PlayerSoundVolume);
+        Sfx.Play2D(this, path, 1f - (Crouch ? 0.6f : 0f));
+    }
+
+    void UpdateBreath()
+    {
+        bool idle = _breath == null || !IsInstanceValid(_breath) || !_breath.Playing;
+        if (Stamina < 5)
+        {
+            if (idle) _breath = Sfx.Play2D(this, "SFX\\Character\\D9341\\breath0.ogg");
+        }
+        else if (Stamina < 50 && idle)
+        {
+            _breath = Sfx.Play2D(this, $"SFX\\Character\\D9341\\breath{Rand(1, 3)}.ogg", Mathf.Min((70f - Stamina) / 70f, 1f));
+        }
     }
 }

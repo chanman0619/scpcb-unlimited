@@ -13,9 +13,11 @@ public partial class GameHud : CanvasLayer
 {
     public Interaction Interaction = null!;
     public Inventory Inventory = null!;
+    public PlayerController Player = null!;
     public Camera3D Camera = null!;
 
     Label _msg = null!, _msgShadow = null!;
+    ColorRect _dark = null!;
     TextureRect _hand = null!, _hand2 = null!;
 
     public override void _Ready()
@@ -23,6 +25,12 @@ public partial class GameHud : CanvasLayer
         Font? font = null;
         var fontPath = GamePaths.Resolve("GFX\\font\\cour\\Courier New.ttf");
         if (System.IO.File.Exists(fontPath)) { var ff = new FontFile(); ff.LoadDynamicFont(fontPath); font = ff; }
+
+        // Blink darkness first so everything else draws over it (CB's Dark sprite sits in front of the camera).
+        _dark = new ColorRect { Color = new Color(0, 0, 0, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
+        _dark.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        AddChild(_dark);
+        AddChild(new StatusBars { Name = "Bars", Hud = this });
 
         _msgShadow = MakeLabel(font, Colors.Black);
         _msg = MakeLabel(font, Colors.White);
@@ -50,6 +58,7 @@ public partial class GameHud : CanvasLayer
     public override void _Process(double delta)
     {
         var screen = GetViewport().GetVisibleRect().Size;
+        _dark.Color = new Color(0, 0, 0, Player.DarkA);
 
         float a = Mathf.Min(Messages.Timer / 2f, 255f) / 255f;
         _msg.Visible = _msgShadow.Visible = Messages.Timer > 0;
@@ -67,6 +76,53 @@ public partial class GameHud : CanvasLayer
         bool gui = !Inventory.InvOpen && !GetTree().Paused; // no hand icons in the inventory or keypad
         PlaceHand(_hand, gui ? Interaction.ClosestButton : null, screen);
         PlaceHand(_hand2, gui ? Inventory.ClosestItem : null, screen);
+    }
+
+    /// <summary>CB's HUD bars (DrawGUI, HUDenabled): blink meter at (80, H-95) and stamina at
+    /// (80, H-55), 204x20 white outlines filled with 10px meter tiles, icons in 30x30 boxes.</summary>
+    partial class StatusBars : Control
+    {
+        public GameHud Hud = null!;
+        Texture2D? _blinkMeter, _staminaMeter, _blinkIcon, _sprintIcon, _crouchIcon;
+
+        public override void _Ready()
+        {
+            SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+            MouseFilter = MouseFilterEnum.Ignore;
+            Texture2D? L(string p) => TextureCache.LoadMasked(GamePaths.Resolve(p));
+            _blinkMeter = L("GFX\\blinkmeter.jpg"); _staminaMeter = L("GFX\\staminameter.jpg");
+            _blinkIcon = L("GFX\\blinkicon.png"); _sprintIcon = L("GFX\\sprinticon.png"); _crouchIcon = L("GFX\\sneakicon.png");
+        }
+
+        public override void _Process(double delta) => QueueRedraw();
+
+        public override void _Draw()
+        {
+            var p = Hud.Player;
+            var screen = GetViewportRect().Size;
+            const int width = 204, height = 20;
+            float x = 80, y = screen.Y - 95;
+            Bar(x, y, width, height, (int)((width - 2) * (p.BlinkTimer / p.BlinkFreq) / 10), _blinkMeter);
+            IconBox(x, y, _blinkIcon, p.EyeIrritation > 0);
+            y = screen.Y - 55;
+            Bar(x, y, width, height, (int)((width - 2) * (p.Stamina / 100f) / 10), _staminaMeter);
+            IconBox(x, y, p.Crouch ? _crouchIcon : _sprintIcon, false);
+        }
+
+        void Bar(float x, float y, int w, int h, int tiles, Texture2D? tile)
+        {
+            DrawRect(new Rect2(x, y, w, h), Colors.White, false, 1);
+            if (tile == null) return;
+            for (int i = 1; i <= tiles; i++) DrawTexture(tile, new Vector2(x + 3 + 10 * (i - 1), y + 3));
+        }
+
+        void IconBox(float x, float y, Texture2D? icon, bool irritated)
+        {
+            if (irritated) DrawRect(new Rect2(x - 53, y - 3, 36, 36), Color.Color8(200, 0, 0));
+            DrawRect(new Rect2(x - 50, y, 30, 30), Colors.Black);
+            DrawRect(new Rect2(x - 51, y - 1, 32, 32), Colors.White, false, 1);
+            if (icon != null) DrawTexture(icon, new Vector2(x - 50, y));
+        }
     }
 
     void PlaceHand(TextureRect hand, Node3D? target, Vector2 screen)

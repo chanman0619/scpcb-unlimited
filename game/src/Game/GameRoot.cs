@@ -61,7 +61,7 @@ public partial class GameRoot : Node3D
         AddChild(_inventory);
         _interaction = new Interaction { Name = "Interaction", Player = _player, Facility = _facility, Inventory = _inventory, ProcessMode = ProcessModeEnum.Pausable };
         AddChild(_interaction);
-        var hud = new GameHud { Name = "Hud", Interaction = _interaction, Inventory = _inventory, Camera = _player.Camera, ProcessMode = ProcessModeEnum.Always };
+        var hud = new GameHud { Name = "Hud", Interaction = _interaction, Inventory = _inventory, Player = _player, Camera = _player.Camera, ProcessMode = ProcessModeEnum.Always };
         AddChild(hud);
         hud.AddChild(new InventoryUi { Name = "InventoryUi", Inv = _inventory });
         _keypad = new KeypadUi { Name = "KeypadUi", Player = _player, Inv = _inventory };
@@ -84,7 +84,7 @@ public partial class GameRoot : Node3D
         layer.AddChild(_hud);
         AddChild(layer);
         _hudBase = $"seed: {seed}   {_facility.Layout.Rooms.Count} rooms, {_facility.Layout.Doors.Count} doors   spawn: {room.Template.Name}\n" +
-                   "WASD move  Shift sprint  Ctrl crouch  Click use/pick up  Tab inventory  RMB put away  N noclip  F2 debug  F3 fog";
+                   "WASD move  Shift sprint  Ctrl crouch  Space blink  Click use/pick up  Tab inventory  RMB put away  N noclip  F2 debug  F3 fog";
         if (_topdown) CallDeferred(nameof(SetupTopdown));
     }
 
