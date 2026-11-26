@@ -39,6 +39,7 @@ public partial class GameRoot : Node3D
             else if (a == "--waypoints") _waypointTest = true;
             else if (a == "--pd") _pdTest = 1;
             else if (a == "--pdwalk") _pdTest = 2;
+            else if (a == "--096near") _096near = true;
             else if (a.StartsWith("--pdarea=")) { _pdArea = a[9..]; _pdTest = 1; }
             else if (a == "--173near") _173near = true;
             else if (a.StartsWith("--blinkat=")) _blinkAt = int.Parse(a[10..]);
@@ -148,6 +149,7 @@ public partial class GameRoot : Node3D
     bool _no106, _106now, _waypointTest;
     int _pdTest;
     string? _pdArea;
+    bool _096near;
 
     /// <summary>MoveToPocketDimension (NPCs.bb).</summary>
     void MoveToPocketDimension()
@@ -428,6 +430,17 @@ public partial class GameRoot : Node3D
             }
         }
         if (_pdTest > 0 && _frames == 10) MoveToPocketDimension();
+        if (_096near && _frames % 200 == 0 && _events.Scp096 != null) GD.Print($"096 t={_frames}: state {_events.Scp096.State} frame {_events.Scp096.Frame:0} dist {_events.Scp096.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.0} killTimer {_player.KillTimer:0}");
+        if (_096near && _frames == 10)
+        {
+            // test: SCP-096 sitting 2 m ahead, facing the player
+            var n96 = new ScpcbD.World.Npcs.Npc096 { Name = "SCP-096", Player = _player, Facility = _facility, ProcessMode = ProcessModeEnum.Pausable };
+            AddChild(n96);
+            var at = _player.GlobalPosition + -_player.GlobalBasis.Z.Normalized() * 2.5f;
+            n96.PlaceAt(at / Units.BlitzToMeters * new Vector3(1, 1, -1) + new Vector3(0, 0.3f, 0));
+            n96.Yaw = Mathf.RadToDeg(_player.Rotation.Y) + 180;
+            _events.Scp096 = n96;
+        }
         if (_pdArea != null && _frames == 20)
         {
             var pd = _facility.FindRoom("pocketdimension")!;

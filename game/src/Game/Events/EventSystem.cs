@@ -21,6 +21,19 @@ public partial class EventSystem : Node3D
     public Npc173? Scp173;
     public Npc106? Scp106;
     public AudioDirector? Audio;
+    /// <summary>Curr096: created by the first event that needs it.</summary>
+    public Npc096? Scp096;
+
+    Npc096 Spawn096(Vector3 b)
+    {
+        if (Scp096 == null)
+        {
+            Scp096 = new Npc096 { Name = "SCP-096", Player = Player, Facility = Facility, ProcessMode = ProcessModeEnum.Pausable };
+            GetParent().AddChild(Scp096);
+        }
+        Scp096.PlaceAt(b);
+        return Scp096;
+    }
 
     readonly List<EventInstance> _events = new();
     readonly Dictionary<EventInstance, Node3D> _visuals = new();
@@ -31,7 +44,7 @@ public partial class EventSystem : Node3D
     const float RS = 8f / 2048f, K = Units.BlitzToMeters;
 
     public static bool DebugTesla = OS.GetCmdlineUserArgs().Contains("--tesla");
-    public static readonly HashSet<string> Ported = new() { "lockroom173", "room2doors173", "testroom173", "room2offices3", "room2tesla", "pocketdimension" };
+    public static readonly HashSet<string> Ported = new() { "lockroom173", "room2doors173", "testroom173", "room2offices3", "room2tesla", "pocketdimension", "lockroom096", "096spawn" };
 
     public override void _Ready()
     {
@@ -72,6 +85,8 @@ public partial class EventSystem : Node3D
                 "room2offices3" => Room2Offices3(e),
                 "room2tesla" => Room2Tesla(e),
                 "pocketdimension" => PocketDimension(e),
+                "lockroom096" => Lockroom096(e),
+                "096spawn" => Spawn096Event(e),
                 _ => false,
             };
             if (remove) RemoveEvent(e);
@@ -140,6 +155,74 @@ public partial class EventSystem : Node3D
         }
         return false;
     }
+
+    bool Lockroom096(EventInstance e)
+    {
+        if (PlayerRoom != e.Room) return false;
+        if (Scp096 == null)
+        {
+            var n = Spawn096(new Vector3(e.Room.X, 0.3f, e.Room.Z));
+            n.Yaw = e.Room.Angle + 45;
+        }
+        return true;
+    }
+
+    /// <summary>"096spawn": puts a wandering SCP-096 in the room when the player comes near. CB only
+    /// lets it fire once the room2servers event has started (096 kills a guard there first), so
+    /// it stays dormant until that event is ported.</summary>
+    bool Spawn096Event(EventInstance e)
+    {
+        float dist = Dist(e.Room);
+        var pl = PB;
+        if (dist < 15)
+        {
+            if (e.State != 2)
+            {
+                if (Scp096 != null)
+                {
+                    var b96 = B(Scp096.GlobalPosition);
+                    if (b96.DistanceTo(pl) < 40) e.State = 2;
+                    foreach (var r in Facility.Layout.Rooms) if (r.Template.Name == "checkpoint1" && Dist(r) < 10) { e.State = 2; break; }
+                    if (Scp096.State != 5) e.State = 2;
+                    if (b96.DistanceTo(new Vector3(e.Room.X, e.Room.Y, e.Room.Z)) > b96.DistanceTo(pl)) e.State = 2;
+                }
+                // room2servers' event hasn't run (not ported): CB then keeps this one waiting.
+                if (_events.Exists(x => x.Name == "room2servers" && x.State == 0)) e.State = 2;
+                if (PlayerRoom == e.Room) e.State = 2;
+            }
+            if (e.State == 0)
+            {
+                float xs, zs;
+                string n = e.Room.Template.Name;
+                if (n is "room4pit" or "room3pit" or "room3z2" or "room4tunnels" or "room3tunnel")
+                {
+                    int place = n is "room4pit" or "room4tunnels" ? Rand(0, 3) : Rand(0, 2);
+                    (xs, zs) = place switch { 0 => (-608f, 0f), 1 => (0f, -608f), 2 => (608f, 0f), _ => (0f, 608f) };
+                }
+                else { xs = Rnd(-100, 100); zs = Rnd(-100, 100); }
+                var off = ScpcbD.Sim.Map.MapGenerator.RotY(new System.Numerics.Vector3(xs * RS, 0, zs * RS), e.Room.Angle);
+                var n96 = Spawn096(new Vector3(e.Room.X + off.X, e.Room.Y + 0.5f, e.Room.Z + off.Z));
+                n96.Yaw = YawTo(B(n96.GlobalPosition), pl) + 180;
+                n96.State = 5;
+                e.State = 1;
+            }
+            else if (e.State == 1 && Scp096 != null)
+            {
+                var b96 = B(Scp096.GlobalPosition);
+                Scp096.Yaw = YawTo(b96, pl) + 180;
+                if (b96.DistanceTo(pl) < 15 * 0.5f && InView(Scp096.GlobalPosition))
+                {
+                    Scp096.Yaw = YawTo(b96, pl) + Rnd(170, 190);
+                    e.State = 2;
+                }
+            }
+            else if (e.State == 3) e.State = 2;
+        }
+        else if (e.State == 2) e.State = Rand(-1, 1) > 0 ? 0 : 3;
+        return false;
+    }
+
+    static float YawTo(Vector3 from, Vector3 to) => Mathf.RadToDeg(Mathf.Atan2(-(to.X - from.X), to.Z - from.Z));
 
     bool Room2Offices3(EventInstance e)
     {

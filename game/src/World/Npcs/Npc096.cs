@@ -1,0 +1,333 @@
+using Godot;
+using ScpcbD.Core;
+using ScpcbD.Player;
+
+namespace ScpcbD.World.Npcs;
+
+/// <summary>
+/// SCP-096, ported from UpdateNPCs (NPCs.bb, Case NPCtype096). Per 70 Hz tick, Blitz units.
+/// States: 0 sitting and crying (936-1263; sometimes stands up into state 5), 1-3 triggered
+/// (get up, panic 18 s), 4 chase (run 907-935, attack 2-193 inside 2.8 units, kill inside 1),
+/// 5 wandering (walk 1383-1456 / idle 423-471). Seeing its face (it faces you, it is on screen,
+/// in sight, your eyes open) triggers it. While chasing unseen it follows waypoint paths and
+/// throws doors open on the way.
+/// </summary>
+public partial class Npc096 : CharacterBody3D
+{
+    const float K = Units.BlitzToMeters;
+
+    public PlayerController Player = null!;
+    public Facility Facility = null!;
+
+    public int State;
+    public float State2, State3, Speed = 0.09f, CurrSpeed, Frame, Angle, DropSpeed, PathTimer;
+    public int PathStatus, PathLocation;
+    ulong _state3Ms;
+    bool _lastSeen;
+    float _yaw;
+    readonly Waypoint?[] _path = new Waypoint?[20];
+
+    Node3D _obj = null!;
+    ModelAnimator? _anim;
+    AudioStreamPlayer3D _voice = null!;
+    AudioStreamPlayer? _chase;
+    string _voiceFile = "";
+    static readonly System.Random Rng = new();
+    static int Rand(int a, int b = 1) { if (a > b) (a, b) = (b, a); return Rng.Next(a, b + 1); }
+    static float Rnd(float a, float b) => a + (float)Rng.NextDouble() * (b - a);
+
+    public float Yaw { get => _yaw; set => _yaw = value; }
+    Vector3 B => new(GlobalPosition.X / K, GlobalPosition.Y / K, -GlobalPosition.Z / K);
+    Vector3 PB => new(Player.GlobalPosition.X / K, Player.GlobalPosition.Y / K, -Player.GlobalPosition.Z / K);
+    public void PlaceAt(Vector3 b) { GlobalPosition = new Vector3(b.X, b.Y, -b.Z) * K; Velocity = Vector3.Zero; DropSpeed = 0; }
+
+    public override void _Ready()
+    {
+        AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = 0.26f * K } });
+        CollisionLayer = 8; CollisionMask = 1 | DoorNode.DoorLayer;
+        FloorMaxAngle = Mathf.DegToRad(60);
+        var path = GamePaths.Resolve("GFX\\npcs\\scp096.b3d");
+        _obj = ModelBuilder.Instantiate(path) ?? new Node3D();
+        _obj.Scale = Vector3.One * (0.6f / 3.0f) * K; // NPCs.ini scale / 3
+        _obj.Position = new Vector3(0, -0.03f * K, 0);
+        AddChild(_obj);
+        if (ModelBuilder.GetData(path) is { } md) _anim = ModelAnimator.For(_obj, md);
+        _voice = new AudioStreamPlayer3D { AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled };
+        AddChild(_voice);
+        SetFrame(936);
+    }
+
+    void SetFrame(float f) { Frame = f; _anim?.SetFrame(f); }
+
+    void Animate(float start, float quit, float speed, bool loop = true)
+    {
+        float t = Mathf.Max(Mathf.Min(Frame + speed, quit), start);
+        if (loop && t >= quit) t = start;
+        SetFrame(t);
+    }
+
+    /// <summary>StreamSound + UpdateStreamSoundOrigin: a looping voice that fades linearly to its range.</summary>
+    void Voice(string file, float range, float dist)
+    {
+        if (_voiceFile != file)
+        {
+            _voiceFile = file;
+            _voice.Stop();
+            var s = file == "" ? null : Sfx.Get(file);
+            if (s is AudioStreamOggVorbis o) { o = (AudioStreamOggVorbis)o.Duplicate(); o.Loop = true; s = o; }
+            _voice.Stream = s;
+            if (s != null) _voice.Play();
+        }
+        if (_voice.Playing) _voice.VolumeDb = Mathf.LinearToDb(Mathf.Max(1f - dist / range, 0.0001f));
+    }
+
+    static float YawTo(Vector3 from, Vector3 to) => Mathf.RadToDeg(Mathf.Atan2(-(to.X - from.X), to.Z - from.Z));
+    static float CurveAngle(float target, float old, float smooth) => old + (Mathf.Wrap(target - old + 180f, 0f, 360f) - 180f) / smooth;
+
+    bool Visible(Vector3 a, Vector3 b)
+    {
+        var q = PhysicsRayQueryParameters3D.Create(new Vector3(a.X, a.Y, -a.Z) * K, new Vector3(b.X, b.Y, -b.Z) * K, 1 | DoorNode.DoorLayer);
+        return GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
+    }
+
+    /// <summary>Its face is seen: it faces the player within +-limit degrees, the point is on
+    /// screen, there is a line of sight, and the player's eyes are open.</summary>
+    bool FaceSeen(float limit, Vector3 projectPointB)
+    {
+        float delta = Mathf.Wrap(YawTo(B, PB) - _yaw, 0f, 360f);
+        if (!(delta < limit || delta > 360 - limit)) return false;
+        var cam = Player.Camera;
+        var g = new Vector3(projectPointB.X, projectPointB.Y, -projectPointB.Z) * K;
+        if (cam.IsPositionBehind(g)) return false;
+        var sp = cam.UnprojectPosition(g);
+        var vs = GetViewport().GetVisibleRect().Size;
+        if (sp.X <= 0 || sp.X >= vs.X || sp.Y <= 0 || sp.Y >= vs.Y) return false;
+        if (!Visible(PB, B)) return false;
+        float bt = Player.BlinkTimer;
+        return bt < -16 || bt > -6;
+    }
+
+    void Trigger(int newState, float frame)
+    {
+        Sfx.Play2D(this, "SFX\\SCP\\096\\Triggered.ogg");
+        Voice("", 1, 0);
+        if (frame >= 0) SetFrame(frame);
+        State = newState;
+        State3 = 0;
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        const float fps = 1f;
+        var me = B; var pl = PB;
+        float dist = me.DistanceTo(pl);
+        float move = 0;
+
+        switch (State)
+        {
+            case 0:
+                if (dist < 8)
+                {
+                    Voice("SFX\\Music\\096.ogg", 8, dist);
+                    if (State3 == -1)
+                    {
+                        Animate(936, 1263, 0.1f, false);
+                        if (Frame >= 1262.9f) { State = 5; State3 = 0; SetFrame(312); }
+                    }
+                    else
+                    {
+                        Animate(936, 1263, 0.1f);
+                        if (State3 < 70 * 6) State3 += fps;
+                        else State3 = Rand(1, 5) == 1 ? -1 : 70 * Rand(0, 3);
+                    }
+                    if (FaceSeen(90, me + new Vector3(0, 0.25f, 0))) { Trigger(1, 194); }
+                }
+                break;
+
+            case 1: case 2: case 3:
+                Voice("SFX\\Music\\096Angered.ogg", 10, dist);
+                if (State == 1)
+                {
+                    if (Frame < 312) { Animate(193, 311, 0.3f, false); if (Frame > 310.9f) { State = 2; SetFrame(737); } }
+                    else if (Frame <= 422) { Animate(312, 422, 0.3f, false); if (Frame > 421.9f) SetFrame(677); }
+                    else { Animate(677, 736, 0.3f, false); if (Frame > 735.9f) { State = 2; SetFrame(737); } }
+                }
+                else if (State == 2)
+                {
+                    Animate(737, 822, 0.3f, false);
+                    if (Frame >= 822) { State = 3; State2 = 0; }
+                }
+                else
+                {
+                    State2 += fps;
+                    if (State2 > 70 * 18)
+                    {
+                        Animate(823, 847, Speed * 8, false);
+                        if (Frame > 846.9f) { State = 4; Voice("", 1, 0); }
+                    }
+                    else Animate(737, 822, 0.3f);
+                }
+                break;
+
+            case 4:
+                Voice("SFX\\SCP\\096\\Scream.ogg", 7.5f, dist);
+                if (_chase == null)
+                {
+                    _chase = new AudioStreamPlayer();
+                    if (Sfx.Get("SFX\\Music\\096Chase.ogg") is AudioStreamOggVorbis cs) { cs = (AudioStreamOggVorbis)cs.Duplicate(); cs.Loop = true; _chase.Stream = cs; }
+                    AddChild(_chase);
+                    _chase.Play();
+                }
+                _chase.VolumeDb = Mathf.LinearToDb(Mathf.Clamp(8f - dist, 0.6f, 1f));
+                if (Player.KillTimer >= 0)
+                {
+                    if (Time.GetTicksMsec() > _state3Ms)
+                    {
+                        _lastSeen = Visible(pl, me);
+                        _state3Ms = Time.GetTicksMsec() + 3000;
+                    }
+                    if (_lastSeen)
+                    {
+                        PathTimer = Mathf.Max(70 * 3, PathTimer);
+                        PathStatus = 0;
+                        if (dist < 2.8f || Frame < 150)
+                        {
+                            if (Frame > 193) SetFrame(2);
+                            Animate(2, 193, 0.7f);
+                            if (dist > 1.0f) CurrSpeed = Units.CurveValue(Speed * 2.0f, CurrSpeed, 15);
+                            else
+                            {
+                                CurrSpeed = 0;
+                                Sfx.Play2D(this, "SFX\\Character\\D9341\\Damage5.ogg");
+                                Player.CameraShake = 30;
+                                Player.Kill("A large amount of blood found in [DATA REDACTED]. DNA indentified as Subject D-9341. Most likely [DATA REDACTED] by SCP-096.");
+                            }
+                            _yaw = YawTo(me, pl);
+                        }
+                        else
+                        {
+                            _yaw = CurveAngle(YawTo(me, pl), _yaw, 5);
+                            if (Frame > 847) CurrSpeed = Units.CurveValue(Speed, CurrSpeed, 20);
+                            if (Frame < 906) Animate(737, 906, Speed * 8, false);
+                            else Animate(907, 935, CurrSpeed * 8);
+                        }
+                        move = CurrSpeed * fps;
+                    }
+                    else if (PathStatus == 1)
+                    {
+                        if (_path[PathLocation] == null)
+                        {
+                            if (PathLocation > 19) { PathLocation = 0; PathStatus = 0; }
+                            else PathLocation++;
+                        }
+                        else
+                        {
+                            var w = _path[PathLocation]!;
+                            _yaw = CurveAngle(YawTo(me, w.B), _yaw, 5);
+                            if (Frame > 847) CurrSpeed = Units.CurveValue(Speed * 1.5f, CurrSpeed, 15);
+                            move = CurrSpeed * fps;
+                            if (Frame < 906) Animate(737, 906, Speed * 8, false);
+                            else Animate(907, 935, CurrSpeed * 8);
+                            float d2 = me.DistanceTo(w.B);
+                            if (d2 < 0.8f)
+                            {
+                                if (w.Door != null && Facility.DoorFor(w.Door) is { } door && !door.Open)
+                                {
+                                    door.Open = true; door.FastOpen = 1;
+                                    Sfx.Play3D(door, "SFX\\Door\\DoorOpenFast.ogg");
+                                }
+                                if (d2 < 0.7f) PathLocation++;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        Animate(737, 822, 0.2f);
+                        PathTimer = Mathf.Max(0, PathTimer - fps);
+                        if (PathTimer <= 0)
+                        {
+                            PathLocation = 0;
+                            PathStatus = Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(me, pl + new Vector3(0, 0.2f, 0), _path, Visible);
+                            PathTimer = 70 * 5;
+                        }
+                    }
+                    if ((dist > 32 || me.Y < -50) && Rand(50) == 1) TeleportCloser();
+                }
+                else Animate(Mathf.Min(27, Frame), 193, 0.5f); // eating
+                break;
+
+            case 5:
+                if (dist < 16)
+                {
+                    Voice("SFX\\Music\\096.ogg", 14, dist);
+                    if (Frame >= 422)
+                    {
+                        State2 += fps;
+                        if (State2 > 1000)
+                        {
+                            if (State2 > 1600) State2 = Rand(0, 500);
+                            CurrSpeed = Units.CurveValue(Speed * 0.1f, CurrSpeed, 5);
+                            if (Frame < 1382) Animate(1369, 1382, CurrSpeed * 45, false);
+                            else Animate(1383, 1456, CurrSpeed * 45);
+                            if (Time.GetTicksMsec() > _state3Ms)
+                            {
+                                _lastSeen = Visible(pl, me);
+                                if (!_lastSeen)
+                                {
+                                    // EntityPick 1.5 ahead: turn away from obstacles.
+                                    float a = Mathf.DegToRad(_yaw + 90);
+                                    var ahead = me + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * 1.5f;
+                                    if (!Visible(me, ahead)) Angle = _yaw + Rnd(80, 110);
+                                }
+                                _state3Ms = Time.GetTicksMsec() + 3000;
+                            }
+                            if (_lastSeen) { _yaw = CurveAngle(YawTo(me, pl), _yaw, 130); if (dist < 1.5f) State2 = 0; }
+                            else _yaw = CurveAngle(Angle, _yaw, 50);
+                        }
+                        else if (Frame > 472)
+                        {
+                            CurrSpeed = Units.CurveValue(Speed * 0.05f, CurrSpeed, 8);
+                            Animate(1383, 1469, CurrSpeed * 45, false);
+                            if (Frame >= 1468.9f) SetFrame(423);
+                        }
+                        else
+                        {
+                            CurrSpeed = Units.CurveValue(0, CurrSpeed, 4);
+                            Animate(423, 471, 0.2f);
+                        }
+                        move = CurrSpeed * fps;
+                    }
+                    else Animate(312, 422, 0.3f, false);
+
+                    if (FaceSeen(55, new Vector3(me.X, pl.Y + 5.8f * 0.2f - 0.25f, me.Z)))
+                        Trigger(2, Frame >= 422 ? 677 : -1);
+                }
+                else Voice("", 1, 0);
+                break;
+        }
+
+        // Generic NPC gravity near the player; movement with collision (EntityType HIT_PLAYER).
+        if (new Vector2(me.X - pl.X, me.Z - pl.Z).Length() < 15f * 0.7f) DropSpeed = Mathf.Max(DropSpeed - 0.005f, -0.2f); else DropSpeed = 0;
+        float ya = Mathf.DegToRad(_yaw + 90);
+        var v = new Vector3(Mathf.Cos(ya) * move, DropSpeed, -Mathf.Sin(ya) * move) * K * 70f;
+        Velocity = v;
+        MoveAndSlide();
+        if (IsOnFloor()) DropSpeed = 0;
+        Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0);
+    }
+
+    void TeleportCloser()
+    {
+        var me = B; var pl = PB;
+        Vector3? best = null; float bestDist = 0;
+        foreach (var w in Facility.Waypoints)
+        {
+            float xt = Mathf.Abs(w.X - me.X), zt = Mathf.Abs(w.Z - me.Z);
+            if (xt >= 10 || xt <= 1 || zt >= 10 || zt <= 1) continue;
+            float d = pl.DistanceTo(w);
+            if (d <= 16) continue;
+            if (best == null || d < bestDist) { bestDist = d; best = w; }
+        }
+        if (best is { } b && b.Y <= 7 && b.Y >= -10) PlaceAt(b + new Vector3(0, 0.15f, 0));
+    }
+}
