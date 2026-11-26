@@ -1,0 +1,11 @@
+# Original game install and upstream source are reference-only, not part of this repo
+/SCP - Containment Breach v1.3.11/
+/reference/
+
+# Godot / .NET
+game/.godot/
+game/.import/
+**/bin/
+**/obj/
+*.user
+export/
