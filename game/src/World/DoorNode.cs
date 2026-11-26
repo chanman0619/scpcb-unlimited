@@ -185,6 +185,9 @@ public partial class DoorNode : Node3D
 
     public bool Moving => OpenState > 0 && OpenState < 180;
 
+    /// <summary>do\open = False : do\openstate = 0 (slammed shut instantly).</summary>
+    public void SnapClosed() { Open = false; OpenState = 0; PlaceClosed(); }
+
     // ---------------------------------------------------------------- UseDoor
 
     /// <summary>UseDoor(d, showmsg, playsfx). <paramref name="inv"/> supplies SelectedItem (a

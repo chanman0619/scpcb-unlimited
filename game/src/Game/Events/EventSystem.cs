@@ -44,7 +44,7 @@ public partial class EventSystem : Node3D
     const float RS = 8f / 2048f, K = Units.BlitzToMeters;
 
     public static bool DebugTesla = OS.GetCmdlineUserArgs().Contains("--tesla");
-    public static readonly HashSet<string> Ported = new() { "lockroom173", "room2doors173", "testroom173", "room2offices3", "room2tesla", "pocketdimension", "lockroom096", "096spawn" };
+    public static readonly HashSet<string> Ported = new() { "lockroom173", "room2doors173", "testroom173", "room2offices3", "room2tesla", "pocketdimension", "lockroom096", "096spawn", "room1archive", "room2trick", "682roar", "room3door", "room2poffices2", "room2pit", "room2pit106" };
 
     public override void _Ready()
     {
@@ -87,6 +87,13 @@ public partial class EventSystem : Node3D
                 "pocketdimension" => PocketDimension(e),
                 "lockroom096" => Lockroom096(e),
                 "096spawn" => Spawn096Event(e),
+                "room1archive" => Room1Archive(e),
+                "room2trick" => Room2Trick(e),
+                "682roar" => Roar682(e),
+                "room3door" => Room3Door(e),
+                "room2poffices2" => Room2Poffices2(e),
+                "room2pit" => Room2Pit(e),
+                "room2pit106" => Room2Pit106(e),
                 _ => false,
             };
             if (remove) RemoveEvent(e);
@@ -223,6 +230,113 @@ public partial class EventSystem : Node3D
     }
 
     static float YawTo(Vector3 from, Vector3 to) => Mathf.RadToDeg(Mathf.Atan2(-(to.X - from.X), to.Z - from.Z));
+
+    bool Room1Archive(EventInstance e)
+    {
+        if (e.State == 0) e.State = Rand(1, 3);
+        else if (e.Room.RoomDoors[0] is { } d) d.KeyCard = (int)e.State; // the archive needs a random clearance
+        return false;
+    }
+
+    bool Room2Trick(EventInstance e)
+    {
+        if (PlayerRoom != e.Room) return false;
+        var rc = new Vector3(e.Room.X, e.Room.Y, e.Room.Z);
+        var p = PB;
+        if (p.DistanceTo(rc) >= 2.0f) return false;
+        float d173 = Scp173 != null ? Scp173.GlobalPosition.DistanceTo(Player.GlobalPosition) / K : 99;
+        float d106 = Scp106 != null ? Scp106.GlobalPosition.DistanceTo(Player.GlobalPosition) / K : 99;
+        if (d173 < 6 || d106 < 6) return true;
+        // Flip to the mirrored spot across the room centre, turned around.
+        var flat = new Vector3(rc.X - p.X, 0, rc.Z - p.Z);
+        var np = p + flat * 2;
+        Player.BlinkTimer = -10;
+        Sfx.Play2D(this, "SFX\\Horror\\Horror11.ogg");
+        Player.Teleport(Units.FromBlitz(np.X, p.Y + 0.05f - 0.3f, np.Z), Player.Rotation.Y + Mathf.Pi);
+        return true;
+    }
+
+    bool Roar682(EventInstance e)
+    {
+        string room = PlayerRoom?.Template.Name ?? "";
+        if (e.State == 0) { if (PlayerRoom == e.Room) e.State = 70 * Rand(300, 1000); return false; }
+        if (room is "pocketdimension" or "room860" or "room1123" or "dimension1499") return false;
+        e.State -= 1;
+        if (e.State < 17 * 70)
+        {
+            if (e.State + 1 >= 17 * 70) Sfx.Play2D(this, "SFX\\SCP\\682\\Roar.ogg");
+            if (e.State > 17 * 70 - 3 * 70) Player.CameraShake = 0.5f;
+            if (e.State < 17 * 70 - 7.5f * 70 && e.State > 17 * 70 - 11 * 70) Player.CameraShake = 2.0f;
+            if (e.State < 70) return true;
+        }
+        return false;
+    }
+
+    bool Room3Door(EventInstance e)
+    {
+        if (PlayerRoom != e.Room) return false;
+        if (PB.DistanceTo(new Vector3(e.Room.X, e.Room.Y, e.Room.Z)) >= 2.5f) return false;
+        var p = PB;
+        foreach (var d in Facility.Doors)
+        {
+            if (Mathf.Abs(d.Data.X - p.X) < 2.0f && Mathf.Abs(d.Data.Z - p.Z) < 2.0f)
+            {
+                if (!InView(d.GlobalPosition + Vector3.Up) && d.Open)
+                {
+                    d.Open = false;
+                    d.SnapClosed();
+                    Player.CameraShake = 3.0f;
+                }
+                break;
+            }
+        }
+        return true;
+    }
+
+    bool Room2Poffices2(EventInstance e)
+    {
+        if (PlayerRoom != e.Room) return false;
+        var door = Facility.DoorFor(e.Room.RoomDoors[0]);
+        if (door == null) return false;
+        if (e.State == 0)
+        {
+            if (door.Open) { if (door.OpenState >= 180) { e.State = 1; Sfx.Play2D(this, "SFX\\Horror\\Horror5.ogg"); } }
+            else if (door.GlobalPosition.DistanceTo(Player.GlobalPosition) / K < 1.5f && DoorNode.RemoteDoorOn) door.Open = true;
+        }
+        else if (e.Room.Objects.TryGetValue(0, out var o) && PB.DistanceTo(new Vector3(o.X, o.Y, o.Z)) < 2.0f)
+        {
+            if (Scp106 != null) Scp106.State -= 3; // being near the burnt notes speeds SCP-106 up
+        }
+        return false;
+    }
+
+    bool Room2Pit(EventInstance e)
+    {
+        if (Scp173 == null || Scp173.Idle != 0) return false;
+        float d = Dist(e.Room);
+        if (d >= 8 || d <= 0 || !e.Room.Objects.TryGetValue(6, out var o6)) return false;
+        var cam = Player.Camera.GlobalPosition;
+        bool seen173 = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(Scp173.GlobalPosition, cam, 1 | DoorNode.DoorLayer)).Count == 0;
+        var g6 = new Vector3(o6.X, o6.Y, -o6.Z) * K;
+        bool seen6 = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(g6, cam, 1 | DoorNode.DoorLayer)).Count == 0;
+        if (!seen173 && !seen6) { Scp173.PlaceAt(new Vector3(o6.X, 0.5f, o6.Z)); return true; }
+        return false;
+    }
+
+    bool Room2Pit106(EventInstance e)
+    {
+        if (Scp106 == null || Scp106.State <= 0) return false;
+        if (e.State == 0) { if (PlayerRoom == e.Room) e.State = 1; return false; }
+        e.State += 1;
+        if (!e.Room.Objects.TryGetValue(7, out var o7)) return true;
+        // SCP-106 stands at the bottom of the pit, watching.
+        Scp106.Idle = true;
+        Scp106.B = new Vector3(o7.X, o7.Y, o7.Z);
+        Scp106.Yaw = YawTo(new Vector3(o7.X, o7.Y, o7.Z), PB) + Mathf.Sin(Time.GetTicksMsec() / 20f * Mathf.Pi / 180f) * 6f;
+        Scp106.AnimateExt(334, 494, 0.3f);
+        if (e.State > 800 && Player.BlinkTimer < -5) { Scp106.Idle = false; return true; }
+        return false;
+    }
 
     bool Room2Offices3(EventInstance e)
     {

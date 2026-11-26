@@ -328,6 +328,7 @@ public sealed class RoomFiller
                 BtnPos(d, 0, x - 416 * RS, d.ButtonPos[0].Y, z + 176 * RS);
                 NoButton(d, 1);
                 d.AutoClose = false; d.Open = false; d.Locked = true;
+                Obj(0, x - 808 * RS, 1.0f, z - 72 * RS);
                 Decal(0, x - 808 * RS, 0.005f, z - 72 * RS, 90, Rand(360), 0);
                 Decal(2, x - 808 * RS, 0.01f, z - 72 * RS, 90, Rand(360), 0);
                 Decal(0, x - 432 * RS, 0.01f, z, 90, Rand(360), 0);
@@ -823,6 +824,15 @@ public sealed class RoomFiller
                 break;
 
             case "room3z3":
+                break;
+
+            case "room2pit":
+                Obj(6, x + 640 * RS, 8 * RS, z - 896 * RS);
+                Obj(7, x - 864 * RS, -400 * RS, z - 632 * RS);
+                break;
+
+            case "room2_4":
+                Obj(6, x + 640 * RS, 8 * RS, z - 896 * RS);
                 break;
 
             case "room2tesla":
