@@ -53,18 +53,13 @@ public static class RMeshBuilder
                     uv2.Add(new Vector2(surf.Uv1[v].X, surf.Uv1[v].Y));
                     col.Add(Color.Color8(surf.Colors[v * 3], surf.Colors[v * 3 + 1], surf.Colors[v * 3 + 2]));
                 }
-                // The z mirror flips handedness, so reverse each triangle to keep it front-facing.
-                for (int t = 0; t < surf.Indices.Length; t += 3)
+                // Original index order is kept. Blitz/D3D front faces are clockwise in left-handed
+                // space; the z mirror makes them counter-clockwise, and Godot's ArrayMesh treats
+                // counter-clockwise as front-facing (verified visually on room2).
+                for (int t = 0; t < surf.Indices.Length; t++)
                 {
                     idx.Add(baseV + surf.Indices[t]);
-                    idx.Add(baseV + surf.Indices[t + 2]);
-                    idx.Add(baseV + surf.Indices[t + 1]);
-                    if (!alpha)
-                    {
-                        collisionFaces.Add(pos[baseV + surf.Indices[t]]);
-                        collisionFaces.Add(pos[baseV + surf.Indices[t + 2]]);
-                        collisionFaces.Add(pos[baseV + surf.Indices[t + 1]]);
-                    }
+                    if (!alpha) collisionFaces.Add(pos[baseV + surf.Indices[t]]);
                 }
             }
             if (idx.Count == 0) continue;
@@ -132,26 +127,61 @@ public static class RMeshBuilder
                 m.SetMeta("rotation", new Vector3(e.Rotation.X, e.Rotation.Y, e.Rotation.Z));
                 m.SetMeta("scale", new Vector3(e.Scale.X, e.Scale.Y, e.Scale.Z));
             }
-            if (e.Kind == "light") ents.AddChild(MakeLight(e, s, m));
+            if (e.Kind is "light" or "spotlight" && e.Position != System.Numerics.Vector3.Zero)
+            {
+                // AddLight: colour = file colour * min(intensity*0.8, 1); LightIntensity = (r+g+b)/255/3.
+                var c = ParseColor(e.Color) * Mathf.Min(e.Intensity * 0.8f, 1f);
+                m.AddToGroup(LightGroup);
+                m.SetMeta("lv_intensity", (c.R + c.G + c.B) / 3f);
+                if (e.Kind == "light") ents.AddChild(MakeLight(e, m, c));
+                m.AddChild(MakeLightSprite());
+            }
             ents.AddChild(m);
         }
         root.AddChild(ents);
         return root;
     }
 
-    /// <summary>Real-time light for the enhanced renderer. Off by default: CB parity relies on lightmaps.</summary>
-    static OmniLight3D MakeLight(RMeshEntity e, float s, Marker3D marker)
+    /// <summary>Scene group of light markers; <see cref="CbAtmosphere"/> sums them for LightVolume.</summary>
+    public const string LightGroup = "cb_light";
+
+    static Color ParseColor(string? s)
     {
-        var parts = (e.Color ?? "255 255 255").Split(' ', System.StringSplitOptions.RemoveEmptyEntries);
+        var parts = (s ?? "255 255 255").Split(' ', System.StringSplitOptions.RemoveEmptyEntries);
         float P(int i) => parts.Length > i && float.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out var f) ? f / 255f : 1f;
-        return new OmniLight3D
+        return new Color(P(0), P(1), P(2));
+    }
+
+    /// <summary>Real-time light for the enhanced renderer. Off by default: CB parity relies on lightmaps.</summary>
+    static OmniLight3D MakeLight(RMeshEntity e, Marker3D marker, Color c) => new()
+    {
+        Name = "Omni",
+        LightColor = c,
+        OmniRange = e.Range / 2000f * Units.BlitzToMeters,
+        Visible = false,
+    };
+
+    static StandardMaterial3D? _spriteMat;
+
+    /// <summary>AddLight's small glow sprite: GFX\light1.jpg, 0.13 sprite scale, additive, facing the camera.</summary>
+    static MeshInstance3D MakeLightSprite()
+    {
+        _spriteMat ??= new StandardMaterial3D
         {
-            Name = marker.Name + "_omni",
-            Position = marker.Position,
-            LightColor = new Color(P(0), P(1), P(2)),
-            OmniRange = e.Range / 2000f * Units.BlitzToMeters,
-            LightEnergy = Mathf.Min(e.Intensity * 0.8f, 1f),
-            Visible = false,
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+            BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+            BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Disabled,
+            AlbedoTexture = TextureCache.Load(GamePaths.Resolve("GFX\\light1.jpg")),
+        };
+        float size = 0.26f * Units.BlitzToMeters; // Blitz ScaleSprite is half-extent
+        return new MeshInstance3D
+        {
+            Name = "Glow",
+            Mesh = new QuadMesh { Size = new Vector2(size, size) },
+            MaterialOverride = _spriteMat,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
     }
 
@@ -160,8 +190,8 @@ public static class RMeshBuilder
         for (int t = 0; t < c.Indices.Length; t += 3)
         {
             faces.Add(Units.FromBlitz(c.Positions[c.Indices[t]], s));
-            faces.Add(Units.FromBlitz(c.Positions[c.Indices[t + 2]], s));
             faces.Add(Units.FromBlitz(c.Positions[c.Indices[t + 1]], s));
+            faces.Add(Units.FromBlitz(c.Positions[c.Indices[t + 2]], s));
         }
     }
 

@@ -21,6 +21,8 @@ public partial class RoomViewer : Node3D
     int _index;
     Node3D? _current;
     PlayerController _player = null!;
+    CbAtmosphere _atmo = null!;
+    string _baseHud = "";
     Label _hud = null!;
     string? _screenshotPath;
     int _frames;
@@ -32,11 +34,10 @@ public partial class RoomViewer : Node3D
         var ini = IniFile.Load(GamePaths.Resolve("Data\\rooms.ini"));
         _rooms = RoomTemplate.LoadAll(ini, out _).Where(r => r.MeshPath.Length > 0).ToList();
 
-        var env = new WorldEnvironment { Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = Colors.Black } };
-        AddChild(env);
-
         _player = new PlayerController { Name = "Player" };
         AddChild(_player);
+        _atmo = new CbAtmosphere { Name = "Atmosphere", Camera = _player.Camera };
+        AddChild(_atmo);
 
         var layer = new CanvasLayer();
         _hud = new Label { Position = new Vector2(8, 8) };
@@ -57,6 +58,7 @@ public partial class RoomViewer : Node3D
                 _posOverride = new Vector3(p[0], p[1], p[2]);
             }
             else if (arg.StartsWith("--yaw=")) _yawOverride = float.Parse(arg[6..], System.Globalization.CultureInfo.InvariantCulture);
+            else if (arg.StartsWith("--view=")) _atmo.SetDebugView(int.Parse(arg[7..]));
         }
         _index = System.Math.Max(0, _rooms.FindIndex(r => r.Name == start));
         LoadRoom(_index);
@@ -85,10 +87,10 @@ public partial class RoomViewer : Node3D
         int tris = 0;
         var am = (ArrayMesh)_current.GetNode<MeshInstance3D>("Visual").Mesh;
         for (int s = 0; s < am.GetSurfaceCount(); s++) tris += am.SurfaceGetArrayIndexLen(s) / 3;
-        _hud.Text = $"[{_index + 1}/{_rooms.Count}] {rt.Name}  shape={rt.Shape}  {rt.MeshPath}\n" +
+        _baseHud = $"[{_index + 1}/{_rooms.Count}] {rt.Name}  shape={rt.Shape}  {rt.MeshPath}\n" +
                     $"{mesh.Surfaces.Count} surfaces -> {am.GetSurfaceCount()} materials, {tris} tris, {mesh.Entities.Count} entities, " +
                     $"{mesh.TriggerBoxes.Count} triggers, built in {sw.ElapsedMilliseconds} ms\n{rt.Description}\n" +
-                    "PgUp/PgDn room  WASD move  Shift sprint  Ctrl crouch  N noclip  F12 screenshot";
+                    "PgUp/PgDn room  WASD move  Shift sprint  Ctrl crouch  N noclip  F2 debug view  F3 fog  F12 screenshot";
         GD.Print($"Loaded {rt.Name} in {sw.ElapsedMilliseconds} ms");
     }
 
@@ -101,6 +103,7 @@ public partial class RoomViewer : Node3D
 
     public override void _Process(double delta)
     {
+        _hud.Text = _baseHud + "\n" + _atmo.Describe();
         if (_screenshotPath == null) return;
         if (++_frames == 10)
         {
