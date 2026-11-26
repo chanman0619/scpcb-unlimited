@@ -27,7 +27,8 @@ public partial class InventoryUi : Control
     public override void _Ready()
     {
         ProcessMode = ProcessModeEnum.Always;
-        SetAnchorsPreset(LayoutPreset.FullRect);
+        // Must cover the screen to receive clicks (SetAnchorsPreset alone left it 0x0).
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore;
         _white = TextureCache.LoadImageAny(GamePaths.Resolve("GFX\\menu\\menuwhite.jpg")) is { } w ? ImageTexture.CreateFromImage(w) : null;
         _black = TextureCache.LoadImageAny(GamePaths.Resolve("GFX\\menu\\menublack.jpg")) is { } b ? ImageTexture.CreateFromImage(b) : null;
@@ -51,6 +52,8 @@ public partial class InventoryUi : Control
         return new Vector2(x0 + (n % 5) * (W + Spacing), y);
     }
 
+    public Vector2 SlotCentre(int n) => SlotPos(n) + new Vector2(W, H) / 2;
+
     int SlotAt(Vector2 p)
     {
         for (int n = 0; n < Inventory.MaxItemAmount; n++)
@@ -61,6 +64,8 @@ public partial class InventoryUi : Control
     public override void _Process(double delta)
     {
         MouseFilter = Inv.InvOpen ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
+        var screen = GetViewportRect().Size;
+        if (Size != screen) { Position = Vector2.Zero; Size = screen; }
         QueueRedraw();
     }
 

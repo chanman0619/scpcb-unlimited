@@ -35,6 +35,8 @@ public partial class GameRoot : Node3D
             else if (a == "--items") _testItems = true;
             else if (a.StartsWith("--look=")) _look = float.Parse(a[7..], System.Globalization.CultureInfo.InvariantCulture);
             else if (a == "--pick") _pickTest = true;
+            else if (a.StartsWith("--dblclick=")) { _dblSlot = int.Parse(a[11..]); _openInv = true; }
+            else if (a.StartsWith("--dragout=")) { _dblSlot = int.Parse(a[10..]); _dragOut = true; _openInv = true; }
             else if (a == "--openinv") _openInv = true;
             else if (a.StartsWith("--hold=")) _hold = int.Parse(a[7..]);
         }
@@ -86,7 +88,33 @@ public partial class GameRoot : Node3D
     string[]? _give;
     bool _testItems, _openInv, _pickTest;
     float _look;
-    int _hold = -1;
+    int _hold = -1, _dblSlot = -1;
+    bool _dragOut;
+
+    /// <summary>--dblclick=<slot>: double-click an inventory slot through the real input path.</summary>
+    void DoubleClickTest()
+    {
+        var ui = GetNode<InventoryUi>("Hud/InventoryUi");
+        var pos = ui.SlotCentre(_dblSlot);
+        int f = _frames - 20;
+        if (_dragOut)
+        {
+            var outside = new Vector2(100, 600);
+            if (f == 0) Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = pos, GlobalPosition = pos });
+            if (f == 2) Input.ParseInputEvent(new InputEventMouseMotion { Position = outside, GlobalPosition = outside });
+            if (f == 4) Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = outside, GlobalPosition = outside });
+            if (f == 60) { var it = _facility.Items.Find(i => !i.Data.Picked); GD.Print($"dragout: item at {it?.GlobalPosition}, player feet {_player.GlobalPosition - new Vector3(0, 0.65f, 0)}, cam {_player.Camera.GlobalPosition}"); }
+            if (f == 8) GD.Print($"dragout: invOpen={_inventory.InvOpen} slot{_dblSlot}={_inventory.Slots[_dblSlot]?.Data.Name ?? "-"} inWorld={_facility.Items.FindAll(i => !i.Data.Picked).Count}");
+            return;
+        }
+        if (f == 0 || f == 4)
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = pos, GlobalPosition = pos, DoubleClick = f == 4 });
+        if (f == 2 || f == 6)
+            Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = pos, GlobalPosition = pos });
+        if (f == 1) GD.Print($"dblclick ui: rect={ui.GetGlobalRect()} filter={ui.MouseFilter} visible={ui.IsVisibleInTree()} canProcess={ui.CanProcess()} hovered={GetViewport().GuiGetHoveredControl()?.GetPath()} target={pos}");
+        if (f == 1 || f == 3 || f == 5 || f == 8)
+            GD.Print($"dblclick f{f}: invOpen={_inventory.InvOpen} selected={_inventory.SelectedItem?.Data.Name ?? "-"} msg=\"{Messages.Text}\"");
+    }
 
     /// <summary>--items: drop a sample of item types in front of the spawn (until FillRoom places real ones).</summary>
     void SpawnTestItems(Vector3 feet, float yaw)
@@ -192,6 +220,7 @@ public partial class GameRoot : Node3D
 
         _frames++;
         if (_useDoorTest) UseDoorTest();
+        if (_dblSlot >= 0 && _frames >= 20 && _frames <= 90) DoubleClickTest();
         if (_frames == 3 && _look != 0) _player.SetPitch(Mathf.DegToRad(_look));
         if (_pickTest && _frames == 120)
         {
