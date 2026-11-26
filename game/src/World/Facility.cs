@@ -18,6 +18,40 @@ public partial class Facility : Node3D
     public List<RoomTemplate> Templates { get; private set; } = new();
     public readonly Dictionary<RoomInstance, Node3D> RoomNodes = new();
     public readonly List<DoorNode> Doors = new();
+    /// <summary>CB MapFound: grid cells the player has been in (the S-NAV 300 only shows these).</summary>
+    public bool[,] MapFound = new bool[0, 0];
+    /// <summary>CB PlayerRoom: sticky, updated by UpdatePlayerRoom (UpdateRooms' search).</summary>
+    public RoomInstance? PlayerRoom;
+
+    /// <summary>UpdateRooms: keep the current room while the player is within 4 units of its
+    /// centre (or far above/below it), else try its neighbours, else any room within 4 units at
+    /// a similar height.</summary>
+    public void UpdatePlayerRoom(Vector3 godotPos)
+    {
+        var p = new Vector3(godotPos.X, godotPos.Y, -godotPos.Z) / Units.BlitzToMeters;
+        bool found = false;
+        if (PlayerRoom != null)
+        {
+            if (Mathf.Abs(p.Y - PlayerRoom.Y) < 1.5f)
+            {
+                if (Mathf.Abs(PlayerRoom.X - p.X) < 4 && Mathf.Abs(PlayerRoom.Z - p.Z) < 4) found = true;
+                if (!found)
+                    foreach (var adj in PlayerRoom.Adjacent)
+                        if (adj != null && Mathf.Abs(adj.X - p.X) < 4 && Mathf.Abs(adj.Z - p.Z) < 4) { found = true; PlayerRoom = adj; break; }
+            }
+            else found = true;
+        }
+        if (found) return;
+        foreach (var r in Layout.Rooms)
+        {
+            if (r == PlayerRoom) continue;
+            if (Mathf.Abs(r.X - p.X) < 4 && Mathf.Abs(r.Z - p.Z) < 4)
+            {
+                if (Mathf.Abs(p.Y - r.Y) < 1.5f) PlayerRoom = r;
+                return;
+            }
+        }
+    }
     public ScpcbD.Sim.Items.ItemFactory ItemFactory { get; private set; } = new();
     public RoomFiller Filler { get; private set; } = null!;
     /// <summary>InitNewGame after CreateMap: start inventory, start turn, events.</summary>
@@ -49,6 +83,7 @@ public partial class Facility : Node3D
         gen.TemplateLightCount = rt => GetRMesh(rt)?.TemplateLightCount() ?? 0;
         Layout = gen.Generate(seed, mapSize);
         Init = GameInit.Run(gen, Layout, intro);
+        MapFound = new bool[Layout.Width + 2, Layout.Height + 2];
         ItemFactory = gen.Items;
         long genMs = sw.ElapsedMilliseconds;
 

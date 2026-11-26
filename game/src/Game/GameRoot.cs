@@ -38,6 +38,7 @@ public partial class GameRoot : Node3D
             else if (a.StartsWith("--blinkat=")) _blinkAt = int.Parse(a[10..]);
             else if (a == "--log173") _log173 = true;
             else if (a == "--tesla") _teslaTest = true;
+            else if (a.StartsWith("--wear=")) _wear = a[7..];
             else if (a.StartsWith("--look=")) _look = float.Parse(a[7..], System.Globalization.CultureInfo.InvariantCulture);
             else if (a == "--pick") _pickTest = true;
             else if (a.StartsWith("--goto-item=")) _gotoItem = a[12..];
@@ -69,7 +70,7 @@ public partial class GameRoot : Node3D
         AddChild(_interaction);
         var hud = new GameHud { Name = "Hud", Interaction = _interaction, Inventory = _inventory, Player = _player, Camera = _player.Camera, ProcessMode = ProcessModeEnum.Always };
         AddChild(hud);
-        hud.AddChild(new InventoryUi { Name = "InventoryUi", Inv = _inventory });
+        hud.AddChild(new InventoryUi { Name = "InventoryUi", Inv = _inventory, Facility = _facility });
         _keypad = new KeypadUi { Name = "KeypadUi", Player = _player, Inv = _inventory };
         hud.AddChild(_keypad);
         _interaction.OpenKeypad = (d, b) => _keypad.Open(d, b);
@@ -90,6 +91,7 @@ public partial class GameRoot : Node3D
             foreach (var it in _facility.Init.StartInventory) GiveExisting(it);
         }
         _player.Teleport(spawnPos, spawnYaw);
+        _facility.PlayerRoom = room;
         if (_testItems) SpawnTestItems(spawnPos, node.Rotation.Y);
 
         // Curr173 = CreateNPC(NPCtype173, 0, -30.0, 0): starts under the map and roams in.
@@ -105,6 +107,9 @@ public partial class GameRoot : Node3D
         _events = new ScpcbD.Game.Events.EventSystem { Name = "Events", Facility = _facility, Player = _player, Scp173 = Scp173, ProcessMode = ProcessModeEnum.Pausable };
         AddChild(_events);
         if (_give != null) GiveItems(_give);
+        foreach (var s in _inventory.Slots) if (s?.Data.TempName == "nav") s.Data.State = 100; // test: charged S-NAVs
+        if (_wear == "gas") _player.WearingGasMask = 1;
+        if (_wear == "nv") _player.WearingNightVision = 1;
 
         var layer = new CanvasLayer();
         _hud = new Label { Position = new Vector2(8, 8) };
@@ -124,6 +129,7 @@ public partial class GameRoot : Node3D
     bool _no173, _173near;
     int _blinkAt = -1;
     bool _log173, _teslaTest;
+    string? _wear;
     /// <summary>Seed of the running game, reused when restarting after death.</summary>
     static string? LastSeed;
 
@@ -348,10 +354,11 @@ public partial class GameRoot : Node3D
     {
         var p = _player.GlobalPosition / Units.BlitzToMeters;
         int gx = Mathf.RoundToInt(p.X / 8f), gy = Mathf.RoundToInt(-p.Z / 8f);
-        var here = _facility.Layout.Rooms.Find(r => r.Y == 0 && r.GridX == gx && r.GridY == gy);
+        var here = _facility.PlayerRoom;
         _hud.Text = _hudBase + $"\nroom: {here?.Template.Name ?? "-"} ({gx},{gy})   173: {(Scp173 != null ? (Scp173.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters).ToString("0.0") : "-")}   button: {(_interaction.ClosestDoor != null ? "Door" + _interaction.ClosestDoor.Data.Index : "-")}   item: {_inventory.ClosestItem?.Data.Name ?? "-"}   {_atmo.Describe()}   {Engine.GetFramesPerSecond()} fps";
 
         _frames++;
+        _atmo.FogFar = _player.WearingNightVision > 0 ? 30f : 6f; // CameraFogFar = 30 with goggles on
         if (_useDoorTest) UseDoorTest();
         if (_dblSlot >= 0 && _frames >= 20 && _frames <= 90) DoubleClickTest();
         if (_frames == 4 && (_gotoItem != null || _gotoDoor >= 0)) GotoTest();

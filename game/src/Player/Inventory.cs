@@ -25,13 +25,19 @@ public partial class Inventory : Node
 
     static readonly System.Random Rng = new();
 
-    public override void _Ready() => ProcessMode = ProcessModeEnum.Always;
+    public override void _Ready()
+    {
+        ProcessMode = ProcessModeEnum.Always;
+        // MovePlayer: a heavy (fine) vest anywhere in the inventory caps stamina at 60.
+        Player.StaminaCap = () => System.Array.Exists(Slots, s => s?.Data.TempName == "finevest") ? 60f : 100f;
+    }
 
     // ---------------------------------------------------------------- UpdateItems: ClosestItem
 
     public override void _PhysicsProcess(double delta)
     {
         if (GetTree().Paused) return;
+        UpdateSelectedItem();
         ClosestItem = null;
         var cam = Player.Camera;
         float best = float.MaxValue, k = Units.BlitzToMeters;
@@ -154,11 +160,30 @@ public partial class Inventory : Node
         item.Visible = true;
         item.Wake();
         for (int i = 0; i < Slots.Length; i++) if (Slots[i] == item) Slots[i] = null;
+        switch (item.Data.TempName)
+        {
+            case "gasmask": case "supergasmask": case "gasmask3": Player.WearingGasMask = 0; break;
+            case "hazmatsuit": case "hazmatsuit2": case "hazmatsuit3": Player.WearingHazmat = 0; break;
+            case "vest": case "finevest": Player.WearingVest = 0; break;
+            case "nvgoggles": if (Player.WearingNightVision == 1) Player.WearingNightVision = 0; break;
+            case "supernv": if (Player.WearingNightVision == 2) Player.WearingNightVision = 0; break;
+            case "finenvgoggles": if (Player.WearingNightVision == 3) Player.WearingNightVision = 0; break;
+        }
     }
+
+    /// <summary>Whether the item in a slot is currently worn (inventory outline).</summary>
+    public bool IsWorn(ItemNode item) => item.Data.TempName switch
+    {
+        "gasmask" => Player.WearingGasMask == 1, "supergasmask" => Player.WearingGasMask == 2, "gasmask3" => Player.WearingGasMask == 3,
+        "hazmatsuit" => Player.WearingHazmat == 1, "hazmatsuit2" => Player.WearingHazmat == 2, "hazmatsuit3" => Player.WearingHazmat == 3,
+        "vest" => Player.WearingVest == 1, "finevest" => Player.WearingVest == 2,
+        "nvgoggles" => Player.WearingNightVision == 1, "supernv" => Player.WearingNightVision == 2, "finenvgoggles" => Player.WearingNightVision == 3,
+        _ => false,
+    };
 
     // ---------------------------------------------------------------- selected item (in world)
 
-    public enum SelectedView { None, CenterInvImage, Document }
+    public enum SelectedView { None, CenterInvImage, Document, Progress, Navigator }
 
     /// <summary>What the HUD draws for the selected item while the inventory is closed.</summary>
     public SelectedView ViewForSelected()
@@ -171,20 +196,226 @@ public partial class Inventory : Node
                 return SelectedView.CenterInvImage;
             case "paper": case "ticket": case "badge": case "oldpaper":
                 return SelectedItem.Data.Template.ImgPath != "" ? SelectedView.Document : SelectedView.None;
+            case "vest": case "finevest": case "hazmatsuit": case "hazmatsuit2": case "hazmatsuit3":
+            case "firstaid": case "finefirstaid": case "firstaid2":
+                return SelectedView.Progress;
+            case "nav":
+                return SelectedView.Navigator;
             default:
                 return SelectedView.None;
         }
     }
 
+    static readonly System.Collections.Generic.HashSet<string> Usable = new()
+    {
+        "key1", "key2", "key3", "key4", "key5", "key6", "keyomni", "scp860", "hand", "hand2", "25ct",
+        "paper", "ticket", "badge", "oldpaper", "vest", "finevest", "hazmatsuit", "hazmatsuit2", "hazmatsuit3",
+        "firstaid", "finefirstaid", "firstaid2", "veryfinefirstaid", "nav", "gasmask", "supergasmask", "gasmask3",
+        "nvgoggles", "supernv", "finenvgoggles", "eyedrops", "fineeyedrops", "supereyedrops", "scp500",
+    };
+
     /// <summary>Runs once when an item is double-clicked; items whose use isn't ported yet say so.</summary>
     public void OnUsed()
     {
         if (SelectedItem == null) return;
-        if (ViewForSelected() != SelectedView.None) return;
+        if (Usable.Contains(SelectedItem.Data.TempName)) return;
         Messages.Show($"(Using \"{SelectedItem.Data.Name}\" isn't ported yet.)", 70 * 4);
         SelectedItem = null;
     }
 
+    /// <summary>CanUseItem(canUseWithHazmat, canUseWithGasMask, canUseWithEyewear). The eyewear
+    /// branch only shows its message; CB never returns False there.</summary>
+    bool CanUseItem(bool withHazmat, bool withGasMask, bool withEyewear)
+    {
+        var p = Player;
+        if (!withHazmat && p.WearingHazmat > 0) { Messages.Show("You can't use that item while wearing a hazmat suit.", 70 * 5); return false; }
+        if (!withGasMask && p.WearingGasMask > 0) { Messages.Show("You can't use that item while wearing a gas mask.", 70 * 5); return false; }
+        if (!withEyewear && p.WearingNightVision > 0) Messages.Show("You can't use that item while wearing headgear.", 70 * 5);
+        return true;
+    }
+
+    void RemoveItem(ItemNode item)
+    {
+        for (int i = 0; i < Slots.Length; i++) if (Slots[i] == item) Slots[i] = null;
+        if (SelectedItem == item) SelectedItem = null;
+        WorldItems.Remove(item);
+        item.QueueFree();
+    }
+
+    /// <summary>The in-world part of DrawGUI's SelectedItem block, one tick at a time.</summary>
+    void UpdateSelectedItem()
+    {
+        var it = SelectedItem;
+        if (it == null || InvOpen) return;
+        var p = Player;
+        string tn = it.Data.TempName;
+        switch (tn)
+        {
+            case "gasmask": case "supergasmask": case "gasmask3":
+                if (p.WearingHazmat == 0)
+                {
+                    if (p.WearingGasMask > 0) Messages.Show("You removed the gas mask.", 70 * 5);
+                    else
+                    {
+                        Messages.Show(tn == "supergasmask" ? "You put on the gas mask and you can breathe easier." : "You put on the gas mask.", 70 * 5);
+                        p.WearingNightVision = 0;
+                    }
+                    int v = tn == "gasmask3" ? 3 : tn == "supergasmask" ? 2 : 1;
+                    p.WearingGasMask = p.WearingGasMask == 0 ? v : 0;
+                }
+                else Messages.Show("You need to take off the hazmat suit in order to put on the gas mask.", 70 * 5);
+                SelectedItem = null;
+                break;
+
+            case "nvgoggles": case "supernv": case "finenvgoggles":
+                {
+                    int v = tn == "supernv" ? 2 : tn == "finenvgoggles" ? 3 : 1;
+                    if (p.WearingHazmat == 0)
+                    {
+                        if (p.WearingNightVision == v) Messages.Show("You removed the goggles.", 70 * 5);
+                        else { Messages.Show("You put on the goggles.", 70 * 5); p.WearingGasMask = 0; p.WearingNightVision = 0; }
+                        p.WearingNightVision = p.WearingNightVision == v ? 0 : v;
+                    }
+                    else Messages.Show("You need to take off the hazmat suit in order to put on the goggles.", 70 * 5);
+                    SelectedItem = null;
+                    break;
+                }
+
+            case "vest": case "finevest":
+                p.CurrSpeed = Units.CurveValue(0, p.CurrSpeed, 5f);
+                it.Data.State = Mathf.Min(it.Data.State + 1f / (2f + (tn == "finevest" ? 0.5f : 0f)), 100);
+                if (it.Data.State >= 100)
+                {
+                    if (p.WearingVest > 0) { Messages.Show("You removed the vest.", 70 * 5); p.WearingVest = 0; DropItem(it); }
+                    else
+                    {
+                        Messages.Show(tn == "vest" ? "You put on the vest and feel slightly encumbered." : "You put on the vest and feel heavily encumbered.", 70 * 5);
+                        p.WearingVest = tn == "vest" ? 1 : 2;
+                        PlayPickSound(it);
+                    }
+                    it.Data.State = 0;
+                    SelectedItem = null;
+                }
+                break;
+
+            case "hazmatsuit": case "hazmatsuit2": case "hazmatsuit3":
+                if (p.WearingVest != 0) break;
+                p.CurrSpeed = Units.CurveValue(0, p.CurrSpeed, 5f);
+                it.Data.State = Mathf.Min(it.Data.State + 1f / 4f, 100);
+                if (it.Data.State >= 100)
+                {
+                    if (p.WearingHazmat > 0) { Messages.Show("You removed the hazmat suit.", 70 * 5); p.WearingHazmat = 0; DropItem(it); }
+                    else
+                    {
+                        p.WearingHazmat = tn == "hazmatsuit" ? 1 : tn == "hazmatsuit2" ? 2 : 3;
+                        PlayPickSound(it);
+                        Messages.Show("You put on the hazmat suit.", 70 * 5);
+                        p.WearingGasMask = 0; p.WearingNightVision = 0;
+                    }
+                    it.Data.State = 0;
+                    SelectedItem = null;
+                }
+                break;
+
+            case "firstaid": case "finefirstaid": case "firstaid2":
+                if (p.Bloodloss == 0 && p.Injuries == 0)
+                {
+                    Messages.Show("You do not need to use a first aid kit right now.", 70 * 5);
+                    SelectedItem = null;
+                    break;
+                }
+                if (!CanUseItem(false, true, true)) { SelectedItem = null; break; }
+                p.CurrSpeed = Units.CurveValue(0, p.CurrSpeed, 5f);
+                p.Crouch = true;
+                it.Data.State = Mathf.Min(it.Data.State + 1f / 5f, 100);
+                if (it.Data.State >= 100) { FinishFirstAid(it); }
+                break;
+
+            case "veryfinefirstaid":
+                if (CanUseItem(false, false, true))
+                {
+                    switch (Rng.Next(1, 6))
+                    {
+                        case 1: p.Injuries = 3.5f; Messages.Show("You started bleeding heavily.", 70 * 7); break;
+                        case 2: p.Injuries = 0; p.Bloodloss = 0; Messages.Show("Your wounds are healing up rapidly.", 70 * 7); break;
+                        case 3: p.Injuries = Mathf.Max(0, p.Injuries - Rnd(0.5f, 3.5f)); p.Bloodloss = Mathf.Max(0, p.Bloodloss - Rnd(10, 100)); Messages.Show("You feel much better.", 70 * 7); break;
+                        case 4: p.Bloodloss = 0; Messages.Show("You feel nauseated.", 70 * 7); break;
+                        case 5: p.BlinkTimer = -10; p.Injuries = 2.5f; Messages.Show("You started bleeding heavily.", 70 * 7); break; // (pocket dimension teleport not ported)
+                    }
+                    RemoveItem(it);
+                }
+                else SelectedItem = null;
+                break;
+
+            case "eyedrops":
+                if (CanUseItem(false, false, false)) { p.BlinkEffect = 0.6f; p.BlinkEffectTimer = Rng.Next(20, 31); RemoveItem(it); } else SelectedItem = null;
+                break;
+            case "fineeyedrops":
+                if (CanUseItem(false, false, false)) { p.BlinkEffect = 0.4f; p.BlinkEffectTimer = Rng.Next(30, 41); p.Bloodloss = Mathf.Max(p.Bloodloss - 1, 0); RemoveItem(it); } else SelectedItem = null;
+                break;
+            case "supereyedrops":
+                if (CanUseItem(false, false, false)) { p.BlinkEffect = 0f; p.BlinkEffectTimer = 60; RemoveItem(it); } else SelectedItem = null;
+                break;
+
+            case "scp500":
+                if (CanUseItem(false, false, true))
+                {
+                    Messages.Show("You swallowed the pill.", 70 * 7);
+                    p.Stamina = 100;
+                    if (p.StaminaEffect > 1f) { p.StaminaEffect = 1f; p.StaminaEffectTimer = 0; }
+                    RemoveItem(it);
+                }
+                else SelectedItem = null;
+                break;
+
+            case "nav":
+                if (it.Data.State <= 100) it.Data.State = Mathf.Max(0, it.Data.State - 0.005f);
+                break;
+        }
+    }
+
+    static float Rnd(float a, float b) => a + (float)Rng.NextDouble() * (b - a);
+
+    void FinishFirstAid(ItemNode it)
+    {
+        var p = Player;
+        string tn = it.Data.TempName;
+        string msg;
+        if (tn == "finefirstaid")
+        {
+            p.Bloodloss = 0;
+            p.Injuries = Mathf.Max(0, p.Injuries - 2f);
+            msg = p.Injuries == 0 ? "You bandaged the wounds and took a painkiller. You feel fine."
+                : p.Injuries > 1f ? "You bandaged the wounds and took a painkiller, but you were not able to stop the bleeding."
+                : "You bandaged the wounds and took a painkiller, but you still feel sore.";
+        }
+        else
+        {
+            p.Bloodloss = Mathf.Max(0, p.Bloodloss - Rng.Next(10, 21));
+            if (p.Injuries >= 2.5f) { msg = "The wounds were way too severe to staunch the bleeding completely."; p.Injuries = Mathf.Max(2.5f, p.Injuries - Rnd(0.3f, 0.7f)); }
+            else if (p.Injuries > 1f)
+            {
+                p.Injuries = Mathf.Max(0.5f, p.Injuries - Rnd(0.5f, 1f));
+                msg = p.Injuries > 1f ? "You bandaged the wounds but were unable to staunch the bleeding completely." : "You managed to stop the bleeding.";
+            }
+            else
+            {
+                msg = p.Injuries > 0.5f ? "You took a painkiller, easing the pain slightly." : "You took a painkiller, but it still hurts to walk.";
+                p.Injuries = 0.5f;
+            }
+            if (tn == "firstaid2")
+                switch (Rng.Next(1, 7))
+                {
+                    case 4: p.BlinkEffect = 0.6f; p.BlinkEffectTimer = Rng.Next(20, 31); break;
+                    case 5: p.Bloodloss = 0; p.Injuries = 0; msg = "You bandaged the wounds. The bleeding stopped completely and you feel fine."; break;
+                    case 6: msg = "You bandaged the wounds and blood started pouring heavily through the bandages."; p.Injuries = 3.5f; break;
+                    case 3: msg = "You feel nauseated."; break;
+                    // 1 (SuperMan) and 2 (inverted mouse) not ported yet
+                }
+        }
+        Messages.Show(msg, 70 * 5);
+        RemoveItem(it);
+    }
     /// <summary>Keycard level of the selected item for UseDoor: 1-6, -1 for anything else, 0 for none.</summary>
     public int SelectedKeyLevel()
     {

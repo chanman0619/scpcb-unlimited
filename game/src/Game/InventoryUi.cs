@@ -143,6 +143,7 @@ public partial class InventoryUi : Control
             var p = SlotPos(n);
             var item = Inv.Slots[n];
             bool on = _mouseSlot == n;
+            if (item != null && Inv.IsWorn(item)) DrawRect(new Rect2(p - new Vector2(3, 3), new Vector2(W + 6, H + 6)), Color.Color8(200, 200, 200));
             if (on) DrawRect(new Rect2(p - Vector2.One, new Vector2(W + 2, H + 2)), new Color(1, 0, 0));
             DrawFrame(p, new Vector2(W, H));
             if (item != null && (Inv.SelectedItem != item || on) && InvImage(item) is { } img)
@@ -156,11 +157,29 @@ public partial class InventoryUi : Control
             DrawTexture(dimg, mouse - dimg.GetSize() / 2);
     }
 
+    public Facility? Facility;
+    Texture2D? _meter;
+    readonly Texture2D?[] _nav = new Texture2D?[5];
+
     void DrawSelected(Vector2 screen)
     {
         var sel = Inv.SelectedItem;
         switch (Inv.ViewForSelected())
         {
+            case Inventory.SelectedView.Progress:
+                {
+                    if (InvImage(sel!) is { } img) DrawTexture(img, screen / 2 - img.GetSize() / 2);
+                    _meter ??= TextureCache.LoadMasked(GamePaths.Resolve("GFX\\blinkmeter.jpg"));
+                    const int width = 300, height = 20;
+                    float x = screen.X / 2 - width / 2f, y = screen.Y / 2 + 80;
+                    DrawRect(new Rect2(x, y, width + 4, height), Colors.White, false, 1);
+                    int tiles = (int)((width - 2) * (sel!.Data.State / 100f) / 10);
+                    if (_meter != null) for (int i = 1; i <= tiles; i++) DrawTexture(_meter, new Vector2(x + 3 + 10 * (i - 1), y + 3));
+                    break;
+                }
+            case Inventory.SelectedView.Navigator:
+                DrawNavigator(screen, sel!);
+                break;
             case Inventory.SelectedView.CenterInvImage when InvImage(sel!) is { } img:
                 DrawTexture(img, screen / 2 - img.GetSize() / 2);
                 break;
@@ -174,6 +193,61 @@ public partial class InventoryUi : Control
                     DrawTextureRect(doc, new Rect2(screen / 2 - size / 2, size), false);
                     break;
                 }
+        }
+    }
+
+    /// <summary>The S-NAV (DrawGUI "navigator"/"nav"): the device image bottom-right, the map of
+    /// explored cells (all cells for the 310 and Ultimate) as 24px tiles with border pieces where
+    /// a neighbour is empty, clipped to the 270x230 screen, the player arrow, and the battery.</summary>
+    void DrawNavigator(Vector2 screen, ItemNode sel)
+    {
+        var img = TextureCache.LoadMasked(GamePaths.Resolve(sel.Data.Template.ImgPath), 255, 0, 255);
+        if (img == null || Facility == null) return;
+        for (int i = 0; i < 4; i++) _nav[i] ??= TextureCache.LoadMasked(GamePaths.Resolve($"GFX\\navigator\\roomborder{i}.png"), 255, 0, 255);
+        _nav[4] ??= TextureCache.LoadMasked(GamePaths.Resolve("GFX\\navigator\\batterymeter.png"));
+        float iw = img.GetWidth(), ih = img.GetHeight();
+        float x = screen.X - iw * 0.5f + 20, y = screen.Y - ih * 0.4f - 85;
+        const float width = 287, height = 256;
+        float xx = x - iw / 2, yy = y - ih / 2 + 85;
+        DrawTexture(img, new Vector2(xx, yy));
+        string name = sel.Data.Name;
+        bool full = name == "S-NAV 310 Navigator" || name == "S-NAV Navigator Ultimate";
+        var ink = name == "S-NAV Navigator" ? Color.Color8(100, 0, 0) : Color.Color8(30, 30, 30);
+        var room = Facility.RoomAt(Inv.Player.GlobalPosition);
+        if (sel.Data.State <= 0 || room == null) return;
+
+        var layout = Facility.Layout;
+        int px = (int)Mathf.Floor((room.X + 8) / 8f + 0.5f), pz = (int)Mathf.Floor((room.Z + 8) / 8f + 0.5f);
+        var pb = Inv.Player.GlobalPosition / Units.BlitzToMeters;
+        float cx = x - 12 + (((pb.X - 4f) + 8f) % 8f) * 3, cy = y + 12 - (((-pb.Z - 4f) + 8f) % 8f) * 3;
+        var clip = new Rect2(xx + 80, yy + 70, 270, 230);
+        int W = layout.Width, H = layout.Height;
+        bool Cell(int gx, int gz) => gx >= 0 && gz >= 0 && gx <= W && gz <= H && layout.Grid[gx, gz] > 0;
+        for (int x2 = Mathf.Max(0, px - 6); x2 <= Mathf.Min(W, px + 6); x2++)
+            for (int z2 = Mathf.Max(0, pz - 6); z2 <= Mathf.Min(H, pz + 6); z2++)
+            {
+                if (!Cell(x2, z2) || !(full || Facility.MapFound[x2, z2])) continue;
+                var at = new Vector2(cx + (px - 1 - x2) * 24 - 12, cy - (pz - 1 - z2) * 24 - 12);
+                if (!clip.Encloses(new Rect2(at, new Vector2(24, 24)))) continue;
+                if (!Cell(x2 + 1, z2) && _nav[3] != null) DrawTexture(_nav[3]!, at);
+                if (!Cell(x2 - 1, z2) && _nav[1] != null) DrawTexture(_nav[1]!, at);
+                if (!Cell(x2, z2 - 1) && _nav[0] != null) DrawTexture(_nav[0]!, at);
+                if (!Cell(x2, z2 + 1) && _nav[2] != null) DrawTexture(_nav[2]!, at);
+            }
+        DrawRect(clip, ink, false, 1);
+        if (Time.GetTicksMsec() % 1000 > 300)
+        {
+            if (!full) DrawString(_font ?? ThemeDB.FallbackFont, new Vector2(x - width / 2 + 10, y - height / 2 + 10 + 14), "MAP DATABASE OFFLINE", HorizontalAlignment.Left, -1, 14, ink);
+            float yaw = Mathf.RadToDeg(Inv.Player.Rotation.Y) - 90;
+            Vector2 P(float a, float r) => new(x + Mathf.Cos(Mathf.DegToRad(a)) * r, y - Mathf.Sin(Mathf.DegToRad(a)) * r);
+            var a1 = P(yaw, 6); var a2 = P(yaw - 140, 5); var a3 = P(yaw + 140, 5);
+            DrawLine(a1, a2, ink); DrawLine(a1, a3, ink); DrawLine(a2, a3, ink);
+        }
+        if (sel.Data.State <= 100)
+        {
+            float bx = x - width / 2 + 196, by = y - height / 2 + 10;
+            DrawRect(new Rect2(bx, by, 80, 20), ink, false, 1);
+            if (_nav[4] != null) for (int i = 1; i <= Mathf.CeilToInt(sel.Data.State / 10f); i++) DrawTexture(_nav[4]!, new Vector2(bx + i * 8 - 6, by + 4));
         }
     }
 

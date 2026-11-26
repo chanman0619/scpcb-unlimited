@@ -175,7 +175,7 @@ public partial class Npc173 : CharacterBody3D
                         {
                             if (Player.KillTimer >= 0)
                             {
-                                string room = Facility.RoomAt(Player.GlobalPosition)?.Template.Name ?? "";
+                                string room = Facility.PlayerRoom?.Template.Name ?? "";
                                 Player.Kill(room switch
                                 {
                                     "lockroom" or "room2closets" or "coffin" => "Subject D-9341. Cause of death: Fatal cervical fracture. The surveillance tapes confirm that the subject was killed by SCP-173.",

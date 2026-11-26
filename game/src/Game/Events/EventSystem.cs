@@ -51,7 +51,13 @@ public partial class EventSystem : Node3D
 
     public override void _PhysicsProcess(double delta)
     {
-        PlayerRoom = Facility.RoomAt(Player.GlobalPosition);
+        Facility.UpdatePlayerRoom(Player.GlobalPosition);
+        PlayerRoom = Facility.PlayerRoom;
+        if (PlayerRoom != null)
+        {
+            int gx = (int)Mathf.Floor(PlayerRoom.X / 8f), gz = (int)Mathf.Floor(PlayerRoom.Z / 8f);
+            if (gx >= 0 && gz >= 0 && gx < Facility.MapFound.GetLength(0) && gz < Facility.MapFound.GetLength(1)) Facility.MapFound[gx, gz] = true;
+        }
         for (int i = _events.Count - 1; i >= 0; i--)
         {
             var e = _events[i];

@@ -35,6 +35,11 @@ public partial class PlayerController : CharacterBody3D
     /// <summary>How loud the player is (NPC hearing), decays each tick.</summary>
     public float PlayerSoundVolume;
     public bool Playable = true;
+    /// <summary>Equipment (CB Wearing* globals): 0 = off, otherwise the item variant.</summary>
+    public int WearingGasMask, WearingVest, WearingHazmat, WearingNightVision;
+    public float BlinkEffectTimer, StaminaEffectTimer;
+    /// <summary>Stamina cap from carried items (finevest in the inventory: 60).</summary>
+    public System.Func<float>? StaminaCap;
     /// <summary>CB KillTimer: 0 alive, negative counting down after death (-360: death menu).</summary>
     public float KillTimer;
     public string DeathMsg = "";
@@ -94,9 +99,10 @@ public partial class PlayerController : CharacterBody3D
             Input.MouseMode = Input.MouseModeEnum.Visible;
         else if (e is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured)
         {
-            _yaw -= mm.Relative.X * 0.003f;
+            float sens = 0.003f / (1f + WearingVest); // the vest makes turning heavier
+            _yaw -= mm.Relative.X * sens;
             // CB limits pitch to +-70 degrees
-            _pitch = Mathf.Clamp(_pitch - mm.Relative.Y * 0.003f, Mathf.DegToRad(-70), Mathf.DegToRad(70));
+            _pitch = Mathf.Clamp(_pitch - mm.Relative.Y * sens, Mathf.DegToRad(-70), Mathf.DegToRad(70));
         }
         else if (e.IsActionPressed("noclip"))
         {
@@ -124,6 +130,10 @@ public partial class PlayerController : CharacterBody3D
 
         // ---- stamina
         Stamina = Mathf.Min(Stamina + 0.15f * fps * (CurrSpeed > 0 ? 1f / 1.25f : 1.25f), 100f);
+        if (StaminaEffectTimer > 0) StaminaEffectTimer -= fps / 70f; else StaminaEffect = 1f;
+        if (StaminaCap != null) Stamina = Mathf.Min(Stamina, StaminaCap());
+        if (WearingGasMask == 2 || WearingHazmat == 2) Stamina = Mathf.Min(100, Stamina + (100f - Stamina) * 0.01f * fps);
+        if (WearingHazmat == 1) Stamina = Mathf.Min(60, Stamina);
         if (sprintKey) UpdateBreath();
 
         // ---- crouch
@@ -233,6 +243,7 @@ public partial class PlayerController : CharacterBody3D
             if (EyeIrritation > 0) BlinkTimer -= Mathf.Min(EyeIrritation / 100f + 1f, 4f) * fps;
         }
         EyeIrritation = Mathf.Max(0, EyeIrritation - fps);
+        if (BlinkEffectTimer > 0) BlinkEffectTimer -= fps / 70f; else BlinkEffect = 1f;
         DarkA = dark;
     }
 

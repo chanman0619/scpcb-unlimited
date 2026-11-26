@@ -18,6 +18,23 @@ public partial class GameHud : CanvasLayer
 
     Label _msg = null!, _msgShadow = null!;
     ColorRect _dark = null!;
+    TextureRect _gasOverlay = null!, _nvOverlay = null!;
+
+    TextureRect MulOverlay(string cbPath)
+    {
+        var r = new TextureRect
+        {
+            Texture = TextureCache.Load(GamePaths.Resolve(cbPath), false),
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+            StretchMode = TextureRect.StretchModeEnum.Scale,
+            Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Mul },
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Visible = false,
+        };
+        r.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        AddChild(r);
+        return r;
+    }
     Label _death = null!;
     TextureRect _hand = null!, _hand2 = null!;
 
@@ -31,6 +48,9 @@ public partial class GameHud : CanvasLayer
         _dark = new ColorRect { Color = new Color(0, 0, 0, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
         _dark.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         AddChild(_dark);
+        // Gas mask / hazmat and night vision overlays: full-screen multiply sprites (EntityBlend 2).
+        _gasOverlay = MulOverlay("GFX\\GasmaskOverlay.jpg");
+        _nvOverlay = MulOverlay("GFX\\NightVisionOverlay.jpg");
         AddChild(new StatusBars { Name = "Bars", Hud = this });
 
         _msgShadow = MakeLabel(font, Colors.Black);
@@ -65,6 +85,9 @@ public partial class GameHud : CanvasLayer
     {
         var screen = GetViewport().GetVisibleRect().Size;
         _dark.Color = new Color(0, 0, 0, Player.DarkA);
+        _gasOverlay.Visible = Player.WearingGasMask > 0 || Player.WearingHazmat > 0;
+        _nvOverlay.Visible = Player.WearingNightVision > 0;
+        _nvOverlay.Modulate = Player.WearingNightVision switch { 2 => Color.Color8(0, 100, 255), 3 => Color.Color8(255, 0, 0), _ => Color.Color8(0, 255, 0) };
         // Death menu (CB: MenuOpen once KillTimer < -360): YOU DIED + DeathMSG.
         _death.Visible = Player.KillTimer < -360;
         if (_death.Visible)
