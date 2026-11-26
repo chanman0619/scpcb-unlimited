@@ -18,7 +18,8 @@ public partial class Facility : Node3D
     public List<RoomTemplate> Templates { get; private set; } = new();
     public readonly Dictionary<RoomInstance, Node3D> RoomNodes = new();
     public readonly List<DoorNode> Doors = new();
-    public readonly ScpcbD.Sim.Items.ItemFactory ItemFactory = new();
+    public ScpcbD.Sim.Items.ItemFactory ItemFactory { get; private set; } = new();
+    public RoomFiller Filler { get; private set; } = null!;
     public readonly List<ItemNode> Items = new();
     Node3D _itemRoot = null!;
     readonly ScpcbD.Sim.BlitzRandom _runtimeRng = new((int)(System.DateTime.Now.Ticks & 0x7fffffff));
@@ -41,7 +42,11 @@ public partial class Facility : Node3D
         Templates = RoomTemplate.LoadAll(ini, out _);
 
         var gen = new MapGenerator(Templates, Extents) { IntroEnabled = intro };
+        Filler = new RoomFiller(gen, seed) { LoadHeightmap = LoadHeightmap };
+        gen.FillRoom = Filler.Fill;
+        gen.TemplateLightCount = rt => GetRMesh(rt)?.TemplateLightCount() ?? 0;
         Layout = gen.Generate(seed, mapSize);
+        ItemFactory = gen.Items;
         long genMs = sw.ElapsedMilliseconds;
 
         var rooms = new Node3D { Name = "Rooms" };
@@ -61,19 +66,34 @@ public partial class Facility : Node3D
 
         var doors = new Node3D { Name = "Doors" };
         AddChild(doors);
+        var byData = new Dictionary<DoorInstance, DoorNode>();
         foreach (var d in Layout.Doors)
         {
             var dn = DoorNode.Create(d);
             Doors.Add(dn);
+            byData[d] = dn;
             doors.AddChild(dn);
         }
+        foreach (var dn in Doors)
+            if (dn.Data.LinkedDoor != null && byData.TryGetValue(dn.Data.LinkedDoor, out var other)) dn.LinkedDoor = other;
 
         _itemRoot = new Node3D { Name = "Items" };
         AddChild(_itemRoot);
-        foreach (var it in ItemFactory.Items) AddItemNode(it);
+        foreach (var it in ItemFactory.Items) if (!it.Hidden) AddItemNode(it);
 
-        GD.Print($"Facility '{seed}': {Layout.Rooms.Count} rooms ({_protos.Count} templates), {Layout.Doors.Count} doors; " +
+        GD.Print($"Facility '{seed}': {Layout.Rooms.Count} rooms ({_protos.Count} templates), {Layout.Doors.Count} doors, {ItemFactory.Items.Count} items, rng {gen.Rng.State}; " +
                  $"generate {genMs} ms, build {sw.ElapsedMilliseconds - genMs} ms");
+    }
+
+    /// <summary>Red channel of a CB image, for PlaceForest's detail scatter.</summary>
+    static (int, int, System.Func<int, int, int>)? LoadHeightmap(string cbPath)
+    {
+        var img = TextureCache.LoadImageAny(GamePaths.Resolve(cbPath));
+        if (img == null) return null;
+        img.Convert(Image.Format.Rgba8);
+        var data = img.GetData();
+        int w = img.GetWidth(), h = img.GetHeight();
+        return (w, h, (x, y) => x >= 0 && y >= 0 && x < w && y < h ? data[(y * w + x) * 4] : 0);
     }
 
     RMesh? GetRMesh(RoomTemplate rt)

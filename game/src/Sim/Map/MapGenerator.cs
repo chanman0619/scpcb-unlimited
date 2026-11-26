@@ -17,6 +17,15 @@ public sealed class RoomInstance
     public float MinX, MinY, MinZ, MaxX, MaxY, MaxZ;
     public RoomInstance?[] Adjacent = new RoomInstance?[4];
     public DoorInstance?[] AdjDoor = new DoorInstance?[4];
+    /// <summary>CB r\RoomDoors (FillRoom-created doors that events refer to).</summary>
+    public DoorInstance?[] RoomDoors = new DoorInstance?[8];
+    /// <summary>Room position when FillRoom ran (its entities are placed relative to this and
+    /// follow the room when CreateMap later turns or moves it).</summary>
+    public float FillX, FillY, FillZ;
+    /// <summary>Lights added by AddLight (MaxRoomLights = 32 slots).</summary>
+    public int LightCount;
+    /// <summary>Generator-side extras for events (e.g. room2offices2 duck spot, forest grid).</summary>
+    public readonly Dictionary<string, object> Extra = new();
     public int GridX => (int)MathF.Round(X / 8f, MidpointRounding.ToEven);
     public int GridY => (int)MathF.Round(Z / 8f, MidpointRounding.ToEven);
     public override string ToString() => $"{Template.Name} @({GridX},{GridY}) {Angle}°";
@@ -30,11 +39,29 @@ public sealed class DoorInstance
     public float X, Y, Z, Angle;
     public RoomInstance? Room;
     public bool Open;
-    /// <summary>CB "big"/dir: 0 normal, 1 big containment, 2 heavy, 3 elevator.</summary>
+    /// <summary>CB d\dir, the opening animation: 0 normal, 1 big containment, 2 heavy,
+    /// 3 elevator, 4 SCP-914 (one leaf). FillRoom sometimes changes it after creation.</summary>
     public int Kind;
+    /// <summary>CreateDoor's "big" argument, which picks the meshes.</summary>
+    public int Model;
     public int KeyCard;
     public string Code = "";
     public bool AutoClose;
+    public bool Locked;
+    /// <summary>Ticks a door stays open before closing itself (d\timer; 0 = never).</summary>
+    public float Timer;
+    public DoorInstance? LinkedDoor;
+    public bool MTFClose = true, DisableWaypoint, UseCollisionMesh;
+    /// <summary>Button world positions (Blitz units) and yaws. Start at CreateDoor's defaults;
+    /// FillRoom moves some.</summary>
+    public readonly Vector3[] ButtonPos = new Vector3[2];
+    public readonly float[] ButtonYaw = new float[2];
+    /// <summary>Created by FillRoom: X/Y/Z, Angle and buttons are in the room's fill-time frame
+    /// until <see cref="MapGenerator"/> resolves them against the room's final placement.</summary>
+    internal bool LocalToRoom;
+    /// <summary>FreeEntity'd by FillRoom: button i removed / second leaf removed.</summary>
+    public readonly bool[] HasButton = { true, true };
+    public bool HasObj2 = true;
 }
 
 public sealed class FacilityLayout
@@ -69,6 +96,30 @@ public sealed class MapGenerator
 
     /// <summary>Called right after each room is created (CB: FillRoom inside CreateRoom).</summary>
     public Action<MapGenerator, RoomInstance>? FillRoom;
+    /// <summary>Number of light/spotlight entities (non-zero position) in a template's mesh.</summary>
+    public Func<RoomTemplate, int>? TemplateLightCount;
+    /// <summary>Items created during generation (FillRoom's CreateItem calls).</summary>
+    public ScpcbD.Sim.Items.ItemFactory Items { get; } = new();
+
+    public const int MaxRoomLights = 32;
+
+    /// <summary>AddLight(room, ...): the random draws (sprite roll, flicker) and the slot count.</summary>
+    public void AddLight(RoomInstance r)
+    {
+        if (r.LightCount >= MaxRoomLights) return;
+        Rng.Rand(360);
+        Rng.Rand(1, 10);
+        r.LightCount++;
+    }
+
+    /// <summary>CreateItem during generation; items parented to the room follow its final placement.</summary>
+    public ScpcbD.Sim.Items.ItemInstance CreateItem(string name, string tempName, float x, float y, float z, RoomInstance? room,
+        bool parented = true, int cr = 0, int cg = 0, int cb = 0, float ca = 1f)
+    {
+        var it = Items.Create(name, tempName, x, y, z, Rng, cr, cg, cb, ca);
+        if (parented && room != null && InFillRoom) { it.Room = room; it.LocalToRoom = true; }
+        return it;
+    }
     public bool IntroEnabled = true;
 
     FacilityLayout _map = null!;
@@ -531,6 +582,8 @@ public sealed class MapGenerator
             }
         }
 
+        ResolveRoomLocal();
+
         // ---- adjacency ----
         foreach (var r in _map.Rooms)
         {
@@ -555,6 +608,32 @@ public sealed class MapGenerator
             }
         }
         return _map;
+    }
+
+    /// <summary>Moves FillRoom-created doors and items with their room's final position and turn
+    /// (CB parents them to r\obj before CreateMap turns it and PreventRoomOverlap moves it).</summary>
+    void ResolveRoomLocal()
+    {
+        Vector3 Xf(RoomInstance r, Vector3 p) =>
+            new Vector3(r.X, r.Y, r.Z) + RotY(p - new Vector3(r.FillX, r.FillY, r.FillZ), r.Angle);
+        foreach (var d in _map.Doors)
+        {
+            if (!d.LocalToRoom || d.Room == null) continue;
+            var r = d.Room;
+            var p = Xf(r, new Vector3(d.X, d.Y, d.Z));
+            d.X = p.X; d.Y = p.Y; d.Z = p.Z;
+            d.Angle += r.Angle;
+            for (int i = 0; i < 2; i++) { d.ButtonPos[i] = Xf(r, d.ButtonPos[i]); d.ButtonYaw[i] += r.Angle; }
+            d.LocalToRoom = false;
+        }
+        foreach (var it in Items.Items)
+        {
+            if (!it.LocalToRoom || it.Room == null) continue;
+            var p = Xf(it.Room, new Vector3(it.X, it.Y, it.Z));
+            it.X = p.X; it.Y = p.Y; it.Z = p.Z;
+            it.Yaw += it.Room.Angle;
+            it.LocalToRoom = false;
+        }
     }
 
     static bool SetRoom(string[,] mapRoom, string name, int type, int pos, int minPos, int maxPos)
@@ -618,28 +697,69 @@ public sealed class MapGenerator
             if (chosen == null) return null;
         }
 
-        var r = new RoomInstance { Index = _map.Rooms.Count, Template = chosen, Zone = zone, X = x, Y = y, Z = z };
+        var r = new RoomInstance { Index = _map.Rooms.Count, Template = chosen, Zone = zone, X = x, Y = y, Z = z, FillX = x, FillY = y, FillZ = z };
         _map.Rooms.Add(r);
+        InFillRoom = true;
         FillRoom?.Invoke(this, r);
+        // FillRoom's tail: one AddLight per template light (Rand(360) + Rand(1,10) each, while
+        // the room has free light slots).
+        int lights = TemplateLightCount?.Invoke(chosen) ?? 0;
+        for (int i = 0; i < lights; i++) AddLight(r);
+        InFillRoom = false;
         CalculateRoomExtents(r);
         return r;
     }
 
     /// <summary>CreateDoor's layout-relevant part, including its unconditional Rand(8) draw.</summary>
     public DoorInstance CreateDoor(int level, float x, float y, float z, float angle, RoomInstance? room,
-        bool open = false, int big = 0, int keycard = 0, string code = "")
+        bool open = false, int big = 0, int keycard = 0, string code = "", bool useCollisionMesh = false)
     {
         var d = new DoorInstance
         {
             Index = _map.Doors.Count, Level = level, X = x, Y = y, Z = z, Angle = angle, Room = room,
-            Open = open, Kind = big, KeyCard = keycard, Code = code,
+            Open = open, Kind = big, Model = big, KeyCard = keycard, Code = code, UseCollisionMesh = useCollisionMesh,
+            LocalToRoom = InFillRoom && room != null,
         };
+        // Buttons: placed in world space before the frame turns, then turned with it.
+        if (big == 1)
+        {
+            d.ButtonPos[0] = new Vector3(x, y, z) + RotY(new Vector3(-432f * RMesh.RoomScale, 0.7f, 192f * RMesh.RoomScale), angle);
+            d.ButtonPos[1] = new Vector3(x, y, z) + RotY(new Vector3(432f * RMesh.RoomScale, 0.7f, -192f * RMesh.RoomScale), angle);
+            d.ButtonYaw[0] = 90 + angle; d.ButtonYaw[1] = 270 + angle;
+        }
+        else
+        {
+            d.ButtonPos[0] = new Vector3(x, y, z) + RotY(new Vector3(0.6f, 0.7f, -0.1f), angle);
+            d.ButtonPos[1] = new Vector3(x, y, z) + RotY(new Vector3(-0.6f, 0.7f, 0.1f), angle);
+            d.ButtonYaw[0] = angle; d.ButtonYaw[1] = 180 + angle;
+        }
         // If d\open And big = False And Rand(8) = 1: Blitz evaluates every operand.
         bool r8 = Rng.Rand(8) == 1;
         d.AutoClose = open && big == 0 && r8;
         _map.Doors.Add(d);
         return d;
     }
+
+    /// <summary>Blitz yaw rotation of a vector (left-handed, y up): TFormVector by RotateEntity 0,yaw,0.</summary>
+    public static Vector3 RotY(Vector3 v, float yawDeg)
+    {
+        float a = yawDeg * (MathF.PI / 180f);
+        float c = MathF.Cos(a), s = MathF.Sin(a);
+        return new Vector3(v.X * c - v.Z * s, v.Y, v.X * s + v.Z * c);
+    }
+
+    /// <summary>Rooms created so far (CB "For r2 = Each Rooms" inside FillRoom).</summary>
+    public IReadOnlyList<RoomInstance> CurrentRooms => _map.Rooms;
+
+    /// <summary>MapTemp(x, y) during generation, 0 outside the grid.</summary>
+    public int CurrentGrid(float fx, float fy)
+    {
+        int gx = (int)fx, gy = (int)fy;
+        return gx >= 0 && gy >= 0 && gx < _t.GetLength(0) && gy < _t.GetLength(1) ? _t[gx, gy] : 0;
+    }
+
+    /// <summary>True while FillRoom runs: entities it creates are relative to the room.</summary>
+    internal bool InFillRoom;
 
     // ---------------- overlap handling ----------------
 

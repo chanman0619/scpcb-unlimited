@@ -21,6 +21,11 @@ public sealed class ItemInstance
     public readonly ItemInstance?[] SecondInv = new ItemInstance?[20];
     /// <summary>Use the template's second inventory image (clipboard with papers removed).</summary>
     public bool UseInvImg2;
+    /// <summary>Room it was placed in by FillRoom (parented: follows the room's final turn).</summary>
+    public ScpcbD.Sim.Map.RoomInstance? Room;
+    internal bool LocalToRoom;
+    /// <summary>HideEntity'd at creation (e.g. the SCP-1048-A report meant for the clipboard).</summary>
+    public bool Hidden;
 
     public string TempName => Template.TempName;
 }

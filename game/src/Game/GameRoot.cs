@@ -35,6 +35,9 @@ public partial class GameRoot : Node3D
             else if (a == "--items") _testItems = true;
             else if (a.StartsWith("--look=")) _look = float.Parse(a[7..], System.Globalization.CultureInfo.InvariantCulture);
             else if (a == "--pick") _pickTest = true;
+            else if (a.StartsWith("--goto-item=")) _gotoItem = a[12..];
+            else if (a.StartsWith("--goto-door=")) _gotoDoor = int.Parse(a[12..]);
+            else if (a.StartsWith("--keypad")) _keypadTest = a.Length > 9 ? a[9..] : "";
             else if (a.StartsWith("--dblclick=")) { _dblSlot = int.Parse(a[11..]); _openInv = true; }
             else if (a.StartsWith("--dragout=")) { _dblSlot = int.Parse(a[10..]); _dragOut = true; _openInv = true; }
             else if (a == "--openinv") _openInv = true;
@@ -58,9 +61,12 @@ public partial class GameRoot : Node3D
         AddChild(_inventory);
         _interaction = new Interaction { Name = "Interaction", Player = _player, Facility = _facility, Inventory = _inventory, ProcessMode = ProcessModeEnum.Pausable };
         AddChild(_interaction);
-        var hud = new GameHud { Name = "Hud", Interaction = _interaction, Inventory = _inventory, Camera = _player.Camera, ProcessMode = ProcessModeEnum.Pausable };
+        var hud = new GameHud { Name = "Hud", Interaction = _interaction, Inventory = _inventory, Camera = _player.Camera, ProcessMode = ProcessModeEnum.Always };
         AddChild(hud);
         hud.AddChild(new InventoryUi { Name = "InventoryUi", Inv = _inventory });
+        _keypad = new KeypadUi { Name = "KeypadUi", Player = _player, Inv = _inventory };
+        hud.AddChild(_keypad);
+        _interaction.OpenKeypad = (d, b) => _keypad.Open(d, b);
 
         var room = _facility.FindRoom(spawn) ?? _facility.FindRoom("start") ?? _facility.Layout.Rooms[0];
         var node = _facility.RoomNodes[room];
@@ -85,8 +91,83 @@ public partial class GameRoot : Node3D
     string _hudBase = "";
     Interaction _interaction = null!;
     Inventory _inventory = null!;
+    KeypadUi _keypad = null!;
+    string? _keypadTest;
+    DoorNode? _kpDoor;
+
+    /// <summary>--keypad[=code]: open the keypad of the nearest numeric-code door; with a code,
+    /// type it and press enter through the real input path.</summary>
+    void KeypadTest()
+    {
+        if (_frames == 5)
+        {
+            float bd = float.MaxValue;
+            foreach (var d in _facility.Doors)
+            {
+                if (d.Data.Code == "" || !int.TryParse(d.Data.Code, out _)) continue;
+                float dist = d.GlobalPosition.DistanceTo(_player.GlobalPosition);
+                if (dist < bd) { bd = dist; _kpDoor = d; }
+            }
+            if (_kpDoor == null) { GD.PrintErr("keypad: no code door"); return; }
+            int bi = _kpDoor.Buttons[0] != null ? 0 : 1;
+            var b = _kpDoor.Buttons[bi]!;
+            _player.Teleport(b.GlobalPosition + b.GlobalBasis.Z.Normalized() * 0.8f - Vector3.Up * 1.4f, b.GlobalRotation.Y);
+            GD.Print($"keypad: Door{_kpDoor.Data.Index} in {_kpDoor.Data.Room?.Template.Name}, code {_kpDoor.Data.Code}, open={_kpDoor.Open}");
+        }
+        if (_frames == 8 && _kpDoor != null)
+        {
+            int bi = _kpDoor.Buttons[0] != null ? 0 : 1;
+            KeypadUi.DebugCells = true;
+            _keypad.Open(_kpDoor, _kpDoor.Buttons[bi]!);
+            GD.Print($"keypad: cell1 {_keypad.CellCentre(1)} cell12 {_keypad.CellCentre(12)}");
+        }
+        if (_keypadTest == "" || _kpDoor == null || _frames < 12) return;
+        // digits then enter (key 8), one press/release pair every 4 frames
+        string seq = (_keypadTest == "right" ? _kpDoor.Data.Code : _keypadTest) + "E";
+        int step = (_frames - 12) / 4, phase = (_frames - 12) % 4;
+        if (step >= seq.Length) { if (phase == 0 && step == seq.Length) GD.Print($"keypad: after entry open={_kpDoor.Open} locked={_kpDoor.Locked} keypadOpen={_keypad.IsOpen}"); return; }
+        if (phase != 0 && phase != 1) return;
+        char c = seq[step];
+        int key = c switch { 'E' => 8, '0' => 4, >= '1' and <= '3' => c - '0', >= '4' and <= '6' => c - '0' + 1, _ => c - '0' + 2 };
+        var pos = _keypad.CellCentre(key);
+        Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = phase == 0, Position = pos, GlobalPosition = pos });
+    }
     string[]? _give;
     bool _testItems, _openInv, _pickTest;
+    string? _gotoItem;
+    int _gotoDoor = -1;
+
+    /// <summary>--goto-item=<name part> / --goto-door=<index>: stand ~1.3 m from it on the
+    /// room-centre side, looking at it (for checking FillRoom placement).</summary>
+    void GotoTest()
+    {
+        Vector3 target; Vector3 roomCentre;
+        if (_gotoItem != null)
+        {
+            var it = _facility.Items.Find(i => i.Data.Name.Contains(_gotoItem, System.StringComparison.OrdinalIgnoreCase));
+            if (it == null) { GD.PrintErr($"goto: no item {_gotoItem}"); return; }
+            target = it.GlobalPosition;
+            var room = it.Data.Room;
+            roomCentre = room != null ? Units.FromBlitz(room.X, room.Y, room.Z) : target + Vector3.Back;
+            GD.Print($"goto: {it.Data.Name} at {target} in {room?.Template.Name ?? "-"}");
+        }
+        else
+        {
+            var d = _facility.Doors.Find(x => x.Data.Index == _gotoDoor);
+            if (d == null) return;
+            target = d.GlobalPosition + Vector3.Up * 1.2f;
+            roomCentre = d.Data.Room != null ? Units.FromBlitz(d.Data.Room.X, d.Data.Room.Y, d.Data.Room.Z) : target + Vector3.Back;
+            GD.Print($"goto: Door{d.Data.Index} model {d.Data.Model} dir {d.Data.Kind} key {d.Data.KeyCard} code \"{d.Data.Code}\" locked {d.Data.Locked} in {d.Data.Room?.Template.Name}");
+        }
+        var flat = roomCentre - target; flat.Y = 0;
+        if (flat.LengthSquared() < 0.01f) flat = Vector3.Back;
+        var stand = target + flat.Normalized() * 1.3f;
+        stand.Y = target.Y - 1.0f;
+        _player.Noclip = true;
+        float yaw = Mathf.Atan2(-(target - stand).X, -(target - stand).Z);
+        _player.Teleport(stand, yaw);
+        _player.SetPitch(-0.45f);
+    }
     float _look;
     int _hold = -1, _dblSlot = -1;
     bool _dragOut;
@@ -186,7 +267,8 @@ public partial class GameRoot : Node3D
             foreach (var d in _facility.Doors)
             {
                 float dist = d.GlobalPosition.DistanceTo(_player.GlobalPosition);
-                if (dist < bd && d.Data.Kind == 0) { bd = dist; _testDoor = d; }
+                bool want = _give != null ? d.Data.KeyCard > 0 && d.Data.Room?.Template.Name.StartsWith("checkpoint") == true : d.Data.Kind == 0;
+                if (dist < bd && want) { bd = dist; _testDoor = d; }
             }
             if (_testDoor == null) return;
             // Blitz door-local (0.35, 0, -0.55), facing the door (+z).
@@ -195,10 +277,11 @@ public partial class GameRoot : Node3D
         else if (_frames == 10 && _testDoor != null)
         {
             var target = _interaction.ClosestDoor;
-            GD.Print($"usedoor: Door{_testDoor.Data.Index} open={_testDoor.Open} keycard={_testDoor.Data.KeyCard}; targeted button: " +
+            GD.Print($"usedoor: Door{_testDoor.Data.Index} ({_testDoor.Data.Room?.Template.Name}) open={_testDoor.Open} keycard={_testDoor.Data.KeyCard}; targeted button: " +
                      (target != null ? $"Door{target.Data.Index} #{_interaction.ClosestButtonIndex}" : "none"));
-            _testDoor.Use();
-            GD.Print($"usedoor: now open={_testDoor.Open}  msg=\"{Messages.Text}\"");
+            if (_hold >= 0) _inventory.SelectedItem = _inventory.Slots[_hold];
+            _testDoor.Use(_inventory);
+            GD.Print($"usedoor: now open={_testDoor.Open}  msg=\"{Messages.Text}\"  linked={_testDoor.LinkedDoor?.Data.Index}");
         }
     }
     /// <summary>CB's menu seed: random letters/digits, 5..15 chars long, per Menu.bb's generator.</summary>
@@ -221,6 +304,8 @@ public partial class GameRoot : Node3D
         _frames++;
         if (_useDoorTest) UseDoorTest();
         if (_dblSlot >= 0 && _frames >= 20 && _frames <= 90) DoubleClickTest();
+        if (_frames == 4 && (_gotoItem != null || _gotoDoor >= 0)) GotoTest();
+        if (_keypadTest != null) KeypadTest();
         if (_frames == 3 && _look != 0) _player.SetPitch(Mathf.DegToRad(_look));
         if (_pickTest && _frames == 120)
         {

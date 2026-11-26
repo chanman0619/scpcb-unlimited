@@ -59,10 +59,12 @@ public partial class DoorNode : Node3D
         Rotation = new Vector3(0, Mathf.DegToRad(d.Angle), 0);
         Open = d.Open;
         AutoClose = d.AutoClose;
+        Locked = d.Locked;
+        Timer = d.Timer;
 
         float k = K;
         Node3D? frame;
-        switch (d.Kind)
+        switch (d.Model)
         {
             case 1: // big containment door
                 _obj = Load("GFX\\map\\ContDoorLeft.x", 55 * RS * k);
@@ -87,39 +89,38 @@ public partial class DoorNode : Node3D
                     var size = MeshAabb(_obj).Size;
                     var sc = new Vector3(204 * RS / size.X, 312 * RS / size.Y, 16 * RS / size.Z) * k;
                     _obj.Scale = sc;
-                    _obj2 = ModelBuilder.Instantiate(path) ?? new Node3D();
-                    _obj2.Scale = sc;
+                    if (d.HasObj2)
+                    {
+                        _obj2 = ModelBuilder.Instantiate(path) ?? new Node3D();
+                        _obj2.Scale = sc;
+                    }
                     frame = Load("GFX\\map\\doorframe.x", RS * k);
                     break;
                 }
         }
         if (frame != null) { frame.Name = "Frame"; AddChild(frame); }
+        if (!d.HasObj2) { _obj2?.Free(); _obj2 = null; }
 
         // Halves: obj at the door position, obj2 turned 180 degrees (same angle for big doors).
         _body1 = WrapInBody(_obj, "Half1");
         if (_obj2 != null)
         {
             _body2 = WrapInBody(_obj2, "Half2");
-            if (d.Kind != 1) _body2.Rotation = new Vector3(0, Mathf.Pi, 0);
+            if (d.Model != 1) _body2.Rotation = new Vector3(0, Mathf.Pi, 0);
         }
 
-        // Buttons (scale 0.03, Blitz offsets relative to the frame before it is turned).
+        // Buttons (scale 0.03) at the world positions/yaws CreateDoor and FillRoom gave them.
+        var inv = new Basis(Vector3.Up, -Rotation.Y);
         string button = d.Code != "" ? "ButtonCode.x" : d.KeyCard > 0 ? "ButtonKeycard.x" : d.KeyCard < 0 ? "ButtonScanner.x" : "Button.x";
         for (int i = 0; i < 2; i++)
         {
+            if (!d.HasButton[i]) continue;
             var b = Load("GFX\\map\\" + button, 0.03f * k);
             if (b == null) continue;
             b.Name = $"Button{i}";
-            if (d.Kind == 1)
-            {
-                b.Position = i == 0 ? Units.FromBlitz(-432 * RS, 0.7f, 192 * RS) : Units.FromBlitz(432 * RS, 0.7f, -192 * RS);
-                b.Rotation = new Vector3(0, Mathf.DegToRad(i == 0 ? 90 : 270), 0);
-            }
-            else
-            {
-                b.Position = i == 0 ? Units.FromBlitz(0.6f, 0.7f, -0.1f) : Units.FromBlitz(-0.6f, 0.7f, 0.1f);
-                if (i == 1) b.Rotation = new Vector3(0, Mathf.Pi, 0);
-            }
+            var bp = d.ButtonPos[i];
+            b.Position = inv * (Units.FromBlitz(bp.X, bp.Y, bp.Z) - Position);
+            b.Rotation = new Vector3(0, Mathf.DegToRad(d.ButtonYaw[i] - d.Angle), 0);
             AddChild(b);
             Buttons[i] = b;
             ButtonPicks[i] = AddPickShape(b);
@@ -335,7 +336,7 @@ public partial class DoorNode : Node3D
         FastOpen = 0;
         _body1!.Position = Vector3.Zero;
         if (_body2 != null) _body2.Position = Vector3.Zero;
-        if (_body2 != null && Data.Kind == 0)
+        if (_body2 != null && Data.Kind == 0 && Data.HasObj2)
         {
             MoveLocal(_body1, new Vector3(0, 0, 8 * RS));
             MoveLocal(_body2, new Vector3(0, 0, 8 * RS));
@@ -353,6 +354,7 @@ public partial class DoorNode : Node3D
                 case 0: OpenState = Mathf.Min(180, OpenState + fps * 2 * (FastOpen + 1)); s = Sin(); m1 = s * (FastOpen * 2 + 1) * fps / 80f; m2 = s * (FastOpen + 1) * fps / 80f; break;
                 case 1: OpenState = Mathf.Min(180, OpenState + fps * 0.8f); s = Sin(); m1 = s * fps / 180f; m2 = -s * fps / 180f; break;
                 case 2: OpenState = Mathf.Min(180, OpenState + fps * 2 * (FastOpen + 1)); s = Sin(); m1 = s * (FastOpen + 1) * fps / 85f; m2 = s * (FastOpen * 2 + 1) * fps / 120f; break;
+                case 4: OpenState = Mathf.Min(180, OpenState + fps * 1.4f); s = Sin(); m1 = s * fps / 114f; break; // SCP-914 booths: one leaf
                 default: OpenState = Mathf.Min(180, OpenState + fps * 2 * (FastOpen + 1)); s = Sin(); m1 = s * (FastOpen * 2 + 1) * fps / 162f; m2 = s * (FastOpen * 2 + 1) * fps / 162f; break;
             }
         }
@@ -363,6 +365,7 @@ public partial class DoorNode : Node3D
                 case 0: OpenState = Mathf.Max(0, OpenState - fps * 2 * (FastOpen + 1)); s = Sin(); m1 = -s * (FastOpen + 1) * fps / 80f; m2 = -s * (FastOpen + 1) * fps / 80f; break;
                 case 1: OpenState = Mathf.Max(0, OpenState - fps * 0.8f); s = Sin(); m1 = -s * fps / 180f; m2 = s * fps / 180f; break;
                 case 2: OpenState = Mathf.Max(0, OpenState - fps * 2 * (FastOpen + 1)); s = Sin(); m1 = -s * (FastOpen + 1) * fps / 85f; m2 = -s * (FastOpen + 1) * fps / 120f; break;
+                case 4: OpenState = Mathf.Min(180, OpenState - fps * 1.4f); s = Sin(); m1 = -s * fps / 114f; break; // CB uses Min here too
                 default: OpenState = Mathf.Max(0, OpenState - fps * 2 * (FastOpen + 1)); s = Sin(); m1 = -s * (FastOpen + 1) * fps / 162f; m2 = -s * (FastOpen + 1) * fps / 162f; break;
             }
         }

@@ -21,6 +21,15 @@ public sealed class RMesh
     public List<RMeshTriggerBox> TriggerBoxes = new();
     public List<RMeshEntity> Entities = new();
 
+    /// <summary>LoadRMesh's AddTempLight calls: light and spotlight entities at a non-zero position.</summary>
+    public int TemplateLightCount()
+    {
+        int n = 0;
+        foreach (var e in Entities)
+            if ((e.Kind == "light" || e.Kind == "spotlight") && e.Position != Vector3.Zero) n++;
+        return n;
+    }
+
     public static RMesh Load(string path)
     {
         using var fs = File.OpenRead(path);

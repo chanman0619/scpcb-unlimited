@@ -52,7 +52,7 @@ public partial class Inventory : Node
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e.IsActionPressed("inventory")) { ToggleInventory(); GetViewport().SetInputAsHandled(); return; }
+        if (e.IsActionPressed("inventory") && (InvOpen || !GetTree().Paused)) { ToggleInventory(); GetViewport().SetInputAsHandled(); return; }
         if (InvOpen || GetTree().Paused) return;
         if (e is InputEventMouseButton { Pressed: true } mb && Input.MouseMode == Input.MouseModeEnum.Captured)
         {

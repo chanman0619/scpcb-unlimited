@@ -15,6 +15,8 @@ public partial class Interaction : Node
     public PlayerController Player = null!;
     public Facility Facility = null!;
     public Inventory? Inventory;
+    /// <summary>Opens CB's keypad for doors with a code (SelectedDoor).</summary>
+    public System.Action<DoorNode, Node3D>? OpenKeypad;
 
     public DoorNode? ClosestDoor { get; private set; }
     public int ClosestButtonIndex { get; private set; } = -1;
@@ -71,8 +73,7 @@ public partial class Interaction : Node
         var door = ClosestDoor;
         if (door.Data.Code != "")
         {
-            // CB opens the keypad screen (SelectedDoor); not built yet.
-            Messages.Show("This door has a keypad. (Keypad screen not implemented yet.)", 70 * 5);
+            if (door.Buttons[ClosestButtonIndex] is { } b) OpenKeypad?.Invoke(door, b);
             return;
         }
         Sfx.Play3D(door.Buttons[ClosestButtonIndex]!, "SFX\\Interact\\Button.ogg");

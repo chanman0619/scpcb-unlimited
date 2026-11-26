@@ -23,8 +23,30 @@ if (args.Length > 2 && args[1] == "--map")
         foreach (var s in rm.Surfaces) foreach (var p in s.Positions) { mn = System.Numerics.Vector3.Min(mn, p); mx = System.Numerics.Vector3.Max(mx, p); }
         return extCache[rt.Name] = (mn, mx);
     }
-    var gen = new ScpcbD.Sim.Map.MapGenerator(templates, Ext);
+    var gen = new ScpcbD.Sim.Map.MapGenerator(templates, Ext) { IntroEnabled = args.Contains("--intro") };
+    var rmCache = new Dictionary<string, RMesh>();
+    var filler = new ScpcbD.Sim.Map.RoomFiller(gen, args[2])
+    {
+        LoadHeightmap = p =>
+        {
+            #pragma warning disable CA1416 // Windows-only tool
+            var bmp = new System.Drawing.Bitmap(Path.Combine(root, p.Replace('\\', Path.DirectorySeparatorChar)));
+            int w = bmp.Width, h = bmp.Height;
+            var red = new int[w * h];
+            for (int yy = 0; yy < h; yy++) for (int xx = 0; xx < w; xx++) red[yy * w + xx] = bmp.GetPixel(xx, yy).R;
+            #pragma warning restore CA1416
+            return (w, h, (xx, yy) => xx >= 0 && yy >= 0 && xx < w && yy < h ? red[yy * w + xx] : 0);
+        },
+    };
+    gen.FillRoom = filler.Fill;
+    gen.TemplateLightCount = rt =>
+    {
+        if (!rt.MeshPath.EndsWith(".rmesh", StringComparison.OrdinalIgnoreCase)) return 0;
+        if (!rmCache.TryGetValue(rt.Name, out var m)) rmCache[rt.Name] = m = RMesh.Load(Path.Combine(root, rt.MeshPath));
+        return m.TemplateLightCount();
+    };
     var layout = gen.Generate(args[2]);
+    Console.WriteLine($"items: {gen.Items.Items.Count}, access code {filler.AccessCode}, keycard doors {layout.Doors.Count(d => d.KeyCard > 0)}, code doors {layout.Doors.Count(d => d.Code != "")}");
     Console.WriteLine($"seed '{args[2]}' -> {layout.Rooms.Count} rooms, {layout.Doors.Count} doors, rng state {gen.Rng.State}");
     var byCell = layout.Rooms.Where(r => r.Y == 0).GroupBy(r => (r.GridX, r.GridY)).ToDictionary(g => g.Key, g => g.First());
     for (int gy = 0; gy <= layout.Height; gy++)

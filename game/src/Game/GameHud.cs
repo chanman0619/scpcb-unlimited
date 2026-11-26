@@ -45,7 +45,7 @@ public partial class GameHud : CanvasLayer
         return l;
     }
 
-    public override void _PhysicsProcess(double delta) => Messages.Tick();
+    public override void _PhysicsProcess(double delta) { if (!GetTree().Paused) Messages.Tick(); } // FPSfactor 0 while paused
 
     public override void _Process(double delta)
     {
@@ -64,7 +64,7 @@ public partial class GameHud : CanvasLayer
         }
 
         // Hand icon: offset toward the button by the sine of the yaw/pitch difference (clamped to 90).
-        bool gui = !Inventory.InvOpen;
+        bool gui = !Inventory.InvOpen && !GetTree().Paused; // no hand icons in the inventory or keypad
         PlaceHand(_hand, gui ? Interaction.ClosestButton : null, screen);
         PlaceHand(_hand2, gui ? Inventory.ClosestItem : null, screen);
     }
