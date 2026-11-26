@@ -1,6 +1,6 @@
 # SCPCB-D
 
-SCP – Containment Breach v1.3.11 rebuilt in **Godot 4.7 (.NET / C#)**. The long-term goal is a
+SCP - Containment Breach v1.3.11 rebuilt in **Godot 4.7 (.NET / C#)**. The long-term goal is a
 containment room and gameplay for every SCP on the wiki, designed to support multiplayer.
 
 Licensing: the original game and its source are CC BY-SA 3.0 (Regalis11/scpcb), and so is
@@ -12,12 +12,14 @@ credit its authors.
 | Path | What |
 |---|---|
 | `game/` | Godot project (`ScpcbD.csproj`) |
-| `game/src/Formats/` | Engine-independent parsers (rmesh, INI, rooms.ini); also compiled into `tools/RMeshCheck` |
-| `game/src/World/` | Builds Godot scenes from original assets (rmesh rooms, textures) |
-| `game/src/Player/` | First-person controller tuned to CB's `MovePlayer` |
-| `game/src/Core/` | Units/coordinate conversion (Blitz LH to Godot RH, 1 Blitz unit = 2 m), data paths |
-| `game/src/Tools/` | Dev tools (room viewer) |
-| `tools/RMeshCheck/` | Console checker that parses every rmesh in the original install |
+| `game/src/Formats/` | Engine-independent parsers: rmesh, .b3d, .x (text/binary/MSZIP), INI, rooms.ini |
+| `game/src/Sim/` | Engine-independent simulation: Blitz RNG, CreateMap, FillRoom, forest, InitNewGame/InitEvents, items |
+| `game/src/World/` | Godot scenes from original assets: rooms, models (incl. skinned .b3d + animation), doors, items, waypoints, NPCs |
+| `game/src/Player/` | Player (MovePlayer/MouseLook/blink port), inventory, door-button interaction |
+| `game/src/Game/` | Game root, HUD, inventory/keypad screens, events, audio |
+| `game/src/Core/` | Units/coordinates (Blitz LH to Godot RH, 1 Blitz unit = 2 m), data paths, messages |
+| `game/src/Tools/` | Dev tools (room/model viewer) |
+| `tools/RMeshCheck/` | Console checker: parses every rmesh/model, dumps maps (`--map <seed>`) and models (`--model <path>`) |
 | `reference/scpcb-src/` | Upstream Blitz3D source (git-ignored; `git clone https://github.com/Regalis11/scpcb`) |
 | `SCP - Containment Breach v1.3.11/` | Original install (git-ignored); assets are loaded from here at runtime |
 
@@ -28,18 +30,28 @@ Requires the Godot 4.7.2 .NET build and the .NET 8 SDK.
 ```powershell
 cd game
 dotnet build
-# the game: seeded facility (random seed if omitted). WASD/Shift/Ctrl, click door buttons,
-# click items to pick up, Tab inventory (drag to move/drop, double-click to use), right-click
-# to put an item away, N noclip, F2 debug view, F3 fog.
-# --spawn=<room>, --topdown overview, --items (sample items at spawn), --give=key3,paper:Document SCP-173
-# test hooks: --usedoor --openinv --hold=<slot> --look=<deg> --pick --screenshot=<png> --shotframe=<n>
-Godot_v4.7.2-stable_mono_win64.exe --path . -- --seed=d9341 --spawn=room2closets
-# room viewer (PgUp/PgDn cycle rooms, N noclip, F12 screenshot)
-Godot_v4.7.2-stable_mono_win64.exe --path . -- --room=room2
-# headless-style capture: renders, saves, quits
-Godot_v4.7.2-stable_mono_win64.exe --path . -- --room=008 --screenshot=user://shots/008.png
-# parser regression check over all 113 rmesh files
+Godot_v4.7.2-stable_mono_win64.exe --path . -- --seed=d9341
+```
+
+Controls (CB defaults): WASD move, Shift sprint, Ctrl crouch (toggle), Space blink (hold to keep
+the eyes shut), click buttons and items, Tab inventory (drag to move or drop, double-click to
+use), right-click to put the held item away, R restart the seed after death.
+Debug: N noclip, F2 debug view, F3 fog.
+
+Options after `--`: `--seed=<text>` (random if omitted), `--spawn=<room>` (default: CB's start
+spot), `--topdown`, `--items`, `--give=key3,nav:S-NAV 310 Navigator`, `--no173`, `--no106`.
+Test hooks used for scripted screenshots: `--screenshot=<png> --shotframe=<n>`, `--usedoor`,
+`--openinv`, `--hold=<slot>`, `--dblclick=<slot>`, `--dragout=<slot>`, `--look=<deg>`, `--pick`,
+`--goto-item=<name>`, `--goto-door=<n>`, `--keypad[=code|right]`, `--173near`, `--blinkat=<n>`,
+`--log173`, `--tesla`, `--wear=gas|nv`, `--106now`, `--waypoints`.
+
+```powershell
+# room / model viewer (PgUp/PgDn cycle rooms; --model shows one model, --frame=N poses it)
+Godot_v4.7.2-stable_mono_win64.exe res://scenes/RoomViewer.tscn --path . -- --room=room2
+Godot_v4.7.2-stable_mono_win64.exe res://scenes/RoomViewer.tscn --path . -- "--model=GFX\npcs\106_2.b3d" --frame=300
+# parser regression check, map dump (layout, events, item/door totals)
 dotnet run --project ..\tools\RMeshCheck -- "..\SCP - Containment Breach v1.3.11"
+dotnet run --project ..\tools\RMeshCheck -- "..\SCP - Containment Breach v1.3.11" --map d9341
 ```
 
 Use the GUI exe, not `_console.exe`, for scripted runs: the console wrapper doesn't forward
@@ -47,8 +59,25 @@ the child process's output, so runs look like they hang.
 The game finds the original data via `--data=<dir>`, the `SCPCB_DATA` env var, or a
 `SCP - Containment Breach v1.3.11` folder next to the project/executable.
 
+## What is ported
+
+- Map: CreateMap, FillRoom (doors, locks, codes, buttons, items, every random draw), the
+  SCP-860 forest's draws, InitNewGame's tail and InitEvents, all on the bit-exact Blitz RNG.
+- Rooms, props, lights/fog (CB's LightVolume), doors (all kinds, UseDoor, keycards, scanners,
+  keypad screen, timers, links, auto-close), items (131 templates, pickup, inventory, wearables,
+  first aid, eyedrops, SCP-500, S-NAV), player (movement, stamina, blinking, death, fall).
+- NPCs: SCP-173 and SCP-106 (with waypoint pathfinding); skeletal animation for .b3d models.
+- Events: lockroom173, room2doors173, testroom173, room2offices3, room2tesla. The other events
+  are assigned like CB but not ported yet (the pocket dimension among them).
+- Audio: zone music, SCP-106 music, ambient stingers, room sound emitters, door/item/NPC sounds.
+
 ## Parity notes
 
 - Simulation runs at 70 physics ticks/s, CB's `FPSfactor` base, so CB constants port 1:1.
 - Room shading reproduces DX7 fixed-function blending in gamma space:
   `(vertex*ambient*2 + lightmap) * diffuse * 2`.
+- Blitz evaluates function arguments left to right and never short-circuits `And`/`Or`; both
+  matter for the random draws and are kept.
+- B3D quaternions are conjugated relative to System.Numerics (Blitz's quat-to-matrix negates w).
+- Not reproducible: CB's AccessCode (drawn after timing-dependent loading-screen draws) and
+  runtime randomness (gameplay draws use a separate generator).
