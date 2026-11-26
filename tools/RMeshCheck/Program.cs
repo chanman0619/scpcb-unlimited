@@ -46,6 +46,9 @@ if (args.Length > 2 && args[1] == "--map")
         return m.TemplateLightCount();
     };
     var layout = gen.Generate(args[2]);
+    var init = ScpcbD.Sim.Map.GameInit.Run(gen, layout, gen.IntroEnabled);
+    Console.WriteLine($"events ({init.Events.Count}): " + string.Join(", ", init.Events.Select(e => e.ToString())));
+    Console.WriteLine($"start turn {init.StartTurn}, 106 timer {init.Curr106State}");
     Console.WriteLine($"items: {gen.Items.Items.Count}, access code {filler.AccessCode}, keycard doors {layout.Doors.Count(d => d.KeyCard > 0)}, code doors {layout.Doors.Count(d => d.Code != "")}");
     Console.WriteLine($"seed '{args[2]}' -> {layout.Rooms.Count} rooms, {layout.Doors.Count} doors, rng state {gen.Rng.State}");
     var byCell = layout.Rooms.Where(r => r.Y == 0).GroupBy(r => (r.GridX, r.GridY)).ToDictionary(g => g.Key, g => g.First());

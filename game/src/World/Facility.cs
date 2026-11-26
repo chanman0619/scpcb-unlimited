@@ -20,6 +20,8 @@ public partial class Facility : Node3D
     public readonly List<DoorNode> Doors = new();
     public ScpcbD.Sim.Items.ItemFactory ItemFactory { get; private set; } = new();
     public RoomFiller Filler { get; private set; } = null!;
+    /// <summary>InitNewGame after CreateMap: start inventory, start turn, events.</summary>
+    public GameInit Init { get; private set; } = null!;
     public readonly List<ItemNode> Items = new();
     Node3D _itemRoot = null!;
     readonly ScpcbD.Sim.BlitzRandom _runtimeRng = new((int)(System.DateTime.Now.Ticks & 0x7fffffff));
@@ -46,6 +48,7 @@ public partial class Facility : Node3D
         gen.FillRoom = Filler.Fill;
         gen.TemplateLightCount = rt => GetRMesh(rt)?.TemplateLightCount() ?? 0;
         Layout = gen.Generate(seed, mapSize);
+        Init = GameInit.Run(gen, Layout, intro);
         ItemFactory = gen.Items;
         long genMs = sw.ElapsedMilliseconds;
 
@@ -72,6 +75,7 @@ public partial class Facility : Node3D
             var dn = DoorNode.Create(d);
             Doors.Add(dn);
             byData[d] = dn;
+            _doorByData[d] = dn;
             doors.AddChild(dn);
         }
         foreach (var dn in Doors)
@@ -79,9 +83,9 @@ public partial class Facility : Node3D
 
         _itemRoot = new Node3D { Name = "Items" };
         AddChild(_itemRoot);
-        foreach (var it in ItemFactory.Items) if (!it.Hidden) AddItemNode(it);
+        foreach (var it in ItemFactory.Items) if (!it.Hidden && !Init.StartInventory.Contains(it)) AddItemNode(it);
 
-        GD.Print($"Facility '{seed}': {Layout.Rooms.Count} rooms ({_protos.Count} templates), {Layout.Doors.Count} doors, {ItemFactory.Items.Count} items, rng {gen.Rng.State}; " +
+        GD.Print($"Facility '{seed}': {Layout.Rooms.Count} rooms ({_protos.Count} templates), {Layout.Doors.Count} doors, {ItemFactory.Items.Count} items, {Init.Events.Count} events, rng {gen.Rng.State}; " +
                  $"generate {genMs} ms, build {sw.ElapsedMilliseconds - genMs} ms");
     }
 
@@ -138,6 +142,8 @@ public partial class Facility : Node3D
         return n;
     }
 
+    public ItemNode AddItemNodePublic(ScpcbD.Sim.Items.ItemInstance it) => AddItemNode(it);
+
     /// <summary>CreateItem at runtime (Blitz world units), off the map RNG.</summary>
     public ItemNode SpawnItem(string name, string tempName, float x, float y, float z) =>
         AddItemNode(ItemFactory.Create(name, tempName, x, y, z, _runtimeRng));
@@ -153,6 +159,8 @@ public partial class Facility : Node3D
         {
             if (_waypoints != null) return _waypoints;
             _waypoints = new List<Vector3>();
+            foreach (var r in Layout.Rooms)
+                foreach (var w in r.Waypoints) _waypoints.Add(new Vector3(w.X, w.Y, w.Z));
             foreach (var (room, node) in RoomNodes)
             {
                 var ents = node.GetNodeOrNull<Node3D>("Entities");
@@ -181,6 +189,9 @@ public partial class Facility : Node3D
         }
         return best;
     }
+
+    readonly Dictionary<DoorInstance, DoorNode> _doorByData = new();
+    public DoorNode? DoorFor(DoorInstance? d) => d != null && _doorByData.TryGetValue(d, out var n) ? n : null;
 
     public RoomInstance? FindRoom(string name) => Layout.Rooms.Find(r => r.Template.Name == name);
 }

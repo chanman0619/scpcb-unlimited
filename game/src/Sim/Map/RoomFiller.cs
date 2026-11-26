@@ -74,6 +74,9 @@ public sealed class RoomFiller
 
     static void NoButton(DoorInstance d, int i) => d.HasButton[i] = false;
 
+    /// <summary>r\Objects[i] = pivot at a world position (fill-time frame).</summary>
+    void Obj(int i, float x, float y, float z) => r.Objects[i] = new Vector3(x, y, z);
+
     // ---------------------------------------------------------------- FillRoom
 
     public void Fill(MapGenerator gen, RoomInstance room)
@@ -241,6 +244,8 @@ public sealed class RoomFiller
                 }
 
             case "room2testroom2":
+                Obj(0, x - 640 * RS, 0.5f, z - 912 * RS);
+                Obj(1, x - 669 * RS, 0.5f, z - 16 * RS);
                 r.RoomDoors[0] = d = Door(r.Zone, x - 240 * RS, 0, z + 640 * RS, 90, false, 0, 1);
                 d.AutoClose = false; d.Open = false;
                 d = Door(r.Zone, x - 512 * RS, 0, z + 384 * RS, 0, false, 0);
@@ -693,6 +698,7 @@ public sealed class RoomFiller
                 break;
 
             case "room2doors":
+                Obj(0, x - 832 * RS, 0.5f, z);
                 d = Door(r.Zone, x, 0, z + 528 * RS, 0, true);
                 d.AutoClose = false;
                 BtnPos(d, 0, x - 832 * RS, 0.7f, z + 160 * RS);
@@ -806,6 +812,20 @@ public sealed class RoomFiller
                 break;
 
             case "room3z3":
+                break;
+
+            case "room2tesla":
+            case "room2tesla_lcz":
+            case "room2tesla_hcz":
+                Obj(0, x - 114 * RS, 0, z);
+                Obj(1, x + 114 * RS, 0, z);
+                Obj(2, x, 0, z);
+                Obj(3, x, 0.8f, z); // the beam sprite
+                r.Waypoints.Add(new Vector3(x, y + 66 * RS, z + 292 * RS));
+                r.Waypoints.Add(new Vector3(x, y + 66 * RS, z - 284 * RS));
+                Obj(4, x - 32 * RS, 568 * RS, z); // warning light
+                Obj(5, x, 0, z - 800 * RS);
+                Obj(6, x, 0, z + 800 * RS);
                 break;
 
             case "room2servers2":

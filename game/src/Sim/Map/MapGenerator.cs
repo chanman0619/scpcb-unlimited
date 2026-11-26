@@ -22,6 +22,10 @@ public sealed class RoomInstance
     /// <summary>Room position when FillRoom ran (its entities are placed relative to this and
     /// follow the room when CreateMap later turns or moves it).</summary>
     public float FillX, FillY, FillZ;
+    /// <summary>r\Objects[i] pivots FillRoom places that events use (Blitz world after generation).</summary>
+    public readonly Dictionary<int, Vector3> Objects = new();
+    /// <summary>Waypoints FillRoom creates with CreateWaypoint (in addition to the mesh's).</summary>
+    public readonly List<Vector3> Waypoints = new();
     /// <summary>Lights added by AddLight (MaxRoomLights = 32 slots).</summary>
     public int LightCount;
     /// <summary>Generator-side extras for events (e.g. room2offices2 duck spot, forest grid).</summary>
@@ -625,6 +629,11 @@ public sealed class MapGenerator
             d.Angle += r.Angle;
             for (int i = 0; i < 2; i++) { d.ButtonPos[i] = Xf(r, d.ButtonPos[i]); d.ButtonYaw[i] += r.Angle; }
             d.LocalToRoom = false;
+        }
+        foreach (var r in _map.Rooms)
+        {
+            foreach (var k in new List<int>(r.Objects.Keys)) r.Objects[k] = Xf(r, r.Objects[k]);
+            for (int i = 0; i < r.Waypoints.Count; i++) r.Waypoints[i] = Xf(r, r.Waypoints[i]);
         }
         foreach (var it in Items.Items)
         {

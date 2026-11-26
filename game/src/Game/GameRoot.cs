@@ -36,6 +36,8 @@ public partial class GameRoot : Node3D
             else if (a == "--no173") _no173 = true;
             else if (a == "--173near") _173near = true;
             else if (a.StartsWith("--blinkat=")) _blinkAt = int.Parse(a[10..]);
+            else if (a == "--log173") _log173 = true;
+            else if (a == "--tesla") _teslaTest = true;
             else if (a.StartsWith("--look=")) _look = float.Parse(a[7..], System.Globalization.CultureInfo.InvariantCulture);
             else if (a == "--pick") _pickTest = true;
             else if (a.StartsWith("--goto-item=")) _gotoItem = a[12..];
@@ -77,7 +79,17 @@ public partial class GameRoot : Node3D
         var marker = node.GetNode("Entities").GetChildren().OfType<Marker3D>()
             .FirstOrDefault(m => (string)m.GetMeta("kind") == "playerstart");
         var spawnPos = marker != null ? node.ToGlobal(marker.Position) : node.GlobalPosition + new Vector3(0, 0.05f, 0);
-        _player.Teleport(spawnPos, node.Rotation.Y);
+        float spawnYaw = node.Rotation.Y;
+        if (room.Template.Name == "start")
+        {
+            // InitNewGame without the intro: EntityX(r\obj)+3584*RS, 704*RS, EntityZ(r\obj)+1024*RS,
+            // then TurnEntity Collider, 0, Rand(160,200), 0. (Our collider is placed by its feet.)
+            const float RS = 8f / 2048f;
+            spawnPos = Units.FromBlitz(room.X + 3584 * RS, 704 * RS - 0.3f, room.Z + 1024 * RS);
+            spawnYaw = Mathf.DegToRad(_facility.Init.StartTurn);
+            foreach (var it in _facility.Init.StartInventory) GiveExisting(it);
+        }
+        _player.Teleport(spawnPos, spawnYaw);
         if (_testItems) SpawnTestItems(spawnPos, node.Rotation.Y);
 
         // Curr173 = CreateNPC(NPCtype173, 0, -30.0, 0): starts under the map and roams in.
@@ -89,6 +101,9 @@ public partial class GameRoot : Node3D
                 ? spawnPos + new Vector3(-Mathf.Sin(node.Rotation.Y), 0, -Mathf.Cos(node.Rotation.Y)) * 3f + Vector3.Up * 0.7f
                 : Units.FromBlitz(0, -30, 0);
         }
+
+        _events = new ScpcbD.Game.Events.EventSystem { Name = "Events", Facility = _facility, Player = _player, Scp173 = Scp173, ProcessMode = ProcessModeEnum.Pausable };
+        AddChild(_events);
         if (_give != null) GiveItems(_give);
 
         var layer = new CanvasLayer();
@@ -105,8 +120,10 @@ public partial class GameRoot : Node3D
     string _hudBase = "";
     Interaction _interaction = null!;
     public ScpcbD.World.Npcs.Npc173? Scp173;
+    ScpcbD.Game.Events.EventSystem _events = null!;
     bool _no173, _173near;
     int _blinkAt = -1;
+    bool _log173, _teslaTest;
     /// <summary>Seed of the running game, reused when restarting after death.</summary>
     static string? LastSeed;
 
@@ -222,6 +239,14 @@ public partial class GameRoot : Node3D
             GD.Print($"dblclick f{f}: invOpen={_inventory.InvOpen} selected={_inventory.SelectedItem?.Data.Name ?? "-"} msg=\"{Messages.Text}\"");
     }
 
+    void GiveExisting(ScpcbD.Sim.Items.ItemInstance data)
+    {
+        var item = _facility.AddItemNodePublic(data);
+        item.Data.Picked = true; item.Visible = false;
+        int free = System.Array.IndexOf(_inventory.Slots, null);
+        if (free >= 0) _inventory.Slots[free] = item;
+    }
+
     /// <summary>--items: drop a sample of item types in front of the spawn (until FillRoom places real ones).</summary>
     void SpawnTestItems(Vector3 feet, float yaw)
     {
@@ -333,6 +358,20 @@ public partial class GameRoot : Node3D
         if (_keypadTest != null) KeypadTest();
         if (_frames == _blinkAt) { _player.BlinkTimer = 0; GD.Print($"blink at {_frames}, 173 dist {Scp173?.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.00}"); }
         if (_blinkAt > 0 && _frames == _blinkAt + 40) GD.Print($"after blink: killTimer {_player.KillTimer:0.0} msg \"{_player.DeathMsg}\" 173 dist {Scp173?.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.00}");
+        if (_log173 && _frames % 300 == 0 && Scp173 != null)
+            GD.Print($"t={_frames / 60}s 173 at {Scp173.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} dist {Scp173.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.0} room {_facility.RoomAt(Scp173.GlobalPosition)?.Template.Name ?? "-"} killTimer {_player.KillTimer:0}");
+        if (_teslaTest && _frames == 30)
+        {
+            var r = _facility.Layout.Rooms.Find(x => x.Template.Name.StartsWith("room2tesla"));
+            if (r != null) { var o = r.Objects[5]; _player.Teleport(Units.FromBlitz(o.X, 0.02f, o.Z), Mathf.DegToRad(r.Angle) + (r.Objects[5].Z < r.Objects[6].Z ? 0 : Mathf.Pi)); GD.Print($"tesla: player in {r.Template.Name}#{r.Index}"); }
+        }
+        if (_teslaTest && _frames > 30 && _frames < 400 && _frames % 2 == 0 && _player.KillTimer >= 0)
+        {
+            var r = _facility.Layout.Rooms.Find(x => x.Template.Name.StartsWith("room2tesla"))!;
+            var to = Units.FromBlitz(r.Objects[2].X, _player.GlobalPosition.Y / Units.BlitzToMeters, r.Objects[2].Z);
+            _player.GlobalPosition = _player.GlobalPosition.MoveToward(to, 0.1f);
+        }
+        if (_teslaTest && _frames % 20 == 0 && _frames > 30 && _frames < 600) GD.Print($"tesla t={_frames}: killTimer {_player.KillTimer:0} msg {_player.DeathMsg}");
         if (_frames == 3 && _look != 0) _player.SetPitch(Mathf.DegToRad(_look));
         if (_pickTest && _frames == 120)
         {

@@ -83,6 +83,11 @@ public partial class Npc173 : CharacterBody3D
 
     void SetBlitzPos(Vector3 b) => GlobalPosition = new Vector3(b.X, b.Y, -b.Z) * K;
 
+    /// <summary>PositionEntity(Curr173\Collider, x, y, z) + ResetEntity, in Blitz units.</summary>
+    public void PlaceAt(Vector3 blitz) { SetBlitzPos(blitz); DropSpeed = 0; Velocity = Vector3.Zero; }
+
+    public bool ModelInView() => InView();
+
     /// <summary>EntityInView(obj, camera): any corner of the model's box inside the view frustum.</summary>
     bool InView()
     {
