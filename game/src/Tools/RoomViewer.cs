@@ -61,6 +61,8 @@ public partial class RoomViewer : Node3D
             else if (arg.StartsWith("--yaw=")) _yawOverride = float.Parse(arg[6..], System.Globalization.CultureInfo.InvariantCulture);
             else if (arg.StartsWith("--view=")) _atmo.SetDebugView(int.Parse(arg[7..]));
             else if (arg.StartsWith("--model=")) _modelPath = arg[8..];
+            else if (arg.StartsWith("--frame=")) _frame = float.Parse(arg[8..], System.Globalization.CultureInfo.InvariantCulture);
+            else if (arg == "--animate") _animate = true;
         }
         _index = System.Math.Max(0, _rooms.FindIndex(r => r.Name == start));
         if (_modelPath != null) { ShowModel(_modelPath); return; }
@@ -69,9 +71,23 @@ public partial class RoomViewer : Node3D
 
     /// <summary>--model=GFX\...: shows one model under a lamp, 1.5 m in front of the camera, for
     /// checking orientation and materials.</summary>
+    float _frame = -1;
+    bool _animate;
+    ModelAnimator? _anim;
+
+    public override void _PhysicsProcess(double delta)
+    {
+        if (_anim != null && _animate) _anim.SetFrame((_anim.Frame + 0.5f) % Mathf.Max(1, _anim.FrameCount));
+    }
+
     void ShowModel(string cbPath)
     {
         var model = ModelBuilder.Instantiate(GamePaths.Resolve(cbPath));
+        if (model != null && ModelBuilder.GetData(GamePaths.Resolve(cbPath)) is { } md)
+        {
+            _anim = ModelAnimator.For(model, md);
+            if (_anim != null && _frame >= 0) _anim.SetFrame(_frame);
+        }
         if (model == null) { _baseHud = $"Failed to load {cbPath}"; return; }
         var aabb = ComputeAabb(model, Transform3D.Identity);
         float size = Mathf.Max(aabb.Size.X, Mathf.Max(aabb.Size.Y, aabb.Size.Z));

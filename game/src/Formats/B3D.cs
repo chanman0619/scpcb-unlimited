@@ -66,7 +66,9 @@ public static class B3D
     static Quaternion Q(BinaryReader r)
     {
         float w = r.ReadSingle(), x = r.ReadSingle(), y = r.ReadSingle(), z = r.ReadSingle();
-        return new Quaternion(x, y, z, w);
+        // Blitz3D's quaternion-to-matrix (geom.h) builds the standard matrix with w negated, i.e.
+        // a stored q rotates like the conjugate under System.Numerics' convention.
+        return new Quaternion(-x, -y, -z, w);
     }
 
     static void ReadTexs(BinaryReader r, long end, ModelData m)

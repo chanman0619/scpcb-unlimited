@@ -17,7 +17,9 @@ namespace ScpcbD.World;
 ///
 /// Coordinate conversion matches the rmesh path: z is mirrored and triangle order kept.
 /// A Blitz row-vector transform L becomes the Godot transform M·L·M with M = diag(1,1,-1).
-/// Skinned meshes are currently built in their bind pose; skeletal animation comes with NPCs.
+/// Skinned .b3d meshes (a mesh node whose descendants carry BONE weights) get a Skeleton3D built
+/// from those descendants and a Skin of their inverse rest poses; <see cref="ModelAnimator"/>
+/// poses the skeleton from the KEYS (CB's SetAnimTime / Animate).
 /// </summary>
 public static class ModelBuilder
 {
@@ -79,8 +81,31 @@ public static class ModelBuilder
 
     // ---------------- nodes / meshes ----------------
 
+    /// <summary>Bones of a skinned mesh node: all its descendants, depth-first pre-order, with the
+    /// index of each one's parent bone (-1 for children of the mesh node).</summary>
+    public static List<(ModelNode node, int parent)> CollectBones(ModelNode meshNode)
+    {
+        var list = new List<(ModelNode, int)>();
+        void Walk(ModelNode n, int parent)
+        {
+            foreach (var c in n.Children) { int idx = list.Count; list.Add((c, parent)); Walk(c, idx); }
+        }
+        Walk(meshNode, -1);
+        return list;
+    }
+
+    static bool IsSkinned(ModelNode n)
+    {
+        if (n.Mesh == null) return false;
+        bool any = false;
+        void Walk(ModelNode m) { foreach (var c in m.Children) { if (c.BoneWeights != null && c.BoneWeights.Count > 0) any = true; Walk(c); } }
+        Walk(n);
+        return any;
+    }
+
     static Node3D BuildNode(ModelData data, ModelNode n, Material?[] mats)
     {
+        if (n.Mesh != null && n.Mesh.Surfaces.Count > 0 && IsSkinned(n)) return BuildSkinned(data, n, mats);
         Node3D node = n.Mesh != null && n.Mesh.Surfaces.Count > 0
             ? new MeshInstance3D { Mesh = BuildMesh(n.Mesh, mats) }
             : new Node3D();
@@ -91,7 +116,56 @@ public static class ModelBuilder
         return node;
     }
 
-    static ArrayMesh BuildMesh(ModelMesh m, Material?[] mats)
+    static MeshInstance3D BuildSkinned(ModelData data, ModelNode n, Material?[] mats)
+    {
+        var bones = CollectBones(n);
+        // Per-vertex influences, strongest four, normalised.
+        int vc = n.Mesh!.Positions.Count;
+        var infl = new List<(int bone, float w)>[vc];
+        for (int b = 0; b < bones.Count; b++)
+            if (bones[b].node.BoneWeights is { } ws)
+                foreach (var (vi, w) in ws)
+                    if (vi >= 0 && vi < vc && w > 0) (infl[vi] ??= new()).Add((b, w));
+        var boneIdx = new int[vc * 4];
+        var weights = new float[vc * 4];
+        for (int v = 0; v < vc; v++)
+        {
+            var l = infl[v];
+            if (l == null) { weights[v * 4] = 1; continue; } // unweighted: follow the first bone
+            l.Sort((a, c) => c.w.CompareTo(a.w));
+            float sum = 0;
+            for (int k = 0; k < 4 && k < l.Count; k++) sum += l[k].w;
+            for (int k = 0; k < 4 && k < l.Count; k++) { boneIdx[v * 4 + k] = l[k].bone; weights[v * 4 + k] = sum > 0 ? l[k].w / sum : 0; }
+        }
+
+        var mi = new MeshInstance3D { Mesh = BuildMesh(n.Mesh, mats, boneIdx, weights) };
+        mi.Name = string.IsNullOrEmpty(n.Name) ? "mesh" : n.Name.Replace(":", "_").Replace("/", "_").Replace("@", "_");
+        mi.Transform = Conv(n.Local);
+
+        var sk = new Skeleton3D { Name = "Skeleton" };
+        var skin = new Skin();
+        var globals = new Transform3D[bones.Count];
+        for (int b = 0; b < bones.Count; b++)
+        {
+            var (bn, parent) = bones[b];
+            sk.AddBone(string.IsNullOrEmpty(bn.Name) ? $"bone{b}" : bn.Name);
+            if (parent >= 0) sk.SetBoneParent(b, parent);
+            var rest = Conv(bn.Local);
+            sk.SetBoneRest(b, rest);
+            sk.SetBonePosePosition(b, rest.Origin);
+            sk.SetBonePoseRotation(b, rest.Basis.GetRotationQuaternion());
+            sk.SetBonePoseScale(b, rest.Basis.Scale);
+            globals[b] = parent >= 0 ? globals[parent] * rest : rest;
+            skin.AddBind(b, globals[b].AffineInverse());
+        }
+        mi.AddChild(sk);
+        mi.Skin = skin;
+        mi.Skeleton = new NodePath("Skeleton");
+        mi.SetMeta("skinned", true);
+        return mi;
+    }
+
+    static ArrayMesh BuildMesh(ModelMesh m, Material?[] mats, int[]? boneIdx = null, float[]? boneW = null)
     {
         var am = new ArrayMesh();
         foreach (var s in m.Surfaces)
@@ -101,6 +175,7 @@ public static class ModelBuilder
             var remap = new Dictionary<int, int>();
             var pos = new List<Vector3>(); var nrm = new List<Vector3>(); var col = new List<Color>();
             var uv = new List<Vector2>(); var uv2 = new List<Vector2>(); var idx = new List<int>(s.Indices.Count);
+            var sb = new List<int>(); var sw = new List<float>();
             foreach (int i in s.Indices)
             {
                 if (!remap.TryGetValue(i, out int j))
@@ -111,6 +186,7 @@ public static class ModelBuilder
                     if (m.Colors != null) { var c = m.Colors[i]; col.Add(new Color(c.X, c.Y, c.Z, c.W)); }
                     uv.Add(m.TexCoords.Count > 0 ? ToG(m.TexCoords[0][i]) : Vector2.Zero);
                     if (m.TexCoords.Count > 1) uv2.Add(ToG(m.TexCoords[1][i]));
+                    if (boneIdx != null) for (int k = 0; k < 4; k++) { sb.Add(boneIdx[i * 4 + k]); sw.Add(boneW![i * 4 + k]); }
                 }
                 idx.Add(j);
             }
@@ -124,6 +200,7 @@ public static class ModelBuilder
             if (uv2.Count > 0) arrays[(int)Mesh.ArrayType.TexUV2] = uv2.ToArray();
             if (col.Count > 0) arrays[(int)Mesh.ArrayType.Color] = col.ToArray();
             arrays[(int)Mesh.ArrayType.Index] = idx.ToArray();
+            if (boneIdx != null) { arrays[(int)Mesh.ArrayType.Bones] = sb.ToArray(); arrays[(int)Mesh.ArrayType.Weights] = sw.ToArray(); }
             am.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
             var mat = s.MaterialId >= 0 && s.MaterialId < mats.Length ? mats[s.MaterialId] : null;
             am.SurfaceSetMaterial(am.GetSurfaceCount() - 1, mat ?? DefaultMaterial);

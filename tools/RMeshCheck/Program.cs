@@ -80,6 +80,14 @@ if (args.Length > 2 && args[1] == "--model")
     var md = mf.EndsWith(".b3d", StringComparison.OrdinalIgnoreCase) ? B3D.Load(mf) : XFile.Load(mf);
     for (int t = 0; t < md.Textures.Count; t++) Console.WriteLine($"tex {t}: {md.Textures[t].File} flags={md.Textures[t].Flags} blend={md.Textures[t].Blend} -> {md.ResolveTexture(md.Textures[t].File) ?? "MISSING"}");
     for (int m = 0; m < md.Materials.Count; m++) { var mm = md.Materials[m]; Console.WriteLine($"mat {m}: '{mm.Name}' color={mm.Color} shin={mm.Shininess} blend={mm.Blend} fx={mm.Fx} tex=[{string.Join(",", mm.TextureIds)}]"); }
+    Console.WriteLine($"anim frames {md.AnimFrames} fps {md.AnimFps}; nodes {md.AllNodes().Count()}, bones {md.AllNodes().Count(n => n.BoneWeights != null)}, keyed {md.AllNodes().Count(n => n.Keys != null)}");
+    void Tree(ScpcbD.Formats.ModelNode n, int depth)
+    {
+        if (depth >= 3) return;
+        Console.WriteLine(new string(' ', depth * 2) + $"{n.Name} mesh={(n.Mesh != null)} bone={(n.BoneWeights?.Count ?? -1)} keys={(n.Keys?.Count ?? 0)} children={n.Children.Count}");
+        foreach (var c in n.Children) Tree(c, depth + 1);
+    }
+    Tree(md.Root, 0);
     foreach (var n in md.AllNodes())
         if (n.Mesh != null)
             Console.WriteLine($"node '{n.Name}': verts={n.Mesh.Positions.Count} normals={(n.Mesh.Normals != null)} colors={(n.Mesh.Colors != null)} uvsets={n.Mesh.TexCoords.Count} " +
