@@ -77,14 +77,7 @@ public static class RMeshBuilder
 
         // ---- Collision: drawn opaque geometry + invisible collision mesh, both double-sided ----
         foreach (var c in mesh.CollisionSurfaces) AppendFaces(c, s, collisionFaces);
-        if (collisionFaces.Count > 0)
-        {
-            var body = new StaticBody3D { Name = "Collision" };
-            var shape = new ConcavePolygonShape3D { BackfaceCollision = true };
-            shape.SetFaces(collisionFaces.ToArray());
-            body.AddChild(new CollisionShape3D { Shape = shape });
-            root.AddChild(body);
-        }
+        // (the static body is created at the end, once prop collision has been added)
 
         // ---- Trigger boxes ----
         if (mesh.TriggerBoxes.Count > 0)
@@ -106,6 +99,7 @@ public static class RMeshBuilder
 
         // ---- Point entities (markers for now; lights/props/emitters are realised by later systems) ----
         var ents = new Node3D { Name = "Entities" };
+        var props = new Node3D { Name = "Props" };
         int n = 0;
         foreach (var e in mesh.Entities)
         {
@@ -126,6 +120,7 @@ public static class RMeshBuilder
             {
                 m.SetMeta("rotation", new Vector3(e.Rotation.X, e.Rotation.Y, e.Rotation.Z));
                 m.SetMeta("scale", new Vector3(e.Scale.X, e.Scale.Y, e.Scale.Z));
+                AddProp(e, s, props, collisionFaces);
             }
             if (e.Kind is "light" or "spotlight" && e.Position != System.Numerics.Vector3.Zero)
             {
@@ -133,13 +128,43 @@ public static class RMeshBuilder
                 var c = ParseColor(e.Color) * Mathf.Min(e.Intensity * 0.8f, 1f);
                 m.AddToGroup(LightGroup);
                 m.SetMeta("lv_intensity", (c.R + c.G + c.B) / 3f);
-                if (e.Kind == "light") ents.AddChild(MakeLight(e, m, c));
+                if (e.Kind == "light") m.AddChild(MakeLight(e, c));
                 m.AddChild(MakeLightSprite());
             }
             ents.AddChild(m);
         }
         root.AddChild(ents);
+        if (props.GetChildCount() > 0) root.AddChild(props); else props.Free();
+
+        // ---- Collision: drawn opaque geometry + invisible collision mesh + props, double-sided ----
+        if (collisionFaces.Count > 0)
+        {
+            var body = new StaticBody3D { Name = "Collision" };
+            var shape = new ConcavePolygonShape3D { BackfaceCollision = true };
+            shape.SetFaces(collisionFaces.ToArray());
+            body.AddChild(new CollisionShape3D { Shape = shape });
+            root.AddChild(body);
+        }
         return root;
+    }
+
+    /// <summary>
+    /// rmesh "model" entity: CreatePropObj("GFX\Map\Props\" + file), positioned, rotated and scaled
+    /// in raw rmesh units under the room mesh, which is itself scaled by RoomScale. Props are
+    /// HIT_MAP in CB, so their triangles join the room collision.
+    /// </summary>
+    static void AddProp(RMeshEntity e, float s, Node3D props, List<Vector3> collisionFaces)
+    {
+        if (string.IsNullOrEmpty(e.Path)) return;
+        var prop = ModelBuilder.Instantiate(GamePaths.Resolve("GFX\\Map\\Props\\" + e.Path));
+        if (prop == null) return;
+        float k = s * Units.BlitzToMeters;
+        var basis = ModelBuilder.BlitzEuler(e.Rotation.X, e.Rotation.Y, e.Rotation.Z)
+            .Scaled(new Vector3(e.Scale.X * k, e.Scale.Y * k, e.Scale.Z * k));
+        prop.Transform = new Transform3D(basis, Units.FromBlitz(e.Position, s));
+        prop.Name = $"{prop.Name}_{props.GetChildCount()}";
+        props.AddChild(prop);
+        ModelBuilder.AppendCollisionFaces(prop, prop.Transform, collisionFaces);
     }
 
     /// <summary>Scene group of light markers; <see cref="CbAtmosphere"/> sums them for LightVolume.</summary>
@@ -152,13 +177,19 @@ public static class RMeshBuilder
         return new Color(P(0), P(1), P(2));
     }
 
-    /// <summary>Real-time light for the enhanced renderer. Off by default: CB parity relies on lightmaps.</summary>
-    static OmniLight3D MakeLight(RMeshEntity e, Marker3D marker, Color c) => new()
+    /// <summary>
+    /// Dynamic light. Rooms are unshaded (lightmapped), so these only light props, NPCs and items,
+    /// like CB's hardware lights. CB's range is range/2000 Blitz units, but D3D7 attenuation lets
+    /// the light carry well beyond that; the 4x factor is a visual approximation pending a
+    /// side-by-side comparison with the original.
+    /// </summary>
+    static OmniLight3D MakeLight(RMeshEntity e, Color c) => new()
     {
         Name = "Omni",
         LightColor = c,
-        OmniRange = e.Range / 2000f * Units.BlitzToMeters,
-        Visible = false,
+        OmniRange = e.Range / 2000f * Units.BlitzToMeters * 4f,
+        OmniAttenuation = 1.5f,
+        ShadowEnabled = false,
     };
 
     static StandardMaterial3D? _spriteMat;

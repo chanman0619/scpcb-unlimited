@@ -36,6 +36,10 @@ public partial class CbAtmosphere : WorldEnvironment
             FogDensity = 1f,
             FogDepthCurve = 1f,
             FogSkyAffect = 0f,
+            // AmbientLight Brightness (options.ini brightness = 50) for lit entities: props, NPCs, items.
+            AmbientLightSource = Godot.Environment.AmbientSource.Color,
+            AmbientLightColor = Color.Color8(50, 50, 50),
+            AmbientLightEnergy = 1f,
         };
         Apply();
     }

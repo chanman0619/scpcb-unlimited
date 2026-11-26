@@ -63,6 +63,30 @@ Console.WriteLine($"rmesh parsed: {ok} ok, {usedFail} used failed, {unusedFail} 
 Console.WriteLine($"used meshes: {verts} verts, {tris} tris; missing textures: {missingTex}; missing props: {missingProps}");
 Console.WriteLine("entity kinds: " + string.Join(", ", entityKinds.Select(k => $"{k.Key}={k.Value}")));
 
+// ---- Models (.b3d / .x) ----
+int mOk = 0, mFail = 0, mMissingTex = 0;
+foreach (var file in Directory.EnumerateFiles(Path.Combine(root, "GFX"), "*.*", SearchOption.AllDirectories)
+             .Where(f => f.EndsWith(".b3d", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".x", StringComparison.OrdinalIgnoreCase)))
+{
+    try
+    {
+        var md = file.EndsWith(".b3d", StringComparison.OrdinalIgnoreCase) ? B3D.Load(file) : XFile.Load(file);
+        int v = md.AllNodes().Sum(n => n.Mesh?.Positions.Count ?? 0);
+        int bones = md.AllNodes().Count(n => n.BoneWeights != null);
+        foreach (var t in md.Textures)
+            if (md.ResolveTexture(t.File) == null)
+            { mMissingTex++; Console.WriteLine($"  model texture missing: {t.File} ({Path.GetRelativePath(root, file)})"); }
+        if (args.Contains("--models")) Console.WriteLine($"  {Path.GetRelativePath(root, file),-50} verts={v,6} mats={md.Materials.Count,2} tex={md.Textures.Count,2} bones={bones,3} frames={md.AnimFrames}");
+        mOk++;
+    }
+    catch (Exception ex)
+    {
+        mFail++;
+        Console.WriteLine($"MODEL FAIL {Path.GetRelativePath(root, file)}: {ex.GetType().Name}: {ex.Message}");
+    }
+}
+Console.WriteLine($"models parsed: {mOk} ok, {mFail} failed; missing model textures: {mMissingTex}");
+
 int noMesh = rooms.Count(r => r.MeshPath.Length > 0 && !File.Exists(Path.Combine(root, r.MeshPath)));
 Console.WriteLine($"room templates: {rooms.Count}, ambience tracks: {amb.Count}, templates with missing mesh: {noMesh}");
 return usedFail == 0 && noMesh == 0 && missingTex == 0 ? 0 : 1;

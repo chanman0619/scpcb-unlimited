@@ -23,6 +23,7 @@ public partial class RoomViewer : Node3D
     PlayerController _player = null!;
     CbAtmosphere _atmo = null!;
     string _baseHud = "";
+    string? _modelPath;
     Label _hud = null!;
     string? _screenshotPath;
     int _frames;
@@ -59,9 +60,46 @@ public partial class RoomViewer : Node3D
             }
             else if (arg.StartsWith("--yaw=")) _yawOverride = float.Parse(arg[6..], System.Globalization.CultureInfo.InvariantCulture);
             else if (arg.StartsWith("--view=")) _atmo.SetDebugView(int.Parse(arg[7..]));
+            else if (arg.StartsWith("--model=")) _modelPath = arg[8..];
         }
         _index = System.Math.Max(0, _rooms.FindIndex(r => r.Name == start));
+        if (_modelPath != null) { ShowModel(_modelPath); return; }
         LoadRoom(_index);
+    }
+
+    /// <summary>--model=GFX\...: shows one model under a lamp, 1.5 m in front of the camera, for
+    /// checking orientation and materials.</summary>
+    void ShowModel(string cbPath)
+    {
+        var model = ModelBuilder.Instantiate(GamePaths.Resolve(cbPath));
+        if (model == null) { _baseHud = $"Failed to load {cbPath}"; return; }
+        var aabb = ComputeAabb(model, Transform3D.Identity);
+        float size = Mathf.Max(aabb.Size.X, Mathf.Max(aabb.Size.Y, aabb.Size.Z));
+        float scale = size > 0 ? 1.2f / size : 1f;
+        var holder = new Node3D { Name = "ModelHolder", Scale = Vector3.One * scale, Position = -aabb.GetCenter() * scale };
+        holder.AddChild(model);
+        AddChild(holder);
+        AddChild(new OmniLight3D { Position = new Vector3(1, 2, 2), OmniRange = 10, LightEnergy = 1.5f });
+        _player.Noclip = true;
+        _player.Teleport(new Vector3(0, -1.8f, 2.2f));
+        _baseHud = $"{cbPath}  size {aabb.Size}  (scaled x{scale:0.###} to fit)";
+    }
+
+    static Aabb ComputeAabb(Node3D n, Transform3D xf)
+    {
+        var box = new Aabb();
+        bool any = false;
+        void Visit(Node3D node, Transform3D t)
+        {
+            if (node is MeshInstance3D mi && mi.Mesh != null)
+            {
+                var b = t * mi.Mesh.GetAabb();
+                box = any ? box.Merge(b) : b; any = true;
+            }
+            foreach (var c in node.GetChildren()) if (c is Node3D c3) Visit(c3, t * c3.Transform);
+        }
+        Visit(n, xf);
+        return box;
     }
 
     void LoadRoom(int i)
