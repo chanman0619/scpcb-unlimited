@@ -29,7 +29,10 @@ Requires the Godot 4.7.2 .NET build and the .NET 8 SDK.
 cd game
 dotnet build
 # the game: seeded facility (random seed if omitted). WASD/Shift/Ctrl, click door buttons,
-# N noclip, F2 debug view, F3 fog. --spawn=<room>, --topdown overview, --usedoor test hook
+# click items to pick up, Tab inventory (drag to move/drop, double-click to use), right-click
+# to put an item away, N noclip, F2 debug view, F3 fog.
+# --spawn=<room>, --topdown overview, --items (sample items at spawn), --give=key3,paper:Document SCP-173
+# test hooks: --usedoor --openinv --hold=<slot> --look=<deg> --pick --screenshot=<png> --shotframe=<n>
 Godot_v4.7.2-stable_mono_win64.exe --path . -- --seed=d9341 --spawn=room2closets
 # room viewer (PgUp/PgDn cycle rooms, N noclip, F12 screenshot)
 Godot_v4.7.2-stable_mono_win64.exe --path . -- --room=room2

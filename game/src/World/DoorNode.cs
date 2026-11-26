@@ -184,26 +184,68 @@ public partial class DoorNode : Node3D
 
     // ---------------------------------------------------------------- UseDoor
 
-    /// <summary>UseDoor(d, showmsg, playsfx). No inventory yet, so a keycard or hand is never
-    /// selected and those doors refuse like CB does with empty hands.</summary>
-    public void Use(bool showMsg = true, bool playSfx = true)
+    /// <summary>UseDoor(d, showmsg, playsfx). <paramref name="inv"/> supplies SelectedItem (a
+    /// keycard or severed hand); CB clears the selection whenever a card or hand is tried.</summary>
+    public void Use(Inventory? inv = null, bool showMsg = true, bool playSfx = true)
     {
         if (Data.KeyCard > 0)
         {
-            if (showMsg && (!Messages.Text.Contains("The keycard") && !Messages.Text.Contains("A keycard with") || Messages.Timer < 70 * 3))
-                Messages.Show("A keycard is required to operate this door.", 70 * 7);
-            return;
-        }
-        if (Data.KeyCard < 0)
-        {
-            if (showMsg)
+            int level = inv?.SelectedKeyLevel() ?? 0;
+            if (level <= 0)
             {
-                Sfx.Play2D(this, "SFX\\Interact\\ScannerUse2.ogg");
-                Messages.Show("You placed your palm onto the scanner. The scanner reads: \"DNA does not match known sample. Access denied.\"", 70 * 10);
+                if (showMsg && (!Messages.Text.Contains("The keycard") && !Messages.Text.Contains("A keycard with") || Messages.Timer < 70 * 3))
+                    Messages.Show("A keycard is required to operate this door.", 70 * 7);
+                return;
             }
-            return;
+            inv!.SelectedItem = null;
+            if (level >= Data.KeyCard)
+            {
+                if (showMsg)
+                {
+                    if (Locked)
+                    {
+                        Sfx.Play2D(this, "SFX\\Interact\\KeyCardUse2.ogg");
+                        Messages.Show("The keycard was inserted into the slot but nothing happened.", 70 * 7);
+                        return;
+                    }
+                    Sfx.Play2D(this, "SFX\\Interact\\KeyCardUse1.ogg");
+                    Messages.Show("The keycard was inserted into the slot.", 70 * 7);
+                }
+            }
+            else
+            {
+                if (showMsg)
+                {
+                    Sfx.Play2D(this, "SFX\\Interact\\KeyCardUse2.ogg");
+                    Messages.Show(Locked ? "The keycard was inserted into the slot but nothing happened."
+                                         : $"A keycard with security clearance {Data.KeyCard} or higher is required to operate this door.", 70 * 7);
+                }
+                return;
+            }
         }
-        if (Locked)
+        else if (Data.KeyCard < 0)
+        {
+            string held = inv?.SelectedItem?.Data.TempName ?? "";
+            bool ok = (held == "hand" && Data.KeyCard == -1) || (held == "hand2" && Data.KeyCard == -2);
+            if (inv != null) inv.SelectedItem = null;
+            if (ok)
+            {
+                Sfx.Play2D(this, "SFX\\Interact\\ScannerUse1.ogg");
+                if (!Messages.Text.Contains("You placed your") || Messages.Timer < 70 * 3)
+                    Messages.Show("You place the palm of the hand onto the scanner. The scanner reads: \"DNA verified. Access granted.\"", 70 * 10);
+                else Messages.Show(Messages.Text, 70 * 10);
+            }
+            else
+            {
+                if (showMsg)
+                {
+                    Sfx.Play2D(this, "SFX\\Interact\\ScannerUse2.ogg");
+                    Messages.Show("You placed your palm onto the scanner. The scanner reads: \"DNA does not match known sample. Access denied.\"", 70 * 10);
+                }
+                return;
+            }
+        }
+        else if (Locked)
         {
             if (showMsg)
             {

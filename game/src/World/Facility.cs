@@ -18,6 +18,10 @@ public partial class Facility : Node3D
     public List<RoomTemplate> Templates { get; private set; } = new();
     public readonly Dictionary<RoomInstance, Node3D> RoomNodes = new();
     public readonly List<DoorNode> Doors = new();
+    public readonly ScpcbD.Sim.Items.ItemFactory ItemFactory = new();
+    public readonly List<ItemNode> Items = new();
+    Node3D _itemRoot = null!;
+    readonly ScpcbD.Sim.BlitzRandom _runtimeRng = new((int)(System.DateTime.Now.Ticks & 0x7fffffff));
 
     readonly Dictionary<string, Node3D> _protos = new();
     readonly Dictionary<string, (System.Numerics.Vector3, System.Numerics.Vector3)?> _extents = new();
@@ -64,6 +68,10 @@ public partial class Facility : Node3D
             doors.AddChild(dn);
         }
 
+        _itemRoot = new Node3D { Name = "Items" };
+        AddChild(_itemRoot);
+        foreach (var it in ItemFactory.Items) AddItemNode(it);
+
         GD.Print($"Facility '{seed}': {Layout.Rooms.Count} rooms ({_protos.Count} templates), {Layout.Doors.Count} doors; " +
                  $"generate {genMs} ms, build {sw.ElapsedMilliseconds - genMs} ms");
     }
@@ -101,6 +109,18 @@ public partial class Facility : Node3D
         }
         return _protos[rt.Name] = RMeshBuilder.Build(m, GamePaths.Resolve(rt.MeshPath), rt.Name);
     }
+
+    ItemNode AddItemNode(ScpcbD.Sim.Items.ItemInstance it)
+    {
+        var n = ItemNode.Create(it);
+        Items.Add(n);
+        _itemRoot.AddChild(n);
+        return n;
+    }
+
+    /// <summary>CreateItem at runtime (Blitz world units), off the map RNG.</summary>
+    public ItemNode SpawnItem(string name, string tempName, float x, float y, float z) =>
+        AddItemNode(ItemFactory.Create(name, tempName, x, y, z, _runtimeRng));
 
     public RoomInstance? FindRoom(string name) => Layout.Rooms.Find(r => r.Template.Name == name);
 }

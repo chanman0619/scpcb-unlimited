@@ -49,6 +49,19 @@ if (args.Length > 2 && args[1] == "--dump")
     return 0;
 }
 
+if (args.Length > 2 && args[1] == "--model")
+{
+    var mf = Path.Combine(root, args[2]);
+    var md = mf.EndsWith(".b3d", StringComparison.OrdinalIgnoreCase) ? B3D.Load(mf) : XFile.Load(mf);
+    for (int t = 0; t < md.Textures.Count; t++) Console.WriteLine($"tex {t}: {md.Textures[t].File} flags={md.Textures[t].Flags} blend={md.Textures[t].Blend} -> {md.ResolveTexture(md.Textures[t].File) ?? "MISSING"}");
+    for (int m = 0; m < md.Materials.Count; m++) { var mm = md.Materials[m]; Console.WriteLine($"mat {m}: '{mm.Name}' color={mm.Color} shin={mm.Shininess} blend={mm.Blend} fx={mm.Fx} tex=[{string.Join(",", mm.TextureIds)}]"); }
+    foreach (var n in md.AllNodes())
+        if (n.Mesh != null)
+            Console.WriteLine($"node '{n.Name}': verts={n.Mesh.Positions.Count} normals={(n.Mesh.Normals != null)} colors={(n.Mesh.Colors != null)} uvsets={n.Mesh.TexCoords.Count} " +
+                $"surfaces=[{string.Join(", ", n.Mesh.Surfaces.Select(s => $"mat{s.MaterialId}:{s.Indices.Count / 3}t"))}]");
+    return 0;
+}
+
 var ini = IniFile.Load(Path.Combine(root, "Data", "rooms.ini"));
 var rooms = RoomTemplate.LoadAll(ini, out var amb);
 var used = new HashSet<string>(rooms.Where(r => r.MeshPath.Length > 0)

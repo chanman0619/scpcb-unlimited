@@ -1,0 +1,50 @@
+using System.Collections.Generic;
+
+namespace ScpcbD.Sim.Items;
+
+/// <summary>An item in the world or in an inventory (CB Items). Engine-independent state.</summary>
+public sealed class ItemInstance
+{
+    public int Id;
+    public ItemTemplate Template = null!;
+    public string Name = "";
+    /// <summary>Blitz world position of the collider pivot, and its yaw.</summary>
+    public float X, Y, Z, Yaw;
+    public float DropSpeed, XSpeed, ZSpeed;
+    public float State, State2;
+    public bool Picked;
+    /// <summary>Cup liquid colour/alpha (CreateItem r,g,b,a).</summary>
+    public int R, G, B;
+    public float A = 1f;
+    /// <summary>Slots for container items (clipboard, wallet) and their contents.</summary>
+    public int InvSlots;
+    public readonly ItemInstance?[] SecondInv = new ItemInstance?[20];
+    /// <summary>Use the template's second inventory image (clipboard with papers removed).</summary>
+    public bool UseInvImg2;
+
+    public string TempName => Template.TempName;
+}
+
+/// <summary>CreateItem (Items.bb). Consumes Rand(360) for the yaw, which matters for map RNG
+/// parity because FillRoom creates items while generating the facility.</summary>
+public sealed class ItemFactory
+{
+    public readonly List<ItemInstance> Items = new();
+    int _lastId;
+
+    public ItemInstance Create(string name, string tempName, float x, float y, float z, BlitzRandom rng,
+                               int r = 0, int g = 0, int b = 0, float a = 1f, int invSlots = 0)
+    {
+        var t = ItemTemplates.Find(name, tempName)
+                ?? throw new System.InvalidOperationException($"Item template not found ({name.ToLowerInvariant()}, {tempName.ToLowerInvariant()})");
+        var i = new ItemInstance { Template = t, Name = t.Name, X = x, Y = y, Z = z };
+        i.Yaw = rng.Rand(360);
+        if (tempName.Equals("cup", System.StringComparison.OrdinalIgnoreCase)) { i.R = r; i.G = g; i.B = b; i.A = a; }
+        if (t.TempName == "clipboard" && invSlots == 0) { invSlots = 10; i.UseInvImg2 = true; }
+        else if (t.TempName == "wallet" && invSlots == 0) invSlots = 10;
+        i.InvSlots = invSlots;
+        i.Id = ++_lastId;
+        Items.Add(i);
+        return i;
+    }
+}

@@ -45,5 +45,42 @@ public static class TextureCache
         return tex;
     }
 
-    public static void Clear() => Cache.Clear();
+    static readonly Dictionary<string, Texture2D?> MaskedCache = new(System.StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>LoadImage + MaskImage for 2D HUD images: pixels exactly matching the mask colour
+    /// become transparent (Blitz default mask is black; CB items use magenta 255,0,255).
+    /// Sniffs the format, since some CB images have odd extensions (bn.it, dh.s).</summary>
+    public static Texture2D? LoadMasked(string absPath, byte mr = 0, byte mg = 0, byte mb = 0)
+    {
+        string key = $"{absPath}|{mr},{mg},{mb}";
+        if (MaskedCache.TryGetValue(key, out var t)) return t;
+        var img = LoadImageAny(absPath);
+        if (img != null)
+        {
+            img.Convert(Image.Format.Rgba8);
+            var data = img.GetData();
+            for (int i = 0; i < data.Length; i += 4)
+                if (data[i] == mr && data[i + 1] == mg && data[i + 2] == mb) data[i] = data[i + 1] = data[i + 2] = data[i + 3] = 0;
+            img = Image.CreateFromData(img.GetWidth(), img.GetHeight(), false, Image.Format.Rgba8, data);
+            t = ImageTexture.CreateFromImage(img);
+        }
+        return MaskedCache[key] = t;
+    }
+
+    public static Image? LoadImageAny(string absPath)
+    {
+        if (!File.Exists(absPath)) return null;
+        var bytes = File.ReadAllBytes(absPath);
+        var img = new Image();
+        Error err;
+        if (bytes.Length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8) err = img.LoadJpgFromBuffer(bytes);
+        else if (bytes.Length > 3 && bytes[0] == 0x89 && bytes[1] == (byte)'P') err = img.LoadPngFromBuffer(bytes);
+        else if (bytes.Length > 2 && bytes[0] == (byte)'B' && bytes[1] == (byte)'M') err = img.LoadBmpFromBuffer(bytes);
+        else err = img.LoadTgaFromBuffer(bytes);
+        if (err != Error.Ok || img.IsEmpty()) { GD.PushWarning($"Could not decode image {absPath}"); return null; }
+        if (img.IsCompressed()) img.Decompress();
+        return img;
+    }
+
+    public static void Clear() { Cache.Clear(); MaskedCache.Clear(); }
 }

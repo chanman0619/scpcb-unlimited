@@ -14,6 +14,7 @@ public partial class Interaction : Node
 {
     public PlayerController Player = null!;
     public Facility Facility = null!;
+    public Inventory? Inventory;
 
     public DoorNode? ClosestDoor { get; private set; }
     public int ClosestButtonIndex { get; private set; } = -1;
@@ -75,6 +76,6 @@ public partial class Interaction : Node
             return;
         }
         Sfx.Play3D(door.Buttons[ClosestButtonIndex]!, "SFX\\Interact\\Button.ogg");
-        door.Use();
+        door.Use(Inventory);
     }
 }

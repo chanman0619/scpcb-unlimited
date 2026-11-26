@@ -12,10 +12,11 @@ namespace ScpcbD.Game;
 public partial class GameHud : CanvasLayer
 {
     public Interaction Interaction = null!;
+    public Inventory Inventory = null!;
     public Camera3D Camera = null!;
 
     Label _msg = null!, _msgShadow = null!;
-    TextureRect _hand = null!;
+    TextureRect _hand = null!, _hand2 = null!;
 
     public override void _Ready()
     {
@@ -28,26 +29,12 @@ public partial class GameHud : CanvasLayer
 
         _hand = new TextureRect { Texture = LoadMasked("GFX\\handsymbol.png"), Visible = false, Size = new Vector2(64, 64) };
         AddChild(_hand);
+        _hand2 = new TextureRect { Texture = LoadMasked("GFX\\handsymbol2.png"), Visible = false, Size = new Vector2(64, 64) };
+        AddChild(_hand2);
     }
 
     /// <summary>LoadImage: Blitz2D images use pure black (0,0,0) as the default mask colour.</summary>
-    static Texture2D? LoadMasked(string cbPath, Color? mask = null)
-    {
-        var abs = GamePaths.Resolve(cbPath);
-        if (!System.IO.File.Exists(abs)) return null;
-        var img = Image.LoadFromFile(abs);
-        img.Decompress();
-        img.Convert(Image.Format.Rgba8);
-        var m = mask ?? Colors.Black;
-        int mr = (int)(m.R * 255), mg = (int)(m.G * 255), mb = (int)(m.B * 255);
-        for (int y = 0; y < img.GetHeight(); y++)
-            for (int x = 0; x < img.GetWidth(); x++)
-            {
-                var c = img.GetPixel(x, y);
-                if (c.R8 == mr && c.G8 == mg && c.B8 == mb) img.SetPixel(x, y, new Color(0, 0, 0, 0));
-            }
-        return ImageTexture.CreateFromImage(img);
-    }
+    static Texture2D? LoadMasked(string cbPath) => TextureCache.LoadMasked(GamePaths.Resolve(cbPath));
 
     Label MakeLabel(Font? font, Color c)
     {
@@ -77,14 +64,18 @@ public partial class GameHud : CanvasLayer
         }
 
         // Hand icon: offset toward the button by the sine of the yaw/pitch difference (clamped to 90).
-        var btn = Interaction.ClosestButton;
-        _hand.Visible = btn != null;
-        if (btn != null)
-        {
-            var local = Camera.GlobalTransform.AffineInverse() * btn.GlobalPosition;
-            float yaw = Mathf.Clamp(Mathf.Atan2(local.X, -local.Z), -Mathf.Pi / 2, Mathf.Pi / 2);
-            float pitch = Mathf.Clamp(Mathf.Atan2(local.Y, new Vector2(local.X, local.Z).Length()), -Mathf.Pi / 2, Mathf.Pi / 2);
-            _hand.Position = new Vector2(screen.X / 2 + Mathf.Sin(yaw) * screen.X / 3 - 32, screen.Y / 2 - Mathf.Sin(pitch) * screen.Y / 3 - 32);
-        }
+        bool gui = !Inventory.InvOpen;
+        PlaceHand(_hand, gui ? Interaction.ClosestButton : null, screen);
+        PlaceHand(_hand2, gui ? Inventory.ClosestItem : null, screen);
+    }
+
+    void PlaceHand(TextureRect hand, Node3D? target, Vector2 screen)
+    {
+        hand.Visible = target != null;
+        if (target == null) return;
+        var local = Camera.GlobalTransform.AffineInverse() * target.GlobalPosition;
+        float yaw = Mathf.Clamp(Mathf.Atan2(local.X, -local.Z), -Mathf.Pi / 2, Mathf.Pi / 2);
+        float pitch = Mathf.Clamp(Mathf.Atan2(local.Y, new Vector2(local.X, local.Z).Length()), -Mathf.Pi / 2, Mathf.Pi / 2);
+        hand.Position = new Vector2(screen.X / 2 + Mathf.Sin(yaw) * screen.X / 3 - 32, screen.Y / 2 - Mathf.Sin(pitch) * screen.Y / 3 - 32);
     }
 }

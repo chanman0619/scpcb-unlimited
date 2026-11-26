@@ -31,21 +31,34 @@ public partial class GameRoot : Node3D
             else if (a == "--topdown") _topdown = true;
             else if (a.StartsWith("--shotframe=")) _shotFrame = int.Parse(a[12..]);
             else if (a == "--usedoor") _useDoorTest = true;
+            else if (a.StartsWith("--give=")) _give = a[7..].Split(',', System.StringSplitOptions.RemoveEmptyEntries);
+            else if (a == "--items") _testItems = true;
+            else if (a.StartsWith("--look=")) _look = float.Parse(a[7..], System.Globalization.CultureInfo.InvariantCulture);
+            else if (a == "--pick") _pickTest = true;
+            else if (a == "--openinv") _openInv = true;
+            else if (a.StartsWith("--hold=")) _hold = int.Parse(a[7..]);
         }
         if (seed == "") seed = RandomSeed();
+        // The inventory pauses the tree (CB FPSfactor = 0); this node keeps the HUD and test hooks alive.
+        ProcessMode = ProcessModeEnum.Always;
 
         _facility = Facility.Generate(seed);
+        _facility.ProcessMode = ProcessModeEnum.Pausable;
         AddChild(_facility);
 
-        _player = new PlayerController { Name = "Player" };
+        _player = new PlayerController { Name = "Player", ProcessMode = ProcessModeEnum.Pausable };
         AddChild(_player);
-        _atmo = new CbAtmosphere { Name = "Atmosphere", Camera = _player.Camera };
+        _atmo = new CbAtmosphere { Name = "Atmosphere", Camera = _player.Camera, ProcessMode = ProcessModeEnum.Pausable };
         AddChild(_atmo);
         DoorNode.Players.Clear();
         DoorNode.Players.Add(_player);
-        _interaction = new Interaction { Name = "Interaction", Player = _player, Facility = _facility };
+        _inventory = new Inventory { Name = "Inventory", Player = _player, WorldItems = _facility.Items };
+        AddChild(_inventory);
+        _interaction = new Interaction { Name = "Interaction", Player = _player, Facility = _facility, Inventory = _inventory, ProcessMode = ProcessModeEnum.Pausable };
         AddChild(_interaction);
-        AddChild(new GameHud { Name = "Hud", Interaction = _interaction, Camera = _player.Camera });
+        var hud = new GameHud { Name = "Hud", Interaction = _interaction, Inventory = _inventory, Camera = _player.Camera, ProcessMode = ProcessModeEnum.Pausable };
+        AddChild(hud);
+        hud.AddChild(new InventoryUi { Name = "InventoryUi", Inv = _inventory });
 
         var room = _facility.FindRoom(spawn) ?? _facility.FindRoom("start") ?? _facility.Layout.Rooms[0];
         var node = _facility.RoomNodes[room];
@@ -53,6 +66,8 @@ public partial class GameRoot : Node3D
             .FirstOrDefault(m => (string)m.GetMeta("kind") == "playerstart");
         var spawnPos = marker != null ? node.ToGlobal(marker.Position) : node.GlobalPosition + new Vector3(0, 0.05f, 0);
         _player.Teleport(spawnPos, node.Rotation.Y);
+        if (_testItems) SpawnTestItems(spawnPos, node.Rotation.Y);
+        if (_give != null) GiveItems(_give);
 
         var layer = new CanvasLayer();
         _hud = new Label { Position = new Vector2(8, 8) };
@@ -61,12 +76,54 @@ public partial class GameRoot : Node3D
         layer.AddChild(_hud);
         AddChild(layer);
         _hudBase = $"seed: {seed}   {_facility.Layout.Rooms.Count} rooms, {_facility.Layout.Doors.Count} doors   spawn: {room.Template.Name}\n" +
-                   "WASD move  Shift sprint  Ctrl crouch  Click buttons  N noclip  F2 debug view  F3 fog";
+                   "WASD move  Shift sprint  Ctrl crouch  Click use/pick up  Tab inventory  RMB put away  N noclip  F2 debug  F3 fog";
         if (_topdown) CallDeferred(nameof(SetupTopdown));
     }
 
     string _hudBase = "";
     Interaction _interaction = null!;
+    Inventory _inventory = null!;
+    string[]? _give;
+    bool _testItems, _openInv, _pickTest;
+    float _look;
+    int _hold = -1;
+
+    /// <summary>--items: drop a sample of item types in front of the spawn (until FillRoom places real ones).</summary>
+    void SpawnTestItems(Vector3 feet, float yaw)
+    {
+        (string name, string temp)[] sample =
+        {
+            ("Level 1 Key Card", "key1"), ("Level 3 Key Card", "key3"), ("Document SCP-173", "paper"),
+            ("Gas Mask", "gasmask"), ("First Aid Kit", "firstaid"), ("S-NAV 300 Navigator", "nav"),
+            ("Radio Transceiver", "radio"), ("9V Battery", "bat"), ("Severed Hand", "hand"), ("SCP-500-01", "scp500"),
+            ("Ballistic Vest", "vest"), ("Clipboard", "clipboard"),
+        };
+        var fwd = new Vector3(-Mathf.Sin(yaw), 0, -Mathf.Cos(yaw));
+        var right = new Vector3(fwd.Z * -1, 0, fwd.X);
+        for (int i = 0; i < sample.Length; i++)
+        {
+            var p = feet + fwd * (1.4f + (i / 4) * 0.7f) + right * ((i % 4) - 1.5f) * 0.6f + Vector3.Up * 0.6f;
+            var b = p / Units.BlitzToMeters;
+            _facility.SpawnItem(sample[i].name, sample[i].temp, b.X, b.Y, -b.Z);
+        }
+    }
+
+    /// <summary>--give=key3,paper:Document SCP-173,...: put items straight into the inventory
+    /// (tempname, optionally ":full name" when several templates share the tempname).</summary>
+    void GiveItems(string[] list)
+    {
+        foreach (var entry in list)
+        {
+            var parts = entry.Split(':', 2);
+            var t = ScpcbD.Sim.Items.ItemTemplates.All.Find(x => x.TempName == parts[0] && (parts.Length == 1 || x.Name == parts[1]));
+            if (t == null) { GD.PrintErr($"--give: no item {entry}"); continue; }
+            var b = _player.GlobalPosition / Units.BlitzToMeters;
+            var item = _facility.SpawnItem(t.Name, t.TempName, b.X, b.Y, -b.Z);
+            item.Data.Picked = true; item.Visible = false;
+            int free = System.Array.IndexOf(_inventory.Slots, null);
+            if (free >= 0) _inventory.Slots[free] = item;
+        }
+    }
     bool _useDoorTest;
     bool _topdown;
     int _shotFrame = 20;
@@ -131,10 +188,23 @@ public partial class GameRoot : Node3D
         var p = _player.GlobalPosition / Units.BlitzToMeters;
         int gx = Mathf.RoundToInt(p.X / 8f), gy = Mathf.RoundToInt(-p.Z / 8f);
         var here = _facility.Layout.Rooms.Find(r => r.Y == 0 && r.GridX == gx && r.GridY == gy);
-        _hud.Text = _hudBase + $"\nroom: {here?.Template.Name ?? "-"} ({gx},{gy})   button: {(_interaction.ClosestDoor != null ? "Door" + _interaction.ClosestDoor.Data.Index : "-")}   {_atmo.Describe()}   {Engine.GetFramesPerSecond()} fps";
+        _hud.Text = _hudBase + $"\nroom: {here?.Template.Name ?? "-"} ({gx},{gy})   button: {(_interaction.ClosestDoor != null ? "Door" + _interaction.ClosestDoor.Data.Index : "-")}   item: {_inventory.ClosestItem?.Data.Name ?? "-"}   {_atmo.Describe()}   {Engine.GetFramesPerSecond()} fps";
 
         _frames++;
         if (_useDoorTest) UseDoorTest();
+        if (_frames == 3 && _look != 0) _player.SetPitch(Mathf.DegToRad(_look));
+        if (_pickTest && _frames == 120)
+        {
+            var c = _inventory.ClosestItem;
+            GD.Print($"pick: closest = {c?.Data.Name ?? "-"}");
+            if (c != null) { _inventory.PickItem(c); GD.Print($"pick: slot0 = {_inventory.Slots[0]?.Data.Name ?? "-"}, visible={c.Visible}"); }
+        }
+        if (_frames == 15)
+        {
+            if (_openInv) _inventory.ToggleInventory();
+            else if (_hold >= 0 && _inventory.Slots[_hold] != null) { _inventory.SelectedItem = _inventory.Slots[_hold]; _inventory.OnUsed(); }
+            GD.Print($"items: {_facility.Items.Count} in world, closest: {_inventory.ClosestItem?.Data.Name ?? "-"}");
+        }
         if (_screenshot != null && _frames == _shotFrame)
         {
             GD.Print($"fps at frame {_frames}: {Engine.GetFramesPerSecond()}  draw calls: {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)}  " +

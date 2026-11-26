@@ -32,6 +32,8 @@ public partial class PlayerController : CharacterBody3D
         var shape = new CapsuleShape3D { Radius = 0.15f * Units.BlitzToMeters, Height = 0.6f * Units.BlitzToMeters };
         _collider = new CollisionShape3D { Shape = shape };
         AddChild(_collider);
+        CollisionLayer = 4; // players; rooms/props/doors are layer 1, button picks layer 2
+        CollisionMask = 1;
         Camera = new Camera3D { Position = new Vector3(0, EyeHeight, 0), Near = 0.02f, Far = 120f, Fov = 74f, Current = true };
         AddChild(Camera);
         FloorMaxAngle = Mathf.DegToRad(55);
@@ -63,6 +65,8 @@ public partial class PlayerController : CharacterBody3D
             _collider.Disabled = Noclip;
         }
     }
+
+    public void SetPitch(float radians) { _pitch = Mathf.Clamp(radians, -1.5f, 1.5f); ApplyLook(); }
 
     void ApplyLook()
     {

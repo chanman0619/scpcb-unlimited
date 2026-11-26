@@ -8,12 +8,12 @@ using System.Text;
 namespace ScpcbD.Formats;
 
 /// <summary>
-/// DirectX .x loader, text format ("xof 0302txt"/"xof 0303txt"). The file is parsed into a
+/// DirectX .x loader for text ("txt "), binary ("bin ") and MSZIP-compressed ("tzip"/"bzip")
+/// files. Binary tokens are translated to the text token stream, so one parser serves all. The file is parsed into a
 /// generic tree of data objects (type, optional name, flat value list, children, references),
 /// then interpreted as Frame / FrameTransformMatrix / Mesh / MeshTextureCoords /
 /// MeshMaterialList / Material / TextureFilename / MeshVertexColors. Templates,
 /// normals (recomputed later) and animation sets are skipped for now.
-/// Binary and compressed .x files are not supported (none are used by CB's own assets).
 /// </summary>
 public static class XFile
 {
@@ -29,10 +29,57 @@ public static class XFile
 
     public static ModelData Load(string path)
     {
-        var text = File.ReadAllText(path, Encoding.Latin1);
-        var m = Parse(text);
+        var bytes = File.ReadAllBytes(path);
+        var m = Parse(bytes);
         m.SourcePath = path;
         return m;
+    }
+
+    public static ModelData Parse(byte[] bytes)
+    {
+        if (bytes.Length < 16 || Encoding.ASCII.GetString(bytes, 0, 4) != "xof ") throw new InvalidDataException("Not a .x file");
+        string fmt = Encoding.ASCII.GetString(bytes, 8, 4);
+        bool f64 = Encoding.ASCII.GetString(bytes, 12, 4) == "0064";
+        if (fmt == "txt ") return Parse(Encoding.Latin1.GetString(bytes));
+        if (fmt == "tzip") return Parse(Encoding.Latin1.GetString(bytes, 0, 8) + "txt " + Encoding.Latin1.GetString(bytes, 12, 4) + Encoding.Latin1.GetString(Unzip(bytes)));
+        if (fmt == "bin ") return ParseTokens(new BinaryTokenizer(bytes, 16, f64));
+        if (fmt == "bzip") return ParseTokens(new BinaryTokenizer(Unzip(bytes), 0, f64));
+        throw new NotSupportedException($".x format '{fmt.Trim()}' not supported");
+    }
+
+    /// <summary>MSZIP: uint32 total size (incl. 16-byte header), then blocks of
+    /// [uint16 uncompressed, uint16 compressed, "CK", raw deflate]. Each block may use the
+    /// previous block's output as its dictionary, so blocks are inflated with a shared window.</summary>
+    static byte[] Unzip(byte[] b)
+    {
+        int total = BitConverter.ToInt32(b, 16) - 16;
+        var outBuf = new byte[Math.Max(total, 0)];
+        int o = 20, w = 0;
+        while (o + 4 <= b.Length && w < outBuf.Length)
+        {
+            int us = BitConverter.ToUInt16(b, o), cs = BitConverter.ToUInt16(b, o + 2);
+            if (b[o + 4] != (byte)'C' || b[o + 5] != (byte)'K') throw new InvalidDataException("Bad MSZIP block");
+            // Prime the inflater with the previous 32 KB by prepending a stored block of it.
+            int dictLen = Math.Min(w, 32768);
+            var ms = new MemoryStream();
+            if (dictLen > 0)
+            {
+                ms.WriteByte(0); // BFINAL=0, BTYPE=00 (stored), aligned
+                ms.Write(BitConverter.GetBytes((ushort)dictLen));
+                ms.Write(BitConverter.GetBytes((ushort)~dictLen));
+                ms.Write(outBuf, w - dictLen, dictLen);
+            }
+            ms.Write(b, o + 6, cs - 2);
+            ms.Position = 0;
+            using var inflate = new System.IO.Compression.DeflateStream(ms, System.IO.Compression.CompressionMode.Decompress);
+            var block = new byte[dictLen + us];
+            int got = 0, r;
+            while (got < block.Length && (r = inflate.Read(block, got, block.Length - got)) > 0) got += r;
+            Array.Copy(block, dictLen, outBuf, w, Math.Min(us, outBuf.Length - w));
+            w += us;
+            o += 4 + cs;
+        }
+        return outBuf;
     }
 
     public static ModelData Parse(string text)
@@ -41,7 +88,11 @@ public static class XFile
         string fmt = text.Substring(8, 4);
         if (fmt != "txt ") throw new NotSupportedException($".x format '{fmt.Trim()}' not supported (text only)");
 
-        var tok = new Tokenizer(text, 16);
+        return ParseTokens(new Tokenizer(text, 16));
+    }
+
+    static ModelData ParseTokens(TokenSource tok)
+    {
         var top = new List<XObject>();
         while (tok.Peek() != null) { var o = ParseObject(tok); if (o != null) top.Add(o); }
 
@@ -193,7 +244,7 @@ public static class XFile
 
     // ---------------- generic parsing ----------------
 
-    static XObject? ParseObject(Tokenizer t)
+    static XObject? ParseObject(TokenSource t)
     {
         string? type = t.Next();
         if (type == null) return null;
@@ -212,7 +263,7 @@ public static class XFile
         return o;
     }
 
-    static void ParseBody(Tokenizer t, XObject o)
+    static void ParseBody(TokenSource t, XObject o)
     {
         while (true)
         {
@@ -237,7 +288,7 @@ public static class XFile
         }
     }
 
-    static void SkipBlock(Tokenizer t)
+    static void SkipBlock(TokenSource t)
     {
         Expect(t, "{");
         int depth = 1;
@@ -249,7 +300,7 @@ public static class XFile
         }
     }
 
-    static void Expect(Tokenizer t, string s)
+    static void Expect(TokenSource t, string s)
     {
         var got = t.Next();
         if (got != s) throw new InvalidDataException($"Expected '{s}' but got '{got}' in .x file");
@@ -257,7 +308,65 @@ public static class XFile
 
     /// <summary>Splits into identifiers, numbers, quoted strings (unquoted on return), braces and
     /// GUIDs. Separators ';' and ',' and comments ('//' and '#') are dropped.</summary>
-    sealed class Tokenizer
+    abstract class TokenSource
+    {
+        public abstract string? Peek();
+        public abstract string? Next();
+        public abstract bool IsValue(string tok);
+    }
+
+    /// <summary>Binary .x tokens (uint16 ids) expanded into the text tokenizer's vocabulary.</summary>
+    sealed class BinaryTokenizer : TokenSource
+    {
+        readonly List<(string tok, bool isValue)> _toks = new();
+        int _i;
+
+        public BinaryTokenizer(byte[] b, int start, bool f64)
+        {
+            int p = start;
+            int U32() { int v = BitConverter.ToInt32(b, p); p += 4; return v; }
+            string Str(int n) { var s = Encoding.Latin1.GetString(b, p, n); p += n; return s; }
+            while (p + 2 <= b.Length)
+            {
+                int id = BitConverter.ToUInt16(b, p); p += 2;
+                switch (id)
+                {
+                    case 1: _toks.Add((Str(U32()), false)); break;                               // NAME
+                    case 2: { var s = Str(U32()); p += 2; _toks.Add((s, true)); break; }         // STRING + terminator token
+                    case 3: _toks.Add((U32().ToString(CultureInfo.InvariantCulture), true)); break; // INTEGER
+                    case 5: { var g = new Guid(new ReadOnlySpan<byte>(b, p, 16)); p += 16; _toks.Add(("<" + g + ">", false)); break; }
+                    case 6: { int n = U32(); for (int k = 0; k < n; k++) _toks.Add((((uint)U32()).ToString(CultureInfo.InvariantCulture), true)); break; }
+                    case 7:
+                        {
+                            int n = U32();
+                            for (int k = 0; k < n; k++)
+                            {
+                                double v = f64 ? BitConverter.ToDouble(b, p) : BitConverter.ToSingle(b, p);
+                                p += f64 ? 8 : 4;
+                                _toks.Add((v.ToString("R", CultureInfo.InvariantCulture), true));
+                            }
+                            break;
+                        }
+                    case 10: _toks.Add(("{", false)); break;
+                    case 11: _toks.Add(("}", false)); break;
+                    case 12: _toks.Add(("(", false)); break;
+                    case 13: _toks.Add((")", false)); break;
+                    case 14: _toks.Add(("[", false)); break;
+                    case 15: _toks.Add(("]", false)); break;
+                    case 19: case 20: break; // comma, semicolon
+                    case 31: _toks.Add(("template", false)); break;
+                    case 0: p = b.Length; break; // padding at end
+                    default: _toks.Add(("#kw" + id, false)); break; // template member types (skipped with the template)
+                }
+            }
+        }
+
+        public override string? Peek() => _i < _toks.Count ? _toks[_i].tok : null;
+        public override string? Next() => _i < _toks.Count ? _toks[_i++].tok : null;
+        public override bool IsValue(string tok) => _i < _toks.Count && _toks[_i].isValue;
+    }
+
+    sealed class Tokenizer : TokenSource
     {
         readonly string _s;
         int _i;
@@ -267,9 +376,9 @@ public static class XFile
 
         public Tokenizer(string s, int start) { _s = s; _i = start; }
 
-        public string? Peek() { if (_peek == null) { _peek = Read(out _peekIsString); } return _peek; }
+        public override string? Peek() { if (_peek == null) { _peek = Read(out _peekIsString); } return _peek; }
 
-        public string? Next()
+        public override string? Next()
         {
             var p = Peek();
             _lastWasString = _peekIsString;
@@ -277,7 +386,7 @@ public static class XFile
             return p;
         }
 
-        public bool IsValue(string tok)
+        public override bool IsValue(string tok)
         {
             Peek();
             if (_peekIsString) return true;
