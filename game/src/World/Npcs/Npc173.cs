@@ -25,6 +25,13 @@ public partial class Npc173 : CharacterBody3D
 
     public float Speed = 0.38f; // NPCs.ini speed 38 / 100
     public float State, State3, Idle, IdleTimer, DropSpeed, LastDist;
+    /// <summary>n\Target: the MTF leader carrying the box (Idle = 2); IsDead once back in its chamber.</summary>
+    public Node3D? Target;
+    public bool IsDead;
+    public float PrevX => _prevX;
+    public float PrevZ => _prevZ;
+    Node3D? _box;
+    static float CurveAngle(float target, float old, float smooth) => old + (Mathf.Wrap(target - old + 180f, 0f, 360f) - 180f) / smooth;
     public float EnemyX, EnemyY, EnemyZ;
     float _prevX, _prevZ;
     ulong _lastSeen;
@@ -56,6 +63,10 @@ public partial class Npc173 : CharacterBody3D
         for (int i = 0; i < 8; i++)
             _boxCorners.Add(new Vector3((i & 1) == 0 ? box.Position.X : box.End.X, (i & 2) == 0 ? box.Position.Y : box.End.Y, (i & 4) == 0 ? box.Position.Z : box.End.Z));
         _boxCorners.Add(box.GetCenter());
+
+        // obj2: the containment box (173box.b3d at RoomScale), shown while boxed
+        _box = ModelBuilder.Instantiate(GamePaths.Resolve(@"GFX\173box.b3d"));
+        if (_box != null) { _box.Scale = Vector3.One * (8f / 2048f) * K; _box.Rotation = new Vector3(0, Mathf.Pi, 0); _box.Visible = false; AddChild(_box); }
 
         _drag = new AudioStreamPlayer3D
         {
@@ -213,6 +224,29 @@ public partial class Npc173 : CharacterBody3D
                     }
                 }
             }
+        }
+        else
+        {
+            // Idle 2: boxed by the MTF; the box follows its leader (snaps to it when out of sight)
+            if (Target != null && IsInstanceValid(Target))
+            {
+                var tb = Target.GlobalPosition / K * new Vector3(1, 1, -1);
+                bool snap = dist > CbAtmosphere.HideDistance * 0.7f && !Visible();
+                if (!snap)
+                {
+                    _yaw = CurveAngle(YawTo(tb.X - me.X, tb.Z - me.Z), _yaw, 10);
+                    float d = me.DistanceTo(tb);
+                    move += Forward() * 0.016f * fps * Mathf.Clamp((d * 2 - 1.0f) * 0.5f, -0.5f, 1.0f);
+                }
+                else { PlaceAt(tb + new Vector3(0, 0.3f, 0)); me = B; }
+            }
+        }
+        if (_box != null)
+        {
+            _box.Visible = Idle == 2;
+            float bob = Idle == 2 ? 0.05f + Mathf.Sin(Mathf.DegToRad(Time.GetTicksMsec() * 0.08f)) * 0.02f : -0.32f;
+            _obj.Position = new Vector3(0, bob * K, 0);
+            _box.Position = new Vector3(0, (bob - 0.1f) * K, 0);
         }
 
         // Gravity (generic NPC update): -0.005/tick^2, MaxGravity 0.2, near the player only.

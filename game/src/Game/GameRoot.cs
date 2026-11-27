@@ -41,6 +41,7 @@ public partial class GameRoot : Node3D
             else if (a == "--pdwalk") _pdTest = 2;
             else if (a == "--096near") _096near = true;
             else if (a == "--049near") _049near = true;
+            else if (a == "--mtfnear") _mtfNear = true;
         else if (a.StartsWith("--intro173")) _intro173 = a.Length > 11 ? a[11..] : "173scene_activated";
             else if (a.StartsWith("--ride=")) { var p = a[7..].Split(':'); _ride = (int.Parse(p[0]), int.Parse(p[1])); }
             else if (a.StartsWith("--radiochn=")) _radioChn = int.Parse(a[11..]) - 1;
@@ -292,7 +293,7 @@ public partial class GameRoot : Node3D
     }
     float _look, _infect;
     int _radioChn;
-    bool _049near;
+    bool _049near, _mtfNear;
     /// <summary>--ride=door:obj: stand in the spawn room's elevator cabin Objects[obj] and close RoomDoors[door].</summary>
     (int door, int obj)? _ride;
     /// <summary>--obj-view=n:dx:dz: stand at Objects[n] + (dx, dz) in room-local Blitz units, on the floor, facing it.</summary>
@@ -490,6 +491,24 @@ public partial class GameRoot : Node3D
         }
         if (_intro173 != null) IntroHook();
         if (_infect > 0 && _frames == 5) _player.Infect = _infect;
+        if (_mtfNear && _frames == 10)
+        {
+            // test: a Nine-Tailed Fox squad 4 units ahead, facing the player
+            var at = _player.GlobalPosition + -_player.GlobalBasis.Z.Normalized() * 4f * Units.BlitzToMeters;
+            var b = new Vector3(at.X, at.Y, -at.Z) / Units.BlitzToMeters + new Vector3(0, 0.5f, 0);
+            ScpcbD.World.Npcs.NpcMtf? lead = null;
+            for (int i = 0; i < 3; i++)
+            {
+                var m = _events.SpawnMtf(b + new Vector3(0.3f * (i - 1), 0, 0));
+                m.Yaw = Mathf.RadToDeg(_player.Rotation.Y) + 180;
+                if (i == 0) lead = m; else m.Leader = lead;
+                var pb = _player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1);
+                m.State = 1; m.State2 = 70 * 15; m.EnemyX = pb.X; m.EnemyY = pb.Y; m.EnemyZ = pb.Z; m.Reload = 200; m.BlinkTimer = 200;
+            }
+            WorldState.MtfTimer = 1;
+        }
+        if (_mtfNear && _frames % 50 == 0)
+            foreach (var m in ScpcbD.World.Npcs.NpcMtf.All) GD.Print($"mtf t={_frames}: {(m.Leader == null ? "lead" : "unit")} state {m.State} reload {m.Reload:0} dist {m.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.0} injuries {_player.Injuries:0.00} kill {_player.KillTimer:0}");
         if (_049near && _frames == 10)
         {
             // test: SCP-049 hunting, 4 units ahead

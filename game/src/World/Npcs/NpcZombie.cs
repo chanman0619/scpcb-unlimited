@@ -21,6 +21,7 @@ public partial class NpcZombie : CharacterBody3D
     public float State2, State3, Speed = 0.008f, CurrSpeed, Frame, DropSpeed, PathTimer;
     public int PathStatus, PathLocation;
     public bool IsDead;
+    public float HP = 100;
     float _yaw;
     readonly Waypoint?[] _path = new Waypoint?[20];
     Node3D _obj = null!;

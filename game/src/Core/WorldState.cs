@@ -9,6 +9,8 @@ public static class WorldState
     public static bool Contained106;
     /// <summary>CoffinDistance: distance to SCP-895's coffin (radio static near it). 100 when far.</summary>
     public static float CoffinDistance = 100;
+    /// <summary>MTF_CameraCheckTimer: set once the "camera check" announcement has played.</summary>
+    public static float MtfCameraCheckTimer;
 
-    public static void Reset() { MtfTimer = 0; Contained106 = false; CoffinDistance = 100; }
+    public static void Reset() { MtfTimer = 0; Contained106 = false; CoffinDistance = 100; MtfCameraCheckTimer = 0; }
 }

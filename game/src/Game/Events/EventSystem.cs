@@ -65,6 +65,7 @@ public partial class EventSystem : Node3D
     {
         _events.AddRange(Facility.Init.Events);
         InitZoneProps();
+        Announcements.Parent = this;
         if (OS.GetCmdlineUserArgs().Contains("--tesla"))
             foreach (var e in _events) if (e.Name == "room2tesla") GD.Print($"event {e}: objects {e.Room.Objects.Count} obj2 {(e.Room.Objects.TryGetValue(2, out var o) ? o.ToString() : "-")}");
     }
@@ -133,6 +134,7 @@ public partial class EventSystem : Node3D
         }
         TimeCheckpointMonitors();
         UpdateInfect();
+        UpdateMtf();
         if (Interaction != null) Interaction.PressedDoor = null;
     }
 

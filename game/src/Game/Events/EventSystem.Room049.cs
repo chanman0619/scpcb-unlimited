@@ -18,7 +18,6 @@ public partial class EventSystem
     public ScpcbD.Player.Inventory? Inventory;
     readonly List<NpcZombie> _zombies = new();
     AudioStreamPlayer3D? _fuelPump;
-    float _zombieTimer;
 
     Npc049 Spawn049(Vector3 b)
     {
@@ -173,9 +172,10 @@ public partial class EventSystem
         return a;
     }
 
+    NpcMtf? _squadLead;
+
     /// <summary>Caught by SCP-049 in its chamber (EventState &lt; 0): collapse, wake up as SCP-049-2
-    /// in the tunnel and walk at the Nine-Tailed Fox squad. MTF isn't ported yet, so their volley
-    /// is a timed gunshot where CB's MTF (state 6, Reload 6*70) would fire.</summary>
+    /// in the tunnel and walk at three Nine-Tailed Fox units (state 6) until they shoot.</summary>
     bool CaughtIn049(EventInstance e)
     {
         var r = e.Room;
@@ -195,9 +195,16 @@ public partial class EventSystem
                     Player.Injuries -= 0.5f; // EndFall's 106 injury isn't part of this scene
                     if (Scp049 != null) Scp049.PlaceAt(Obj(e, 0));
                     foreach (var z in _zombies) if (IsInstanceValid(z)) { z.PlaceAt(Obj(e, 4)); z.State = 4; }
+                    var at = o5 + new Vector3(0, 0.2f, 0);
+                    var n1 = SpawnMtf(at); n1.State = 6; n1.Reload = 6 * 70; n1.Yaw = YawTo(at, PB);
+                    var n2 = SpawnMtf(at); n2.State = 6; n2.Reload = 6 * 70 + Rnd(15, 30); n2.Yaw = n1.Yaw;
+                    MoveSide(n2, 0.5f); n2.Yaw = YawTo(n2.B, PB);
+                    var n3 = SpawnMtf(at); n3.State = 6; n3.Reload = 6 * 70 + Rnd(15, 30); n3.Yaw = n1.Yaw; n3.State2 = n3.Yaw;
+                    MoveSide(n3, -0.65f);
+                    MoveAhead(n1, 0.1f);
+                    _squadLead = n1;
                     Sfx.Play2D(this, "SFX\\Character\\MTF\\049\\Player0492_1.ogg");
                     Player.IsZombie = true;
-                    _zombieTimer = 0;
                 }
             }
             return false;
@@ -206,19 +213,35 @@ public partial class EventSystem
         Player.Injuries = Mathf.Max(2.0f, Player.Injuries);
         Player.Bloodloss = 0;
         Player.Infect = 0;
-        Player.YawDeg = YawTo(PB, Obj(e, 5));
+        if (_squadLead != null && IsInstanceValid(_squadLead))
+        {
+            var lb = _squadLead.B;
+            Player.YawDeg = YawTo(PB, lb);
+            var cam = Player.Camera.GlobalPosition / K * new Vector3(1, 1, -1);
+            Player.PitchDeg = -Mathf.RadToDeg(Mathf.Atan2(lb.Y + 0.2f - cam.Y, new Vector2(lb.X - cam.X, lb.Z - cam.Z).Length()));
+        }
         if (Player.KillTimer < 0)
         {
             Sfx.Play2D(this, "SFX\\Character\\MTF\\049\\Player0492_2.ogg");
             Player.ForceMove = 0;
             return true;
         }
-        _zombieTimer += 1;
-        if (_zombieTimer >= 6 * 70)
-        {
-            Sfx.Play2D(this, "SFX\\General\\Gunshot.ogg");
-            Player.Kill(Player.DeathMsg);
-        }
+        LoopAt(ref _zombieBreath, Player, "SFX\\SCP\\049\\0492Breath.ogg", 10, 1);
         return false;
+    }
+
+    AudioStreamPlayer3D? _zombieBreath;
+
+    /// <summary>MoveEntity collider, dx, 0, 0 (sideways along its yaw).</summary>
+    static void MoveSide(NpcMtf n, float dx)
+    {
+        float a = Mathf.DegToRad(n.Yaw);
+        n.PlaceAt(n.B + new Vector3(Mathf.Cos(a) * dx, 0, Mathf.Sin(a) * dx));
+    }
+
+    static void MoveAhead(NpcMtf n, float dz)
+    {
+        float a = Mathf.DegToRad(n.Yaw + 90);
+        n.PlaceAt(n.B + new Vector3(Mathf.Cos(a) * dz, 0, Mathf.Sin(a) * dz));
     }
 }

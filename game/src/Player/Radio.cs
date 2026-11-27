@@ -49,6 +49,15 @@ public partial class Radio : Node
 
     const string Static = "SFX\\Radio\\static.ogg";
 
+    /// <summary>PlayMTFSound's radio half: MTF chatter on channel 4 of a working radio in hand.</summary>
+    public void Relay(string file, bool isBeep)
+    {
+        var it = Inv.SelectedItem;
+        if (it == null || it.Data.State2 != 3 || it.Data.State <= 0) return;
+        if (it.Data.TempName is not ("radio" or "fineradio" or "18vradio")) return;
+        if (!isBeep || !Playing(3)) Play(3, file);
+    }
+
     public override void _UnhandledInput(InputEvent e)
     {
         if (e is InputEventKey { Pressed: true, Echo: false } k && k.Keycode >= Key.Key1 && k.Keycode <= Key.Key5)
