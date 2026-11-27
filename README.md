@@ -77,7 +77,7 @@ The game finds the original data via `--data=<dir>`, the `SCPCB_DATA` env var, o
   SCP-1048 cameo, lockdown monitors and locks tied to 008/room2sl), 008 (lid, window scare),
   room2fan, room2offices2 (the duck), room049 (blackout, levers, 049 release, the 049-2 ending
   with its MTF firing squad), room2nuke (elevator, levers), room3storage (Storage Area 6: three
-  SCP-939 patrols, door levers, the pit), room2sl (monitor wall, SCP-079's checkpoint lever,
+  SCP-939 patrols, door levers, the pit), room2sl (monitor wall with the live hallway camera feed, SCP-079's checkpoint lever,
   locked at the start like CB; SCP-049's walk-in once you look at the camera screen). Others are assigned like CB but not ported yet
   (049, 939, MTF, radio, ...).
 - The player and NPCs climb stair steps up to 0.2 units (CB's ellipsoid colliders ride up steps; Godot spheres

@@ -1045,6 +1045,7 @@ public sealed class RoomFiller
                 Obj(18, x - 49 * RS, y + 689 * RS, z + 912 * RS); Obj(19, x - 49 * RS, y + 689 * RS, z + 912 * RS);
                 r.LeverSpecs.Add((19, 10, -180));
                 Obj(22, x - 231.489f * RS, y + 760 * RS, z + 255.744f * RS); // the security camera's screen (sc\ScrObj)
+                Obj(23, x - 159 * RS, y + 384 * RS, z - 929 * RS); // the security camera (angle 315, pitch 20)
                 break;
 
             case "medibay":

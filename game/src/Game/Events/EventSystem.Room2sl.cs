@@ -65,6 +65,19 @@ public partial class EventSystem
             mon.Holder.AddChild(quad);
         }
         _slScreens[r] = screens;
+
+        // the security camera in the hallway below, feeding the centre screen
+        if (r.Objects.TryGetValue(23, out var cp) && r.Objects.TryGetValue(22, out var sp))
+        {
+            var sc = SecurityCam.Create(new Vector3(cp.X, cp.Y, cp.Z), r.Angle + 315, 20, 0);
+            sc.Player = Player;
+            sc.Close = () => PlayerRoom == r || Dist(r) < 6;
+            AddChild(sc);
+            var probe = ModelBuilder.Instantiate(GamePaths.Resolve(@"GFX\map\monitor.b3d"));
+            var mb = probe != null ? MeshBox(probe) : Vector3.One;
+            probe?.QueueFree();
+            sc.AddScreen(this, new Vector3(sp.X, sp.Y, sp.Z), r.Angle + 90, new Vector2(mb.X, mb.Y) * scale * 0.95f * K, scale);
+        }
     }
 
     static Vector3 MeshBox(Node3D model)

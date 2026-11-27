@@ -1,0 +1,105 @@
+using Godot;
+using ScpcbD.Core;
+
+namespace ScpcbD.World;
+
+/// <summary>
+/// A security camera (CreateSecurityCam / UpdateSecurityCams, MapSystem.bb): cambase.x with the
+/// CamHead.b3d head pitched down, optionally sweeping +-turn degrees. A camera with a screen
+/// renders its view into a 512x512 texture shown on a monitor (CameraZoom 0.8, range
+/// 0.05-8 units), refreshed every RenderInterval ticks while the screen is in sight and the
+/// player's eyes are open, under the monitortexture.jpg overlay (additive).
+/// </summary>
+public partial class SecurityCam : Node3D
+{
+    const float K = Units.BlitzToMeters;
+    public ScpcbD.Player.PlayerController Player = null!;
+
+    /// <summary>Yaw = room angle + sc\angle; Pitch = the head's tilt; Turn = sweep amplitude.</summary>
+    public float Yaw, Pitch = 20, Turn;
+    float _currAngle; int _dir;
+    Node3D _base = null!, _head = null!;
+
+    // screen
+    SubViewport? _vp;
+    Camera3D? _cam;
+    MeshInstance3D? _screen;
+    public int RenderInterval = 12;
+    float _state;
+    /// <summary>Only rendered while the player is near (CB: sc\room\dist &lt; 6 or PlayerRoom).</summary>
+    public System.Func<bool> Close = () => true;
+
+    public static SecurityCam Create(Vector3 blitzPos, float yaw, float pitch, float turn)
+    {
+        var sc = new SecurityCam { Yaw = yaw, Pitch = pitch, Turn = turn, Name = "SecurityCam" };
+        sc.Position = Units.FromBlitz(blitzPos.X, blitzPos.Y, blitzPos.Z);
+        sc._base = ModelBuilder.Instantiate(GamePaths.Resolve("GFX\\map\\cambase.x")) ?? new Node3D();
+        sc.AddChild(sc._base);
+        sc._head = ModelBuilder.Instantiate(GamePaths.Resolve("GFX\\map\\CamHead.b3d")) ?? new Node3D();
+        sc._head.Position = new Vector3(0, -0.083f * K, 0);
+        sc.AddChild(sc._head);
+        sc.Pose();
+        return sc;
+    }
+
+    void Pose()
+    {
+        float y = Yaw + Mathf.Clamp(_currAngle, -Turn, Turn);
+        _base.Basis = ModelBuilder.BlitzEuler(0, y, 0).Scaled(Vector3.One * 0.0015f * K);
+        _head.Basis = ModelBuilder.BlitzEuler(Pitch, y, 0).Scaled(Vector3.One * 0.01f * K);
+        if (_cam != null)
+        {
+            // sc\Cam at the head, same rotation, moved 0.1 forward
+            var b = ModelBuilder.BlitzEuler(Pitch, y, 0);
+            _cam.GlobalTransform = new Transform3D(b, _head.GlobalPosition + b * new Vector3(0, 0, -0.1f * K));
+        }
+    }
+
+    /// <summary>Adds the live screen: a quad of monitor size at <paramref name="screenPos"/>
+    /// facing <paramref name="screenYaw"/>, plus the monitor model behind it.</summary>
+    public void AddScreen(Node parent, Vector3 screenPos, float screenYaw, Vector2 size, float monitorScale)
+    {
+        _vp = new SubViewport { Size = new Vector2I(512, 512), RenderTargetUpdateMode = SubViewport.UpdateMode.Once };
+        AddChild(_vp);
+        // CameraZoom 0.8: horizontal FOV = 2 * atan(1 / 0.8)
+        _cam = new Camera3D { Near = 0.05f * K, Far = 8.0f * K, KeepAspect = Camera3D.KeepAspectEnum.Width, Fov = Mathf.RadToDeg(2 * Mathf.Atan(1 / 0.8f)), Current = true };
+        _vp.AddChild(_cam);
+
+        var holder = new Node3D { Position = Units.FromBlitz(screenPos.X, screenPos.Y, screenPos.Z), Basis = ModelBuilder.BlitzEuler(0, screenYaw, 0) };
+        parent.AddChild(holder);
+        var feed = new StandardMaterial3D { AlbedoTexture = _vp.GetTexture(), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+        _screen = new MeshInstance3D { Mesh = new QuadMesh { Size = size }, MaterialOverride = feed };
+        holder.AddChild(_screen);
+        var overlay = new StandardMaterial3D
+        {
+            AlbedoTexture = TextureCache.Load(GamePaths.Resolve("GFX\\monitortexture.jpg")),
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+        };
+        // the overlay sits just in front of the feed; one on each face since the screen is two-sided
+        foreach (float side in new[] { 1f, -1f })
+            holder.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = size }, MaterialOverride = overlay, Position = new Vector3(0, 0, side * 0.002f * K) });
+        if (ModelBuilder.Instantiate(GamePaths.Resolve("GFX\\map\\monitor.b3d")) is { } mon)
+        {
+            mon.Basis = Basis.Identity.Scaled(Vector3.One * monitorScale * K);
+            holder.AddChild(mon);
+        }
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        if (Turn > 0)
+        {
+            if (_dir == 0) { _currAngle += 0.2f; if (_currAngle > Turn * 1.3f) _dir = 1; }
+            else { _currAngle -= 0.2f; if (_currAngle < -Turn * 1.3f) _dir = 0; }
+        }
+        Pose();
+        if (_vp == null || _screen == null || !Close()) return;
+        _state += 1;
+        if (_state < RenderInterval) return;
+        _state = 0;
+        var main = GetViewport().GetCamera3D();
+        if (main != null && Player.BlinkTimer > -5 && main.IsPositionInFrustum(_screen.GlobalPosition))
+            _vp.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
+    }
+}
