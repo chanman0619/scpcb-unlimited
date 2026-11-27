@@ -43,7 +43,7 @@ spot), `--topdown`, `--items`, `--give=key3,nav:S-NAV 310 Navigator`, `--no173`,
 Test hooks used for scripted screenshots: `--screenshot=<png> --shotframe=<n>`, `--usedoor`,
 `--openinv`, `--hold=<slot>`, `--dblclick=<slot>`, `--dragout=<slot>`, `--look=<deg>`, `--pick`,
 `--goto-item=<name>`, `--goto-door=<n>`, `--keypad[=code|right]`, `--173near`, `--blinkat=<n>`,
-`--log173`, `--tesla`, `--infect=<0..100>`, `--radiochn=<1..5>`, `--ride=<door>:<obj>`, `--049near [--zombie]`, `--mtfnear`, `--log939`, `--log049`, `--logcp`, `--walktest=<x>,<z>,<yaw>[,<feetY>]`, `--obj-view=<n>:<dx>:<dz>[:<feetY>]`, `--obj-view=<n>:<dx>:<dz>`, `--logprops`, `--wear=gas|nv`, `--106now`, `--waypoints`, `--096near`, `--intro173[=trigger]`.
+`--log173`, `--tesla`, `--infect=<0..100>`, `--radiochn=<1..5>`, `--ride=<door>:<obj>`, `--049near [--zombie]`, `--mtfnear`, `--log939`, `--log049`, `--logcp`, `--unlockexits`, `--remotedoor=off`, `--log079`, `--walktest=<x>,<z>,<yaw>[,<feetY>]`, `--obj-view=<n>:<dx>:<dz>[:<feetY>]`, `--obj-view=<n>:<dx>:<dz>`, `--logprops`, `--wear=gas|nv`, `--106now`, `--waypoints`, `--096near`, `--intro173[=trigger]`.
 
 ```powershell
 # room / model viewer (PgUp/PgDn cycle rooms; --model shows one model, --frame=N poses it)
@@ -78,7 +78,10 @@ The game finds the original data via `--data=<dir>`, the `SCPCB_DATA` env var, o
   room2fan, room2offices2 (the duck), room049 (blackout, levers, 049 release, the 049-2 ending
   with its MTF firing squad), room2nuke (elevator, levers), room3storage (Storage Area 6: three
   SCP-939 patrols, door levers, the pit), room2sl (monitor wall with the live hallway camera feed, SCP-079's checkpoint lever,
-  locked at the start like CB; SCP-049's walk-in once you look at the camera screen). Others are assigned like CB but not ported yet
+  locked at the start like CB; SCP-049's walk-in once you look at the camera screen), room2ccont (lighting and remote door
+  control levers), room079 (SCP-079 talks once remote door control is off and unlocks both gates
+  when it's back on), exit1 and gateaentrance (gate doors, elevators to the surface; the endings
+  themselves aren't ported yet). Others are assigned like CB but not ported yet
   (049, 939, MTF, radio, ...).
 - The player and NPCs climb stair steps up to 0.2 units (CB's ellipsoid colliders ride up steps; Godot spheres
   don't), via NpcMotion.Slide.

@@ -155,6 +155,8 @@ public sealed class RoomFiller
                         d.AutoClose = false; d.Open = false;
                         BtnPos(d, 0, x + 1584 * RS, d.ButtonPos[0].Y, z + 80 * RS);
                         BtnPos(d, 1, x + 1456 * RS, d.ButtonPos[1].Y, z - 208 * RS);
+                        // CB stores this on gateaentrance (r2\Objects[1]); kept here so it moves with gatea
+                        Obj(100, x + 1848 * RS, y + 240 * RS, z - 64 * RS);
                     }
                 }
                 break;
@@ -169,6 +171,7 @@ public sealed class RoomFiller
                 BtnPos(d, 1, x + 416 * RS, r.RoomDoors[0]!.ButtonPos[1].Y, z - 576 * RS);
                 BtnRotate(d, 1, r.Angle - 90, true);
                 BtnPos(d, 0, x, 20, z);
+                Obj(0, x + 1048 * RS, 0, z + 512 * RS); // lower elevator cabin (the upper one is gatea's Objects[100])
                 break;
 
             case "exit1":
@@ -191,6 +194,8 @@ public sealed class RoomFiller
                 d.AutoClose = false; d.Open = false;
                 d = Door(0, x + 3072 * RS, 9856 * RS, z + 5800 * RS, 90, false, 0, 3);
                 d.AutoClose = false; d.Open = false;
+                Obj(8, x + 720 * RS, 0, z + 1744 * RS);              // lower elevator cabin
+                Obj(9, x - 5424 * RS, 10784 * RS, z - 1068 * RS);   // upper elevator cabin (surface)
                 break;
 
             case "roompj":
@@ -215,6 +220,8 @@ public sealed class RoomFiller
                 BtnPos(d, 0, x + 1760 * RS, -240 * RS, z + 740 * RS);
                 BtnTurn(d, 1, 90 - 90);
                 Door(0, x + 1144 * RS, -448 * RS, z + 704 * RS, 90, false, 0, -1);
+                Obj(0, x + 1856 * RS, -560 * RS, z - 672 * RS); // SCP-079's computer (079.b3d, turned 180)
+                Obj(2, x + 1184 * RS, -448 * RS, z + 1792 * RS); // the dead guard
                 Decal(3, x + 1184 * RS, -448 * RS + 0.01f, z + 1792 * RS, 90, Rnd(360), 0);
                 break;
 
@@ -818,6 +825,13 @@ public sealed class RoomFiller
                 d = Door(r.Zone, x + 64 * RS, 0, z + 368 * RS, 180, false, 0, 2);
                 d.AutoClose = false; d.Open = false;
                 Item("Note from Daniel", "paper", x - 400 * RS, 1040 * RS, z + 115 * RS);
+                // levers 0/1 primary lighting, 2/3 secondary lighting, 4/5 remote door control
+                for (int n = 0; n <= 2; n++)
+                {
+                    Obj(n * 2, x - 240 * RS, y + 1104 * RS, z + (632 - 64 * n) * RS);
+                    Obj(n * 2 + 1, x - 240 * RS, y + 1104 * RS, z + (632 - 64 * n) * RS);
+                    r.LeverSpecs.Add((n * 2 + 1, 10, -270));
+                }
                 break;
 
             case "room106":

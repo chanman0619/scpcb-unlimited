@@ -496,6 +496,10 @@ public partial class GameRoot : Node3D
         }
         if (_intro173 != null) IntroHook();
         if (_infect > 0 && _frames == 5) _player.Infect = _infect;
+        if (_frames == 5 && OS.GetCmdlineUserArgs().Contains("--unlockexits")) _events.UnlockExits();
+        if (_frames == 5 && OS.GetCmdlineUserArgs().Contains("--remotedoor=off")) DoorNode.RemoteDoorOn = false;
+        if (OS.GetCmdlineUserArgs().Contains("--log079") && _frames % 100 == 0 && _events.Find("room079") is { } e79)
+            GD.Print($"079 t={_frames}: state {e79.State:0} state2 {e79.State2} remote {DoorNode.RemoteDoorOn} exit1 {_events.Find("exit1")?.State3} gateA {_events.Find("gateaentrance")?.State3}");
         if (_walkTest is { } wt)
         {
             if (_frames == 10) _player.Teleport(Units.FromBlitz(wt.x, _walkY ?? (_facility.PlayerRoom?.Y ?? 0) + 0.05f, wt.z), Mathf.DegToRad(wt.yaw));
@@ -536,7 +540,7 @@ public partial class GameRoot : Node3D
         if ((_049near || OS.GetCmdlineUserArgs().Contains("--log049")) && _frames % 50 == 0 && _events.Scp049 is { } s49) GD.Print($"049 t={_frames}: state {s49.State} frame {s49.Frame:0} dist {s49.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.0} path {s49.PathStatus} kill {_player.KillTimer:0} at {s49.B} wp {s49.CurrentWaypoint} loc {s49.PathLocation} s3 {s49.State3}");
         if (_ride is { } rd && _facility.PlayerRoom is { } rr)
         {
-            if (_frames == 10 && rr.Objects.TryGetValue(rd.obj, out var co)) _player.Teleport(Units.FromBlitz(co.X, co.Y - 0.9f, co.Z), _player.Rotation.Y);
+            if (_frames == 10 && rr.Objects.TryGetValue(rd.obj, out var co)) _player.Teleport(Units.FromBlitz(co.X, co.Y - rr.Y > 0.5f ? co.Y - 0.9f : co.Y + 0.05f, co.Z), _player.Rotation.Y);
             if (_frames == 40) _facility.DoorFor(rr.RoomDoors[rd.door])?.Use(null, false);
             if (_frames % 100 == 0) GD.Print($"ride t={_frames}: y={_player.GlobalPosition.Y / Units.BlitzToMeters:0.00} room {_facility.PlayerRoom?.Template.Name}");
         }

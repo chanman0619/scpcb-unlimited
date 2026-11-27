@@ -59,7 +59,7 @@ public partial class EventSystem : Node3D
     const float RS = 8f / 2048f, K = Units.BlitzToMeters;
 
     public static bool DebugTesla = OS.GetCmdlineUserArgs().Contains("--tesla");
-    public static readonly HashSet<string> Ported = new() { "lockroom173", "room2doors173", "testroom173", "room2offices3", "room2tesla", "pocketdimension", "lockroom096", "096spawn", "room1archive", "room2trick", "682roar", "room3door", "room2poffices2", "room2pit", "room2pit106", "room2closets", "room2elevator", "room2elevator2", "room3tunnel", "toiletguard", "buttghost", "room2servers", "alarm", "checkpoint", "room2fan", "room2offices2", "008", "room049", "room2nuke", "room3storage", "room2sl" };
+    public static readonly HashSet<string> Ported = new() { "lockroom173", "room2doors173", "testroom173", "room2offices3", "room2tesla", "pocketdimension", "lockroom096", "096spawn", "room1archive", "room2trick", "682roar", "room3door", "room2poffices2", "room2pit", "room2pit106", "room2closets", "room2elevator", "room2elevator2", "room3tunnel", "toiletguard", "buttghost", "room2servers", "alarm", "checkpoint", "room2fan", "room2offices2", "008", "room049", "room2nuke", "room3storage", "room2sl", "room2ccont", "room079", "exit1", "gateaentrance" };
 
     public override void _Ready()
     {
@@ -127,6 +127,10 @@ public partial class EventSystem : Node3D
                 "008" => Scp008(e),
                 "room049" => Room049(e),
                 "room2sl" => Room2sl(e),
+                "room2ccont" => Room2ccont(e),
+                "room079" => Room079(e),
+                "exit1" => Exit1(e),
+                "gateaentrance" => GateAEntrance(e),
                 "room2nuke" => Room2Nuke(e),
                 "room3storage" => Room3Storage(e),
                 _ => false,

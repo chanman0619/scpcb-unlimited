@@ -117,6 +117,9 @@ public partial class EventSystem
                 case "room2sl":
                     BuildRoom2slMonitors(r);
                     break;
+                case "room079":
+                    Build079(r);
+                    break;
                 case "008":
                 {
                     if (r.Objects.TryGetValue(1, out var l) && MakeProp("GFX\\map\\008_2.b3d", new Vector3(l.X, l.Y, l.Z), RS, 89, r.Angle) is { } lid)
