@@ -34,7 +34,7 @@ public sealed class RoomInstance
     /// <summary>Generator-side extras for events (e.g. room2offices2 duck spot, forest grid).</summary>
     public readonly Dictionary<string, object> Extra = new();
     /// <summary>CreateDecal calls FillRoom makes: type, Blitz position, pitch, yaw, roll (world after generation).</summary>
-    public readonly List<(int type, Vector3 pos, float pitch, float yaw, float roll)> Decals = new();
+    public readonly List<(int type, Vector3 pos, float pitch, float yaw, float roll, float size, bool multiply)> Decals = new();
     public int GridX => (int)MathF.Round(X / 8f, MidpointRounding.ToEven);
     public int GridY => (int)MathF.Round(Z / 8f, MidpointRounding.ToEven);
     public override string ToString() => $"{Template.Name} @({GridX},{GridY}) {Angle}°";
@@ -638,7 +638,7 @@ public sealed class MapGenerator
         foreach (var r in _map.Rooms)
         {
             foreach (var k in new List<int>(r.Objects.Keys)) r.Objects[k] = Xf(r, r.Objects[k]);
-            for (int i = 0; i < r.Decals.Count; i++) { var d = r.Decals[i]; r.Decals[i] = (d.type, Xf(r, d.pos), d.pitch, d.yaw + r.Angle, d.roll); }
+            for (int i = 0; i < r.Decals.Count; i++) { var d = r.Decals[i]; r.Decals[i] = (d.type, Xf(r, d.pos), d.pitch, d.yaw + r.Angle, d.roll, d.size, d.multiply); }
             for (int i = 0; i < r.Waypoints.Count; i++) r.Waypoints[i] = Xf(r, r.Waypoints[i]);
         }
         foreach (var it in Items.Items)

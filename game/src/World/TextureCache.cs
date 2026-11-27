@@ -31,14 +31,8 @@ public static class TextureCache
         Texture2D? tex = null;
         if (File.Exists(absPath))
         {
-            Image? img;
-            if (absPath.EndsWith(".dds", System.StringComparison.OrdinalIgnoreCase))
-            {
-                // Image.LoadFromFile doesn't take DDS at runtime; decode the buffer (the forest's tree1.dds)
-                img = new Image();
-                if (img.LoadDdsFromBuffer(File.ReadAllBytes(absPath)) != Error.Ok) img = null;
-            }
-            else img = Image.LoadFromFile(absPath);
+            // sniff the format: DDS (the forest's tree1.dds) and odd extensions (decalpd6.dc is a JPEG)
+            Image? img = LoadImageAny(absPath);
             if (img != null && !img.IsEmpty())
             {
                 if (img.IsCompressed()) img.Decompress();

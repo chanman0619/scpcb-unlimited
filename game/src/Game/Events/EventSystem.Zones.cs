@@ -89,8 +89,11 @@ public partial class EventSystem
     void InitZoneProps()
     {
         foreach (var room in Facility.Layout.Rooms)
-            foreach (var (type, pos, pitch, yaw, roll) in room.Decals)
-                Decals.Spawn(this, type, new Vector3(pos.X, pos.Y, pos.Z), pitch, yaw, roll);
+            foreach (var (type, pos, pitch, yaw, roll, size, multiply) in room.Decals)
+            {
+                var dn = Decals.Spawn(this, type, new Vector3(pos.X, pos.Y, pos.Z), pitch, yaw, roll, size, 1, multiply);
+                if (OS.GetCmdlineUserArgs().Contains("--logdecals")) GD.Print($"decal {room.Template.Name} type {type} at {pos.ToString("0.00")} size {size:0.00} mul {multiply} node {(dn != null ? "ok" : "NO TEXTURE")}");
+            }
         for (int i = 0; i < 2; i++)
             _monitorScreen[i] = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Colors.Black };
         foreach (var r in Facility.Layout.Rooms)

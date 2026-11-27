@@ -52,12 +52,14 @@ public sealed class RoomFiller
         => g.CreateItem(name, temp, x, y, z, r, parented, cr, cg, cb);
 
     /// <summary>CreateDecal: only the argument draws matter here (evaluated left to right).</summary>
-    void Decal(float type, float x, float y, float z, float pitch, float yaw, float roll)
+    /// <returns>Its index in r.Decals, for DecalSize (de\Size = ... : ScaleSprite).</returns>
+    int Decal(float type, float x, float y, float z, float pitch, float yaw, float roll, bool multiply = false)
     {
-        // a few are made at 0,0,0 and positioned later in CB; those aren't drawn
-        if (x == 0 && z == 0) return;
-        r.Decals.Add(((int)type, new Vector3(x, y, z), pitch, yaw, roll));
+        r.Decals.Add(((int)type, new Vector3(x, y, z), pitch, yaw, roll, 1f, multiply));
+        return r.Decals.Count - 1;
     }
+
+    void DecalSize(int i, float size) { var d = r.Decals[i]; r.Decals[i] = d with { size = size }; }
 
     /// <summary>PositionEntity(button, x, y, z, True).</summary>
     static void BtnPos(DoorInstance d, int i, float x, float y, float z) => d.ButtonPos[i] = new Vector3(x, y, z);
@@ -130,12 +132,14 @@ public sealed class RoomFiller
             case "lockroom2":
                 for (int i = 0; i <= 5; i++)
                 {
-                    Decal(Rand(2, 3), x + Rnd(-392, 520) * RS, 3 * RS + Rnd(0, 0.001f), z + Rnd(-392, 520) * RS, 90, Rnd(360), 0);
-                    Rnd(0.3f, 0.6f);
+                    // CB never assigns the 2nd and 3rd CreateDecal to de: all three sizes land on the first,
+                    // and the blood drops stay at 1.0
+                    int de = Decal(Rand(2, 3), x + Rnd(-392, 520) * RS, 3 * RS + Rnd(0, 0.001f), z + Rnd(-392, 520) * RS, 90, Rnd(360), 0);
+                    DecalSize(de, Rnd(0.3f, 0.6f));
                     Decal(Rand(15, 16), x + Rnd(-392, 520) * RS, 3 * RS + Rnd(0, 0.001f), z + Rnd(-392, 520) * RS, 90, Rnd(360), 0);
-                    Rnd(0.1f, 0.6f);
+                    DecalSize(de, Rnd(0.1f, 0.6f));
                     Decal(Rand(15, 16), x + Rnd(-0.5f, 0.5f), 3 * RS + Rnd(0, 0.001f), z + Rnd(-0.5f, 0.5f), 90, Rnd(360), 0);
-                    Rnd(0.1f, 0.6f);
+                    DecalSize(de, Rnd(0.1f, 0.6f));
                 }
                 break;
 
@@ -257,7 +261,7 @@ public sealed class RoomFiller
                 Door(0, x + 1144 * RS, -448 * RS, z + 704 * RS, 90, false, 0, -1);
                 Obj(0, x + 1856 * RS, -560 * RS, z - 672 * RS); // SCP-079's computer (079.b3d, turned 180)
                 Obj(2, x + 1184 * RS, -448 * RS, z + 1792 * RS); // the dead guard
-                Decal(3, x + 1184 * RS, -448 * RS + 0.01f, z + 1792 * RS, 90, Rnd(360), 0);
+                DecalSize(Decal(3, x + 1184 * RS, -448 * RS + 0.01f, z + 1792 * RS, 90, Rnd(360), 0), 0.5f);
                 break;
 
             case "checkpoint1":
@@ -342,7 +346,7 @@ public sealed class RoomFiller
                 Item("9V Battery", "bat", x + 1930 * RS, y + 97 * RS, z + 256 * RS);
                 Item("9V Battery", "bat", x + 1061 * RS, y + 161 * RS, z + 494 * RS);
                 Item("ReVision Eyedrops", "eyedrops", x + 1930 * RS, y + 225 * RS, z + 128 * RS);
-                Decal(3, x + 1334 * RS, -796 * RS + 0.01f, z - 220 * RS, 90, Rnd(360), 0);
+                DecalSize(Decal(3, x + 1334 * RS, -796 * RS + 0.01f, z - 220 * RS, 90, Rnd(360), 0), 0.25f);
                 Obj(0, x + 1560 * RS, y, z + 250 * RS); // pocket dimension exit point
                 break;
 
@@ -377,7 +381,7 @@ public sealed class RoomFiller
                 d.AutoClose = false; d.Open = false; d.Locked = true;
                 Obj(0, x - 808 * RS, 1.0f, z - 72 * RS);
                 Decal(0, x - 808 * RS, 0.005f, z - 72 * RS, 90, Rand(360), 0);
-                Decal(2, x - 808 * RS, 0.01f, z - 72 * RS, 90, Rand(360), 0);
+                DecalSize(Decal(2, x - 808 * RS, 0.01f, z - 72 * RS, 90, Rand(360), 0), 0.3f);
                 Decal(0, x - 432 * RS, 0.01f, z, 90, Rand(360), 0);
                 Item("Dr. L's Burnt Note", "paper", x - 688 * RS, 1.0f, z - 16 * RS);
                 Item("Dr L's Burnt Note", "paper", x - 808 * RS, 1.0f, z - 72 * RS);
@@ -577,7 +581,7 @@ public sealed class RoomFiller
                     Item("Black Severed Hand", "hand2", x + hx * RS, -5596 * RS + 1.0f, z + hz * RS);
                     it = Item("Night Vision Goggles", "nvgoggles", x + 1936 * RS, y - 5496 * RS, z - 944 * RS);
                     it.State = 450;
-                    Decal(3, x + hx * RS, -5632 * RS + 0.01f, z + hz * RS, 90, Rnd(360), 0);
+                    DecalSize(Decal(3, x + hx * RS, -5632 * RS + 0.01f, z + hz * RS, 90, Rnd(360), 0), 0.5f);
                     r.RoomDoors[4] = d = Door(r.Zone, x + 56 * RS, y - 5632 * RS, z + 6344 * RS, 90, false, 2);
                     d.AutoClose = false; d.Open = false;
                     NoButton(d, 0); NoButton(d, 1);
@@ -653,7 +657,7 @@ public sealed class RoomFiller
                 Obj(3, x - 43.5f * RS, -574 * RS, z - 362 * RS);  // the blinking light
                 Item("Document SCP-012", "paper", x - 56 * RS, y - 576 * RS, z - 408 * RS);
                 Item("Severed Hand", "hand", x - 784 * RS, -576 * RS + 0.3f, z + 640 * RS);
-                Decal(3, x - 784 * RS, -768 * RS + 0.01f, z + 640 * RS, 90, Rnd(360), 0);
+                DecalSize(Decal(3, x - 784 * RS, -768 * RS + 0.01f, z + 640 * RS, 90, Rnd(360), 0), 0.5f);
                 break;
 
             case "room2servers":
@@ -811,10 +815,13 @@ public sealed class RoomFiller
                 Item("SCP-860", "scp860", x + 568 * RS, y + 178 * RS, z + 760 * RS);
                 Item("Document SCP-714", "paper", x - 728 * RS, y + 288 * RS, z - 360 * RS);
                 Item("Document SCP-427", "paper", x - 608 * RS, y + 66 * RS, z + 636 * RS);
+                // the trail of blood drops
+                (float dx, float dz)[] drops = { (-64, -516), (-96, -388), (-128, -292), (-128, -132), (-160, -36), (-192, 28), (-384, 28),
+                    (-448, 92), (-480, 124), (-512, 156), (-544, 220), (-544, 380), (-544, 476), (-544, 572), (-544, 636) };
                 for (int i = 0; i <= 14; i++)
                 {
-                    Decal(Rand(15, 16), 0, 0.005f, 0, 90, Rand(360), 0);
-                    Rnd(i > 10 ? 0.2f : 0.1f, i > 10 ? 0.25f : 0.17f);
+                    int de = Decal(Rand(15, 16), x + drops[i].dx * RS, 0.005f, z + drops[i].dz * RS, 90, Rand(360), 0);
+                    DecalSize(de, Rnd(i > 10 ? 0.2f : 0.1f, i > 10 ? 0.25f : 0.17f));
                 }
                 break;
 
@@ -1009,9 +1016,14 @@ public sealed class RoomFiller
                 Obj(16, x - 1238 * RS, y - 1664 * RS, z + 64f + 381 * RS);
                 r.RoomDoors[0] = Door(0, x, 2048 * RS, z + 32f - 1024 * RS, 0, false);
                 r.RoomDoors[1] = Door(0, x, 2048 * RS, z + 32f + 1024 * RS, 180, false);
-                Rnd(0.8f, 0.8f);
+                // the floor marks, multiplied onto the floor (EntityBlend 2, fullbright, no fog)
+                DecalSize(Decal(18, x - 1536 * RS, 0.02f, z + 608 * RS + 32f, 90, 0, 0, multiply: true), Rnd(0.8f, 0.8f));
                 for (int i = 1; i <= 8; i++)
-                    if (i < 6) Rnd(0.5f, 0.5f);
+                {
+                    float angle = (i - 1) * (360f / 8f);
+                    if (i < 6)
+                        DecalSize(Decal(i + 7, x + MathF.Cos(angle * MathF.PI / 180f) * 512 * RS * 3, 0.02f, z + MathF.Sin(angle * MathF.PI / 180f) * 512 * RS * 3, 90, angle - 90, 0, multiply: true), Rnd(0.5f, 0.5f));
+                }
                 break;
 
             case "room3z3":
@@ -1085,7 +1097,7 @@ public sealed class RoomFiller
                 {
                     Obj(2, x - 156.825f * RS, -37.3458f * RS, z + 121.364f * RS); // dead guard
                     Obj(0, x + 280 * RS, y + 345 * RS, z - 340 * RS);           // steam leak
-                    Decal(3, x - 156.825f * RS, -37.3458f * RS, z + 121.364f * RS, 90, Rnd(360), 0);
+                    DecalSize(Decal(3, x - 156.825f * RS, -37.3458f * RS, z + 121.364f * RS, 90, Rnd(360), 0), 0.5f);
                 }
                 r.RoomDoors[0] = d = Door(r.Zone, x + 336 * RS, 0, z - 382 * RS, 0, false, 0);
                 BtnPos(d, 0, x + 580.822f * RS, d.ButtonPos[0].Y, z - 606.679f * RS);
@@ -1216,13 +1228,13 @@ public sealed class RoomFiller
         r.RoomDoors[1] = d = Door(r.Zone, x + 288 * RS, 0, z + 384 * RS, 90, false, 1);
         d.AutoClose = false; d.Kind = 1; d.Open = false;
         NoButton(d, 0); NoButton(d, 1);
-        Decal(Rand(4, 5), 0, 0.002f, 0, 90, Rnd(360), 0); // at r\Objects[5]
+        DecalSize(Decal(Rand(4, 5), x + 1472 * RS, 0.002f, z + 912 * RS, 90, Rnd(360), 0), 1.2f); // at r\Objects[5]
         for (int xt = 0; xt <= 1; xt++)
             for (int zt = 0; zt <= 1; zt++)
             {
-                Decal(Rand(4, 6), x + 700 * RS + xt * 700 * RS + Rnd(-0.5f, 0.5f), Rnd(0.001f, 0.0018f), z + 600 * zt * RS + Rnd(-0.5f, 0.5f), 90, Rnd(360), 0);
-                Rnd(0.5f, 0.8f);
-                Rnd(0.8f, 1.0f);
+                int de = Decal(Rand(4, 6), x + 700 * RS + xt * 700 * RS + Rnd(-0.5f, 0.5f), Rnd(0.001f, 0.0018f), z + 600 * zt * RS + Rnd(-0.5f, 0.5f), 90, Rnd(360), 0);
+                DecalSize(de, Rnd(0.5f, 0.8f));
+                Rnd(0.8f, 1.0f); // de\Alpha, never applied with EntityAlpha
             }
         r.RoomDoors[2] = d = Door(r.Zone, x - 1008 * RS, 0, z - 688 * RS, 90, true, 0, 0, "", true);
         d.AutoClose = false; d.Open = false; d.Locked = true;
