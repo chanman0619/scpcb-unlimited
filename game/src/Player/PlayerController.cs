@@ -268,7 +268,8 @@ public partial class PlayerController : CharacterBody3D
             var v = wish * CurrSpeed * (ForceMove > 0 ? ForceMove : 1f) * 70f * K;
             v.Y = DropSpeed * 70f * K;
             Velocity = v;
-            MoveAndSlide();
+            // stairs: step up like CB's ellipsoid collider instead of stopping at each step
+            if (ScpcbD.World.Npcs.NpcMotion.Slide(this)) DropSpeed = 0;
             if (IsOnFloor())
             {
                 if (DropSpeed < -0.07f) { Footstep(1f); PlayerSoundVolume = Mathf.Max(3f, PlayerSoundVolume); }

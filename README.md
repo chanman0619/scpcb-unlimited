@@ -43,7 +43,7 @@ spot), `--topdown`, `--items`, `--give=key3,nav:S-NAV 310 Navigator`, `--no173`,
 Test hooks used for scripted screenshots: `--screenshot=<png> --shotframe=<n>`, `--usedoor`,
 `--openinv`, `--hold=<slot>`, `--dblclick=<slot>`, `--dragout=<slot>`, `--look=<deg>`, `--pick`,
 `--goto-item=<name>`, `--goto-door=<n>`, `--keypad[=code|right]`, `--173near`, `--blinkat=<n>`,
-`--log173`, `--tesla`, `--infect=<0..100>`, `--radiochn=<1..5>`, `--ride=<door>:<obj>`, `--049near [--zombie]`, `--mtfnear`, `--log939`, `--log049`, `--logcp`, `--obj-view=<n>:<dx>:<dz>[:<feetY>]`, `--obj-view=<n>:<dx>:<dz>`, `--logprops`, `--wear=gas|nv`, `--106now`, `--waypoints`, `--096near`, `--intro173[=trigger]`.
+`--log173`, `--tesla`, `--infect=<0..100>`, `--radiochn=<1..5>`, `--ride=<door>:<obj>`, `--049near [--zombie]`, `--mtfnear`, `--log939`, `--log049`, `--logcp`, `--walktest=<x>,<z>,<yaw>[,<feetY>]`, `--obj-view=<n>:<dx>:<dz>[:<feetY>]`, `--obj-view=<n>:<dx>:<dz>`, `--logprops`, `--wear=gas|nv`, `--106now`, `--waypoints`, `--096near`, `--intro173[=trigger]`.
 
 ```powershell
 # room / model viewer (PgUp/PgDn cycle rooms; --model shows one model, --frame=N poses it)
@@ -80,7 +80,7 @@ The game finds the original data via `--data=<dir>`, the `SCPCB_DATA` env var, o
   SCP-939 patrols, door levers, the pit), room2sl (monitor wall, SCP-079's checkpoint lever,
   locked at the start like CB; SCP-049's walk-in once you look at the camera screen). Others are assigned like CB but not ported yet
   (049, 939, MTF, radio, ...).
-- NPCs climb stair steps up to 0.2 units (CB's ellipsoid colliders ride up steps; Godot spheres
+- The player and NPCs climb stair steps up to 0.2 units (CB's ellipsoid colliders ride up steps; Godot spheres
   don't), via NpcMotion.Slide.
 - Elevators (UpdateElevators): rides move the player, NPCs and items between cabins.
 - SCP-008 infection (UpdateInfect): overlay, voices, messages, the observation-room ending; SCP-500 cures it.

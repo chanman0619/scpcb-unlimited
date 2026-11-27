@@ -42,6 +42,7 @@ public partial class GameRoot : Node3D
             else if (a == "--096near") _096near = true;
             else if (a == "--049near") _049near = true;
             else if (a == "--mtfnear") _mtfNear = true;
+            else if (a.StartsWith("--walktest=")) { var p = a[11..].Split(','); _walkTest = (float.Parse(p[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture), float.Parse(p[2], System.Globalization.CultureInfo.InvariantCulture)); if (p.Length > 3) _walkY = float.Parse(p[3], System.Globalization.CultureInfo.InvariantCulture); }
         else if (a.StartsWith("--intro173")) _intro173 = a.Length > 11 ? a[11..] : "173scene_activated";
             else if (a.StartsWith("--ride=")) { var p = a[7..].Split(':'); _ride = (int.Parse(p[0]), int.Parse(p[1])); }
             else if (a.StartsWith("--radiochn=")) _radioChn = int.Parse(a[11..]) - 1;
@@ -294,6 +295,9 @@ public partial class GameRoot : Node3D
     float _look, _infect;
     int _radioChn;
     bool _049near, _mtfNear;
+    /// <summary>--walktest=x,z,yaw: stand at Blitz (x, z) facing yaw and walk forward, logging height.</summary>
+    (float x, float z, float yaw)? _walkTest;
+    float? _walkY;
     /// <summary>--ride=door:obj: stand in the spawn room's elevator cabin Objects[obj] and close RoomDoors[door].</summary>
     (int door, int obj)? _ride;
     /// <summary>--obj-view=n:dx:dz: stand at Objects[n] + (dx, dz) in room-local Blitz units, on the floor, facing it.</summary>
@@ -492,6 +496,12 @@ public partial class GameRoot : Node3D
         }
         if (_intro173 != null) IntroHook();
         if (_infect > 0 && _frames == 5) _player.Infect = _infect;
+        if (_walkTest is { } wt)
+        {
+            if (_frames == 10) _player.Teleport(Units.FromBlitz(wt.x, _walkY ?? (_facility.PlayerRoom?.Y ?? 0) + 0.05f, wt.z), Mathf.DegToRad(wt.yaw));
+            if (_frames >= 20) _player.ForceMove = 1;
+            if (_frames % 40 == 0) GD.Print($"walk t={_frames}: at {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)}");
+        }
         if (_mtfNear && _frames == 10)
         {
             // test: a Nine-Tailed Fox squad 4 units ahead, facing the player
