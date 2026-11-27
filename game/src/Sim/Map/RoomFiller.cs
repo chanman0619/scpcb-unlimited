@@ -159,6 +159,18 @@ public sealed class RoomFiller
                         Obj(100, x + 1848 * RS, y + 240 * RS, z - 64 * RS);
                     }
                 }
+                // Gate A ending (UpdateEndings "gatea")
+                Obj(3, x + 1216 * RS, y, z + 2112 * RS);            // where SCP-106 surfaces
+                Obj(4, x, y + 96 * RS, z + 6400 * RS);             // the H.I.D. turret's mark
+                Obj(5, x + 1784 * RS, y + 2124 * RS, z + 4512 * RS); // guards on the walls
+                Obj(6, x - 5048 * RS, y + 1912 * RS, z + 4656 * RS);
+                Obj(7, x + 1824 * RS, y + 224 * RS, z + 7056 * RS);  // MTF
+                Obj(8, x - 1824 * RS, y + 224 * RS, z + 7056 * RS);
+                Obj(9, x + 2624 * RS, y + 992 * RS, z + 6157 * RS);  // the H.I.D. turret
+                Obj(11, x - 4064 * RS, y - 1248 * RS, z - 1696 * RS); // the end of the tunnel
+                Obj(13, x - 4308 * RS, y - 1045 * RS, z + 544 * RS);  // tunnel walls that close
+                Obj(14, x - 3820 * RS, y - 1045 * RS, z + 544 * RS);
+                Obj(15, x - 3568 * RS, y - 1089 * RS, z + 4944 * RS); // tunnel entrance (MTF)
                 break;
 
             case "gateaentrance":

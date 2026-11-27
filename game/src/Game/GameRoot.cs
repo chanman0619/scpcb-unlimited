@@ -72,6 +72,7 @@ public partial class GameRoot : Node3D
 
         WorldState.Reset();
         AudioDirector.ForcedMusic = -1;
+        if (OS.GetCmdlineUserArgs().Contains("--contained106")) WorldState.Contained106 = true;
         _facility = Facility.Generate(seed);
         _facility.ProcessMode = ProcessModeEnum.Pausable;
         AddChild(_facility);
@@ -537,6 +538,8 @@ public partial class GameRoot : Node3D
             var heli = string.Join(" ", GetChildren().OfType<ScpcbD.World.Npcs.NpcApache>().Select(a => $"[{a.State} y{a.B.Y:0}]"));
             GD.Print($"end t={_frames}: mtf {string.Join(" ", ScpcbD.World.Npcs.NpcMtf.All.Select(m => $"[{m.State} {m.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.0}]"))} exit1 {exE.State:0} s3 {exE.State3:0} ending '{WorldState.SelectedEnding}' boom {WorldState.ExplosionTimer:0} kill {_player.KillTimer:0} endT {WorldState.EndingTimer:0} heli {heli}");
         }
+        if (OS.GetCmdlineUserArgs().Contains("--logend") && _frames % 300 == 0 && _events.Find("gatea") is { } ga && _facility.PlayerRoom?.Template.Name == "gatea")
+            GD.Print($"gateA t={_frames}: s {ga.State:0} s2 {ga.State2:0} s3 {ga.State3:0} 106 {(Scp106 != null ? $"{Scp106.State:0.0} at {Scp106.B}" : "-")} mtf {string.Join(" ", ScpcbD.World.Npcs.NpcMtf.All.Select(m => $"[{m.State} {m.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.0}]"))} ending '{WorldState.SelectedEnding}' kill {_player.KillTimer:0} flash {WorldState.LightFlash:0.0}");
         if (_049near && _frames == 10)
         {
             // test: SCP-049 hunting, 4 units ahead

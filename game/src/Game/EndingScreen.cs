@@ -30,6 +30,7 @@ public partial class EndingScreen : Control
 
     public override void _PhysicsProcess(double delta)
     {
+        if (!GetTree().Paused) WorldState.LightFlash = Mathf.Max(WorldState.LightFlash - 1f / 70f, 0); // main loop decay
         if (WorldState.SelectedEnding == "" || Player.KillTimer >= -360) { QueueRedraw(); return; }
         float before = WorldState.EndingTimer;
         if (WorldState.EndingTimer == 0) WorldState.EndingTimer = -0.1f;
@@ -59,8 +60,9 @@ public partial class EndingScreen : Control
     public override void _Draw()
     {
         var screen = GetViewportRect().Size;
-        if (WorldState.LightFlash > 0 && WorldState.SelectedEnding != "" && Player.KillTimer >= -360)
-            DrawRect(new Rect2(Vector2.Zero, screen), new Color(1, 1, 1, Mathf.Min(WorldState.LightFlash, 1)));
+        // the Light sprite: alpha LightFlash +- 0.2 flicker
+        if (WorldState.LightFlash > 0 && (WorldState.SelectedEnding == "" || Player.KillTimer >= -360))
+            DrawRect(new Rect2(Vector2.Zero, screen), new Color(1, 1, 1, Mathf.Clamp(WorldState.LightFlash + (float)(Rng.NextDouble() * 0.4 - 0.2), 0, 1)));
         if (WorldState.SelectedEnding == "" || Player.KillTimer >= -360) return;
 
         float t = WorldState.EndingTimer;
