@@ -93,6 +93,7 @@ public partial class GameRoot : Node3D
         AddChild(radio);
         hud.AddChild(new EndingScreen { Name = "Ending", Player = _player, Facility = _facility });
         hud.AddChild(new InventoryUi { Name = "InventoryUi", Inv = _inventory, Facility = _facility, Radio = radio });
+        hud.AddChild(new Scp294Ui { Name = "Scp294Ui", Player = _player, Facility = _facility });
         _keypad = new KeypadUi { Name = "KeypadUi", Player = _player, Inv = _inventory };
         hud.AddChild(_keypad);
         _interaction.OpenKeypad = (d, b) => _keypad.Open(d, b);
@@ -547,6 +548,19 @@ public partial class GameRoot : Node3D
         }
         if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--914test=")) is { } t914 && (_frames == 20 || _frames % 300 == 0))
             GD.Print($"t={_frames}: {_events.Test914(t914[10..], _frames)}");
+        if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--294test=")) is { } t294 && _frames == 30)
+        {
+            foreach (var q in new[] { "coffee", "cup of tea", "a cup of water", "vod", "zzzqq", "nothing", "blood" })
+            {
+                var sec = Scp294.Find(Scp294.Strip(q));
+                GD.Print($"294 '{q}' -> {(sec == null ? "OUT OF RANGE" : sec.Name + " color " + sec.Get("color") + " msg '" + sec.Get("message") + "'")}");
+            }
+            bool emptied = Drinks.Drink(_player, "Cup of " + t294[10..], 0);
+            GD.Print($"294 drank {t294[10..]}: emptied {emptied} msg '{Messages.Text}' injuries {_player.Injuries:0.00} vomit {Drinks.VomitTimer} death {Drinks.DeathTimer} stamina effect {_player.StaminaEffect}");
+        }
+        if (OS.GetCmdlineUserArgs().Contains("--294panel") && _frames == 30) { if (Scp294Ui.Instance is { } u) { u.Tray = Vector3.Zero; u.Show294(); } }
+        if (OS.GetCmdlineUserArgs().Contains("--log066") && _frames % 140 == 0 && GetParent().FindChild("SCP-066", true, false) is ScpcbD.World.Npcs.Npc066 n066)
+            GD.Print($"066 t={_frames}: state {n066.State} frame {n066.Frame:0} at {n066.B} player {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} doors/lights shake {_player.CameraShake:0.0}");
         if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--crouchat=")) is { } ca && _frames == int.Parse(ca[11..])) _player.Crouch = true;
         if (_pdArea != null && _frames % 100 == 0 && _frames > 20)
             GD.Print($"pd t={_frames}: room {_facility.PlayerRoom?.Template.Name} at {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} injuries {_player.Injuries:0.00} kill {_player.KillTimer:0}");

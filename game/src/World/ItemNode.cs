@@ -35,7 +35,30 @@ public partial class ItemNode : Node3D
         Model.Scale = Vector3.One * t.Scale * Units.BlitzToMeters;
         AddChild(Model);
         if (t.TexPath != "" || t.Color != null) ApplyOverride(Model, t);
+        if (t.TempName == "cup") AddLiquid();
         SyncFromData();
+    }
+
+    /// <summary>CreateItem's cup: a copy of cupliquid.x tinted r,g,b with alpha |a| (fullbright when a &lt; 0).</summary>
+    void AddLiquid()
+    {
+        var liquid = ModelBuilder.Instantiate(GamePaths.Resolve(@"GFX\items\cupliquid.x"));
+        if (liquid == null) return;
+        var m = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(Data.R / 255f, Data.G / 255f, Data.B / 255f, Mathf.Abs(Data.A)),
+            Transparency = Mathf.Abs(Data.A) < 1 ? BaseMaterial3D.TransparencyEnum.Alpha : BaseMaterial3D.TransparencyEnum.Disabled,
+            ShadingMode = Data.A < 0 ? BaseMaterial3D.ShadingModeEnum.Unshaded : BaseMaterial3D.ShadingModeEnum.PerPixel,
+        };
+        void Visit(Node n)
+        {
+            if (n is MeshInstance3D mi) mi.MaterialOverride = m;
+            foreach (var c in n.GetChildren()) Visit(c);
+        }
+        Visit(liquid);
+        liquid.Name = "Liquid";
+        liquid.Visible = Data.A != 0;
+        Model.AddChild(liquid);
     }
 
     /// <summary>EntityTexture(obj, tex) replaces every surface's texture; EntityColor tints it.</summary>

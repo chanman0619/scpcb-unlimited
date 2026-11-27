@@ -386,6 +386,8 @@ public sealed class RoomFiller
                 break;
 
             case "room2cafeteria":
+                Obj(0, x + 1847 * RS, -240 * RS, z - 321 * RS); // SCP-294's keypad
+                Obj(1, x + 1780 * RS, -248 * RS, z - 276 * RS); // its cup tray
                 Item("cup", "cup", x - 508 * RS, -187 * RS, z + 284 * RS, true, 240, 175, 70);
                 Item("cup", "cup", x + 1412 * RS, -187 * RS, z - 716 * RS, true, 87, 62, 45);
                 Item("Empty Cup", "emptycup", x - 540 * RS, -187 * RS, z + 124 * RS);

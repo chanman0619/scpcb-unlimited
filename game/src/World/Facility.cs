@@ -199,6 +199,9 @@ public partial class Facility : Node3D
     public ItemNode SpawnItem(string name, string tempName, float x, float y, float z) =>
         AddItemNode(ItemFactory.Create(name, tempName, x, y, z, _runtimeRng));
 
+    public ItemNode SpawnItem(string name, string tempName, float x, float y, float z, int r, int g, int b, float a) =>
+        AddItemNode(ItemFactory.Create(name, tempName, x, y, z, _runtimeRng, r, g, b, a));
+
     List<System.Numerics.Vector3>? _waypointsN;
     List<Vector3>? _waypoints;
 

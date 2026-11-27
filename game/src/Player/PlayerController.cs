@@ -216,6 +216,7 @@ public partial class PlayerController : CharacterBody3D
     public override void _PhysicsProcess(double delta)
     {
         const float fps = 1f; // FPSfactor at 70 ticks/s
+        Drinks.Tick(this);
         bool sprintKey = Input.IsActionPressed("sprint");
         var input = Playable ? Input.GetVector("move_left", "move_right", "move_forward", "move_back") : Vector2.Zero;
         if (ForceMove > 0) input = new Vector2(0, -1);

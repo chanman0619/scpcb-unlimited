@@ -388,6 +388,20 @@ public partial class Inventory : Node
                 else SelectedItem = null;
                 break;
 
+            case "cup":
+                if (CanUseItem(false, false, true))
+                {
+                    if (Drinks.Drink(p, it.Data.Name, it.Data.State))
+                    {
+                        // the cup becomes an Empty Cup in the same slot
+                        if (ScpcbD.Sim.Items.ItemTemplates.Find("Empty Cup", "emptycup") is { } et) { it.Data.Template = et; it.Data.Name = et.Name; }
+                        if (it.Model.GetNodeOrNull<Node3D>("Liquid") is { } liq) liq.Visible = false;
+                    }
+                    SelectedItem = null;
+                }
+                else SelectedItem = null;
+                break;
+
             case "eyedrops":
                 if (CanUseItem(false, false, false)) { p.BlinkEffect = 0.6f; p.BlinkEffectTimer = Rng.Next(20, 31); RemoveItem(it); } else SelectedItem = null;
                 break;

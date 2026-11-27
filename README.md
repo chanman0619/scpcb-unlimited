@@ -92,7 +92,9 @@ The game finds the original data via `--data=<dir>`, the `SCPCB_DATA` env var, o
   woman and three shadow figures on the cycle, the camera screen; entering breaks it, fatally),
   and the small events: room3pitduck, room3pit1048 (SCP-1048's drawing), room3servers, room4,
   tunnel2smoke, tunnel2, tunnel106, 106victim, 106sinkhole, endroom106, room2pipes106, testroom,
-  room4tunnels, room2gw_b, room2scps2, room2shaft. Smoke emitters (World/Smoke.cs). Others are assigned like CB but not ported yet
+  room4tunnels, room2gw_b, room2scps2, room2shaft. Smoke emitters (World/Smoke.cs).
+- SCP-372 (pj), SCP-066 (room2cafeteria) and SCP-294: two quarters, the keypad panel, every drink in
+  Data\SCP-294.ini (colour, sound, messages, damage, vomiting, death timers, explosions), cups you can drink. Others are assigned like CB but not ported yet
   (049, 939, MTF, radio, ...).
 - The player and NPCs climb stair steps up to 0.2 units (CB's ellipsoid colliders ride up steps; Godot spheres
   don't), via NpcMotion.Slide.
