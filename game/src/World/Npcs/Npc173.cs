@@ -45,6 +45,18 @@ public partial class Npc173 : CharacterBody3D
     static int Rand(int a, int b = 1) { if (a > b) (a, b) = (b, a); return Rng.Next(a, b + 1); }
     static float Rnd(float a, float b = 0) => a + (float)Rng.NextDouble() * (b - a);
 
+    /// <summary>EntityTexture(Curr173\obj, ...): e.g. SCP-970's GFX\npcs\173h.pt (a JPEG despite the name).</summary>
+    public void SetTexture(string cbPath)
+    {
+        var bytes = System.IO.File.ReadAllBytes(GamePaths.Resolve(cbPath));
+        var img = new Image();
+        if (img.LoadJpgFromBuffer(bytes) != Error.Ok && img.LoadPngFromBuffer(bytes) != Error.Ok) return;
+        img.GenerateMipmaps();
+        var mat = new StandardMaterial3D { AlbedoTexture = ImageTexture.CreateFromImage(img) };
+        void Visit(Node n) { if (n is MeshInstance3D mi) mi.MaterialOverride = mat; foreach (var c in n.GetChildren()) Visit(c); }
+        Visit(_obj);
+    }
+
     public override void _Ready()
     {
         // EntityRadius 0.23, 0.32 (ellipsoid) -> capsule

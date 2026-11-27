@@ -597,6 +597,17 @@ public partial class GameRoot : Node3D
         }
         if (OS.GetCmdlineUserArgs().Contains("--logcoffin") && _frames % 140 == 0)
             GD.Print($"895 t={_frames}: dist {ScpcbD.Game.Events.EventSystem.CoffinDistance:0.00} sanity {_player.Sanity:0} vomit {Drinks.VomitTimer:0.0} nvtex {GameHud.NvTexture ?? "-"} yaw {_player.YawDeg:0} pitch {_player.PitchDeg:0} kill {_player.KillTimer:0}");
+        if (OS.GetCmdlineUserArgs().Contains("--970loop") && _events.Find("room2storage") is { } e970 && _facility.PlayerRoom == e970.Room)
+        {
+            var r970 = e970.Room;
+            if (_frames % 40 == 10) for (int i = 1; i <= 4; i++) if (_facility.DoorFor(r970.RoomDoors[i]) is { } d970) { d970.Locked = false; d970.Open = true; }
+            if (_frames % 40 == 20)
+            {
+                var w = ScpcbD.Sim.Map.MapGenerator.RotY(new System.Numerics.Vector3(740, 0, 0) * (8f / 2048f), r970.Angle);
+                _player.Teleport(Units.FromBlitz(r970.X + w.X, _player.GlobalPosition.Y / Units.BlitzToMeters, r970.Z + w.Z), _player.Rotation.Y);
+            }
+            if (_frames % 280 == 0) GD.Print($"970 t={_frames}: loops {e970.State} at {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} room {r970.X},{r970.Z} injuries {_player.Injuries:0.0} inv [{string.Join(", ", _inventory.Slots.Where(x => x != null).Select(x => x!.Data.Name))}]");
+        }
         if (OS.GetCmdlineUserArgs().Contains("--294panel") && _frames == 30) { if (Scp294Ui.Instance is { } u) { u.Tray = Vector3.Zero; u.Show294(); } }
         if (OS.GetCmdlineUserArgs().Contains("--log066") && _frames % 140 == 0 && GetParent().FindChild("SCP-066", true, false) is ScpcbD.World.Npcs.Npc066 n066)
             GD.Print($"066 t={_frames}: state {n066.State} frame {n066.Frame:0} at {n066.B} player {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} doors/lights shake {_player.CameraShake:0.0}");

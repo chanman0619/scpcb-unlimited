@@ -193,6 +193,9 @@ public partial class Facility : Node3D
         return n;
     }
 
+    /// <summary>RemoveItem for an item lying in the world.</summary>
+    public void RemoveItem(ItemNode item) { Items.Remove(item); item.QueueFree(); }
+
     public ItemNode AddItemNodePublic(ScpcbD.Sim.Items.ItemInstance it) => AddItemNode(it);
 
     /// <summary>CreateItem at runtime (Blitz world units), off the map RNG.</summary>

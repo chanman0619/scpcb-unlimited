@@ -138,6 +138,7 @@ public partial class Inventory : Node
 
         PlayPickSound(item);
         item.Data.Picked = true;
+        item.Data.Dropped = -1;
         item.Data.Template.Found = true;
         Slots[free] = item;
         item.Visible = false;
@@ -161,6 +162,7 @@ public partial class Inventory : Node
         item.Data.Yaw = Mathf.RadToDeg(item.Rotation.Y);
         item.Data.DropSpeed = 0;
         item.Data.Picked = false;
+        item.Data.Dropped = 1;
         item.Visible = true;
         item.Wake();
         for (int i = 0; i < Slots.Length; i++) if (Slots[i] == item) Slots[i] = null;
@@ -277,6 +279,14 @@ public partial class Inventory : Node
                 break;
         }
         Messages.Show(msg, 70 * 5);
+    }
+
+    /// <summary>Inventory(i) = it : it\Picked = True (an item created straight into a slot).</summary>
+    public void PutInSlot(ItemNode item, int i)
+    {
+        Slots[i] = item;
+        item.Data.Picked = true;
+        item.Visible = false;
     }
 
     public void RemoveItem(ItemNode item)

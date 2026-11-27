@@ -357,6 +357,23 @@ public partial class DoorNode : Node3D
 
     /// <summary>Closed rest pose: halves at the frame; normal doors' two leaves sit 8 units out
     /// along their own z (back to back).</summary>
+    /// <summary>room2storage's loop: take another door's open state and panel positions (CB copies
+    /// open, openstate and PositionEntity's the halves).</summary>
+    public void CopyPanelsFrom(DoorNode o)
+    {
+        Open = o.Open; OpenState = o.OpenState;
+        if (_body1 != null && o._body1 != null) _body1.GlobalPosition = o._body1.GlobalPosition + (GlobalPosition - o.GlobalPosition);
+        if (_body2 != null && o._body2 != null) _body2.GlobalPosition = o._body2.GlobalPosition + (GlobalPosition - o.GlobalPosition);
+    }
+
+    /// <summary>Closes without animating and parks both halves where another door's halves are.</summary>
+    public void ParkPanelsAt(DoorNode o)
+    {
+        Open = false; OpenState = 0;
+        if (_body1 != null && o._body1 != null) _body1.GlobalPosition = o._body1.GlobalPosition;
+        if (_body2 != null && o._body2 != null) _body2.GlobalPosition = o._body2.GlobalPosition;
+    }
+
     void PlaceClosed()
     {
         FastOpen = 0;

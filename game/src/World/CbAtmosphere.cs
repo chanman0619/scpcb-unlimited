@@ -20,6 +20,8 @@ public partial class CbAtmosphere : WorldEnvironment
     public float FogNear = 0.5f, FogFar = 6f;
     public Camera3D? Camera;
     public float LightVolume { get; private set; } = 1f;
+    /// <summary>Set by an event for one tick: LightVolume = TempLightVolume * EventScale.</summary>
+    public static float EventScale = 1f;
 
     bool _fogEnabled = true;
     int _debugView;
@@ -59,6 +61,8 @@ public partial class CbAtmosphere : WorldEnvironment
         }
         temp = Mathf.Max(temp / 4.5f, 1f);
         LightVolume = Units.CurveValue(temp, LightVolume, 50f);
+        // events that set LightVolume = TempLightVolume * x directly (room2storage, ...)
+        if (EventScale != 1f) { LightVolume = temp * EventScale; EventScale = 1f; }
         Apply();
     }
 

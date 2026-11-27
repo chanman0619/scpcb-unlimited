@@ -16,6 +16,8 @@ public sealed class ItemInstance
     /// <summary>Cup liquid colour/alpha (CreateItem r,g,b,a).</summary>
     public int R, G, B;
     public float A = 1f;
+    /// <summary>it\Dropped: 1 the tick the player dropped it, -1 the tick they picked it up.</summary>
+    public int Dropped;
     /// <summary>Slots for container items (clipboard, wallet) and their contents.</summary>
     public int InvSlots;
     public readonly ItemInstance?[] SecondInv = new ItemInstance?[20];
