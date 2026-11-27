@@ -839,6 +839,10 @@ public sealed class RoomFiller
                 d.HasObj2 = false; NoButton(d, 0); NoButton(d, 1);
                 d.Kind = 4;
                 r.RoomDoors[1] = d; d.AutoClose = false;
+                Obj(0, x, y + 190 * RS, z + 374 * RS); // the key (914key.x)
+                Obj(1, x, y + 230 * RS, z + 374 * RS); // the setting knob (914knob.x)
+                Obj(2, x - 712 * RS, 0.5f, z + 640 * RS); // intake booth
+                Obj(3, x + 728 * RS, 0.5f, z + 640 * RS); // output booth
                 Item("Addendum: 5/14 Test Log", "paper", x + 954 * RS, y + 228 * RS, z + 127 * RS);
                 Item("First Aid Kit", "firstaid", x + 960 * RS, y + 112 * RS, z - 40 * RS);
                 Item("Dr. L's Note", "paper", x - 928 * RS, 160 * RS, z - 160 * RS);

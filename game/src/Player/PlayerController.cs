@@ -40,6 +40,10 @@ public partial class PlayerController : CharacterBody3D
     /// <summary>SCP-008 infection (0..100), IsZombie (no sprint/crouch) and ForceMove (walks the
     /// player forward at this speed factor during the infection's last scene).</summary>
     public float Infect;
+    /// <summary>SCP-914 effects: 1:1 mirrors the mouse; fine/very fine make the player superhuman
+    /// (triple speed, shaking) until they burn out after 50 s.</summary>
+    public bool InvertMouse, SuperMan;
+    public float SuperManTimer;
     public bool IsZombie;
     public float ForceMove;
     /// <summary>Body yaw in Blitz degrees (EntityYaw(Collider)).</summary>
@@ -190,7 +194,7 @@ public partial class PlayerController : CharacterBody3D
             float sens = 0.003f / (1f + WearingVest); // the vest makes turning heavier
             _yaw -= mm.Relative.X * sens;
             // CB limits pitch to +-70 degrees
-            _pitch = Mathf.Clamp(_pitch - mm.Relative.Y * sens, Mathf.DegToRad(-70), Mathf.DegToRad(70));
+            _pitch = Mathf.Clamp(_pitch - mm.Relative.Y * sens * (InvertMouse ? -1 : 1), Mathf.DegToRad(-70), Mathf.DegToRad(70));
         }
         else if (e.IsActionPressed("noclip"))
         {
@@ -231,6 +235,15 @@ public partial class PlayerController : CharacterBody3D
         CrouchState = Mathf.Abs(CrouchState - crouchTarget) < 0.001f ? crouchTarget : Units.CurveValue(crouchTarget, CrouchState, 10f);
 
         float sprint = 1f, speed = 0.018f;
+        if (SuperMan)
+        {
+            speed *= 3;
+            SuperManTimer += fps;
+            CameraShake = Mathf.Sin(Mathf.DegToRad(SuperManTimer / 5f)) * (SuperManTimer / 1500f);
+            if (SuperManTimer > 70 * 50 && KillTimer >= 0)
+                Kill("A Class D jumpsuit found in [DATA REDACTED]. Upon further examination, the jumpsuit was found to be filled with 12.5 kilograms of blue ash-like substance. "
+                    + "Chemical analysis of the substance remains non-conclusive. Most likely related to SCP-914.");
+        }
         if (!Noclip && moving)
         {
             if (!Crouch && sprintKey && Stamina > 0f)

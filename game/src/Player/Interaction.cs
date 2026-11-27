@@ -26,7 +26,9 @@ public partial class Interaction : Node
     /// <summary>GrabbedEntity: the lever being dragged; ClosestLever: the one under the hand icon.</summary>
     public LeverNode? Grabbed { get; private set; }
     public LeverNode? ClosestLever { get; private set; }
-    float _mouseDy;
+    float _mouseDy, _mouseDx;
+    /// <summary>mouse_x_speed_1 for the last tick.</summary>
+    public float LastMouseDx { get; private set; }
     /// <summary>mouse_y_speed_1 for the last tick (events that drag things, e.g. the SCP-008 lid).</summary>
     public float LastMouseDy { get; private set; }
     /// <summary>DrawHandIcon set by an event this tick: the hand points at this node.</summary>
@@ -54,7 +56,8 @@ public partial class Interaction : Node
             l.Tick(Grabbed == l, down, _mouseDy, cam.GlobalPosition);
         }
         LastMouseDy = _mouseDy;
-        _mouseDy = 0;
+        LastMouseDx = _mouseDx;
+        _mouseDy = 0; _mouseDx = 0;
     }
 
     public override void _PhysicsProcess(double delta)
@@ -98,7 +101,7 @@ public partial class Interaction : Node
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured) _mouseDy += mm.Relative.Y * 0.1f;
+        if (e is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured) { _mouseDy += mm.Relative.Y * 0.1f; _mouseDx += mm.Relative.X * 0.1f; }
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } && _wasCaptured && ClosestLever != null) { Grabbed = ClosestLever; return; }
         if (e is not InputEventMouseButton { ButtonIndex: MouseButton.Left } mb) return;
         if (mb.Pressed) { _armed = _wasCaptured; return; }

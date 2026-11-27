@@ -545,6 +545,8 @@ public partial class GameRoot : Node3D
             string st = _events.FemurTest(ft.EndsWith("=fail"), ft.EndsWith("=talk"));
             if (_frames % 300 == 0) GD.Print($"t={_frames}: {st}");
         }
+        if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--914test=")) is { } t914 && (_frames == 20 || _frames % 300 == 0))
+            GD.Print($"t={_frames}: {_events.Test914(t914[10..], _frames)}");
         if (_049near && _frames == 10)
         {
             // test: SCP-049 hunting, 4 units ahead
@@ -614,7 +616,8 @@ public partial class GameRoot : Node3D
             {
                 var img = GetViewport().GetTexture().GetImage();
                 var abs = ProjectSettings.GlobalizePath(_screenshot);
-                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(abs)!);
+                var dir = System.IO.Path.GetDirectoryName(abs);
+                if (!string.IsNullOrEmpty(dir)) System.IO.Directory.CreateDirectory(dir);
                 img.SavePng(abs);
                 GD.Print($"Screenshot saved: {abs}");
             }
