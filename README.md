@@ -43,7 +43,7 @@ spot), `--topdown`, `--items`, `--give=key3,nav:S-NAV 310 Navigator`, `--no173`,
 Test hooks used for scripted screenshots: `--screenshot=<png> --shotframe=<n>`, `--usedoor`,
 `--openinv`, `--hold=<slot>`, `--dblclick=<slot>`, `--dragout=<slot>`, `--look=<deg>`, `--pick`,
 `--goto-item=<name>`, `--goto-door=<n>`, `--keypad[=code|right]`, `--173near`, `--blinkat=<n>`,
-`--log173`, `--tesla`, `--infect=<0..100>`, `--radiochn=<1..5>`, `--ride=<door>:<obj>`, `--049near [--zombie]`, `--mtfnear`, `--log939`, `--log049`, `--logcp`, `--unlockexits`, `--remotedoor=off`, `--log079`, `--logend`, `--nukeoff`, `--contained106`, `--femurtest[=fail]`, `--walktest=<x>,<z>,<yaw>[,<feetY>]`, `--obj-view=<n>:<dx>:<dz>[:<feetY>]`, `--obj-view=<n>:<dx>:<dz>`, `--logprops`, `--wear=gas|nv`, `--106now`, `--waypoints`, `--096near`, `--intro173[=trigger]`.
+`--log173`, `--tesla`, `--infect=<0..100>`, `--radiochn=<1..5>`, `--ride=<door>:<obj>`, `--049near [--zombie]`, `--mtfnear`, `--log939`, `--log049`, `--logcp`, `--unlockexits`, `--remotedoor=off`, `--log079`, `--logend`, `--nukeoff`, `--contained106`, `--femurtest[=fail|talk]`, `--walktest=<x>,<z>,<yaw>[,<feetY>]`, `--obj-view=<n>:<dx>:<dz>[:<feetY>]`, `--obj-view=<n>:<dx>:<dz>`, `--logprops`, `--wear=gas|nv`, `--106now`, `--waypoints`, `--096near`, `--intro173[=trigger]`.
 
 ```powershell
 # room / model viewer (PgUp/PgDn cycle rooms; --model shows one model, --frame=N poses it)

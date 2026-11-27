@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using Godot;
 using ScpcbD.Core;
@@ -68,20 +69,30 @@ public partial class EventSystem
     }
 
     /// <summary>Test hook --femurtest[=fail]: plays the containment through by working the levers.</summary>
-    public string FemurTest(bool fail)
+    public string FemurTest(bool fail, bool talk = false)
     {
         if (Find("room106") is not { } e) return "no room106";
         var r = e.Room;
         var mag = Facility.LeverByObj.GetValueOrDefault((r, 1));
         var tr = Facility.LeverByObj.GetValueOrDefault((r, 3));
         if (tr != null) tr.Pitch = 80;
-        if (e.State == 0 && _soundTransmission) { e.State = 1; _106Voice = Sfx.Play2D(this, "SFX\\Room\\106Chamber\\FemurBreaker.ogg"); }
+        if (e.State == 0 && _soundTransmission && (!talk || Engine.GetPhysicsFrames() > 70 * 25)) { e.State = 1; _106Voice = LureSay("SFX\\Room\\106Chamber\\FemurBreaker.ogg"); }
         if (mag != null)
         {
             if (e.State3 > 2300 && e.State3 < 2600) mag.Pitch = -80;          // magnets off before 106 arrives
             if (!fail && e.State3 > 2800) mag.Pitch = 80;                      // back on while it feeds
         }
         return $"femur s {e.State:0} s2 {e.State2:0} s3 {e.State3:0} transmission {_soundTransmission} contained {WorldState.Contained106} 106 {(Scp106 != null ? $"state {Scp106.State:0.0} idle {Scp106.Idle} at {Scp106.B}" : "-")}";
+    }
+
+    static readonly bool LogLure = OS.GetCmdlineUserArgs().Any(a => a.StartsWith("--femurtest"));
+
+    /// <summary>The lure subject's audio over the sound transmission.</summary>
+    AudioStreamPlayer? LureSay(string file)
+    {
+        var p = Sfx.Play2D(this, file);
+        if (LogLure) GD.Print($"lure says {file} at {Engine.GetPhysicsFrames()}: {(p != null ? $"playing, {p.Stream.GetLength():0.0}s" : "FAILED")}");
+        return p;
     }
 
     bool Room106(EventInstance e)
@@ -137,18 +148,18 @@ public partial class EventSystem
         if (e.State == 0)
         {
             if (_soundTransmission && Rand(100) == 1 && !VoicePlaying(_106Voice))
-                _106Voice = Sfx.Play2D(this, $"SFX\\Character\\LureSubject\\Idle{Rand(1, 6)}.ogg");
+                _106Voice = LureSay($"SFX\\Character\\LureSubject\\Idle{Rand(1, 6)}.ogg");
             if (_soundTransmission && _femurButton != null && ButtonPressed(_femurButton))
             {
                 e.State = 1; // the femur breaker
                 if (_106Voice != null && IsInstanceValid(_106Voice)) _106Voice.Stop();
-                _106Voice = Sfx.Play2D(this, "SFX\\Room\\106Chamber\\FemurBreaker.ogg");
+                _106Voice = LureSay("SFX\\Room\\106Chamber\\FemurBreaker.ogg");
             }
         }
         else if (e.State == 1)
         {
             if (_soundTransmission && e.State3 < 2000 && !VoicePlaying(_106Voice))
-                _106Voice = Sfx.Play2D(this, "SFX\\Character\\LureSubject\\Sniffling.ogg");
+                _106Voice = LureSay("SFX\\Character\\LureSubject\\Sniffling.ogg");
             if (e.State3 >= 2500 && s106 != null)
             {
                 var o6 = _chamber != null ? B(_chamber.GlobalPosition) : Obj(e, 6);
@@ -171,7 +182,7 @@ public partial class EventSystem
                 if (e.State3 - 1 < 2500)
                 {
                     if (_106Voice != null && IsInstanceValid(_106Voice)) _106Voice.Stop();
-                    _106Voice = Sfx.Play2D(this, "SFX\\Character\\LureSubject\\106Bait.ogg");
+                    _106Voice = LureSay("SFX\\Character\\LureSubject\\106Bait.ogg");
                 }
                 else if (e.State3 > 3200)
                 {

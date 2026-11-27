@@ -542,7 +542,7 @@ public partial class GameRoot : Node3D
             GD.Print($"gateA t={_frames}: s {ga.State:0} s2 {ga.State2:0} s3 {ga.State3:0} 106 {(Scp106 != null ? $"{Scp106.State:0.0} at {Scp106.B}" : "-")} mtf {string.Join(" ", ScpcbD.World.Npcs.NpcMtf.All.Select(m => $"[{m.State} {m.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.0}]"))} ending '{WorldState.SelectedEnding}' kill {_player.KillTimer:0} flash {WorldState.LightFlash:0.0}");
         if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--femurtest")) is { } ft && _frames > 10)
         {
-            string st = _events.FemurTest(ft.EndsWith("=fail"));
+            string st = _events.FemurTest(ft.EndsWith("=fail"), ft.EndsWith("=talk"));
             if (_frames % 300 == 0) GD.Print($"t={_frames}: {st}");
         }
         if (_049near && _frames == 10)
