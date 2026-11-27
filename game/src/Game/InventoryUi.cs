@@ -122,8 +122,8 @@ public partial class InventoryUi : Control
         }
         else if (Inv.Slots[_mouseSlot] != sel)
         {
-            // Clipboard/wallet storage and battery swaps come with those items.
-            Messages.Show("You cannot combine these two items.", 70 * 5);
+            // Clipboard/wallet storage isn't ported yet; batteries are.
+            Inv.Combine(sel, Inv.Slots[_mouseSlot]!);
         }
         Inv.SelectedItem = null;
     }
@@ -179,6 +179,9 @@ public partial class InventoryUi : Control
                 }
             case Inventory.SelectedView.Navigator:
                 DrawNavigator(screen, sel!);
+                break;
+            case Inventory.SelectedView.Radio:
+                DrawRadio(screen, sel!);
                 break;
             case Inventory.SelectedView.CenterInvImage when InvImage(sel!) is { } img:
                 DrawTexture(img, screen / 2 - img.GetSize() / 2);
@@ -249,6 +252,41 @@ public partial class InventoryUi : Control
             DrawRect(new Rect2(bx, by, 80, 20), ink, false, 1);
             if (_nav[4] != null) for (int i = 1; i <= Mathf.CeilToInt(sel.Data.State / 10f); i++) DrawTexture(_nav[4]!, new Vector2(bx + i * 8 - 6, by + 4));
         }
+    }
+
+    public Radio? Radio;
+    FontFile? _digi;
+
+    /// <summary>The radio HUD: radioHUD.png bottom-right, battery bars, "CHN", the channel digit
+    /// (DS-Digital 60) and the scrolling channel name (DS-Digital 22), all in (30,30,30).</summary>
+    void DrawRadio(Vector2 screen, ItemNode sel)
+    {
+        var img = TextureCache.LoadMasked(GamePaths.Resolve(sel.Data.Template.ImgPath), 255, 0, 255);
+        if (img == null) return;
+        float x = screen.X - img.GetWidth(), y = screen.Y - img.GetHeight();
+        DrawTexture(img, new Vector2(x, y));
+        if (sel.Data.State <= 0 || Radio?.Shown != sel) return;
+        if (_digi == null)
+        {
+            var path = GamePaths.Resolve(@"GFX\font\DS-DIGI\DS-Digital.ttf");
+            if (System.IO.File.Exists(path)) { _digi = new FontFile(); _digi.LoadDynamicFont(path); }
+        }
+        Font f = (Font?)_digi ?? ThemeDB.FallbackFont;
+        float scale = screen.Y / 1024f;
+        int small = Mathf.Max(8, (int)(22 * scale)), big = Mathf.Max(12, (int)(60 * scale));
+        var ink = Color.Color8(30, 30, 30);
+        x += 66; y += 419;
+        if (sel.Data.State <= 100)
+            for (int i = 0; i <= 4; i++)
+            {
+                var r = new Rect2(x, y + 8 * i, 43 - i * 6, 4);
+                if (Mathf.Ceil(sel.Data.State / 20f) > 4 - i) DrawRect(r, ink); else DrawRect(r, ink, false, 1);
+            }
+        DrawString(f, new Vector2(x + 60, y + small * 0.8f), "CHN", HorizontalAlignment.Left, -1, small, ink);
+        // AAText(x+97, y+16, digit, centred both ways)
+        var ds = f.GetStringSize(Radio.Digit, HorizontalAlignment.Left, -1, big);
+        DrawString(f, new Vector2(x + 97 - ds.X / 2, y + 16 + f.GetAscent(big) / 2 - 2), Radio.Digit, HorizontalAlignment.Left, -1, big, ink);
+        if (Radio.Text != "") DrawString(f, new Vector2(x + 32, y + 33 + small * 0.8f), Radio.Text, HorizontalAlignment.Left, -1, small, ink);
     }
 
     /// <summary>DrawFrame: menuwhite tiled over the rect, menublack tiled 3px inside it.</summary>

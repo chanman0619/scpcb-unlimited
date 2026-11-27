@@ -41,6 +41,7 @@ public partial class GameRoot : Node3D
             else if (a == "--pdwalk") _pdTest = 2;
             else if (a == "--096near") _096near = true;
         else if (a.StartsWith("--intro173")) _intro173 = a.Length > 11 ? a[11..] : "173scene_activated";
+            else if (a.StartsWith("--radiochn=")) _radioChn = int.Parse(a[11..]) - 1;
             else if (a.StartsWith("--infect=")) _infect = float.Parse(a[9..], System.Globalization.CultureInfo.InvariantCulture);
             else if (a.StartsWith("--near-obj=")) _nearObj = int.Parse(a[11..]);
             else if (a.StartsWith("--obj-view=")) { var p = a[11..].Split(':'); _nearObj = int.Parse(p[0]); _objView = (float.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture), float.Parse(p[2], System.Globalization.CultureInfo.InvariantCulture)); }
@@ -65,6 +66,7 @@ public partial class GameRoot : Node3D
         // The inventory pauses the tree (CB FPSfactor = 0); this node keeps the HUD and test hooks alive.
         ProcessMode = ProcessModeEnum.Always;
 
+        WorldState.Reset();
         _facility = Facility.Generate(seed);
         _facility.ProcessMode = ProcessModeEnum.Pausable;
         AddChild(_facility);
@@ -81,7 +83,9 @@ public partial class GameRoot : Node3D
         AddChild(_interaction);
         var hud = new GameHud { Name = "Hud", Interaction = _interaction, Inventory = _inventory, Player = _player, Camera = _player.Camera, ProcessMode = ProcessModeEnum.Always };
         AddChild(hud);
-        hud.AddChild(new InventoryUi { Name = "InventoryUi", Inv = _inventory, Facility = _facility });
+        var radio = new Radio { Name = "Radio", Inv = _inventory, Facility = _facility, ProcessMode = ProcessModeEnum.Pausable };
+        AddChild(radio);
+        hud.AddChild(new InventoryUi { Name = "InventoryUi", Inv = _inventory, Facility = _facility, Radio = radio });
         _keypad = new KeypadUi { Name = "KeypadUi", Player = _player, Inv = _inventory };
         hud.AddChild(_keypad);
         _interaction.OpenKeypad = (d, b) => _keypad.Open(d, b);
@@ -132,6 +136,8 @@ public partial class GameRoot : Node3D
         AddChild(_events);
         if (_give != null) GiveItems(_give);
         foreach (var s in _inventory.Slots) if (s?.Data.TempName == "nav") s.Data.State = 100; // test: charged S-NAVs
+        foreach (var s in _inventory.Slots)
+            if (s != null && Radio.IsRadio(s.Data.TempName)) { s.Data.State = s.Data.TempName is "fineradio" or "veryfineradio" ? 101 : 100; s.Data.State2 = _radioChn; } // test: charged radios
         if (_wear == "gas") _player.WearingGasMask = 1;
         if (_wear == "nv") _player.WearingNightVision = 1;
 
@@ -283,6 +289,7 @@ public partial class GameRoot : Node3D
         _player.SetPitch(-0.45f);
     }
     float _look, _infect;
+    int _radioChn;
     /// <summary>--obj-view=n:dx:dz: stand at Objects[n] + (dx, dz) in room-local Blitz units, on the floor, facing it.</summary>
     (float dx, float dz)? _objView;
     int _hold = -1, _dblSlot = -1;

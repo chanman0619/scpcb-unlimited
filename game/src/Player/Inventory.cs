@@ -183,7 +183,7 @@ public partial class Inventory : Node
 
     // ---------------------------------------------------------------- selected item (in world)
 
-    public enum SelectedView { None, CenterInvImage, Document, Progress, Navigator }
+    public enum SelectedView { None, CenterInvImage, Document, Progress, Navigator, Radio }
 
     /// <summary>What the HUD draws for the selected item while the inventory is closed.</summary>
     public SelectedView ViewForSelected()
@@ -201,6 +201,8 @@ public partial class Inventory : Node
                 return SelectedView.Progress;
             case "nav":
                 return SelectedView.Navigator;
+            case "radio": case "18vradio": case "fineradio": case "veryfineradio":
+                return SelectedView.Radio;
             default:
                 return SelectedView.None;
         }
@@ -212,6 +214,7 @@ public partial class Inventory : Node
         "paper", "ticket", "badge", "oldpaper", "vest", "finevest", "hazmatsuit", "hazmatsuit2", "hazmatsuit3",
         "firstaid", "finefirstaid", "firstaid2", "veryfinefirstaid", "nav", "gasmask", "supergasmask", "gasmask3",
         "nvgoggles", "supernv", "finenvgoggles", "eyedrops", "fineeyedrops", "supereyedrops", "scp500",
+        "radio", "18vradio", "fineradio", "veryfineradio",
     };
 
     /// <summary>Runs once when an item is double-clicked; items whose use isn't ported yet say so.</summary>
@@ -232,6 +235,44 @@ public partial class Inventory : Node
         if (!withGasMask && p.WearingGasMask > 0) { Messages.Show("You can't use that item while wearing a gas mask.", 70 * 5); return false; }
         if (!withEyewear && p.WearingNightVision > 0) Messages.Show("You can't use that item while wearing headgear.", 70 * 5);
         return true;
+    }
+
+    /// <summary>Dropping the selected item onto another slot (DrawGUI's combine block): batteries
+    /// into navigators, radios and night vision goggles.</summary>
+    public void Combine(ItemNode sel, ItemNode target)
+    {
+        string msg = "You cannot combine these two items.";
+        string tn = target.Data.TempName, name = target.Data.Template.Name;
+        void Swap(float state, string m) { PlayPickSound(sel); RemoveItem(sel); target.Data.State = state; msg = m; }
+        switch (sel.Data.TempName)
+        {
+            case "battery": case "bat":
+                if (name is "S-NAV Navigator" or "S-NAV 300 Navigator" or "S-NAV 310 Navigator") Swap(100, "You replaced the navigator's battery.");
+                else if (name == "S-NAV Navigator Ultimate") msg = "There seems to be no place for batteries in this navigator.";
+                else if (name == "Radio Transceiver")
+                {
+                    if (tn is "fineradio" or "veryfineradio") msg = "There seems to be no place for batteries in this radio.";
+                    else if (tn == "18vradio") msg = "The battery does not fit inside this radio.";
+                    else Swap(100, "You replaced the radio's battery.");
+                }
+                else if (name == "Night Vision Goggles")
+                {
+                    if (tn is "nvgoggles" or "supernv") Swap(1000, "You replaced the goggles' battery.");
+                    else msg = "There seems to be no place for batteries in these night vision goggles.";
+                }
+                break;
+            case "18vbat":
+                if (name is "S-NAV Navigator" or "S-NAV 300 Navigator" or "S-NAV 310 Navigator") msg = "The battery does not fit inside this navigator.";
+                else if (name == "S-NAV Navigator Ultimate") msg = "There seems to be no place for batteries in this navigator.";
+                else if (name == "Radio Transceiver")
+                {
+                    if (tn is "fineradio" or "veryfineradio") msg = "There seems to be no place for batteries in this radio.";
+                    else if (tn == "18vradio") Swap(100, "You replaced the radio's battery.");
+                    else return; // CB says nothing for a plain radio
+                }
+                break;
+        }
+        Messages.Show(msg, 70 * 5);
     }
 
     void RemoveItem(ItemNode item)

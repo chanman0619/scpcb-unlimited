@@ -43,7 +43,7 @@ spot), `--topdown`, `--items`, `--give=key3,nav:S-NAV 310 Navigator`, `--no173`,
 Test hooks used for scripted screenshots: `--screenshot=<png> --shotframe=<n>`, `--usedoor`,
 `--openinv`, `--hold=<slot>`, `--dblclick=<slot>`, `--dragout=<slot>`, `--look=<deg>`, `--pick`,
 `--goto-item=<name>`, `--goto-door=<n>`, `--keypad[=code|right]`, `--173near`, `--blinkat=<n>`,
-`--log173`, `--tesla`, `--infect=<0..100>`, `--obj-view=<n>:<dx>:<dz>`, `--logprops`, `--wear=gas|nv`, `--106now`, `--waypoints`, `--096near`, `--intro173[=trigger]`.
+`--log173`, `--tesla`, `--infect=<0..100>`, `--radiochn=<1..5>`, `--obj-view=<n>:<dx>:<dz>`, `--logprops`, `--wear=gas|nv`, `--106now`, `--waypoints`, `--096near`, `--intro173[=trigger]`.
 
 ```powershell
 # room / model viewer (PgUp/PgDn cycle rooms; --model shows one model, --frame=N poses it)
@@ -65,7 +65,8 @@ The game finds the original data via `--data=<dir>`, the `SCPCB_DATA` env var, o
   SCP-860 forest's draws, InitNewGame's tail and InitEvents, all on the bit-exact Blitz RNG.
 - Rooms, props, lights/fog (CB's LightVolume), doors (all kinds, UseDoor, keycards, scanners,
   keypad screen, timers, links, auto-close), items (131 templates, pickup, inventory, wearables,
-  first aid, eyedrops, SCP-500, S-NAV), player (movement, stamina, blinking, death, fall).
+  first aid, eyedrops, SCP-500, S-NAV, radio with all five channels and the code channel,
+  battery swaps), player (movement, stamina, blinking, death, fall).
 - NPCs: SCP-173, SCP-106, SCP-096, Class-D/clerk/guard (shooting, bleeding), waypoint
   pathfinding, skeletal animation for .b3d models. Levers (UpdateLever), rmesh trigger boxes.
 - Events: alarm (start room), lockroom173, room2doors173, testroom173, room2offices3,
