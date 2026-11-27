@@ -382,8 +382,16 @@ public partial class PlayerController : CharacterBody3D
     /// <summary>True while the eyes are shut (what SCP-173 and friends check).</summary>
     public bool EyesClosed => BlinkTimer < -3 && BlinkTimer > -20;
 
+    /// <summary>CurrStepSFX: 0 the floor's own steps, 1 the pocket dimension, 2 the forest.</summary>
+    public int CurrStepSFX;
+
     void Footstep(float sprint)
     {
+        if (CurrStepSFX == 1 || CurrStepSFX == 2)
+        {
+            Sfx.Play2D(this, CurrStepSFX == 1 ? $@"SFX\Step\StepPD{Rand(1, 3)}.ogg" : $@"SFX\Step\StepForest{Rand(1, 3)}.ogg", 1f - (Crouch ? 0.4f : 0f));
+            return;
+        }
         // GetStepSound picks metal/normal from the floor texture (materials.ini); normal for now.
         string path = sprint == 1f ? $"SFX\\Step\\Step{Rand(0, 7) + 1}.ogg" : $"SFX\\Step\\Run{Rand(0, 7) + 1}.ogg";
         PlayerSoundVolume = Mathf.Max(sprint == 1f ? 4f : 2.5f - (Crouch ? 0.6f : 0f), PlayerSoundVolume);

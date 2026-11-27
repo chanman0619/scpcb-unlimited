@@ -608,6 +608,13 @@ public partial class GameRoot : Node3D
             }
             if (_frames % 280 == 0) GD.Print($"970 t={_frames}: loops {e970.State} at {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} room {r970.X},{r970.Z} injuries {_player.Injuries:0.0} inv [{string.Join(", ", _inventory.Slots.Where(x => x != null).Select(x => x!.Data.Name))}]");
         }
+        if (OS.GetCmdlineUserArgs().Contains("--860test") && _events.Find("room860") is { } e860)
+        {
+            if (_frames == 40) ScpcbD.Game.Events.EventSystem.Force860 = true;
+            if (OS.GetCmdlineUserArgs().Contains("--860chase") && _frames == 300 && GetParent().FindChild("SCP-860-2", true, false) is ScpcbD.World.Npcs.Npc860 c860) { c860.State = 2; c860.PlaceAt(new Vector3(0, -110, 0)); }
+            if (_frames % 210 == 0 && GetParent().FindChild("SCP-860-2", true, false) is ScpcbD.World.Npcs.Npc860 n860)
+                GD.Print($"860 t={_frames}: event {e860.State} door {e860.State2} timer {e860.State3:0} monster {n860.State}/{n860.State2} at {n860.B} player {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} kill {_player.KillTimer:0}");
+        }
         if (OS.GetCmdlineUserArgs().Contains("--294panel") && _frames == 30) { if (Scp294Ui.Instance is { } u) { u.Tray = Vector3.Zero; u.Show294(); } }
         if (OS.GetCmdlineUserArgs().Contains("--log066") && _frames % 140 == 0 && GetParent().FindChild("SCP-066", true, false) is ScpcbD.World.Npcs.Npc066 n066)
             GD.Print($"066 t={_frames}: state {n066.State} frame {n066.Frame:0} at {n066.B} player {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} doors/lights shake {_player.CameraShake:0.0}");

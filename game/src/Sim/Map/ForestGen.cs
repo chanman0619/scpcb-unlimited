@@ -11,6 +11,20 @@ public sealed class Forest
     public readonly int[] Grid = new int[GridSize * GridSize + 11];
     /// <summary>Log documents created on the tiles (item, tile x, tile y).</summary>
     public readonly System.Collections.Generic.List<(ScpcbD.Sim.Items.ItemInstance item, int tx, int ty)> Logs = new();
+
+    /// <summary>A tree (trunk + four branch copies) or rock placed on a tile, in the tile mesh's own
+    /// units before the tile is turned, moved and scaled (PlaceForest's PositionEntity ...,True).</summary>
+    public sealed class Detail
+    {
+        public bool Rock;
+        public float X, Y, Z, Scale, Pitch, Yaw;
+        public readonly float[] BranchYaw = new float[4];
+    }
+
+    /// <summary>The details of each path tile, keyed tx + ty * GridSize.</summary>
+    public readonly System.Collections.Generic.Dictionary<int, System.Collections.Generic.List<Detail>> Details = new();
+    /// <summary>Heightmap width per tile type (ROOM1..ROOM4 = 1..5), for the detail coordinates.</summary>
+    public readonly int[] HmapWidth = new int[6];
 }
 
 public static class ForestGen
@@ -192,23 +206,33 @@ public static class ForestGen
                 var hm = cache[type] ??= loadHeightmap?.Invoke(hmap[type]);
                 if (hm == null) continue; // without the image the draws cannot be reproduced
                 int width = hm.Value.width;
+                fr.HmapWidth[type] = width;
+                var list = new System.Collections.Generic.List<Forest.Detail>();
+                fr.Details[tx + ty * GridSize] = list;
+                float meshW = width - 1;            // tempf3 = MeshWidth (x = ImageWidth-1 units)
+                float step = meshW / width;         // tempf4
                 for (int lx = 3; lx <= width - 2; lx++)
                     for (int ly = 3; ly <= width - 2; ly++)
                     {
                         int red = hm.Value.red(lx, width - ly);
                         if (red <= rng.Rand(100, 260)) continue;
+                        var d = new Forest.Detail { X = lx * step - meshW / 2f, Z = ly * step - meshW / 2f };
                         if (rng.Rand(0, 7) <= 6)
                         {
-                            rng.Rnd(0.25f, 0.4f);
-                            for (int i = 0; i <= 3; i++) rng.Rnd(-20, 20);
-                            rng.Rnd(3.0f, 3.2f);
-                            rng.Rnd(-5, 5); rng.Rnd(360);
+                            d.Scale = rng.Rnd(0.25f, 0.4f);
+                            for (int i = 0; i <= 3; i++) d.BranchYaw[i] = 90 * i + rng.Rnd(-20, 20);
+                            d.Y = red * 0.03f - rng.Rnd(3.0f, 3.2f);
+                            d.Pitch = rng.Rnd(-5, 5); d.Yaw = rng.Rnd(360);
                         }
                         else
                         {
+                            // the rock's Rnd(0.01,0.012) scale is drawn but never applied
+                            d.Rock = true; d.Scale = 1;
                             rng.Rnd(0.01f, 0.012f);
-                            rng.Rnd(360);
+                            d.Y = red * 0.03f - 1.3f;
+                            d.Yaw = rng.Rnd(360);
                         }
+                        list.Add(d);
                     }
             }
     }

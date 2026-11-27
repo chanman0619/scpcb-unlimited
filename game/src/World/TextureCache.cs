@@ -31,7 +31,14 @@ public static class TextureCache
         Texture2D? tex = null;
         if (File.Exists(absPath))
         {
-            var img = Image.LoadFromFile(absPath);
+            Image? img;
+            if (absPath.EndsWith(".dds", System.StringComparison.OrdinalIgnoreCase))
+            {
+                // Image.LoadFromFile doesn't take DDS at runtime; decode the buffer (the forest's tree1.dds)
+                img = new Image();
+                if (img.LoadDdsFromBuffer(File.ReadAllBytes(absPath)) != Error.Ok) img = null;
+            }
+            else img = Image.LoadFromFile(absPath);
             if (img != null && !img.IsEmpty())
             {
                 if (img.IsCompressed()) img.Decompress();
@@ -76,6 +83,7 @@ public static class TextureCache
         if (bytes.Length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8) err = img.LoadJpgFromBuffer(bytes);
         else if (bytes.Length > 3 && bytes[0] == 0x89 && bytes[1] == (byte)'P') err = img.LoadPngFromBuffer(bytes);
         else if (bytes.Length > 2 && bytes[0] == (byte)'B' && bytes[1] == (byte)'M') err = img.LoadBmpFromBuffer(bytes);
+        else if (bytes.Length > 4 && bytes[0] == (byte)'D' && bytes[1] == (byte)'D' && bytes[2] == (byte)'S') err = img.LoadDdsFromBuffer(bytes);
         else err = img.LoadTgaFromBuffer(bytes);
         if (err != Error.Ok || img.IsEmpty()) { GD.PushWarning($"Could not decode image {absPath}"); return null; }
         if (img.IsCompressed()) img.Decompress();

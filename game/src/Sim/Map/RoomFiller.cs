@@ -93,6 +93,9 @@ public sealed class RoomFiller
                 d.AutoClose = false;
                 d = Door(r.Zone, x + 416 * RS, 0, z - 640 * RS, 0, false, 0, 1);
                 d = Door(r.Zone, x + 416 * RS, 0, z + 640 * RS, 0, false, 0, 1);
+                Obj(2, x + 184 * RS, 0, z);          // the wooden door frame
+                Obj(3, x + 112 * RS, 0, z + 0.05f);  // the door, both faces
+                Obj(4, x + 256 * RS, 0, z - 0.05f);
                 {
                     var fr = ForestGen.Generate(this, g.Rng);
                     r.Extra["forest"] = fr;

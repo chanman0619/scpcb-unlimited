@@ -80,7 +80,9 @@ public partial class CbAtmosphere : WorldEnvironment
             env.FogDepthBegin = o.near * Units.BlitzToMeters;
             env.FogDepthEnd = o.far * Units.BlitzToMeters;
             env.FogLightColor = o.color;
-            env.BackgroundColor = o.color;
+            // CameraClsColor = CameraFogColor in CB: depth fog ends at this colour as displayed, the clear
+            // colour is taken as linear, so convert it to match where geometry stops at the camera range
+            env.BackgroundColor = o.color.LinearToSrgb();
             env.AmbientLightColor = o.ambient;
             if (OutdoorSky != null) { env.BackgroundMode = Godot.Environment.BGMode.Sky; env.Sky = OutdoorSky; }
             if (Camera != null) Camera.Far = o.range * Units.BlitzToMeters;
