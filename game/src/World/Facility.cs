@@ -118,7 +118,7 @@ public partial class Facility : Node3D
                 LeverByObj[(r, obj)] = l;
             }
 
-        var doors = new Node3D { Name = "Doors" };
+        var doors = _doorRoot = new Node3D { Name = "Doors" };
         AddChild(doors);
         var byData = new Dictionary<DoorInstance, DoorNode>();
         foreach (var d in Layout.Doors)
@@ -191,6 +191,19 @@ public partial class Facility : Node3D
         Items.Add(n);
         _itemRoot.AddChild(n);
         return n;
+    }
+
+    Node3D? _doorRoot;
+    /// <summary>CreateDoor after the map is built (the maintenance tunnels' elevator doors).</summary>
+    public DoorNode AddRuntimeDoor(DoorInstance d)
+    {
+        d.Index = Layout.Doors.Count;
+        Layout.Doors.Add(d);
+        var dn = DoorNode.Create(d);
+        Doors.Add(dn);
+        _doorByData[d] = dn;
+        (_doorRoot ?? this).AddChild(dn);
+        return dn;
     }
 
     /// <summary>RemoveItem for an item lying in the world.</summary>

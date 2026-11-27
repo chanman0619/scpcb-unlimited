@@ -1045,6 +1045,11 @@ public sealed class RoomFiller
                 Obj(6, x, 0, z + 800 * RS);
                 break;
 
+            case "room1lifts":
+                Obj(0, x + 96 * RS, y + 160 * RS, z + 64 * RS); // the two elevator call buttons
+                Obj(1, x - 96 * RS, y + 160 * RS, z + 64 * RS);
+                break;
+
             case "room2servers2":
                 d = Door(r.Zone, x + 264 * RS, 0, z + 672 * RS, 270, false, 0, 3);
                 BtnPos(d, 0, x + 224 * RS, d.ButtonPos[0].Y, z + 510 * RS);

@@ -615,6 +615,16 @@ public partial class GameRoot : Node3D
             if (_frames % 210 == 0 && GetParent().FindChild("SCP-860-2", true, false) is ScpcbD.World.Npcs.Npc860 n860)
                 GD.Print($"860 t={_frames}: event {e860.State} door {e860.State2} timer {e860.State3:0} monster {n860.State}/{n860.State2} at {n860.B} player {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} kill {_player.KillTimer:0}");
         }
+        if (OS.GetCmdlineUserArgs().Contains("--tunneltest") && _events.Find("room2tunnel") is { } etn)
+        {
+            if (_frames == 60 && etn.Room.Objects.TryGetValue(0, out var t0))
+            {
+                GD.Print($"tunnel ends: {t0} / {(etn.Room.Objects.TryGetValue(1, out var t1) ? t1.ToString() : "-")} cabins {(etn.Room.Objects.ContainsKey(3) ? "3" : "")}{(etn.Room.Objects.ContainsKey(5) ? "5" : "")} doors {etn.Room.RoomDoors[1] != null}/{etn.Room.RoomDoors[3] != null}");
+                var c = etn.Room.Objects.TryGetValue(3, out var c3) ? c3 : t0;
+                _player.Teleport(Units.FromBlitz(t0.X, t0.Y + 0.1f, t0.Z), _player.Rotation.Y);
+            }
+            if (_frames % 140 == 0) GD.Print($"tunnel t={_frames}: room {_facility.PlayerRoom?.Template.Name} state {etn.State} at {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} 966s {ScpcbD.World.Npcs.Npc966.All.Count} kill {_player.KillTimer:0}");
+        }
         if (OS.GetCmdlineUserArgs().Contains("--294panel") && _frames == 30) { if (Scp294Ui.Instance is { } u) { u.Tray = Vector3.Zero; u.Show294(); } }
         if (OS.GetCmdlineUserArgs().Contains("--log066") && _frames % 140 == 0 && GetParent().FindChild("SCP-066", true, false) is ScpcbD.World.Npcs.Npc066 n066)
             GD.Print($"066 t={_frames}: state {n066.State} frame {n066.Frame:0} at {n066.B} player {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} doors/lights shake {_player.CameraShake:0.0}");

@@ -601,4 +601,33 @@ public partial class EventSystem
         }
         return false;
     }
+
+    readonly System.Collections.Generic.Dictionary<EventInstance, Node3D[]> _liftButtons = new();
+
+    /// <summary>room1lifts: both elevators are out of order.</summary>
+    bool Room1Lifts(EventInstance e)
+    {
+        if (!_liftButtons.TryGetValue(e, out var buttons))
+        {
+            buttons = new Node3D[2];
+            for (int i = 0; i <= 1; i++)
+            {
+                var bp = Obj(e, i);
+                var b = ModelBuilder.Instantiate(GamePaths.Resolve(@"GFX\map\Button.x")) ?? new Node3D();
+                b.Position = Units.FromBlitz(bp.X, bp.Y, bp.Z);
+                b.Basis = ModelBuilder.BlitzEuler(0, e.Room.Angle, 0).Scaled(Vector3.One * 0.03f * K);
+                AddChild(b);
+                buttons[i] = b;
+            }
+            _liftButtons[e] = buttons;
+        }
+        if (PlayerRoom != e.Room) return false;
+        foreach (var b in buttons)
+            if (ButtonPressed(b))
+            {
+                Messages.Show("The elevator appears to be broken.", 5 * 70);
+                Sfx.Play3D(b, @"SFX\Interact\Button2.ogg");
+            }
+        return false;
+    }
 }
