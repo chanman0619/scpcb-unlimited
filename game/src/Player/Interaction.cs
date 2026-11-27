@@ -27,6 +27,10 @@ public partial class Interaction : Node
     public LeverNode? Grabbed { get; private set; }
     public LeverNode? ClosestLever { get; private set; }
     float _mouseDy;
+    /// <summary>mouse_y_speed_1 for the last tick (events that drag things, e.g. the SCP-008 lid).</summary>
+    public float LastMouseDy { get; private set; }
+    /// <summary>DrawHandIcon set by an event this tick: the hand points at this node.</summary>
+    public Node3D? EventHand;
 
     void UpdateLevers()
     {
@@ -47,6 +51,7 @@ public partial class Interaction : Node
             }
             l.Tick(Grabbed == l, down, _mouseDy, cam.GlobalPosition);
         }
+        LastMouseDy = _mouseDy;
         _mouseDy = 0;
     }
 

@@ -59,11 +59,12 @@ public partial class EventSystem : Node3D
     const float RS = 8f / 2048f, K = Units.BlitzToMeters;
 
     public static bool DebugTesla = OS.GetCmdlineUserArgs().Contains("--tesla");
-    public static readonly HashSet<string> Ported = new() { "lockroom173", "room2doors173", "testroom173", "room2offices3", "room2tesla", "pocketdimension", "lockroom096", "096spawn", "room1archive", "room2trick", "682roar", "room3door", "room2poffices2", "room2pit", "room2pit106", "room2closets", "room2elevator", "room2elevator2", "room3tunnel", "toiletguard", "buttghost", "room2servers", "alarm" };
+    public static readonly HashSet<string> Ported = new() { "lockroom173", "room2doors173", "testroom173", "room2offices3", "room2tesla", "pocketdimension", "lockroom096", "096spawn", "room1archive", "room2trick", "682roar", "room3door", "room2poffices2", "room2pit", "room2pit106", "room2closets", "room2elevator", "room2elevator2", "room3tunnel", "toiletguard", "buttghost", "room2servers", "alarm", "checkpoint", "room2fan", "room2offices2", "008" };
 
     public override void _Ready()
     {
         _events.AddRange(Facility.Init.Events);
+        InitZoneProps();
         if (OS.GetCmdlineUserArgs().Contains("--tesla"))
             foreach (var e in _events) if (e.Name == "room2tesla") GD.Print($"event {e}: objects {e.Room.Objects.Count} obj2 {(e.Room.Objects.TryGetValue(2, out var o) ? o.ToString() : "-")}");
     }
@@ -84,6 +85,7 @@ public partial class EventSystem : Node3D
         Facility.UpdatePlayerRoom(Player.GlobalPosition);
         PlayerRoom = Facility.PlayerRoom;
         if (Audio != null) Audio.EventMusic = -1;
+        if (Interaction != null) Interaction.EventHand = null;
         if (PlayerRoom != null)
         {
             int gx = (int)Mathf.Floor(PlayerRoom.X / 8f), gz = (int)Mathf.Floor(PlayerRoom.Z / 8f);
@@ -117,10 +119,16 @@ public partial class EventSystem : Node3D
                 "buttghost" => ButtGhost(e),
                 "room2servers" => Room2Servers(e),
                 "alarm" => Alarm(e),
+                "checkpoint" => Checkpoint(e),
+                "room2fan" => Room2Fan(e),
+                "room2offices2" => Room2Offices2(e),
+                "008" => Scp008(e),
                 _ => false,
             };
             if (remove) RemoveEvent(e);
         }
+        TimeCheckpointMonitors();
+        UpdateInfect();
     }
 
     void RemoveEvent(EventInstance e)

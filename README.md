@@ -43,7 +43,7 @@ spot), `--topdown`, `--items`, `--give=key3,nav:S-NAV 310 Navigator`, `--no173`,
 Test hooks used for scripted screenshots: `--screenshot=<png> --shotframe=<n>`, `--usedoor`,
 `--openinv`, `--hold=<slot>`, `--dblclick=<slot>`, `--dragout=<slot>`, `--look=<deg>`, `--pick`,
 `--goto-item=<name>`, `--goto-door=<n>`, `--keypad[=code|right]`, `--173near`, `--blinkat=<n>`,
-`--log173`, `--tesla`, `--wear=gas|nv`, `--106now`, `--waypoints`, `--096near`, `--intro173[=trigger]`.
+`--log173`, `--tesla`, `--infect=<0..100>`, `--obj-view=<n>:<dx>:<dz>`, `--logprops`, `--wear=gas|nv`, `--106now`, `--waypoints`, `--096near`, `--intro173[=trigger]`.
 
 ```powershell
 # room / model viewer (PgUp/PgDn cycle rooms; --model shows one model, --frame=N poses it)
@@ -71,8 +71,11 @@ The game finds the original data via `--data=<dir>`, the `SCPCB_DATA` env var, o
 - Events: alarm (start room), lockroom173, room2doors173, testroom173, room2offices3,
   room2tesla, pocketdimension (core), lockroom096, 096spawn, room2servers (+ lever puzzle),
   room1archive, room2trick, 682roar, room3door, room2poffices2, room2pit, room2pit106,
-  room2closets, room2elevator(2), room3tunnel, toiletguard, buttghost. Others are assigned like
-  CB but not ported yet (checkpoints, 049, 939, MTF, radio, ...).
+  room2closets, room2elevator(2), room3tunnel, toiletguard, buttghost, checkpoint (zone stingers,
+  SCP-1048 cameo, lockdown monitors and locks tied to 008/room2sl), 008 (lid, window scare),
+  room2fan, room2offices2 (the duck). Others are assigned like CB but not ported yet
+  (049, 939, MTF, radio, ...).
+- SCP-008 infection (UpdateInfect): overlay, voices, messages, the observation-room ending; SCP-500 cures it.
 - Audio: zone music, SCP-106 music, ambient stingers, room sound emitters, door/item/NPC sounds.
 
 ## Parity notes

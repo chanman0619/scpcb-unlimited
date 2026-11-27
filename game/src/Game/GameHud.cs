@@ -18,7 +18,9 @@ public partial class GameHud : CanvasLayer
 
     Label _msg = null!, _msgShadow = null!;
     ColorRect _dark = null!;
-    TextureRect _gasOverlay = null!, _nvOverlay = null!;
+    TextureRect _gasOverlay = null!, _nvOverlay = null!, _infectOverlay = null!;
+    /// <summary>EntityAlpha InfectOverlay (0 hides it).</summary>
+    public static float InfectAlpha;
 
     TextureRect MulOverlay(string cbPath)
     {
@@ -51,6 +53,9 @@ public partial class GameHud : CanvasLayer
         // Gas mask / hazmat and night vision overlays: full-screen multiply sprites (EntityBlend 2).
         _gasOverlay = MulOverlay("GFX\\GasmaskOverlay.jpg");
         _nvOverlay = MulOverlay("GFX\\NightVisionOverlay.jpg");
+        // InfectOverlay: additive full-screen sprite (EntityBlend 3) whose alpha UpdateInfect sets.
+        _infectOverlay = MulOverlay("GFX\\InfectOverlay.jpg");
+        _infectOverlay.Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add };
         AddChild(new StatusBars { Name = "Bars", Hud = this });
 
         _msgShadow = MakeLabel(font, Colors.Black);
@@ -87,6 +92,8 @@ public partial class GameHud : CanvasLayer
         _dark.Color = new Color(0, 0, 0, Player.DarkA);
         _gasOverlay.Visible = Player.WearingGasMask > 0 || Player.WearingHazmat > 0;
         _nvOverlay.Visible = Player.WearingNightVision > 0;
+        _infectOverlay.Visible = InfectAlpha > 0;
+        _infectOverlay.Modulate = new Color(1, 1, 1, Mathf.Min(InfectAlpha, 1));
         _nvOverlay.Modulate = Player.WearingNightVision switch { 2 => Color.Color8(0, 100, 255), 3 => Color.Color8(255, 0, 0), _ => Color.Color8(0, 255, 0) };
         // Death menu (CB: MenuOpen once KillTimer < -360): YOU DIED + DeathMSG.
         _death.Visible = Player.KillTimer < -360;
@@ -111,7 +118,7 @@ public partial class GameHud : CanvasLayer
 
         // Hand icon: offset toward the button by the sine of the yaw/pitch difference (clamped to 90).
         bool gui = !Inventory.InvOpen && !GetTree().Paused; // no hand icons in the inventory or keypad
-        PlaceHand(_hand, gui ? (Interaction.ClosestButton ?? Interaction.Grabbed?.Handle ?? Interaction.ClosestLever?.Handle) : null, screen);
+        PlaceHand(_hand, gui ? (Interaction.ClosestButton ?? Interaction.Grabbed?.Handle ?? Interaction.ClosestLever?.Handle ?? Interaction.EventHand) : null, screen);
         PlaceHand(_hand2, gui ? Inventory.ClosestItem : null, screen);
     }
 

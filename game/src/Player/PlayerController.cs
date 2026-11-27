@@ -37,6 +37,14 @@ public partial class PlayerController : CharacterBody3D
     /// <summary>How loud the player is (NPC hearing), decays each tick.</summary>
     public float PlayerSoundVolume;
     public bool Playable = true;
+    /// <summary>SCP-008 infection (0..100), IsZombie (no sprint/crouch) and ForceMove (walks the
+    /// player forward at this speed factor during the infection's last scene).</summary>
+    public float Infect;
+    public bool IsZombie;
+    public float ForceMove;
+    /// <summary>Body yaw in Blitz degrees (EntityYaw(Collider)).</summary>
+    public float YawDeg { get => Mathf.RadToDeg(_yaw); set => _yaw = Mathf.DegToRad(value); }
+    public float PitchDeg { get => -Mathf.RadToDeg(_pitch); set => _pitch = Mathf.Clamp(Mathf.DegToRad(-value), -1.5f, 1.5f); }
     /// <summary>Equipment (CB Wearing* globals): 0 = off, otherwise the item variant.</summary>
     public int WearingGasMask, WearingVest, WearingHazmat, WearingNightVision;
     public float BlinkEffectTimer, StaminaEffectTimer;
@@ -206,6 +214,8 @@ public partial class PlayerController : CharacterBody3D
         const float fps = 1f; // FPSfactor at 70 ticks/s
         bool sprintKey = Input.IsActionPressed("sprint");
         var input = Playable ? Input.GetVector("move_left", "move_right", "move_forward", "move_back") : Vector2.Zero;
+        if (ForceMove > 0) input = new Vector2(0, -1);
+        if (IsZombie) { Crouch = false; sprintKey = false; }
         bool moving = input != Vector2.Zero;
 
         // ---- stamina
@@ -255,7 +265,7 @@ public partial class PlayerController : CharacterBody3D
             CurrSpeed = moving ? Units.CurveValue(temp2, CurrSpeed, 20f) : Mathf.Max(Units.CurveValue(0f, CurrSpeed - 0.1f, 1f), 0f);
 
             var wish = moving ? (GlobalBasis * new Vector3(input.X, 0, input.Y)).Normalized() : Vector3.Zero;
-            var v = wish * CurrSpeed * 70f * K;
+            var v = wish * CurrSpeed * (ForceMove > 0 ? ForceMove : 1f) * 70f * K;
             v.Y = DropSpeed * 70f * K;
             Velocity = v;
             MoveAndSlide();

@@ -360,7 +360,8 @@ public partial class Inventory : Node
             case "scp500":
                 if (CanUseItem(false, false, true))
                 {
-                    Messages.Show("You swallowed the pill.", 70 * 7);
+                    Messages.Show(p.Infect > 0 ? "You swallowed the pill. Your nausea is fading." : "You swallowed the pill.", 70 * 7);
+                    p.Infect = 0;
                     p.Stamina = 100;
                     if (p.StaminaEffect > 1f) { p.StaminaEffect = 1f; p.StaminaEffectTimer = 0; }
                     RemoveItem(it);

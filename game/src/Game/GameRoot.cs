@@ -41,7 +41,9 @@ public partial class GameRoot : Node3D
             else if (a == "--pdwalk") _pdTest = 2;
             else if (a == "--096near") _096near = true;
         else if (a.StartsWith("--intro173")) _intro173 = a.Length > 11 ? a[11..] : "173scene_activated";
+            else if (a.StartsWith("--infect=")) _infect = float.Parse(a[9..], System.Globalization.CultureInfo.InvariantCulture);
             else if (a.StartsWith("--near-obj=")) _nearObj = int.Parse(a[11..]);
+            else if (a.StartsWith("--obj-view=")) { var p = a[11..].Split(':'); _nearObj = int.Parse(p[0]); _objView = (float.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture), float.Parse(p[2], System.Globalization.CultureInfo.InvariantCulture)); }
             else if (a.StartsWith("--pdarea=")) { _pdArea = a[9..]; _pdTest = 1; }
             else if (a == "--173near") _173near = true;
             else if (a.StartsWith("--blinkat=")) _blinkAt = int.Parse(a[10..]);
@@ -126,7 +128,7 @@ public partial class GameRoot : Node3D
         var audio = new AudioDirector { Name = "Audio", Player = _player, Facility = _facility, Scp106 = Scp106, ProcessMode = ProcessModeEnum.Pausable };
         AddChild(audio);
 
-        _events = new ScpcbD.Game.Events.EventSystem { Name = "Events", Facility = _facility, Player = _player, Scp173 = Scp173, Scp106 = Scp106, Audio = audio, ProcessMode = ProcessModeEnum.Pausable };
+        _events = new ScpcbD.Game.Events.EventSystem { Name = "Events", Facility = _facility, Player = _player, Scp173 = Scp173, Scp106 = Scp106, Audio = audio, Interaction = _interaction, ProcessMode = ProcessModeEnum.Pausable };
         AddChild(_events);
         if (_give != null) GiveItems(_give);
         foreach (var s in _inventory.Slots) if (s?.Data.TempName == "nav") s.Data.State = 100; // test: charged S-NAVs
@@ -280,7 +282,9 @@ public partial class GameRoot : Node3D
         _player.Teleport(stand, yaw);
         _player.SetPitch(-0.45f);
     }
-    float _look;
+    float _look, _infect;
+    /// <summary>--obj-view=n:dx:dz: stand at Objects[n] + (dx, dz) in room-local Blitz units, on the floor, facing it.</summary>
+    (float dx, float dz)? _objView;
     int _hold = -1, _dblSlot = -1;
     bool _dragOut;
 
@@ -463,9 +467,18 @@ public partial class GameRoot : Node3D
             var o = new Vector3(no.X, no.Y, no.Z); var c = new Vector3(nr.X, no.Y, nr.Z);
             var dir = (c - o); dir.Y = 0; dir = dir.LengthSquared() > 0.01f ? dir.Normalized() : Vector3.Forward;
             var at = o + dir * 1.5f;
+            if (_objView is { } ov)
+            {
+                float ra = Mathf.DegToRad(nr.Angle);
+                // Blitz yaw turns +z toward -x
+                at = new Vector3(o.X + ov.dx * Mathf.Cos(ra) - ov.dz * Mathf.Sin(ra), nr.Y + 0.05f, o.Z + ov.dx * Mathf.Sin(ra) + ov.dz * Mathf.Cos(ra));
+                _player.SetPitch(Mathf.Atan2(o.Y - (at.Y + 0.6f), new Vector2(o.X - at.X, o.Z - at.Z).Length()));
+            }
             _player.Teleport(Units.FromBlitz(at.X, at.Y, at.Z), Mathf.Atan2(-(o.X - at.X), o.Z - at.Z));
         }
         if (_intro173 != null) IntroHook();
+        if (_infect > 0 && _frames == 5) _player.Infect = _infect;
+        if (_infect > 0 && _frames % 100 == 0) GD.Print($"infect t={_frames}: {_player.Infect:0.00} room {_facility.PlayerRoom?.Template.Name} kill {_player.KillTimer:0}");
         if (_frames % 200 == 0 && _events.Scp096 != null && (_096near || _facility.PlayerRoom?.Template.Name == "room2servers")) GD.Print($"096 t={_frames}: state {_events.Scp096.State} frame {_events.Scp096.Frame:0} dist {_events.Scp096.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.0} killTimer {_player.KillTimer:0}");
         if (_096near && _frames == 10)
         {

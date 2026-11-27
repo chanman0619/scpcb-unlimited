@@ -238,6 +238,9 @@ public sealed class RoomFiller
                     r.RoomDoors[1] = d2 = Door(0, x - s * 352 * RS, 0, z - s * 128 * RS, 0, false, 0, key);
                     d2.LinkedDoor = d; d.LinkedDoor = d2;
                     d.Timer = 70 * 5; d2.Timer = 70 * 5;
+                    // Objects[0]: SCP-1048's spot; [2]/[3]: the lockdown monitors (positions only).
+                    if (one) { Obj(0, x + 720 * RS, 120 * RS, z + 333 * RS); Obj(2, x - 152 * RS, 384 * RS, z + 124 * RS); Obj(3, x - 152 * RS, 384 * RS, z - 380 * RS); }
+                    else { Obj(0, x - 720 * RS, 120 * RS, z + 464 * RS); Obj(2, x + 152 * RS, 384 * RS, z + 380 * RS); Obj(3, x + 152 * RS, 384 * RS, z - 124 * RS); }
                     if (g.CurrentGrid(MathF.Floor(x / 8f), MathF.Floor(z / 8f) - 1) == 0)
                         Door(r.Zone, x, 0, z - 4, 0, false, 0, 0, "GEAR");
                     break;
@@ -394,6 +397,14 @@ public sealed class RoomFiller
                 }
 
             case "008":
+                Obj(0, x + 292 * RS, 130 * RS, z + 516 * RS);  // the container
+                Obj(1, x + 292 * RS, 151 * RS, z + 576 * RS);  // the lid (r\Levers[0])
+                Obj(2, x - 176 * RS, 224 * RS, z + 448 * RS);  // the window sprite
+                Obj(3, x - 445 * RS, 120 * RS, z + 544 * RS);  // SCP-173 spawn point
+                Obj(4, x + 67 * RS, 120 * RS, z + 464 * RS);   // SCP-173 attack point
+                Obj(5, x - 158 * RS, 368 * RS, z + 298 * RS);  // alarm light sprite
+                Obj(6, x + 160 * RS, 672 * RS, z - 384 * RS);  // zombie-scene scientist
+                Obj(7, x, 672 * RS, z + 352 * RS);             // zombie-scene player spot
                 d = Door(r.Zone, x + 296 * RS, 0, z - 672 * RS, 180, true, 0, 4);
                 d.AutoClose = false;
                 BtnPos(d, 1, x + 164 * RS, d.ButtonPos[1].Y, d.ButtonPos[1].Z);
@@ -599,6 +610,10 @@ public sealed class RoomFiller
                 d.Open = false; d.AutoClose = false;
                 break;
 
+            case "room2_2":
+                Obj(0, x - 248 * RS, 528 * RS, z); // the fan
+                break;
+
             case "room2offices":
                 Item("Document SCP-106", "paper", x + 404 * RS, y + 145 * RS, z + 559 * RS);
                 Item("Level 2 Key Card", "key2", x - 156 * RS, y + 151 * RS, z + 72 * RS);
@@ -613,6 +628,10 @@ public sealed class RoomFiller
                 else Item("SCP-093 Recovered Materials", "paper", x - 800 * RS, y - 48 * RS, z - 464 * RS);
                 it = Item("S-NAV 300 Navigator", "nav", x - 336 * RS, y - 48 * RS, z - 480 * RS);
                 it.State = 28;
+                Obj(1, x - 808 * RS, -72 * RS, z - 40 * RS);
+                Obj(2, x - 488 * RS, 160 * RS, z + 700 * RS);
+                Obj(3, x - 488 * RS, 160 * RS, z - 668 * RS);
+                Obj(4, x - 572 * RS, 350 * RS, z - 4 * RS);
                 r.Extra["duckSpot"] = Rand(1, 4);
                 break;
 
