@@ -59,7 +59,7 @@ public partial class EventSystem : Node3D
     const float RS = 8f / 2048f, K = Units.BlitzToMeters;
 
     public static bool DebugTesla = OS.GetCmdlineUserArgs().Contains("--tesla");
-    public static readonly HashSet<string> Ported = new() { "lockroom173", "room2doors173", "testroom173", "room2offices3", "room2tesla", "pocketdimension", "lockroom096", "096spawn", "room1archive", "room2trick", "682roar", "room3door", "room2poffices2", "room2pit", "room2pit106", "room2closets", "room2elevator", "room2elevator2", "room3tunnel", "toiletguard", "buttghost", "room2servers", "alarm", "checkpoint", "room2fan", "room2offices2", "008", "room049", "room2nuke", "room3storage", "room2sl", "room2ccont", "room079", "exit1", "gateaentrance", "gatea", "room106", "914", "room012", "room205", "pj", "room2cafeteria", "1048a", "medibay", "room1162", "room_gw", "room3pitduck", "room3pit1048", "room3servers", "room4", "tunnel2smoke", "tunnel2", "tunnel106", "106victim", "106sinkhole", "endroom106", "room2pipes106", "testroom", "room4tunnels", "room2gw_b", "room2scps2", "room2shaft" };
+    public static readonly HashSet<string> Ported = new() { "lockroom173", "room2doors173", "testroom173", "room2offices3", "room2tesla", "pocketdimension", "lockroom096", "096spawn", "room1archive", "room2trick", "682roar", "room3door", "room2poffices2", "room2pit", "room2pit106", "room2closets", "room2elevator", "room2elevator2", "room3tunnel", "toiletguard", "buttghost", "room2servers", "alarm", "checkpoint", "room2fan", "room2offices2", "008", "room049", "room2nuke", "room3storage", "room2sl", "room2ccont", "room079", "exit1", "gateaentrance", "gatea", "room106", "914", "room012", "room205", "pj", "room2cafeteria", "1048a", "medibay", "room1162", "room_gw", "room966", "room3pitduck", "room3pit1048", "room3servers", "room4", "tunnel2smoke", "tunnel2", "tunnel106", "106victim", "106sinkhole", "endroom106", "room2pipes106", "testroom", "room4tunnels", "room2gw_b", "room2scps2", "room2shaft" };
 
     public override void _Ready()
     {
@@ -145,6 +145,7 @@ public partial class EventSystem : Node3D
                 "medibay" => Medibay(e),
                 "room1162" => Room1162(e),
                 "room_gw" => RoomGw(e),
+                "room966" => Room966(e),
                 "room2cafeteria" => Room2Cafeteria(e),
                 "room3pitduck" => Room3PitDuck(e),
                 "room3pit1048" => Room3Pit1048(e),

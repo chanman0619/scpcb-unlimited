@@ -505,6 +505,9 @@ public sealed class RoomFiller
                 Door(r.Zone, x, 0, z - 480 * RS, 180, false, 0, 3);
                 it = Item("Night Vision Goggles", "nvgoggles", x + 320 * RS, 0.5f, z + 704 * RS);
                 it.State = 300;
+                Obj(0, x, 0.5f, z + 512 * RS);           // SCP-966 spawns
+                Obj(1, x + 64 * RS, 0.5f, z - 640 * RS);
+                Obj(2, x, 0.5f, z);
                 break;
 
             case "room3storage":

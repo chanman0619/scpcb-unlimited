@@ -570,6 +570,11 @@ public partial class GameRoot : Node3D
             GD.Print($"gw rooms: {string.Join(", ", _facility.Layout.Rooms.Where(r => r.Template.Name.Contains("gw")).Select(r => r.Template.Name))} player in {_facility.PlayerRoom?.Template.Name}");
         if (OS.GetCmdlineUserArgs().Contains("--loggw") && _frames % 70 == 0 && _events.Find("room_gw") is { } egw)
             GD.Print($"gw t={_frames}: room {egw.Room.Template.Name} s {egw.State} s2 {egw.State2} s3 {egw.State3} doors {_facility.DoorFor(egw.Room.RoomDoors[0])?.Open}/{_facility.DoorFor(egw.Room.RoomDoors[1])?.Open}");
+        if (OS.GetCmdlineUserArgs().Contains("--nv")) _player.WearingNightVision = 1;
+        if (OS.GetCmdlineUserArgs().Contains("--tired")) _player.Stamina = 0;
+        if (OS.GetCmdlineUserArgs().Contains("--log966") && _frames % 140 == 0)
+            foreach (var n966 in ScpcbD.World.Npcs.Npc966.All)
+                GD.Print($"966 t={_frames}: state {n966.State} frame {n966.Frame:0} s3 {n966.State3:0} at {n966.B} dist {n966.B.DistanceTo(_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)):0.0} stamina {_player.Stamina:0} injuries {_player.Injuries:0.00} msg '{Messages.Text}'");
         if (OS.GetCmdlineUserArgs().Contains("--294panel") && _frames == 30) { if (Scp294Ui.Instance is { } u) { u.Tray = Vector3.Zero; u.Show294(); } }
         if (OS.GetCmdlineUserArgs().Contains("--log066") && _frames % 140 == 0 && GetParent().FindChild("SCP-066", true, false) is ScpcbD.World.Npcs.Npc066 n066)
             GD.Print($"066 t={_frames}: state {n066.State} frame {n066.Frame:0} at {n066.B} player {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} doors/lights shake {_player.CameraShake:0.0}");

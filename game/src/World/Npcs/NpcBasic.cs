@@ -144,6 +144,28 @@ public abstract partial class NpcBasic : CharacterBody3D
         }
     }
 
+    /// <summary>TeleportCloser: jump to the free waypoint 1-10 units away (on each axis) that's closest to
+    /// the player while still over 16 units from them.</summary>
+    protected void TeleportCloser()
+    {
+        Waypoint? best = null; float bestDist = 0;
+        var me = B; var pl = PB;
+        foreach (var w in Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).All)
+        {
+            if (w.Door != null) continue;
+            float x = Mathf.Abs(w.B.X - me.X), z = Mathf.Abs(w.B.Z - me.Z);
+            if (x >= 10 || x <= 1 || z >= 10 || z <= 1) continue;
+            float d = pl.DistanceTo(w.B);
+            if (d <= 16) continue;
+            if (best == null || d < bestDist) { best = w; bestDist = d; }
+        }
+        if (best != null && best.B.Y <= 7 && best.B.Y >= -10)
+        {
+            PlaceAt(best.B + new Vector3(0, 0.15f, 0));
+            PathStatus = 0; PathTimer = 0; PathLocation = 0;
+        }
+    }
+
     protected int FindPath(Vector3 target)
     {
         PathLocation = 0;

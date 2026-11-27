@@ -180,4 +180,22 @@ public partial class EventSystem
         else if (e.State2 >= 70 * 4 && n != null && n.State == 0) n.State = 2;
         return false;
     }
+
+    /// <summary>room966 (with Main.bb's QuickLoad part): two SCP-966 instances are created half a second after you enter.</summary>
+    bool Room966(EventInstance e)
+    {
+        if (e.State == 0) { if (PlayerRoom == e.Room) e.State = 1; return false; }
+        if (e.State == 1)
+        {
+            e.State2 += 1;
+            if (e.State2 > 30)
+            {
+                SpawnNpc<Npc966>(Obj(e, 0), "SCP-966");
+                SpawnNpc<Npc966>(Obj(e, 2), "SCP-966");
+                e.State = 2;
+            }
+            return false;
+        }
+        return true;
+    }
 }
