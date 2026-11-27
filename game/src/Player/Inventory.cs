@@ -97,6 +97,8 @@ public partial class Inventory : Node
 
     /// <summary>Set by the event system: what touching SCP-1123 does.</summary>
     public static System.Action? Touch1123;
+    /// <summary>Set by the event system: SCP-1499 put on (1/2) or taken off (0).</summary>
+    public static System.Action<int>? Toggle1499;
 
     public void PickItem(ItemNode item)
     {
@@ -320,6 +322,26 @@ public partial class Inventory : Node
                 }
                 else Messages.Show("You need to take off the hazmat suit in order to put on the gas mask.", 70 * 5);
                 SelectedItem = null;
+                break;
+
+            case "scp1499": case "super1499":
+                if (p.WearingHazmat > 0)
+                {
+                    Messages.Show("You are not able to wear SCP-1499 and a hazmat suit at the same time.", 70 * 5);
+                    SelectedItem = null;
+                    break;
+                }
+                // putting it on or off takes a moment (CB fills a bar to 100)
+                p.CurrSpeed = Units.CurveValue(0, p.CurrSpeed, 5);
+                it.Data.State = Mathf.Min(it.Data.State + 1, 100);
+                if (it.Data.State >= 100)
+                {
+                    PlayPickSound(it);
+                    if (p.Wearing1499 > 0) { p.Wearing1499 = 0; Toggle1499?.Invoke(0); }
+                    else { p.Wearing1499 = tn == "scp1499" ? 1 : 2; Toggle1499?.Invoke(p.Wearing1499); }
+                    it.Data.State = 0;
+                    SelectedItem = null;
+                }
                 break;
 
             case "nvgoggles": case "supernv": case "finenvgoggles":

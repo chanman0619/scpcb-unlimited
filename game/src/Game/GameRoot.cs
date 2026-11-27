@@ -625,6 +625,19 @@ public partial class GameRoot : Node3D
             }
             if (_frames % 140 == 0) GD.Print($"tunnel t={_frames}: room {_facility.PlayerRoom?.Template.Name} state {etn.State} at {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} 966s {ScpcbD.World.Npcs.Npc966.All.Count} kill {_player.KillTimer:0}");
         }
+        if (OS.GetCmdlineUserArgs().Contains("--1499test"))
+        {
+            if (_frames == 30) { _player.Wearing1499 = 1; ScpcbD.Player.Inventory.Toggle1499?.Invoke(1); }
+            if (OS.GetCmdlineUserArgs().Contains("--1499court") && _frames == 60) { _player.YawDeg = -90; }
+            if (_frames % 140 == 0 && _events.Find("dimension1499") is { } e1499)
+                GD.Print($"1499 t={_frames}: room {_facility.PlayerRoom?.Template.Name} state {e1499.State} s3 {e1499.State3:0} npcs {ScpcbD.World.Npcs.Npc1499.All.Count} at {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} injuries {_player.Injuries:0.0} kill {_player.KillTimer:0}");
+            if (OS.GetCmdlineUserArgs().Contains("--1499off") && _frames == 600) { _player.Wearing1499 = 0; }
+            if (_frames is 40 or 60 or 100)
+            {
+                var pp = _player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1);
+                GD.Print($"1499 t={_frames} npcs: " + string.Join(" ", ScpcbD.World.Npcs.Npc1499.All.Select(n => $"[{n.Id} r{n.PrevState} s{n.State}/{n.State2:0} d{n.B.DistanceTo(pp):0.0} y{n.B.Y:0.0}]")));
+            }
+        }
         if (OS.GetCmdlineUserArgs().Contains("--294panel") && _frames == 30) { if (Scp294Ui.Instance is { } u) { u.Tray = Vector3.Zero; u.Show294(); } }
         if (OS.GetCmdlineUserArgs().Contains("--log066") && _frames % 140 == 0 && GetParent().FindChild("SCP-066", true, false) is ScpcbD.World.Npcs.Npc066 n066)
             GD.Print($"066 t={_frames}: state {n066.State} frame {n066.Frame:0} at {n066.B} player {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} doors/lights shake {_player.CameraShake:0.0}");

@@ -23,8 +23,13 @@ public abstract partial class NpcBasic : CharacterBody3D
     protected ModelAnimator? Anim;
     protected float ObjPitch, ObjYaw, ObjYOffset, ObjScale = 1;
     protected bool UseGravity = true;
+    /// <summary>CB applies gravity to SCP-1499-1 at any distance.</summary>
+    protected bool AlwaysGravity;
+    /// <summary>Set by Tick for this tick when the NPC is out of range and doesn't move.</summary>
+    protected bool Dormant;
     protected readonly Waypoint?[] Path = new Waypoint?[20];
     protected static readonly System.Random Rng = new();
+    static readonly System.Collections.Generic.Dictionary<string, Node3D?> Protos = new();
     protected static int Rand(int a, int b) => Rng.Next(System.Math.Min(a, b), System.Math.Max(a, b) + 1);
     protected static float Rnd(float a, float b) => a + (float)Rng.NextDouble() * (b - a);
 
@@ -42,7 +47,9 @@ public abstract partial class NpcBasic : CharacterBody3D
         else { CollisionLayer = 0; CollisionMask = 1; AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = radius * K } }); }
         FloorMaxAngle = Mathf.DegToRad(60);
         var abs = GamePaths.Resolve(cbPath);
-        Obj = ModelBuilder.Instantiate(abs) ?? new Node3D();
+        // one parsed model per path, duplicated for each NPC (SCP-1499-1 spawns one a tick)
+        if (!Protos.TryGetValue(abs, out var proto)) Protos[abs] = proto = ModelBuilder.Instantiate(abs);
+        Obj = proto?.Duplicate() as Node3D ?? new Node3D();
         AddChild(Obj);
         ObjScale = scale;
         if (ModelBuilder.GetData(abs) is { } md) Anim = ModelAnimator.For(Obj, md);
@@ -178,10 +185,12 @@ public abstract partial class NpcBasic : CharacterBody3D
     public override void _PhysicsProcess(double delta)
     {
         Move = 0;
+        Dormant = false;
         Tick();
+        if (Dormant) return; // hidden far away: no collision work at all
         float ya = Mathf.DegToRad(Yaw + 90);
         var me = B; var pl = PB;
-        if (UseGravity && new Vector2(me.X - pl.X, me.Z - pl.Z).Length() < 15f * 0.7f) DropSpeed = Mathf.Max(DropSpeed - 0.005f, -0.2f); else DropSpeed = 0;
+        if (UseGravity && (AlwaysGravity || new Vector2(me.X - pl.X, me.Z - pl.Z).Length() < 15f * 0.7f)) DropSpeed = Mathf.Max(DropSpeed - 0.005f, -0.2f); else DropSpeed = 0;
         Velocity = new Vector3(Mathf.Cos(ya) * Move, DropSpeed, -Mathf.Sin(ya) * Move) * K * 70f;
         NpcMotion.Slide(this);
         if (IsOnFloor()) DropSpeed = 0;

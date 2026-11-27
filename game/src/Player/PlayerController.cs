@@ -54,6 +54,8 @@ public partial class PlayerController : CharacterBody3D
     public float PitchDeg { get => -Mathf.RadToDeg(_pitch); set => _pitch = Mathf.Clamp(Mathf.DegToRad(-value), -1.5f, 1.5f); }
     /// <summary>Equipment (CB Wearing* globals): 0 = off, otherwise the item variant.</summary>
     public int WearingGasMask, WearingVest, WearingHazmat, WearingNightVision;
+    /// <summary>Wearing1499: 0 off, 1 SCP-1499, 2 the refined one (stamina recovers).</summary>
+    public int Wearing1499;
     public float BlinkEffectTimer, StaminaEffectTimer;
     /// <summary>Stamina cap from carried items (finevest in the inventory: 60).</summary>
     public System.Func<float>? StaminaCap;

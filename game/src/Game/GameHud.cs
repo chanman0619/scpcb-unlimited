@@ -93,7 +93,7 @@ public partial class GameHud : CanvasLayer
     {
         var screen = GetViewport().GetVisibleRect().Size;
         _dark.Color = new Color(0, 0, 0, Player.DarkA);
-        _gasOverlay.Visible = Player.WearingGasMask > 0 || Player.WearingHazmat > 0;
+        _gasOverlay.Visible = Player.WearingGasMask > 0 || Player.WearingHazmat > 0 || Player.Wearing1499 > 0;
         _nvOverlay.Visible = Player.WearingNightVision > 0;
         if (NvTexture != _nvTexShown)
         {
