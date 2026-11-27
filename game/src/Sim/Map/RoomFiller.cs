@@ -1144,6 +1144,9 @@ public sealed class RoomFiller
                 Item("Syringe", "syringe", x - 333 * RS, y + 100 * RS, z + 97.3f * RS);
                 Item("Syringe", "syringe", x - 340 * RS, y + 100 * RS, z + 52.3f * RS);
                 r.RoomDoors[0] = Door(r.Zone, x - 264 * RS, y - 0 * RS, z + 640 * RS, 90, false, 0, 3);
+                Obj(1, x - 762 * RS, y, z - 346 * RS);
+                Obj(2, x - 762 * RS + 126 * RS, y, z - 346 * RS);
+                Obj(3, x - 820 * RS, y, z - 318.399f * RS); // where SCP-008-1 lies
                 break;
 
             case "room2cpit":

@@ -1,5 +1,6 @@
 using Godot;
 using ScpcbD.Core;
+using ScpcbD.Player;
 using ScpcbD.Sim.Map;
 using ScpcbD.World;
 using ScpcbD.World.Npcs;
@@ -70,5 +71,113 @@ public partial class EventSystem
         }
         else if (e.State2 == 1 && !inserted) Messages.Show("You need to insert another Quarter in order to use this machine.", 70 * 5);
         else if (!inserted) Messages.Show("You need to insert two Quarters in order to use this machine.", 70 * 5);
+    }
+
+    /// <summary>1048a: an SCP-1048-A ear bear appears while you blink; get close and it shrieks, and ears grow over you.</summary>
+    bool Event1048a(EventInstance e)
+    {
+        _eventProps.TryGetValue(e, out var p);
+        if (p == null)
+        {
+            if (e.State != 0) return true;
+            if (PlayerRoom != e.Room && Player.BlinkTimer < -10 && new Vector2(PB.X - e.Room.X, PB.Z - e.Room.Z).Length() < 16)
+            {
+                p = MakeProp(@"GFX\npcs\scp-1048a.b3d", new Vector3(e.Room.X, 0, e.Room.Z), 0.05f, -90, Rnd(0, 360));
+                if (p == null) return true;
+                p.SetFrame(2);
+                _eventProps[e] = p;
+                e.State = 1;
+            }
+            return false;
+        }
+        e.State3 = 1;
+        var b = B(p.Holder.GlobalPosition);
+        switch ((int)e.State)
+        {
+            case 1:
+                p.Animate2(2, 395, 1);
+                if (PB.DistanceTo(b) < 2.5f) e.State = 2;
+                break;
+            case 2:
+            {
+                float prev = p.Frame;
+                p.Animate2(2, 647, 1, false);
+                if (prev <= 400 && p.Frame > 400) Sfx.Play2D(this, @"SFX\SCP\1048A\Shriek.ogg");
+                float volume = Mathf.Max(1 - Mathf.Abs(prev - 600) / 100f, 0);
+                Drinks.BlurTimer = volume * 1000;
+                Player.CameraShake = volume * 10;
+                p.Pose(-90, YawTo(b, PB));
+                if (prev > 646)
+                {
+                    if (PlayerRoom == e.Room)
+                    {
+                        e.State = 3;
+                        Sfx.Play2D(this, @"SFX\SCP\1048A\Growth.ogg");
+                        Messages.Show("Something is growing all around your body.", 70 * 3);
+                    }
+                    else e.State3 = 70 * 30;
+                }
+                break;
+            }
+            case 3:
+                e.State2 += 1;
+                Drinks.BlurTimer = e.State2 * 2;
+                if (e.State2 > 250 && e.State2 - 1 <= 250)
+                    Messages.Show(Rand(1, 3) switch
+                    {
+                        1 => "Ears are growing all over your body.",
+                        2 => "Ear-like organs are growing all over your body.",
+                        _ => "Ears are growing all over your body. They are crawling on your skin.",
+                    }, 70 * 3);
+                else if (e.State2 > 600 && e.State2 - 1 <= 600)
+                    Messages.Show(Rand(1, 4) switch
+                    {
+                        1 => "It is becoming difficult to breathe.",
+                        2 => "You have excellent hearing now. Also, you are dying.",
+                        3 => "The ears are growing inside your body.",
+                        _ => "\"Can't... Breathe...\"",
+                    }, 70 * 5);
+                if (e.State2 > 70 * 15)
+                {
+                    Player.Kill("A dead body covered in ears was found in [REDACTED]. Subject was presumably attacked by an instance of SCP-1048-A and suffocated to death by the ears. Body was sent for autopsy.");
+                    e.State = 4;
+                    return true;
+                }
+                break;
+        }
+        if (PlayerRoom != e.Room && e.State3 > 0)
+        {
+            e.State3 += 1;
+            if (e.State3 > 70 * 25) { p.Free(); _eventProps[e] = null; return true; }
+        }
+        return false;
+    }
+
+    readonly System.Collections.Generic.Dictionary<EventInstance, Npc008> _surgeons = new();
+
+    /// <summary>medibay: the infected surgeon slumped by the beds gets up four seconds after the lights flicker.</summary>
+    bool Medibay(EventInstance e)
+    {
+        _surgeons.TryGetValue(e, out var n);
+        if (PlayerRoom == e.Room)
+        {
+            if (e.State == 0)
+            {
+                var o3 = Obj(e, 3);
+                n = SpawnNpc<Npc008>(new Vector3(o3.X, 0.5f, o3.Z), "SCP-008-1");
+                n.Yaw = e.Room.Angle - 90;
+                _surgeons[e] = n;
+                e.State = 1;
+            }
+            if (n != null && n.B.DistanceTo(PB) < 1.2f && e.State2 == 0)
+            {
+                Player.LightBlink = 12;
+                Sfx.Play2D(this, @"SFX\General\LightSwitch.ogg");
+                e.State2 = 1;
+            }
+        }
+        if (e.State2 > 0 && e.State2 < 70 * 4) e.State2 += 1;
+        else if (e.State2 >= 70 * 4 && n != null && n.State == 0) n.State = 2;
+        return false;
     }
 }

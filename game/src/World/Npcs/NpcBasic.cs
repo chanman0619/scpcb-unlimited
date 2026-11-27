@@ -21,7 +21,7 @@ public abstract partial class NpcBasic : CharacterBody3D
     public float Yaw;
     protected Node3D Obj = null!;
     protected ModelAnimator? Anim;
-    protected float ObjPitch, ObjYOffset, ObjScale = 1;
+    protected float ObjPitch, ObjYaw, ObjYOffset, ObjScale = 1;
     protected bool UseGravity = true;
     protected readonly Waypoint?[] Path = new Waypoint?[20];
     protected static readonly System.Random Rng = new();
@@ -91,6 +91,59 @@ public abstract partial class NpcBasic : CharacterBody3D
     protected float Move;
     protected void MoveForward(float dist) => Move += dist;
 
+    protected float DeltaYawToPlayer() => Mathf.Abs(Mathf.Wrap(YawTo(B, PB) - Yaw + 180, 0, 360) - 180);
+
+    /// <summary>MeNPCSeesPlayer: 0 no, 1 seen, 2 heard.</summary>
+    protected int SeesPlayer(bool disableSoundOnCrouch = false)
+    {
+        var me = B; var pl = PB;
+        if (me.DistanceTo(pl) > 8.0f - Player.CrouchState + Player.PlayerSoundVolume) return 0;
+        float dy = DeltaYawToPlayer();
+        if (Player.PlayerSoundVolume > 1.0f)
+        {
+            bool vis = Visible(me, pl);
+            if (dy > 60 && vis) return 1;
+            if (!vis) return disableSoundOnCrouch && Player.Crouch ? 0 : 2;
+        }
+        else if (dy > 60) return 0;
+        return Visible(me, pl) ? 1 : 0;
+    }
+
+    /// <summary>PlayerInReachableRoom.</summary>
+    protected bool PlayerReachable()
+    {
+        var rn = Facility.PlayerRoom?.Template.Name ?? "";
+        if (rn is "pocketdimension" or "gatea" or "dimension1499" or "173") return false;
+        if (rn == "exit1" && PB.Y > 1040 * RS) return false;
+        return true;
+    }
+
+    /// <summary>Follows Path one waypoint at a time (opening plain doors); false when it gave up.</summary>
+    protected void FollowPath(float speed, float smooth = 20)
+    {
+        if (PathLocation >= 20 || Path[PathLocation] == null)
+        {
+            if (PathLocation > 19) { PathLocation = 0; PathStatus = 0; } else PathLocation++;
+            return;
+        }
+        var w = Path[PathLocation]!;
+        Yaw = CurveAngle(YawTo(B, w.B), Yaw, smooth);
+        CurrSpeed = Units.CurveValue(speed, CurrSpeed, 20);
+        MoveForward(CurrSpeed);
+        float d2 = B.DistanceTo(w.B);
+        if (d2 < 0.6f)
+        {
+            bool ok = true;
+            if (w.Door != null && Facility.DoorFor(w.Door) is { } door && door.IsElevatorDoor == 0)
+            {
+                if (door.Locked || w.Door.KeyCard > 0 || w.Door.Code != "") ok = false;
+                else if (!door.Open) door.Use(null, false);
+            }
+            if (d2 < 0.2f && ok) PathLocation++;
+            else if (d2 < 0.5f && !ok) { PathStatus = 0; PathTimer = 0; }
+        }
+    }
+
     protected int FindPath(Vector3 target)
     {
         PathLocation = 0;
@@ -112,6 +165,6 @@ public abstract partial class NpcBasic : CharacterBody3D
         if (IsOnFloor()) DropSpeed = 0;
         Rotation = Vector3.Zero;
         Obj.Position = new Vector3(0, ObjYOffset * K, 0);
-        Obj.Basis = ModelBuilder.BlitzEuler(ObjPitch, Yaw, 0).Scaled(Vector3.One * ObjScale * K);
+        Obj.Basis = ModelBuilder.BlitzEuler(ObjPitch, Yaw + ObjYaw, 0).Scaled(Vector3.One * ObjScale * K);
     }
 }
