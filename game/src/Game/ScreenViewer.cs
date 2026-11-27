@@ -11,20 +11,19 @@ namespace ScpcbD.Game;
 /// you can read. Within 1.2 of one in the player's room, with the camera's 1.2 pick on its 0.1
 /// sphere, the hand shows; releasing the mouse opens GFX\screens\&lt;img&gt; (magenta masked, MenuScale)
 /// over a half-dark screen with the game stopped, until the next click or right click.
-/// Clicking one, or a security monitor (SelectedMonitor), is where Euclid saves.
+/// Clicking one is where Euclid saves (security camera monitors are not save points).
 /// </summary>
 public partial class ScreenViewer : Control
 {
     public PlayerController Player = null!;
     public Interaction Interaction = null!;
     public Facility Facility = null!;
-    /// <summary>A screen or security monitor was clicked (Euclid saves here).</summary>
+    /// <summary>A screen was clicked (Euclid saves here).</summary>
     public System.Action? OnSelect;
 
     public bool Open { get; private set; }
-    public bool Aimed => _closest != null || _monitor != null;
+    public bool Aimed => _closest != null;
     Marker3D? _closest;
-    SecurityCam? _monitor;
     Texture2D? _img;
     bool _armed;
     const float K = Units.BlitzToMeters;
@@ -39,7 +38,7 @@ public partial class ScreenViewer : Control
     public override void _PhysicsProcess(double delta)
     {
         if (GetTree().Paused) return;
-        _closest = null; _monitor = null;
+        _closest = null;
         var cam = Player.Camera;
         var space = cam.GetWorld3D().DirectSpaceState;
         var fwd = -cam.GlobalBasis.Z.Normalized();
@@ -57,15 +56,7 @@ public partial class ScreenViewer : Control
                 var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(cam.GlobalPosition, cam.GlobalPosition + fwd * along * K, 1 | DoorNode.DoorLayer));
                 if (hit.Count == 0) { _closest = m; break; }
             }
-        if (_closest == null && GameSettings.LaunchDifficulty == 1)
-            foreach (var sc in Facility.FindChildren("*", "", true, false).OfType<SecurityCam>())
-            {
-                if (!sc.ScreenOn || sc.ScreenGlobal is not { } at) continue;
-                if (cam.GlobalPosition.DistanceTo(at) >= 1.0f * K || !cam.IsPositionInFrustum(at)) continue;
-                var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(cam.GlobalPosition, at, 1));
-                if (hit.Count == 0 || ((Vector3)hit["position"]).DistanceTo(at) < 0.1f * K) { _monitor = sc; break; }
-            }
-        Interaction.ScreenHand = (Node3D?)_closest ?? _monitor?.ScreenHolder;
+        Interaction.ScreenHand = _closest;
     }
 
     public override void _UnhandledInput(InputEvent e)
@@ -76,7 +67,7 @@ public partial class ScreenViewer : Control
             return;
         }
         if (e is not InputEventMouseButton { ButtonIndex: MouseButton.Left } mb || Input.MouseMode != Input.MouseModeEnum.Captured) return;
-        if (mb.Pressed) { _armed = _closest != null || _monitor != null; return; }
+        if (mb.Pressed) { _armed = _closest != null; return; }
         if (!_armed) return;
         _armed = false;
         Activate();
@@ -97,7 +88,6 @@ public partial class ScreenViewer : Control
             }
             OnSelect?.Invoke();
         }
-        else if (_monitor != null) OnSelect?.Invoke();
     }
 
     void Close()

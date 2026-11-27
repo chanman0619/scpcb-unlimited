@@ -14,7 +14,7 @@ public partial class GameRoot
     double _playTime;
     ScreenViewer? _screens;
 
-    /// <summary>Euclid (SAVEONSCREENS): clicking a readable screen or a security monitor saves.</summary>
+    /// <summary>Euclid (SAVEONSCREENS): clicking a readable screen saves.</summary>
     void ScreenSelected()
     {
         if (GameSettings.LaunchDifficulty != 1) return;
