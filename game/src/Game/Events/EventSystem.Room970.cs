@@ -90,7 +90,7 @@ public partial class EventSystem
             else
             {
                 if (_970corpse != null && _970corpse.B.DistanceTo(PC) < 3 && InView(_970corpse.GlobalPosition))
-                    Player.CameraShake = Mathf.Max(Player.CameraShake, 0.5f); // CB zooms the camera in and out here
+                    Player.CameraZoom = (Mathf.Sin(Mathf.DegToRad(Time.GetTicksMsec() / 20f)) + 1) * 15;
                 if (_970guard != null) _970guard.Yaw = CurveAngle(YawTo(_970guard.B, PB), _970guard.Yaw, 35);
                 // items dropped here appear in the loops either side; picked ones vanish from them
                 foreach (var it in Facility.Items)

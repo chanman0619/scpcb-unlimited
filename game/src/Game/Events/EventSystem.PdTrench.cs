@@ -82,6 +82,8 @@ public partial class EventSystem
             str = 1000;
         }
         e.Str = str.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Player.Sanity = Mathf.Max(Player.Sanity - 1f / Mathf.Max(temp, 0.01f) / 8f, -1000);
+        Player.CameraZoom = Mathf.Max(Player.CameraZoom, (Mathf.Sin(Mathf.DegToRad(Time.GetTicksMsec() / 20f)) + 1) * 15 * Mathf.Max((6 - temp) / 6, 0));
         PullView(eyes, 60);
 
         if (Player.Crouch)

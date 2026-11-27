@@ -335,6 +335,8 @@ public partial class Npc049 : CharacterBody3D
             else if (_blur >= 500) Player.Wearing714 = 0;
             return;
         }
+        Player.CameraZoom = 20;
+        ScpcbD.Player.Drinks.BlurTimer = 500;
         Sfx.Play2D(this, "SFX\\Horror\\Horror13.ogg");
         Say($"SFX\\SCP\\049\\Kidnap{Rand(1, 2)}.ogg");
         if (Facility.PlayerRoom?.Template.Name == "room049" && OnCaughtIn049 != null)

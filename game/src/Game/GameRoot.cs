@@ -96,6 +96,8 @@ public partial class GameRoot : Node3D
         hud.AddChild(new EndingScreen { Name = "Ending", Player = _player, Facility = _facility });
         hud.AddChild(new InventoryUi { Name = "InventoryUi", Inv = _inventory, Facility = _facility, Radio = radio });
         hud.AddChild(new Scp294Ui { Name = "Scp294Ui", Player = _player, Facility = _facility });
+        hud.AddChild(new BlurFx { Name = "Blur" });
+        hud.MoveChild(hud.GetNode("Blur"), 0);
         _keypad = new KeypadUi { Name = "KeypadUi", Player = _player, Inv = _inventory };
         hud.AddChild(_keypad);
         _interaction.OpenKeypad = (d, b) => _keypad.Open(d, b);
@@ -744,6 +746,7 @@ public partial class GameRoot : Node3D
             if (_frames % 120 == 100)
                 GD.Print($"state t={_frames}: 714 {_player.Wearing714} 427 {_player.Scp427Using}/{_player.Scp427Timer:0} 1025 [{string.Join(",", _player.Scp1025State.Select(v => v.ToString("0.0")))}] heal {_player.HealTimer:0.0} stamina {_player.Stamina:0} injuries {_player.Injuries:0.00} msg '{Messages.Text}'");
         }
+        if (OS.GetCmdlineUserArgs().Contains("--blurtest") && _frames > 60) { Drinks.BlurTimer = 900; _player.YawDeg += 1.5f; if (_frames % 60 == 0) GD.Print($"blur {BlurFx.BlurVolume:0.00} fps {Engine.GetFramesPerSecond()}"); }
         if (OS.GetCmdlineUserArgs().Contains("--294panel") && _frames == 30) { if (Scp294Ui.Instance is { } u) { u.Tray = Vector3.Zero; u.Show294(); } }
         if (OS.GetCmdlineUserArgs().Contains("--log066") && _frames % 140 == 0 && GetParent().FindChild("SCP-066", true, false) is ScpcbD.World.Npcs.Npc066 n066)
             GD.Print($"066 t={_frames}: state {n066.State} frame {n066.Frame:0} at {n066.B} player {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} doors/lights shake {_player.CameraShake:0.0}");

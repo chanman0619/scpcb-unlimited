@@ -65,6 +65,8 @@ public partial class PlayerController : CharacterBody3D
     public readonly float[] Scp1025State = new float[6];
     /// <summary>HealTimer (seconds): the syringes' slow healing.</summary>
     public float HealTimer;
+    /// <summary>CurrCameraZoom: CameraZoom(1 + z / 400, at most 1.1), falling by one a tick.</summary>
+    public float CameraZoom;
     /// <summary>Set by SCP-106's sinkhole while it pulls you through the floor.</summary>
     public bool Sinking;
     public float BlinkEffectTimer, StaminaEffectTimer;
@@ -129,6 +131,7 @@ public partial class PlayerController : CharacterBody3D
         if (Injuries > 1f)
         {
             float before = Bloodloss;
+            Drinks.BlurTimer = Mathf.Max(Mathf.Max(Mathf.Sin(Mathf.DegToRad(Time.GetTicksMsec() / 100f)) * Bloodloss * 30f, Bloodloss * 2 * (2 - CrouchState)), Drinks.BlurTimer);
             if (!ScpEffects.Protected427(this)) Bloodloss = Mathf.Min(Bloodloss + Mathf.Min(Injuries, 3.5f) / 300f, 100);
             if (before <= 60 && Bloodloss > 60) Messages.Show("You are feeling faint from the amount of blood you have lost.", 70 * 4);
         }
@@ -241,6 +244,11 @@ public partial class PlayerController : CharacterBody3D
         const float fps = 1f; // FPSfactor at 70 ticks/s
         Drinks.Tick(this);
         ScpEffects.Tick(this);
+        if (Bloodloss > 0) CameraZoom = Mathf.Max(CameraZoom, (Mathf.Sin(Mathf.DegToRad(Time.GetTicksMsec() / 20f)) + 1) * Bloodloss * 0.2f);
+        // CameraZoom(Camera, zoom): Blitz zoom divides the view's half-width tangent
+        float zoom = Mathf.Min(1 + CameraZoom / 400f, 1.1f);
+        Camera.Fov = Mathf.RadToDeg(2 * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(74f / 2)) / zoom));
+        CameraZoom = Mathf.Max(CameraZoom - 1, 0);
         bool sprintKey = Input.IsActionPressed("sprint");
         var input = Playable ? Input.GetVector("move_left", "move_right", "move_forward", "move_back") : Vector2.Zero;
         if (ForceMove > 0) input = new Vector2(0, -1);
