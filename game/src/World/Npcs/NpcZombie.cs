@@ -180,7 +180,7 @@ public partial class NpcZombie : CharacterBody3D
         float ya = Mathf.DegToRad(_yaw + 90);
         if (new Vector2(me.X - pl.X, me.Z - pl.Z).Length() < 15f * 0.7f) DropSpeed = Mathf.Max(DropSpeed - 0.005f, -0.2f); else DropSpeed = 0;
         Velocity = new Vector3(Mathf.Cos(ya) * move, DropSpeed, -Mathf.Sin(ya) * move) * K * 70f;
-        MoveAndSlide();
+        NpcMotion.Slide(this);
         if (IsOnFloor()) DropSpeed = 0;
         Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0);
     }

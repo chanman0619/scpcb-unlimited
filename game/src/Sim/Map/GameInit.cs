@@ -64,6 +64,14 @@ public sealed class GameInit
 
         StartTurn = R.Rand(160, 200);
         InitEvents();
+        // InitNewGame, after InitEvents: the warhead lever counts as on, room106's state, and
+        // SCP-079 starts with the light containment checkpoint locked (room2sl's lever up).
+        foreach (var e in Events)
+        {
+            if (e.Name == "room2nuke") e.State = 1;
+            if (e.Name == "room106") e.State2 = 1;
+            if (e.Name == "room2sl") e.State3 = 1;
+        }
     }
 
     // ---------------------------------------------------------------- InitEvents

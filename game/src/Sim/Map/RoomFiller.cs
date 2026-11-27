@@ -1031,6 +1031,20 @@ public sealed class RoomFiller
                 d.AutoClose = false; d.HasObj2 = false;
                 d = Door(r.Zone, x + 1504 * RS, y + 480 * RS, z + 960 * RS, 0);
                 d.AutoClose = false; d.Locked = true;
+                // monitor wall: 0-2 (yaw 105), 3-5, 6, 8, 9-11 (yaw 90), 12-14 (yaw 75); 7 is 049's spawn
+                for (int i = 0; i <= 2; i++) Obj(i, x - 207.94f * RS, y + (648 + 112 * i) * RS, z - 60.0686f * RS);
+                for (int i = 3; i <= 5; i++) Obj(i, x - 231.489f * RS, y + (648 + 112 * (i - 3)) * RS, z + 95.7443f * RS);
+                for (int i = 6; i <= 8; i += 2) Obj(i, x - 231.489f * RS, y + (648 + 112 * (i - 6)) * RS, z + 255.744f * RS);
+                for (int i = 9; i <= 11; i++) Obj(i, x - 231.489f * RS, y + (648 + 112 * (i - 9)) * RS, z + 415.744f * RS);
+                for (int i = 12; i <= 14; i++) Obj(i, x - 208.138f * RS, y + (648 + 112 * (i - 12)) * RS, z + 571.583f * RS);
+                Obj(7, x, y + 100 * RS, z - 800 * RS);
+                Obj(15, x + 700 * RS, y + 700 * RS, z + 256 * RS);
+                Obj(16, x - 60 * RS, y + 700 * RS, z + 200 * RS);
+                Obj(17, x - 48 * RS, y + 540 * RS, z + 656 * RS);
+                // checkpoint lockdown lever (Levers[0])
+                Obj(18, x - 49 * RS, y + 689 * RS, z + 912 * RS); Obj(19, x - 49 * RS, y + 689 * RS, z + 912 * RS);
+                r.LeverSpecs.Add((19, 10, -180));
+                Obj(22, x - 231.489f * RS, y + 760 * RS, z + 255.744f * RS); // the security camera's screen (sc\ScrObj)
                 break;
 
             case "medibay":

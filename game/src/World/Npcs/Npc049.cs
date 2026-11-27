@@ -116,6 +116,13 @@ public partial class Npc049 : CharacterBody3D
         return true;
     }
 
+    public float Reload, PathX, PathZ;
+    public bool VoicePlayingPublic => VoicePlaying;
+    public Vector3? CurrentWaypoint => PathLocation < 20 ? _path[PathLocation]?.B : null;
+    public int FindPathTo(Vector3 target) => FindPath(target);
+    /// <summary>MeNPCSeesPlayer(n, disablesoundoncrouch).</summary>
+    public int SeesPlayerPublic(bool disableSoundOnCrouch) => SeesPlayer(disableSoundOnCrouch);
+
     int FindPath(Vector3 target)
     {
         PathLocation = 0;
@@ -215,6 +222,55 @@ public partial class Npc049 : CharacterBody3D
                 PlaceAt(c);
                 _yaw = CurveAngle(Player.YawDeg - 180, _yaw, 40);
                 break;
+            case 5: // room2sl
+            {
+                if (!_hum.Playing) _hum.Play();
+                _hum.VolumeDb = Mathf.LinearToDb(Mathf.Max(1 - dist / 10f, 0.0001f));
+                int sees = SeesPlayer(true);
+                if (sees == 1)
+                {
+                    State = 2; PathStatus = 0; PathLocation = 0; PathTimer = 0; State3 = 0; State2 = 70 * 2; PrevState = 0;
+                    Sfx.Play2D(this, "SFX\\Room\\Room2SL049Spawn.ogg");
+                }
+                else if (sees == 2 && State3 > 0) PathStatus = FindPath(pl);
+                else
+                {
+                    if (State3 == 6)
+                    {
+                        if (dist > HideDistance) { State = 2; PathStatus = 0; PathLocation = 0; PathTimer = 0; State3 = 0; PrevState = 0; }
+                        else if (PathStatus != 1) PathStatus = FindPath(pl);
+                    }
+                    if (PathStatus == 1)
+                    {
+                        if (PathLocation >= 20 || _path[PathLocation] == null)
+                        {
+                            if (PathLocation > 18) { PathLocation = 0; PathStatus = 0; } else PathLocation++;
+                        }
+                        else
+                        {
+                            var w = _path[PathLocation]!;
+                            CurrSpeed = Units.CurveValue(Speed, CurrSpeed, 20);
+                            _yaw = CurveAngle(YawTo(me, w.B), _yaw, 10);
+                            move = CurrSpeed;
+                            // closes doors behind it, opens the ones ahead (079 lets it through)
+                            if (PathLocation > 0 && _path[PathLocation - 1] is { Door: { KeyCard: 0 } pd } pw
+                                && Facility.DoorFor(pd) is { Open: true } back && pw.B.DistanceTo(me) > 0.3f) back.Use(null, false);
+                            float d2 = me.DistanceTo(w.B);
+                            if (d2 < 0.6f && w.Door != null && Facility.DoorFor(w.Door) is { Open: false } ahead) ahead.Use(null, false);
+                            if (d2 < 0.2f) PathLocation++;
+                            Animate(Mathf.Max(Mathf.Min(Frame, 358), 346), 393, CurrSpeed * 38);
+                        }
+                    }
+                    else switch ((int)PrevState)
+                    {
+                        case 0: Animate(269, 345, 0.2f); break;
+                        case 1: Animate(661, 891, 0.4f, false); break;
+                        case 2: Animate(892, 1119, 0.4f, false); break;
+                    }
+                }
+                Step(prev);
+                break;
+            }
             case 4:
                 if (dist < 8.0f)
                 {
@@ -234,7 +290,7 @@ public partial class Npc049 : CharacterBody3D
         float ya = Mathf.DegToRad(_yaw + 90);
         if (new Vector2(me.X - pl.X, me.Z - pl.Z).Length() < 15f * 0.7f) DropSpeed = Mathf.Max(DropSpeed - 0.005f, -0.2f); else DropSpeed = 0;
         Velocity = new Vector3(Mathf.Cos(ya) * move, DropSpeed, -Mathf.Sin(ya) * move) * K * 70f;
-        MoveAndSlide();
+        NpcMotion.Slide(this);
         if (IsOnFloor()) DropSpeed = 0;
         Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0);
         State2 = Mathf.Max(State2 - fps, 0);

@@ -255,7 +255,7 @@ public partial class Npc173 : CharacterBody3D
         else DropSpeed = 0;
 
         Velocity = new Vector3(move.X, DropSpeed, -move.Z) * K * 70f;
-        if (Velocity != Vector3.Zero) MoveAndSlide();
+        if (Velocity != Vector3.Zero) NpcMotion.Slide(this);
         if (IsOnFloor()) DropSpeed = 0;
 
         // PositionEntity collider, x, Min(y, 0.35), z

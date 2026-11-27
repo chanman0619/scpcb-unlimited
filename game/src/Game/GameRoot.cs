@@ -47,7 +47,7 @@ public partial class GameRoot : Node3D
             else if (a.StartsWith("--radiochn=")) _radioChn = int.Parse(a[11..]) - 1;
             else if (a.StartsWith("--infect=")) _infect = float.Parse(a[9..], System.Globalization.CultureInfo.InvariantCulture);
             else if (a.StartsWith("--near-obj=")) _nearObj = int.Parse(a[11..]);
-            else if (a.StartsWith("--obj-view=")) { var p = a[11..].Split(':'); _nearObj = int.Parse(p[0]); _objView = (float.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture), float.Parse(p[2], System.Globalization.CultureInfo.InvariantCulture)); }
+            else if (a.StartsWith("--obj-view=")) { var p = a[11..].Split(':'); _nearObj = int.Parse(p[0]); _objView = (float.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture), float.Parse(p[2], System.Globalization.CultureInfo.InvariantCulture)); if (p.Length > 3) _objViewY = float.Parse(p[3], System.Globalization.CultureInfo.InvariantCulture); }
             else if (a.StartsWith("--pdarea=")) { _pdArea = a[9..]; _pdTest = 1; }
             else if (a == "--173near") _173near = true;
             else if (a.StartsWith("--blinkat=")) _blinkAt = int.Parse(a[10..]);
@@ -298,6 +298,7 @@ public partial class GameRoot : Node3D
     (int door, int obj)? _ride;
     /// <summary>--obj-view=n:dx:dz: stand at Objects[n] + (dx, dz) in room-local Blitz units, on the floor, facing it.</summary>
     (float dx, float dz)? _objView;
+    float? _objViewY;
     int _hold = -1, _dblSlot = -1;
     bool _dragOut;
 
@@ -484,7 +485,7 @@ public partial class GameRoot : Node3D
             {
                 float ra = Mathf.DegToRad(nr.Angle);
                 // Blitz yaw turns +z toward -x
-                at = new Vector3(o.X + ov.dx * Mathf.Cos(ra) - ov.dz * Mathf.Sin(ra), o.Y < nr.Y - 2 ? o.Y + 0.05f : nr.Y + 0.05f, o.Z + ov.dx * Mathf.Sin(ra) + ov.dz * Mathf.Cos(ra));
+                at = new Vector3(o.X + ov.dx * Mathf.Cos(ra) - ov.dz * Mathf.Sin(ra), _objViewY ?? (o.Y < nr.Y - 2 ? o.Y + 0.05f : nr.Y + 0.05f), o.Z + ov.dx * Mathf.Sin(ra) + ov.dz * Mathf.Cos(ra));
                 _player.SetPitch(Mathf.Atan2(o.Y - (at.Y + 0.6f), new Vector2(o.X - at.X, o.Z - at.Z).Length()));
             }
             _player.Teleport(Units.FromBlitz(at.X, at.Y, at.Z), Mathf.Atan2(-(o.X - at.X), o.Z - at.Z));
@@ -511,6 +512,9 @@ public partial class GameRoot : Node3D
             foreach (var m in ScpcbD.World.Npcs.NpcMtf.All) GD.Print($"mtf t={_frames}: {(m.Leader == null ? "lead" : "unit")} state {m.State} reload {m.Reload:0} dist {m.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.0} injuries {_player.Injuries:0.00} kill {_player.KillTimer:0}");
         if (OS.GetCmdlineUserArgs().Contains("--log939") && _frames % 100 == 0)
             foreach (var c in GetChildren()) if (c is ScpcbD.World.Npcs.Npc939 n9) GD.Print($"939 t={_frames}: {n9.Name} state {n9.State} wp {n9.State2} frame {n9.Frame:0} dist {n9.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.0} y {n9.B.Y:0.0}");
+        if (OS.GetCmdlineUserArgs().Contains("--logcp") && _frames == 100)
+            foreach (var cn in new[] { "checkpoint1", "checkpoint2" })
+                if (_facility.FindRoom(cn) is { } cr) GD.Print($"{cn}: door0 locked {_facility.DoorFor(cr.RoomDoors[0])?.Locked} room2sl state3 {_events.Find("room2sl")?.State3}");
         if (_049near && _frames == 10)
         {
             // test: SCP-049 hunting, 4 units ahead
@@ -519,7 +523,7 @@ public partial class GameRoot : Node3D
             n.State = 2; n.Yaw = Mathf.RadToDeg(_player.Rotation.Y) + 180;
             if (OS.GetCmdlineUserArgs().Contains("--zombie")) { n.Idle = 70 * 60; var z = _events.SpawnZombiePublic(new Vector3(at.X, at.Y, -at.Z) / Units.BlitzToMeters + new Vector3(0, 0.5f, 0)); z.State = 2; z.Yaw = n.Yaw; }
         }
-        if (_049near && _frames % 50 == 0 && _events.Scp049 is { } s49) GD.Print($"049 t={_frames}: state {s49.State} frame {s49.Frame:0} dist {s49.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.0} path {s49.PathStatus} kill {_player.KillTimer:0}");
+        if ((_049near || OS.GetCmdlineUserArgs().Contains("--log049")) && _frames % 50 == 0 && _events.Scp049 is { } s49) GD.Print($"049 t={_frames}: state {s49.State} frame {s49.Frame:0} dist {s49.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.0} path {s49.PathStatus} kill {_player.KillTimer:0} at {s49.B} wp {s49.CurrentWaypoint} loc {s49.PathLocation} s3 {s49.State3}");
         if (_ride is { } rd && _facility.PlayerRoom is { } rr)
         {
             if (_frames == 10 && rr.Objects.TryGetValue(rd.obj, out var co)) _player.Teleport(Units.FromBlitz(co.X, co.Y - 0.9f, co.Z), _player.Rotation.Y);

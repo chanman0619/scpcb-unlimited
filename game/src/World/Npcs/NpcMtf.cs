@@ -354,7 +354,7 @@ public partial class NpcMtf : CharacterBody3D
         float ya = Mathf.DegToRad(_yaw + 90);
         if (new Vector2(me.X - pl.X, me.Z - pl.Z).Length() < 15f * 0.7f) DropSpeed = Mathf.Max(DropSpeed - 0.005f, -0.03f); else DropSpeed = 0;
         Velocity = new Vector3(Mathf.Cos(ya) * _move, DropSpeed, -Mathf.Sin(ya) * _move) * K * 70f;
-        MoveAndSlide();
+        NpcMotion.Slide(this);
         if (IsOnFloor()) DropSpeed = 0;
         Rotation = Vector3.Zero;
         PoseObj();

@@ -207,7 +207,7 @@ public partial class Npc939 : CharacterBody3D
 
         float ya = Mathf.DegToRad(_yaw + 90);
         Velocity = new Vector3(Mathf.Cos(ya) * move, -0.2f, -Mathf.Sin(ya) * move) * K * 70f;
-        MoveAndSlide();
+        NpcMotion.Slide(this);
         Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0);
     }
 }

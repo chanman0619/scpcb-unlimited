@@ -154,7 +154,7 @@ public partial class NpcHuman : CharacterBody3D
         else DropSpeed = 0;
         float ya = Mathf.DegToRad(_yaw + 90);
         Velocity = new Vector3(Mathf.Cos(ya) * move, DropSpeed, -Mathf.Sin(ya) * move) * K * 70f;
-        if (Velocity != Vector3.Zero) MoveAndSlide();
+        if (Velocity != Vector3.Zero) NpcMotion.Slide(this);
         if (IsOnFloor()) DropSpeed = 0;
 
         Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0);
