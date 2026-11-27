@@ -72,7 +72,7 @@ public partial class SecurityCam : Node3D
         var feed = new StandardMaterial3D { AlbedoTexture = _vp.GetTexture(), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
         _screen = new MeshInstance3D { Mesh = new QuadMesh { Size = size }, MaterialOverride = feed };
         holder.AddChild(_screen);
-        var overlayMat = new StandardMaterial3D
+        var overlayMat = _overlayMat = new StandardMaterial3D
         {
             AlbedoTexture = TextureCache.Load(GamePaths.Resolve("GFX\\monitortexture.jpg")),
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, BlendMode = BaseMaterial3D.BlendModeEnum.Add,
@@ -87,6 +87,20 @@ public partial class SecurityCam : Node3D
             holder.AddChild(mon);
         }
     }
+
+    StandardMaterial3D? _overlayMat;
+    string? _overlayPath;
+    /// <summary>EntityTexture(sc\\ScrOverlay, ...): swaps the overlay (null = monitortexture.jpg), e.g. SCP-895's gore pictures.</summary>
+    public void SetOverlay(string? cbPath)
+    {
+        if (_overlayMat == null || cbPath == _overlayPath) return;
+        _overlayPath = cbPath;
+        _overlayMat.AlbedoTexture = TextureCache.Load(GamePaths.Resolve(cbPath ?? @"GFX\monitortexture.jpg"));
+    }
+    /// <summary>sc\\Screen: whether the monitor shows anything.</summary>
+    public bool ScreenOn { get => _screen?.GetParent<Node3D>().Visible ?? false; set { if (_screen != null) _screen.GetParent<Node3D>().Visible = value; } }
+    /// <summary>The screen's position, for sight checks.</summary>
+    public Vector3? ScreenGlobal => _screen?.GlobalPosition;
 
     public override void _PhysicsProcess(double delta)
     {

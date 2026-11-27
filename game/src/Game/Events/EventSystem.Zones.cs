@@ -135,6 +135,9 @@ public partial class EventSystem
                 case "room2gw": case "room2gw_b": case "room3gw":
                     BuildGateway(r);
                     break;
+                case "coffin":
+                    BuildCoffin(r);
+                    break;
                 case "room1123":
                     Build1123(r);
                     break;

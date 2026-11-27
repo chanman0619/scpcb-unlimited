@@ -19,6 +19,9 @@ public partial class GameHud : CanvasLayer
     Label _msg = null!, _msgShadow = null!;
     ColorRect _dark = null!;
     TextureRect _gasOverlay = null!, _nvOverlay = null!, _infectOverlay = null!;
+    /// <summary>EntityTexture(NVOverlay, ...): null = NightVisionOverlay.jpg, else e.g. one of SCP-895's pictures.</summary>
+    public static string? NvTexture;
+    string? _nvTexShown;
     /// <summary>EntityAlpha InfectOverlay (0 hides it).</summary>
     public static float InfectAlpha;
 
@@ -92,6 +95,11 @@ public partial class GameHud : CanvasLayer
         _dark.Color = new Color(0, 0, 0, Player.DarkA);
         _gasOverlay.Visible = Player.WearingGasMask > 0 || Player.WearingHazmat > 0;
         _nvOverlay.Visible = Player.WearingNightVision > 0;
+        if (NvTexture != _nvTexShown)
+        {
+            _nvTexShown = NvTexture;
+            _nvOverlay.Texture = TextureCache.Load(GamePaths.Resolve(NvTexture ?? @"GFX\NightVisionOverlay.jpg"));
+        }
         _infectOverlay.Visible = InfectAlpha > 0;
         _infectOverlay.Modulate = new Color(1, 1, 1, Mathf.Min(InfectAlpha, 1));
         _nvOverlay.Modulate = Player.WearingNightVision switch { 2 => Color.Color8(0, 100, 255), 3 => Color.Color8(255, 0, 0), _ => Color.Color8(0, 255, 0) };

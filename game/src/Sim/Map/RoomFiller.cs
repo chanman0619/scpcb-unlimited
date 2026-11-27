@@ -840,6 +840,12 @@ public sealed class RoomFiller
                 Item("Level 3 Key Card", "key3", x + 240 * RS, y - 1456 * RS, z + 2064 * RS);
                 it = Item("Night Vision Goggles", "nvgoggles", x + 280 * RS, y - 1456 * RS, z + 2164 * RS);
                 it.State = 400;
+                Obj(3, x - 800 * RS, y + 180 * RS, z - 336 * RS); // the camera feed lever
+                r.LeverSpecs.Add((3, 10, 0));
+                Obj(0, x, -1320 * RS, z + 2304 * RS);
+                Obj(1, x + 96 * RS, -1532 * RS, z + 2016 * RS);   // SCP-895
+                Obj(4, x - 320 * RS, y + 704 * RS, z + 288 * RS); // the camera
+                Obj(5, x - 800 * RS, 288 * RS, z - 340 * RS);     // its screen
                 break;
 
             case "room2doors":
