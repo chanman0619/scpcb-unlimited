@@ -78,6 +78,10 @@ public partial class GameRoot : Node3D
             else if (a == "--openinv") _openInv = true;
             else if (a.StartsWith("--hold=")) _hold = int.Parse(a[7..]);
         }
+        // Load Game: the save's seed and intro choice regenerate the same map before the state goes on
+        if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--loadsave=")) is { } lsv) { GameSettings.Launch = true; GameSettings.LaunchLoad = lsv[11..]; }
+        SaveData? load = GameSettings.Launch && GameSettings.LaunchLoad != "" ? SaveData.Read(GameSettings.LaunchLoad) : null;
+        if (load != null) { seed = load.Seed; GameSettings.LaunchName = load.Name; GameSettings.LaunchDifficulty = load.Difficulty; }
         if (seed == "" && GameSettings.Launch && GameSettings.LaunchSeed != "" && LastSeed == null) seed = GameSettings.LaunchSeed;
         if (seed == "") seed = LastSeed ?? RandomSeed();
         LastSeed = seed;
@@ -87,7 +91,8 @@ public partial class GameRoot : Node3D
         WorldState.Reset();
         AudioDirector.ForcedMusic = -1;
         if (OS.GetCmdlineUserArgs().Contains("--contained106")) WorldState.Contained106 = true;
-        bool intro = OS.GetCmdlineUserArgs().Contains("--intro") || (GameSettings.Launch && GameSettings.IntroEnabled);
+        bool intro = load?.Intro ?? (OS.GetCmdlineUserArgs().Contains("--intro") || (GameSettings.Launch && GameSettings.IntroEnabled));
+        _intro = intro;
         _facility = Facility.Generate(seed, 18, intro);
         if (intro && spawn == "start") spawn = "173";
         _facility.ProcessMode = ProcessModeEnum.Pausable;
@@ -111,7 +116,7 @@ public partial class GameRoot : Node3D
         hud.AddChild(new InventoryUi { Name = "InventoryUi", Inv = _inventory, Facility = _facility, Radio = radio });
         hud.AddChild(new Scp294Ui { Name = "Scp294Ui", Player = _player, Facility = _facility });
         hud.AddChild(new BlurFx { Name = "Blur" });
-        hud.AddChild(_pause = new PauseMenu { Name = "PauseMenu" });
+        hud.AddChild(_pause = new PauseMenu { Name = "PauseMenu", OnQuit = OnQuit });
         hud.MoveChild(hud.GetNode("Blur"), 0);
         _keypad = new KeypadUi { Name = "KeypadUi", Player = _player, Inv = _inventory };
         hud.AddChild(_keypad);
@@ -161,6 +166,7 @@ public partial class GameRoot : Node3D
 
         _events = new ScpcbD.Game.Events.EventSystem { Name = "Events", Facility = _facility, Player = _player, Scp173 = Scp173, Scp106 = Scp106, Audio = audio, Interaction = _interaction, Inventory = _inventory, Atmosphere = _atmo, ProcessMode = ProcessModeEnum.Pausable };
         AddChild(_events);
+        if (load != null) LoadSave(load);
         if (_give != null) GiveItems(_give);
         foreach (var s in _inventory.Slots) if (s?.Data.TempName == "nav") s.Data.State = 100; // test: charged S-NAVs
         foreach (var s in _inventory.Slots)
@@ -174,8 +180,8 @@ public partial class GameRoot : Node3D
         _hud.AddThemeConstantOverride("outline_size", 4);
         layer.AddChild(_hud);
         AddChild(layer);
-        _hudBase = $"seed: {seed}   {_facility.Layout.Rooms.Count} rooms, {_facility.Layout.Doors.Count} doors   spawn: {room.Template.Name}\n" +
-                   "WASD move  Shift sprint  Ctrl crouch  Space blink  Click use/pick up  Tab inventory  RMB put away  N noclip  F2 debug  F3 fog";
+        _hudBase = $"{GameSettings.LaunchName}   seed: {seed}   {_facility.Layout.Rooms.Count} rooms, {_facility.Layout.Doors.Count} doors   spawn: {room.Template.Name}\n" +
+                   "WASD move  Shift sprint  Ctrl crouch  Space blink  Click use/pick up  Tab inventory  RMB put away  F5 save  N noclip  F2 debug  F3 fog";
         if (_topdown) CallDeferred(nameof(SetupTopdown));
     }
 
@@ -230,7 +236,8 @@ public partial class GameRoot : Node3D
     bool _log173, _teslaTest;
     string? _wear;
     /// <summary>Seed of the running game, reused when restarting after death.</summary>
-    static string? LastSeed;
+    public static string? LastSeed;
+    bool _intro;
 
     public override void _UnhandledInput(InputEvent e)
     {
@@ -241,6 +248,7 @@ public partial class GameRoot : Node3D
             GetViewport().SetInputAsHandled();
             return;
         }
+        if (e is InputEventKey { Pressed: true, Keycode: Key.F5, Echo: false } && _pause is { Open: false }) { TrySave(); return; }
         if (e is InputEventKey { Pressed: true, Keycode: Key.R } && _player.KillTimer < -360)
             GetTree().ReloadCurrentScene();
     }
@@ -478,6 +486,8 @@ public partial class GameRoot : Node3D
             }
             return;
         }
+        if (!GetTree().Paused) _playTime += delta;
+        UpdatePermadeath();
         var p = _player.GlobalPosition / Units.BlitzToMeters;
         int gx = Mathf.RoundToInt(p.X / 8f), gy = Mathf.RoundToInt(-p.Z / 8f);
         var here = _facility.PlayerRoom;
@@ -779,6 +789,24 @@ public partial class GameRoot : Node3D
                 GD.Print($"state t={_frames}: 714 {_player.Wearing714} 427 {_player.Scp427Using}/{_player.Scp427Timer:0} 1025 [{string.Join(",", _player.Scp1025State.Select(v => v.ToString("0.0")))}] heal {_player.HealTimer:0.0} stamina {_player.Stamina:0} injuries {_player.Injuries:0.00} msg '{Messages.Text}'");
         }
         if (OS.GetCmdlineUserArgs().Contains("--blurtest") && _frames > 60) { Drinks.BlurTimer = 900; _player.YawDeg += 1.5f; if (_frames % 60 == 0) GD.Print($"blur {BlurFx.BlurVolume:0.00} fps {Engine.GetFramesPerSecond()}"); }
+        if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--savetest=")) is { } stn)
+        {
+            // pick up the nearest items, open a door, walk a bit, then save and print what was saved
+            if (_frames == 100)
+            {
+                foreach (var it in _facility.Items.Where(i => !i.Data.Picked && i.Visible).OrderBy(i => i.GlobalPosition.DistanceTo(_player.GlobalPosition)).Take(2).ToList()) _inventory.PickItem(it);
+                var dn = _facility.Doors.OrderBy(d => d.GlobalPosition.DistanceTo(_player.GlobalPosition)).First(d => !d.Open && !d.Locked);
+                dn.Use(null, false);
+                _player.Injuries = 1.5f; _player.Bloodloss = 20; Drinks.BlurTimer = 300; WorldState.MtfTimer = 123;
+            }
+            if (_frames == 300)
+            {
+                GameSettings.LaunchName = stn[11..];
+                SaveGame();
+                GD.Print($"saved: {SaveTestSummary()}");
+            }
+        }
+        if (OS.GetCmdlineUserArgs().Any(a => a.StartsWith("--loadsave=")) && _frames == 100) GD.Print($"loaded: {SaveTestSummary()}");
         if (OS.GetCmdlineUserArgs().Contains("--logbodies") && _frames % 100 == 0)
             foreach (var h in GetParent().FindChildren("*", "", true, false).OfType<ScpcbD.World.Npcs.NpcHuman>())
                 GD.Print($"body t={_frames} {h.Name} {h.Type} frame {h.Frame:0} state {h.State} at {h.B.ToString("0.00")} floor {h.IsOnFloor()} grav {h.Gravity}");

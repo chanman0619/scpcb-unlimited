@@ -11,6 +11,8 @@ namespace ScpcbD.Game;
 public partial class PauseMenu : Control
 {
     public bool Open { get; private set; }
+    /// <summary>Before leaving the game (Keter saves on quit).</summary>
+    public System.Action? OnQuit;
     Texture2D? _bg;
     Font? _font;
     bool _options, _clicked, _held;
@@ -107,11 +109,12 @@ public partial class PauseMenu : Control
             if (Button(new Rect2(x, y + 80 * S, w, h), "OPTIONS")) _options = true;
             if (Button(new Rect2(x, y + 160 * S, w, h), "QUIT TO MENU"))
             {
+                OnQuit?.Invoke();
                 GameSettings.Launch = false;
                 GetTree().Paused = false;
                 GetTree().ReloadCurrentScene();
             }
-            if (Button(new Rect2(x, y + 240 * S, w, h), "QUIT GAME")) GetTree().Quit();
+            if (Button(new Rect2(x, y + 240 * S, w, h), "QUIT GAME")) { OnQuit?.Invoke(); GetTree().Quit(); }
         }
         _clicked = false;
     }

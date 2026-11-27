@@ -15,6 +15,8 @@ public static class GameSettings
     /// <summary>Set by the main menu's START: the game to generate when the scene reloads.</summary>
     public static bool Launch;
     public static string LaunchSeed = "", LaunchName = "untitled";
+    /// <summary>Load Game: the save file to restore (empty for a new game).</summary>
+    public static string LaunchLoad = "";
     public static int LaunchDifficulty; // 0 Safe, 1 Euclid, 2 Keter
 
     static GameSettings() => Load();

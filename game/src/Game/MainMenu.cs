@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 using ScpcbD.Core;
 using ScpcbD.World;
@@ -181,6 +182,7 @@ public partial class MainMenu : Control
                 {
                     if (i == 3) GetTree().Quit();
                     else _tab = i + 1;
+                    _saves = null;
                     if (_tab == 1) _seed.Text = RandomSeed();
                 }
             _clicked = false;
@@ -213,21 +215,24 @@ public partial class MainMenu : Control
                     if (Tick(new Vector2(x + 20 * S, y + (180 + 30 * i) * S), _difficulty == i)) _difficulty = i;
                     Text(new Vector2(x + 60 * S, y + (180 + 30 * i) * S), diffs[i].name, false, false, diffs[i].c);
                 }
-                Text(new Vector2(x + 220 * S, y + 180 * S), "(no saving yet)", false, false, new Color(0.6f, 0.6f, 0.6f));
+                string[] rule = { "Save anywhere (F5).", "Save at monitors (F5).", "Saves on quit only;", };
+                Text(new Vector2(x + 200 * S, y + 180 * S + 30 * S * _difficulty), rule[_difficulty], false, false, new Color(0.6f, 0.6f, 0.6f));
+                if (_difficulty == 2) Text(new Vector2(x + 200 * S, y + 270 * S), "death deletes it.", false, false, new Color(0.6f, 0.6f, 0.6f));
                 if (Button(new Rect2(x + 420 * S, y + h + 20 * S, 160 * S, 70 * S), "START", false))
                 {
                     GameSettings.LaunchName = _name.Text == "" ? "untitled" : _name.Text;
                     GameSettings.LaunchSeed = _seed.Text;
                     GameSettings.LaunchDifficulty = _difficulty;
                     GameSettings.Launch = true;
+                    GameSettings.LaunchLoad = "";
+                    GameRoot.LastSeed = null;
                     GameSettings.Save();
                     GetTree().ReloadCurrentScene();
                 }
                 break;
             }
             case 2:
-                Frame(new Rect2(x, y, w, 300 * S));
-                Text(new Vector2(x + w / 2, y + 150 * S), "No saved games.", false, true);
+                LoadTab(x, y, w);
                 break;
             default:
             {
@@ -246,6 +251,51 @@ public partial class MainMenu : Control
             }
         }
         _clicked = false;
+    }
+
+    List<(string path, SaveData data)>? _saves;
+    int _loadPage;
+
+    /// <summary>LOAD GAME: the saves, newest first, five to a page, each with LOAD and DELETE.</summary>
+    void LoadTab(float x, float y, float w)
+    {
+        _saves ??= SaveData.List();
+        float h = 430 * S;
+        Frame(new Rect2(x, y, w, h));
+        if (_saves.Count == 0) { Text(new Vector2(x + w / 2, y + h / 2), "No saved games.", false, true); return; }
+        string[] diff = { "Safe", "Euclid", "Keter" };
+        int pages = (_saves.Count + 4) / 5;
+        _loadPage = Mathf.Clamp(_loadPage, 0, pages - 1);
+        for (int i = 0; i < 5; i++)
+        {
+            int k = _loadPage * 5 + i;
+            if (k >= _saves.Count) break;
+            var (path, sd) = _saves[k];
+            float ry = y + (20 + 80 * i) * S;
+            Frame(new Rect2(x + 20 * S, ry, w - 40 * S, 70 * S));
+            Text(new Vector2(x + 30 * S, ry + 6 * S), sd.Name);
+            Text(new Vector2(x + 30 * S, ry + 36 * S), $"{sd.Date}  {diff[Mathf.Clamp(sd.Difficulty, 0, 2)]}  seed {sd.Seed}", false, false, new Color(0.7f, 0.7f, 0.7f));
+            if (Button(new Rect2(x + w - 240 * S, ry + 6 * S, 100 * S, 28 * S), "LOAD", false))
+            {
+                GameSettings.LaunchLoad = path;
+                GameSettings.Launch = true;
+                GameRoot.LastSeed = null;
+                GetTree().ReloadCurrentScene();
+                return;
+            }
+            if (Button(new Rect2(x + w - 130 * S, ry + 6 * S, 100 * S, 28 * S), "DELETE", false))
+            {
+                DirAccess.RemoveAbsolute(path);
+                _saves = null;
+                return;
+            }
+        }
+        if (pages > 1)
+        {
+            if (_loadPage > 0 && Button(new Rect2(x, y + h + 20 * S, 60 * S, 50 * S), "<", false)) _loadPage--;
+            Text(new Vector2(x + w / 2, y + h + 45 * S), $"Page {_loadPage + 1}/{pages}", false, true);
+            if (_loadPage < pages - 1 && Button(new Rect2(x + w - 60 * S, y + h + 20 * S, 60 * S, 50 * S), ">", false)) _loadPage++;
+        }
     }
 
     static void Place(Control c, Rect2 r) { c.Position = r.Position; c.Size = r.Size; }

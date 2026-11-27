@@ -115,7 +115,10 @@ public partial class EventSystem : Node3D
             var e = _events[i];
             if (surface && e.Name is not ("exit1" or "gatea")) continue;
             long t0 = Profile ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-            bool remove = e.Name switch
+            bool remove;
+            try
+            {
+            remove = e.Name switch
             {
                 "lockroom173" => Lockroom173(e),
                 "room2doors173" => Room2Doors173(e),
@@ -192,6 +195,14 @@ public partial class EventSystem : Node3D
                 "room3storage" => Room3Storage(e),
                 _ => false,
             };
+            }
+            catch (System.Exception ex) when (Loaded)
+            {
+                // loaded mid-event without the C# side it built (NPCs, props): start it over, as CB's resets do
+                GD.PushWarning($"event {e} restarted after load: {ex.GetType().Name} {ex.Message}");
+                e.State = e.State2 = e.State3 = 0; e.Str = "";
+                remove = false;
+            }
             if (Profile) { ProfileTimes[e.Name] = ProfileTimes.GetValueOrDefault(e.Name) + (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; }
             if (remove) RemoveEvent(e);
         }
