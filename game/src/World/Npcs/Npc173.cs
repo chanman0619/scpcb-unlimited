@@ -130,6 +130,14 @@ public partial class Npc173 : CharacterBody3D
         return GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
     }
 
+    /// <summary>Debug: what blocks 173's line of sight to the player, or "" when clear.</summary>
+    public string SightBlocker()
+    {
+        var q = PhysicsRayQueryParameters3D.Create(GlobalPosition, Player.GlobalPosition, 1 | DoorNode.DoorLayer);
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
+        return hit.Count == 0 ? "" : ((Node)(GodotObject)hit["collider"]).GetPath() + " @" + ((Vector3)hit["position"] / K).ToString("0.00");
+    }
+
     public override void _PhysicsProcess(double delta)
     {
         long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;

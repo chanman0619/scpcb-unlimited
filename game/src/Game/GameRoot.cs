@@ -142,7 +142,7 @@ public partial class GameRoot : Node3D
             Scp173 = new ScpcbD.World.Npcs.Npc173 { Name = "SCP-173", Player = _player, Facility = _facility, ProcessMode = ProcessModeEnum.Pausable };
             AddChild(Scp173);
             Scp173.GlobalPosition = _173near
-                ? spawnPos + new Vector3(-Mathf.Sin(node.Rotation.Y), 0, -Mathf.Cos(node.Rotation.Y)) * 3f + Vector3.Up * 0.7f
+                ? spawnPos + new Vector3(-Mathf.Sin(node.Rotation.Y), 0, -Mathf.Cos(node.Rotation.Y)) * (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--173dist=")) is { } dd ? float.Parse(dd[10..], System.Globalization.CultureInfo.InvariantCulture) * Units.BlitzToMeters : 3f) + Vector3.Up * 0.7f
                 : Units.FromBlitz(0, -30, 0);
         }
 
@@ -779,6 +779,16 @@ public partial class GameRoot : Node3D
                 GD.Print($"state t={_frames}: 714 {_player.Wearing714} 427 {_player.Scp427Using}/{_player.Scp427Timer:0} 1025 [{string.Join(",", _player.Scp1025State.Select(v => v.ToString("0.0")))}] heal {_player.HealTimer:0.0} stamina {_player.Stamina:0} injuries {_player.Injuries:0.00} msg '{Messages.Text}'");
         }
         if (OS.GetCmdlineUserArgs().Contains("--blurtest") && _frames > 60) { Drinks.BlurTimer = 900; _player.YawDeg += 1.5f; if (_frames % 60 == 0) GD.Print($"blur {BlurFx.BlurVolume:0.00} fps {Engine.GetFramesPerSecond()}"); }
+        if (OS.GetCmdlineUserArgs().Contains("--logbodies") && _frames % 100 == 0)
+            foreach (var h in GetParent().FindChildren("*", "", true, false).OfType<ScpcbD.World.Npcs.NpcHuman>())
+                GD.Print($"body t={_frames} {h.Name} {h.Type} frame {h.Frame:0} state {h.State} at {h.B.ToString("0.00")} floor {h.IsOnFloor()} grav {h.Gravity}");
+        if (OS.GetCmdlineUserArgs().Contains("--173blink") && Scp173 != null && _frames > 60)
+        {
+            if (_frames % 150 == 0) _player.BlinkTimer = 0; // press blink
+            var d = Scp173.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters;
+            if (_frames % 5 == 0 && _player.BlinkTimer < 0 && _player.BlinkTimer > -25 || _frames % 15 == 0)
+                GD.Print($"173 t={_frames}: dist {d:0.00} blink {_player.BlinkTimer:0.0} idle {Scp173.Idle} inview {Scp173.ModelInView()} kill {_player.KillTimer:0} sight [{Scp173.SightBlocker()}] hits [{string.Join(" / ", Enumerable.Range(0, Scp173.GetSlideCollisionCount()).Select(i => ((Node)Scp173.GetSlideCollision(i).GetCollider()).GetPath().ToString().Split('/').Last() + " n" + Scp173.GetSlideCollision(i).GetNormal().ToString("0.00") + " @" + (Scp173.GetSlideCollision(i).GetPosition() / Units.BlitzToMeters * new Vector3(1, 1, -1)).ToString("0.00")))}] 173at {Scp173.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} pl {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)}");
+        }
         if (OS.GetCmdlineUserArgs().Contains("--294panel") && _frames == 30) { if (Scp294Ui.Instance is { } u) { u.Tray = Vector3.Zero; u.Show294(); } }
         if (OS.GetCmdlineUserArgs().Contains("--log066") && _frames % 140 == 0 && GetParent().FindChild("SCP-066", true, false) is ScpcbD.World.Npcs.Npc066 n066)
             GD.Print($"066 t={_frames}: state {n066.State} frame {n066.Frame:0} at {n066.B} player {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} doors/lights shake {_player.CameraShake:0.0}");

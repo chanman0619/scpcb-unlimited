@@ -36,6 +36,14 @@ public partial class EventSystem : Node3D
         return n;
     }
 
+    /// <summary>Set a human straight down onto the floor below it (what CB's gravity does once the player is near).</summary>
+    void SnapToFloor(NpcHuman h)
+    {
+        var b = h.B;
+        var down = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(Units.FromBlitz(b.X, b.Y, b.Z), Units.FromBlitz(b.X, b.Y - 4, b.Z), 1));
+        if (down.Count > 0) h.PlaceAt(b with { Y = ((Vector3)down["position"]).Y / K + (h.Type == NpcHuman.Kind.Guard ? 0.2f : 0.32f) });
+    }
+
     Vector3 Obj(EventInstance e, int i) { var o = e.Room.Objects[i]; return new Vector3(o.X, o.Y, o.Z); }
 
     Npc096 Spawn096(Vector3 b)
@@ -653,6 +661,8 @@ public partial class EventSystem : Node3D
             n[2] = SpawnHuman(NpcHuman.Kind.Guard, new Vector3(r.X, 0.5f, r.Z + 528 * RS));
             n[2]!.State = 7;
             n[2]!.Yaw = YawTo(n[2]!.B, n[1]!.B);
+            // CB lets these fall from 0.5 once the player is within 10.5 units; from the office they'd hover
+            SnapToFloor(n[1]!); SnapToFloor(n[2]!);
             // No intro: the bodies in the SCP-173 chamber (a guard and two Class-D), shifted into the chamber.
             if (n[0] == null)
             {
@@ -664,6 +674,7 @@ public partial class EventSystem : Node3D
             {
                 var bb = body.B;
                 body.PlaceAt(new Vector3(shift.X + (bb.X - r.X), shift.Y + bb.Y + 0.4f, shift.Z + (bb.Z - r.Z)));
+                SnapToFloor(body); // CB drops them from there onto the floor
                 body.Gravity = false;
             }
             }
