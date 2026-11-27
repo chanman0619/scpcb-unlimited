@@ -989,18 +989,17 @@ public partial class EventSystem : Node3D
             }
             if (e.State3 == 1 || e.State3 == 2)
             {
-                if (p.Y < 5.0f) e.State3 = 0; // the "trick room" (its door scare isn't ported)
+                // the "trick room": opening either door is a scare
+                if (e.State3 == 1 && (Facility.DoorFor(r.RoomDoors[0]) is { OpenState: > 150 } || Facility.DoorFor(r.RoomDoors[1]) is { OpenState: > 150 }))
+                {
+                    Sfx.Play2D(this, @"SFX\Horror\Horror16.ogg");
+                    e.State3 = 2;
+                }
+                if (p.Y < 5.0f) e.State3 = 0;
             }
             else if (p.Y > 6.0f)
             {
-                // The trench (the plane isn't ported): falling back below 8.5 drops you in the exit room.
-                if (Audio != null) Audio.EventMusic = 15;
-                if (p.Y < 8.5f)
-                {
-                    e.State2 = 1;
-                    Player.BlinkTimer = -10;
-                    PutPlayer(o8.X - 400 * RS, -304 * RS, o8.Z);
-                }
+                if (PdTrench(e, p, o8)) return false;
             }
             else
             {
@@ -1016,6 +1015,7 @@ public partial class EventSystem : Node3D
                         Player.Kill("In addition to the decomposed appearance typical of SCP-106's victims, the body exhibits injuries that have not been observed before: massive skull fracture, three broken ribs, fractured shoulder and multiple heavy lacerations.");
                     }
                 }
+                if (PdThrone(e, p, o8)) return false;
                 if (p.Y < -180 * RS)
                 {
                     float temp = new Vector2(p.X - (o8.X + 1024 * RS), p.Z - o8.Z).Length();

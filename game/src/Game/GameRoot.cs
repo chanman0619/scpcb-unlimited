@@ -547,6 +547,9 @@ public partial class GameRoot : Node3D
         }
         if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--914test=")) is { } t914 && (_frames == 20 || _frames % 300 == 0))
             GD.Print($"t={_frames}: {_events.Test914(t914[10..], _frames)}");
+        if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--crouchat=")) is { } ca && _frames == int.Parse(ca[11..])) _player.Crouch = true;
+        if (_pdArea != null && _frames % 100 == 0 && _frames > 20)
+            GD.Print($"pd t={_frames}: room {_facility.PlayerRoom?.Template.Name} at {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} injuries {_player.Injuries:0.00} kill {_player.KillTimer:0}");
         if (_049near && _frames == 10)
         {
             // test: SCP-049 hunting, 4 units ahead
@@ -585,6 +588,8 @@ public partial class GameRoot : Node3D
                 case "throne": ev.State2 = 1; _player.Teleport(Units.FromBlitz(o8.X, 0.2f, o8.Z), 0); break;
                 case "exit": ev.State2 = 1; _player.Teleport(Units.FromBlitz(o8.X - 400 * RS, -304 * RS - 0.3f, o8.Z), 0); break;
                 case "pillar": ev.State2 = 15; _player.Teleport(Units.FromBlitz(o12.X, 0.3f, o12.Z), 0); break;
+                case "eyes": ev.State2 = 1; _player.Teleport(Units.FromBlitz(o8.X, 0.2f, o8.Z - 2848 * RS + 4f), 0); break;
+                case "trench": ev.State2 = 1; _player.Teleport(Units.FromBlitz(o8.X - 1344 * RS, 2944 * RS - 0.3f, o8.Z - 1184 * RS), 0); break;
             }
         }
         if (_pdTest == 2 && _frames > 30 && _frames % 120 == 0 && _player.KillTimer >= 0)

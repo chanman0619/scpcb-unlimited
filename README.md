@@ -71,7 +71,8 @@ The game finds the original data via `--data=<dir>`, the `SCPCB_DATA` env var, o
   (UpdateMTFUnit, all ten states; UpdateMTF arrival and intercom announcements), Class-D/clerk/guard (shooting, bleeding), waypoint
   pathfinding, skeletal animation for .b3d models. Levers (UpdateLever), rmesh trigger boxes.
 - Events: alarm (start room), lockroom173, room2doors173, testroom173, room2offices3,
-  room2tesla, pocketdimension (core), lockroom096, 096spawn, room2servers (+ lever puzzle),
+  room2tesla, pocketdimension (main room, pillar room, throne with SCP-106's eyes, the trench and its
+  sweeping shape, the trick room, exits), lockroom096, 096spawn, room2servers (+ lever puzzle),
   room1archive, room2trick, 682roar, room3door, room2poffices2, room2pit, room2pit106,
   room2closets, room2elevator(2), room3tunnel, toiletguard, buttghost, checkpoint (zone stingers,
   SCP-1048 cameo, lockdown monitors and locks tied to 008/room2sl), 008 (lid, window scare),
