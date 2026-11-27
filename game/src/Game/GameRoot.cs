@@ -484,7 +484,7 @@ public partial class GameRoot : Node3D
             {
                 float ra = Mathf.DegToRad(nr.Angle);
                 // Blitz yaw turns +z toward -x
-                at = new Vector3(o.X + ov.dx * Mathf.Cos(ra) - ov.dz * Mathf.Sin(ra), nr.Y + 0.05f, o.Z + ov.dx * Mathf.Sin(ra) + ov.dz * Mathf.Cos(ra));
+                at = new Vector3(o.X + ov.dx * Mathf.Cos(ra) - ov.dz * Mathf.Sin(ra), o.Y < nr.Y - 2 ? o.Y + 0.05f : nr.Y + 0.05f, o.Z + ov.dx * Mathf.Sin(ra) + ov.dz * Mathf.Cos(ra));
                 _player.SetPitch(Mathf.Atan2(o.Y - (at.Y + 0.6f), new Vector2(o.X - at.X, o.Z - at.Z).Length()));
             }
             _player.Teleport(Units.FromBlitz(at.X, at.Y, at.Z), Mathf.Atan2(-(o.X - at.X), o.Z - at.Z));
@@ -509,6 +509,8 @@ public partial class GameRoot : Node3D
         }
         if (_mtfNear && _frames % 50 == 0)
             foreach (var m in ScpcbD.World.Npcs.NpcMtf.All) GD.Print($"mtf t={_frames}: {(m.Leader == null ? "lead" : "unit")} state {m.State} reload {m.Reload:0} dist {m.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.0} injuries {_player.Injuries:0.00} kill {_player.KillTimer:0}");
+        if (OS.GetCmdlineUserArgs().Contains("--log939") && _frames % 100 == 0)
+            foreach (var c in GetChildren()) if (c is ScpcbD.World.Npcs.Npc939 n9) GD.Print($"939 t={_frames}: {n9.Name} state {n9.State} wp {n9.State2} frame {n9.Frame:0} dist {n9.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.0} y {n9.B.Y:0.0}");
         if (_049near && _frames == 10)
         {
             // test: SCP-049 hunting, 4 units ahead

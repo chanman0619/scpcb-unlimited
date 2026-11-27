@@ -127,7 +127,7 @@ public partial class EventSystem : Node3D
                 "008" => Scp008(e),
                 "room049" => Room049(e),
                 "room2nuke" => Room2Nuke(e),
-                "room3storage" => Room3StorageElevators(e),
+                "room3storage" => Room3Storage(e),
                 _ => false,
             };
             if (remove) RemoveEvent(e);

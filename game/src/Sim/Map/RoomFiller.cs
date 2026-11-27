@@ -481,6 +481,17 @@ public sealed class RoomFiller
                     Obj(7, x + 3760 * RS, -5550 * RS, z + 2048 * RS);
                     Obj(8, x + 4848 * RS, -5550 * RS, z + 112 * RS);
                     Obj(9, x + 592 * RS, -5550 * RS, z + 6352 * RS);
+                    Obj(10, x + 2928 * RS, -5550 * RS, z + 6352 * RS);
+                    Obj(11, x + 2928 * RS, -5550 * RS, z + 5200 * RS);
+                    Obj(12, x + 592 * RS, -5550 * RS, z + 5200 * RS);
+                    Obj(13, x + 1136 * RS, -5550 * RS, z + 2944 * RS);
+                    Obj(14, x + 1104 * RS, -5550 * RS, z + 1184 * RS);
+                    Obj(15, x - 464 * RS, -5550 * RS, z + 1216 * RS);
+                    Obj(16, x - 432 * RS, -5550 * RS, z + 2976 * RS);
+                    // levers 20/21 and 22/23 open the storage door (RoomDoors[4])
+                    Obj(20, x + 3101 * RS, y - 5461 * RS, z + 6568 * RS); Obj(21, x + 3101 * RS, y - 5461 * RS, z + 6568 * RS);
+                    Obj(22, x + 1209 * RS, y - 5461 * RS, z + 3164 * RS); Obj(23, x + 1209 * RS, y - 5461 * RS, z + 3164 * RS);
+                    r.LeverSpecs.Add((21, -10, -180)); r.LeverSpecs.Add((23, -10, -180));
                     r.RoomDoors[0] = d = Door(r.Zone, x, 0, z + 448 * RS, 0, true, 3);
                     d.AutoClose = false; d.Open = true;
                     BtnPos(d, 1, x - 160 * RS, 0.7f, z + 480 * RS);

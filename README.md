@@ -43,7 +43,7 @@ spot), `--topdown`, `--items`, `--give=key3,nav:S-NAV 310 Navigator`, `--no173`,
 Test hooks used for scripted screenshots: `--screenshot=<png> --shotframe=<n>`, `--usedoor`,
 `--openinv`, `--hold=<slot>`, `--dblclick=<slot>`, `--dragout=<slot>`, `--look=<deg>`, `--pick`,
 `--goto-item=<name>`, `--goto-door=<n>`, `--keypad[=code|right]`, `--173near`, `--blinkat=<n>`,
-`--log173`, `--tesla`, `--infect=<0..100>`, `--radiochn=<1..5>`, `--ride=<door>:<obj>`, `--049near [--zombie]`, `--mtfnear`, `--obj-view=<n>:<dx>:<dz>`, `--logprops`, `--wear=gas|nv`, `--106now`, `--waypoints`, `--096near`, `--intro173[=trigger]`.
+`--log173`, `--tesla`, `--infect=<0..100>`, `--radiochn=<1..5>`, `--ride=<door>:<obj>`, `--049near [--zombie]`, `--mtfnear`, `--log939`, `--obj-view=<n>:<dx>:<dz>`, `--logprops`, `--wear=gas|nv`, `--106now`, `--waypoints`, `--096near`, `--intro173[=trigger]`.
 
 ```powershell
 # room / model viewer (PgUp/PgDn cycle rooms; --model shows one model, --frame=N poses it)
@@ -67,7 +67,7 @@ The game finds the original data via `--data=<dir>`, the `SCPCB_DATA` env var, o
   keypad screen, timers, links, auto-close), items (131 templates, pickup, inventory, wearables,
   first aid, eyedrops, SCP-500, S-NAV, radio with all five channels and the code channel,
   battery swaps), player (movement, stamina, blinking, death, fall).
-- NPCs: SCP-173 (incl. MTF boxing), SCP-106, SCP-096, SCP-049, SCP-049-2, Nine-Tailed Fox squads
+- NPCs: SCP-173 (incl. MTF boxing), SCP-106, SCP-096, SCP-049, SCP-049-2, SCP-939, Nine-Tailed Fox squads
   (UpdateMTFUnit, all ten states; UpdateMTF arrival and intercom announcements), Class-D/clerk/guard (shooting, bleeding), waypoint
   pathfinding, skeletal animation for .b3d models. Levers (UpdateLever), rmesh trigger boxes.
 - Events: alarm (start room), lockroom173, room2doors173, testroom173, room2offices3,
@@ -76,7 +76,8 @@ The game finds the original data via `--data=<dir>`, the `SCPCB_DATA` env var, o
   room2closets, room2elevator(2), room3tunnel, toiletguard, buttghost, checkpoint (zone stingers,
   SCP-1048 cameo, lockdown monitors and locks tied to 008/room2sl), 008 (lid, window scare),
   room2fan, room2offices2 (the duck), room049 (blackout, levers, 049 release, the 049-2 ending
-  with its MTF firing squad), room2nuke and room3storage (elevators only). Others are assigned like CB but not ported yet
+  with its MTF firing squad), room2nuke (elevator, levers), room3storage (Storage Area 6: three
+  SCP-939 patrols, door levers, the pit). Others are assigned like CB but not ported yet
   (049, 939, MTF, radio, ...).
 - Elevators (UpdateElevators): rides move the player, NPCs and items between cabins.
 - SCP-008 infection (UpdateInfect): overlay, voices, messages, the observation-room ending; SCP-500 cures it.

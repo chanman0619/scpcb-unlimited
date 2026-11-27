@@ -172,12 +172,67 @@ public partial class EventSystem
         return false;
     }
 
-    /// <summary>room3storage: only the two elevators so far (the SCP-939 part needs NPCtype939).</summary>
-    bool Room3StorageElevators(EventInstance e)
+    readonly Dictionary<EventInstance, Npc939[]> _939s = new();
+
+    /// <summary>room3storage: two elevators down to Storage Area 6, where three SCP-939 patrol
+    /// (pivots 5-7, 10-12, 14-16); two levers open the far door; the pit below is fatal.</summary>
+    bool Room3Storage(EventInstance e)
     {
-        if (PlayerRoom != e.Room) return false;
+        var r = e.Room;
+        _939s.TryGetValue(e, out var n);
+        void Park() { if (n != null) foreach (var x in n) x.State = 66; }
+        if (PlayerRoom != r) { Park(); return false; }
         e.State2 = Elevator(e, e.State2, 0, 1, 0, 1);
         e.State3 = Elevator(e, e.State3, 2, 3, 2, 3);
+        if (PB.Y + 0.3f >= -4600 * RS) { e.State = 0; Park(); return false; }
+
+        if (Audio != null) Audio.EventMusic = 7;
+        if (n == null)
+        {
+            // QuickLoadEvents: three instances
+            n = new Npc939[3];
+            for (int i = 0; i < 3; i++)
+            {
+                n[i] = new Npc939 { Name = $"SCP-939-{(i == 0 ? 53 : i == 1 ? 89 : 96)}", Player = Player, Facility = Facility, Room = r, Voice = i, ProcessMode = ProcessModeEnum.Pausable };
+                GetParent().AddChild(n[i]);
+            }
+            _939s[e] = n;
+        }
+        if (e.State == 0)
+        {
+            (int obj, int s2, int prev)[] spots = { (4, 5, 7), (9, 10, 12), (13, 14, 16) };
+            for (int i = 0; i < 3; i++)
+            {
+                var o = Obj(e, spots[i].obj);
+                n[i].PlaceAt(o + new Vector3(0, 0.2f, 0));
+                n[i].State = 2; n[i].State2 = spots[i].s2; n[i].PrevState = spots[i].prev;
+            }
+            e.State = 1;
+        }
+        var door = Facility.DoorFor(r.RoomDoors[4]);
+        var l0 = Facility.LeverByObj.GetValueOrDefault((r, 21));
+        var l1 = Facility.LeverByObj.GetValueOrDefault((r, 23));
+        if (door != null)
+        {
+            if (!door.Open && ((l0?.On ?? false) || (l1?.On ?? false)))
+            {
+                door.Open = true;
+                Sfx.Play3D(door, "SFX\\Door\\Door2Open1_dist.ogg", 400);
+            }
+            if (l0 != null) l0.Locked = door.Open;
+            if (l1 != null) l1.Locked = door.Open;
+        }
+        n[0].IgnorePlayer = false; n[2].IgnorePlayer = false;
+        switch (Facility.CheckTriggers(r, Player))
+        {
+            case "939-1_fix": n[0].IgnorePlayer = true; break;
+            case "939-3_fix": n[2].IgnorePlayer = true; break;
+        }
+        if (PB.Y + 0.3f < -6400 * RS && Player.KillTimer >= 0 && Player.FallTimer >= 0)
+        {
+            Sfx.Play2D(this, "SFX\\Room\\PocketDimension\\Impact.ogg");
+            Player.Kill("");
+        }
         return false;
     }
 }
