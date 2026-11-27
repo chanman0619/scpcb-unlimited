@@ -52,7 +52,12 @@ public sealed class RoomFiller
         => g.CreateItem(name, temp, x, y, z, r, parented, cr, cg, cb);
 
     /// <summary>CreateDecal: only the argument draws matter here (evaluated left to right).</summary>
-    static void Decal(float type, float x, float y, float z, float pitch, float yaw, float roll) { }
+    void Decal(float type, float x, float y, float z, float pitch, float yaw, float roll)
+    {
+        // a few are made at 0,0,0 and positioned later in CB; those aren't drawn
+        if (x == 0 && z == 0) return;
+        r.Decals.Add(((int)type, new Vector3(x, y, z), pitch, yaw, roll));
+    }
 
     /// <summary>PositionEntity(button, x, y, z, True).</summary>
     static void BtnPos(DoorInstance d, int i, float x, float y, float z) => d.ButtonPos[i] = new Vector3(x, y, z);

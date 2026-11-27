@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using Godot;
 using ScpcbD.Core;
@@ -292,6 +293,9 @@ public partial class EventSystem
                 Init1499Chunks();
                 _1499Sky = LoadSky(@"GFX\map\sky\1499sky");
                 _1499Cull = Solid1499("1499object0_cull.b3d", RS, new Vector3(r.X, r.Y, r.Z), r.Angle, false);
+                // one-sided like Blitz's collisions: the hull lets you walk into the court and keeps you in
+                foreach (var cs in _1499Cull.GetChildren().OfType<CollisionShape3D>())
+                    if (cs.Shape is ConcavePolygonShape3D cp) { var one = (ConcavePolygonShape3D)cp.Duplicate(); one.BackfaceCollision = false; cs.Shape = one; }
                 AddChild(_1499Cull);
                 for (int i = -2; i <= 0; i += 2) CreateChunk(-1, r.X * (i * 2.5f), r.Y, r.Z, true);
                 for (int i = -2; i <= 0; i += 2) CreateChunk(-1, r.X * (i * 2.5f), r.Y, r.Z - 40, true);

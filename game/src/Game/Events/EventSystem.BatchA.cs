@@ -328,6 +328,7 @@ public partial class EventSystem
             return false;
         }
         if (PlayerRoom != e.Room) { e.State2 = 0; return false; }
+        Player.Sinking = false;
         LoopAt(ref _sinkholeLoop, RoomAnchor(e), "SFX\\Room\\Sinkhole.ogg", 4.5f, 1.5f);
         var pl = PB;
         float dist = new Vector2(pl.X - e.Room.X, pl.Z - e.Room.Z).Length();
@@ -336,6 +337,7 @@ public partial class EventSystem
             // the floor gives way into SCP-106's corrosion
             Player.CurrSpeed = Units.CurveValue(0, Player.CurrSpeed, Mathf.Max(dist * 50, 1));
             Player.CrouchState = (2.0f - dist) / 2.0f;
+            Player.Sinking = dist < 0.5f;
             if (dist < 0.5f)
             {
                 if (e.State2 == 0) Sfx.Play2D(this, "SFX\\Room\\SinkholeFall.ogg");
@@ -344,7 +346,7 @@ public partial class EventSystem
                 Player.DropSpeed = 0;
                 e.State2 = Mathf.Min(e.State2 + 1f / 200f, 2.0f);
                 Player.LightBlink = Mathf.Min(e.State2 * 5, 10);
-                if (e.State2 >= 2.0f) { Scp106?.OnCatch?.Invoke(); e.State2 = 0; }
+                if (e.State2 >= 2.0f) { Player.Sinking = false; Scp106?.OnCatch?.Invoke(); e.State2 = 0; }
             }
         }
         return false;

@@ -88,6 +88,9 @@ public partial class EventSystem
 
     void InitZoneProps()
     {
+        foreach (var room in Facility.Layout.Rooms)
+            foreach (var (type, pos, pitch, yaw, roll) in room.Decals)
+                Decals.Spawn(this, type, new Vector3(pos.X, pos.Y, pos.Z), pitch, yaw, roll);
         for (int i = 0; i < 2; i++)
             _monitorScreen[i] = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Colors.Black };
         foreach (var r in Facility.Layout.Rooms)
@@ -134,6 +137,9 @@ public partial class EventSystem
                     break;
                 case "room2gw": case "room2gw_b": case "room3gw":
                     BuildGateway(r);
+                    break;
+                case "start":
+                    BuildStartCamera(r);
                     break;
                 case "173":
                     BuildIntro(r);

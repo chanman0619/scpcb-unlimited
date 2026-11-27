@@ -631,6 +631,7 @@ public partial class GameRoot : Node3D
         {
             if (_frames == 30) { _player.Wearing1499 = 1; ScpcbD.Player.Inventory.Toggle1499?.Invoke(1); }
             if (OS.GetCmdlineUserArgs().Contains("--1499court") && _frames == 60) { _player.YawDeg = -90; }
+            if (OS.GetCmdlineUserArgs().Contains("--1499walk") && _frames > 60) { _player.YawDeg = 90; _player.ForceMove = 1; ScpcbD.World.Npcs.Npc1499.All.ForEach(n => n.QueueFree()); }
             if (_frames % 140 == 0 && _events.Find("dimension1499") is { } e1499)
                 GD.Print($"1499 t={_frames}: room {_facility.PlayerRoom?.Template.Name} state {e1499.State} s3 {e1499.State3:0} npcs {ScpcbD.World.Npcs.Npc1499.All.Count} at {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} injuries {_player.Injuries:0.0} kill {_player.KillTimer:0}");
             if (OS.GetCmdlineUserArgs().Contains("--1499off") && _frames == 600) { _player.Wearing1499 = 0; }
@@ -696,6 +697,25 @@ public partial class GameRoot : Node3D
             ScpcbD.Game.Events.EventSystem.ProfileTimes.Clear();
             GD.Print($"prof nodes t={_frames}: " + string.Join(", ", ScpcbD.Core.Prof.Times.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {kv.Value:0}ms")));
             ScpcbD.Core.Prof.Times.Clear();
+        }
+        if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--walkyaw=")) is { } wy && _frames > 90)
+        {
+            _player.YawDeg = float.Parse(wy[10..], System.Globalization.CultureInfo.InvariantCulture); _player.ForceMove = 1;
+            if (_frames % 70 == 0)
+            {
+                var from = _player.GlobalPosition + new Vector3(0, 0.1f * Units.BlitzToMeters, 0);
+                var fwd = -_player.GlobalBasis.Z; fwd.Y = 0; fwd = fwd.Normalized();
+                var hit = _player.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(from, from + fwd * 0.6f * Units.BlitzToMeters, 1, new Godot.Collections.Array<Rid> { _player.GetRid() }));
+                GD.Print($"walk t={_frames}: at {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} room {_facility.PlayerRoom?.Template.Name} slide {string.Join(" / ", Enumerable.Range(0, _player.GetSlideCollisionCount()).Select(i => ((Node)_player.GetSlideCollision(i).GetCollider()).Name + " n" + _player.GetSlideCollision(i).GetNormal().ToString("0.00") + " at " + (_player.GetSlideCollision(i).GetPosition() / Units.BlitzToMeters * new Vector3(1, 1, -1)).ToString("0.00")))} vel {_player.Velocity.ToString("0.00")} ahead {(hit.Count > 0 ? ((Node)hit["collider"].AsGodotObject()).GetPath() + " " + (hit["position"].AsVector3() / Units.BlitzToMeters * new Vector3(1, 1, -1)) : "-")}");
+            }
+        }
+        if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--peek=")) is { } pk && _frames == 120)
+        {
+            var v = pk[7..].Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            _player.Noclip = true;
+            _player.Teleport(Units.FromBlitz(v[0], v[1], v[2]), Mathf.DegToRad(v[3]));
+            if (v.Length > 4) _player.PitchDeg = v[4];
+            if (v.Length > 5) { _atmo.Camera = null; _atmo.Environment.FogEnabled = false; _player.Camera.Far = 300; }
         }
         if (OS.GetCmdlineUserArgs().Contains("--294panel") && _frames == 30) { if (Scp294Ui.Instance is { } u) { u.Tray = Vector3.Zero; u.Show294(); } }
         if (OS.GetCmdlineUserArgs().Contains("--log066") && _frames % 140 == 0 && GetParent().FindChild("SCP-066", true, false) is ScpcbD.World.Npcs.Npc066 n066)

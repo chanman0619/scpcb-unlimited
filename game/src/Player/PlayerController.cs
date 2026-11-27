@@ -56,6 +56,8 @@ public partial class PlayerController : CharacterBody3D
     public int WearingGasMask, WearingVest, WearingHazmat, WearingNightVision;
     /// <summary>Wearing1499: 0 off, 1 SCP-1499, 2 the refined one (stamina recovers).</summary>
     public int Wearing1499;
+    /// <summary>Set by SCP-106's sinkhole while it pulls you through the floor.</summary>
+    public bool Sinking;
     public float BlinkEffectTimer, StaminaEffectTimer;
     /// <summary>Stamina cap from carried items (finevest in the inventory: 60).</summary>
     public System.Func<float>? StaminaCap;
@@ -277,7 +279,12 @@ public partial class PlayerController : CharacterBody3D
 
         float temp2 = speed * sprint / (1f + CrouchState);
 
-        if (Noclip)
+        if (Sinking)
+        {
+            // a sinkhole moves the collider itself (PositionEntity in CB, no collision against the floor)
+            Velocity = Vector3.Zero; DropSpeed = 0;
+        }
+        else if (Noclip)
         {
             Shake = 0; CurrSpeed = 0; CrouchState = 0; Crouch = false;
             var dir = Camera.GlobalBasis * new Vector3(input.X, 0, input.Y);

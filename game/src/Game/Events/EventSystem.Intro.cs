@@ -54,6 +54,25 @@ public partial class EventSystem
         sc.AddScreen(this, new Vector3(r.X - 2256 * RS, 224 * RS, r.Z - 928 * RS), r.Angle + 90, new Vector2(mb.X, mb.Y) * scale * 0.95f * K, scale);
     }
 
+    /// <summary>The start room's office: the camera over SCP-173's chamber and its monitor.</summary>
+    void BuildStartCamera(RoomInstance r)
+    {
+        Vector3 At(float x, float y, float z)
+        {
+            var l = MapGenerator.RotY(new System.Numerics.Vector3(x, y, z) * RS, r.Angle);
+            return new Vector3(r.X + l.X, r.Y + l.Y, r.Z + l.Z);
+        }
+        var sc = SecurityCam.Create(At(-336, 352, 48), r.Angle + 270, 20, 45);
+        sc.Player = Player;
+        sc.Close = () => PlayerRoom == r;
+        AddChild(sc);
+        float scale = RS * 4.5f * 0.4f;
+        var probe = ModelBuilder.Instantiate(GamePaths.Resolve(@"GFX\map\monitor.b3d"));
+        var mb = probe != null ? MeshBox(probe) : Vector3.One;
+        probe?.QueueFree();
+        sc.AddScreen(this, At(1456, 608, 352), r.Angle + 90, new Vector2(mb.X, mb.Y) * scale * 0.95f * K, scale);
+    }
+
     void Say(ref AudioStreamPlayer3D? ch, Node3D at, string file, float range = 10)
     {
         if (ch != null && IsInstanceValid(ch)) ch.Stop();
