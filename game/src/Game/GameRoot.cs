@@ -40,7 +40,9 @@ public partial class GameRoot : Node3D
             else if (a == "--pd") _pdTest = 1;
             else if (a == "--pdwalk") _pdTest = 2;
             else if (a == "--096near") _096near = true;
+            else if (a == "--049near") _049near = true;
         else if (a.StartsWith("--intro173")) _intro173 = a.Length > 11 ? a[11..] : "173scene_activated";
+            else if (a.StartsWith("--ride=")) { var p = a[7..].Split(':'); _ride = (int.Parse(p[0]), int.Parse(p[1])); }
             else if (a.StartsWith("--radiochn=")) _radioChn = int.Parse(a[11..]) - 1;
             else if (a.StartsWith("--infect=")) _infect = float.Parse(a[9..], System.Globalization.CultureInfo.InvariantCulture);
             else if (a.StartsWith("--near-obj=")) _nearObj = int.Parse(a[11..]);
@@ -132,7 +134,7 @@ public partial class GameRoot : Node3D
         var audio = new AudioDirector { Name = "Audio", Player = _player, Facility = _facility, Scp106 = Scp106, ProcessMode = ProcessModeEnum.Pausable };
         AddChild(audio);
 
-        _events = new ScpcbD.Game.Events.EventSystem { Name = "Events", Facility = _facility, Player = _player, Scp173 = Scp173, Scp106 = Scp106, Audio = audio, Interaction = _interaction, ProcessMode = ProcessModeEnum.Pausable };
+        _events = new ScpcbD.Game.Events.EventSystem { Name = "Events", Facility = _facility, Player = _player, Scp173 = Scp173, Scp106 = Scp106, Audio = audio, Interaction = _interaction, Inventory = _inventory, ProcessMode = ProcessModeEnum.Pausable };
         AddChild(_events);
         if (_give != null) GiveItems(_give);
         foreach (var s in _inventory.Slots) if (s?.Data.TempName == "nav") s.Data.State = 100; // test: charged S-NAVs
@@ -290,6 +292,9 @@ public partial class GameRoot : Node3D
     }
     float _look, _infect;
     int _radioChn;
+    bool _049near;
+    /// <summary>--ride=door:obj: stand in the spawn room's elevator cabin Objects[obj] and close RoomDoors[door].</summary>
+    (int door, int obj)? _ride;
     /// <summary>--obj-view=n:dx:dz: stand at Objects[n] + (dx, dz) in room-local Blitz units, on the floor, facing it.</summary>
     (float dx, float dz)? _objView;
     int _hold = -1, _dblSlot = -1;
@@ -485,6 +490,21 @@ public partial class GameRoot : Node3D
         }
         if (_intro173 != null) IntroHook();
         if (_infect > 0 && _frames == 5) _player.Infect = _infect;
+        if (_049near && _frames == 10)
+        {
+            // test: SCP-049 hunting, 4 units ahead
+            var at = _player.GlobalPosition + -_player.GlobalBasis.Z.Normalized() * 4f * Units.BlitzToMeters;
+            var n = _events.Spawn049Public(new Vector3(at.X, at.Y, -at.Z) / Units.BlitzToMeters + new Vector3(0, 0.5f, 0));
+            n.State = 2; n.Yaw = Mathf.RadToDeg(_player.Rotation.Y) + 180;
+            if (OS.GetCmdlineUserArgs().Contains("--zombie")) { n.Idle = 70 * 60; var z = _events.SpawnZombiePublic(new Vector3(at.X, at.Y, -at.Z) / Units.BlitzToMeters + new Vector3(0, 0.5f, 0)); z.State = 2; z.Yaw = n.Yaw; }
+        }
+        if (_049near && _frames % 50 == 0 && _events.Scp049 is { } s49) GD.Print($"049 t={_frames}: state {s49.State} frame {s49.Frame:0} dist {s49.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.0} path {s49.PathStatus} kill {_player.KillTimer:0}");
+        if (_ride is { } rd && _facility.PlayerRoom is { } rr)
+        {
+            if (_frames == 10 && rr.Objects.TryGetValue(rd.obj, out var co)) _player.Teleport(Units.FromBlitz(co.X, co.Y - 0.9f, co.Z), _player.Rotation.Y);
+            if (_frames == 40) _facility.DoorFor(rr.RoomDoors[rd.door])?.Use(null, false);
+            if (_frames % 100 == 0) GD.Print($"ride t={_frames}: y={_player.GlobalPosition.Y / Units.BlitzToMeters:0.00} room {_facility.PlayerRoom?.Template.Name}");
+        }
         if (_infect > 0 && _frames % 100 == 0) GD.Print($"infect t={_frames}: {_player.Infect:0.00} room {_facility.PlayerRoom?.Template.Name} kill {_player.KillTimer:0}");
         if (_frames % 200 == 0 && _events.Scp096 != null && (_096near || _facility.PlayerRoom?.Template.Name == "room2servers")) GD.Print($"096 t={_frames}: state {_events.Scp096.State} frame {_events.Scp096.Frame:0} dist {_events.Scp096.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.0} killTimer {_player.KillTimer:0}");
         if (_096near && _frames == 10)

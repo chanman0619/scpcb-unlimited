@@ -59,7 +59,7 @@ public partial class EventSystem : Node3D
     const float RS = 8f / 2048f, K = Units.BlitzToMeters;
 
     public static bool DebugTesla = OS.GetCmdlineUserArgs().Contains("--tesla");
-    public static readonly HashSet<string> Ported = new() { "lockroom173", "room2doors173", "testroom173", "room2offices3", "room2tesla", "pocketdimension", "lockroom096", "096spawn", "room1archive", "room2trick", "682roar", "room3door", "room2poffices2", "room2pit", "room2pit106", "room2closets", "room2elevator", "room2elevator2", "room3tunnel", "toiletguard", "buttghost", "room2servers", "alarm", "checkpoint", "room2fan", "room2offices2", "008" };
+    public static readonly HashSet<string> Ported = new() { "lockroom173", "room2doors173", "testroom173", "room2offices3", "room2tesla", "pocketdimension", "lockroom096", "096spawn", "room1archive", "room2trick", "682roar", "room3door", "room2poffices2", "room2pit", "room2pit106", "room2closets", "room2elevator", "room2elevator2", "room3tunnel", "toiletguard", "buttghost", "room2servers", "alarm", "checkpoint", "room2fan", "room2offices2", "008", "room049", "room2nuke", "room3storage" };
 
     public override void _Ready()
     {
@@ -86,6 +86,7 @@ public partial class EventSystem : Node3D
         PlayerRoom = Facility.PlayerRoom;
         if (Audio != null) Audio.EventMusic = -1;
         if (Interaction != null) Interaction.EventHand = null;
+        DoorNode.PlayerInRoom2Elevator = PlayerRoom?.Template.Name == "room2elevator";
         if (PlayerRoom != null)
         {
             int gx = (int)Mathf.Floor(PlayerRoom.X / 8f), gz = (int)Mathf.Floor(PlayerRoom.Z / 8f);
@@ -123,12 +124,16 @@ public partial class EventSystem : Node3D
                 "room2fan" => Room2Fan(e),
                 "room2offices2" => Room2Offices2(e),
                 "008" => Scp008(e),
+                "room049" => Room049(e),
+                "room2nuke" => Room2Nuke(e),
+                "room3storage" => Room3StorageElevators(e),
                 _ => false,
             };
             if (remove) RemoveEvent(e);
         }
         TimeCheckpointMonitors();
         UpdateInfect();
+        if (Interaction != null) Interaction.PressedDoor = null;
     }
 
     void RemoveEvent(EventInstance e)

@@ -358,6 +358,12 @@ public sealed class RoomFiller
                 break;
 
             case "room2nuke":
+                // levers 0/1 and 2/3 (warhead), elevator cabins 4/5, dead Class-D 6
+                for (int n = 0; n <= 1; n++) { Obj(n * 2, x - 975 * RS, y + 1712 * RS, z - (502 - 132 * n) * RS); Obj(n * 2 + 1, x - 975 * RS, y + 1712 * RS, z - (502 - 132 * n) * RS); }
+                r.LeverSpecs.Add((1, 10, -90)); r.LeverSpecs.Add((3, 10, -90));
+                Obj(4, x + 1496 * RS, 240 * RS, z);
+                Obj(5, x + 984 * RS, 1744 * RS, z);
+                Obj(6, x + 1110 * RS, y + 36 * RS, z - 208 * RS);
                 d = Door(r.Zone, x + 576 * RS, 0, z + 152 * RS, 90, false, 0, 5);
                 d.AutoClose = false; d.Open = false; d.HasObj2 = false;
                 BtnPos(d, 0, x + 602 * RS, d.ButtonPos[0].Y, z + 20 * RS);
@@ -465,6 +471,16 @@ public sealed class RoomFiller
 
             case "room3storage":
                 {
+                    Obj(0, x, 240 * RS, z + 752 * RS);
+                    Obj(1, x + 5840 * RS, -5392 * RS, z + 1360 * RS);
+                    Obj(2, x + 608 * RS, 240 * RS, z - 624 * RS);
+                    Obj(3, x - 456 * RS, -5392 * RS, z - 1136 * RS);
+                    Obj(4, x + 2128 * RS, -5550 * RS, z + 2048 * RS);
+                    Obj(5, x + 2128 * RS, -5550 * RS, z - 1136 * RS);
+                    Obj(6, x + 3824 * RS, -5550 * RS, z - 1168 * RS);
+                    Obj(7, x + 3760 * RS, -5550 * RS, z + 2048 * RS);
+                    Obj(8, x + 4848 * RS, -5550 * RS, z + 112 * RS);
+                    Obj(9, x + 592 * RS, -5550 * RS, z + 6352 * RS);
                     r.RoomDoors[0] = d = Door(r.Zone, x, 0, z + 448 * RS, 0, true, 3);
                     d.AutoClose = false; d.Open = true;
                     BtnPos(d, 1, x - 160 * RS, 0.7f, z + 480 * RS);
@@ -505,6 +521,19 @@ public sealed class RoomFiller
                 }
 
             case "room049":
+                Obj(0, x + 640 * RS, 240 * RS, z + 656 * RS);      // upper elevator 1
+                Obj(1, x + 3211 * RS, -3280 * RS, z + 1824 * RS);  // lower elevator 1
+                Obj(2, x - 672 * RS, 240 * RS, z - 93 * RS);       // upper elevator 2
+                Obj(3, x - 2766 * RS, -3280 * RS, z - 1277 * RS);  // lower elevator 2
+                Obj(4, x + 528 * RS, -3440 * RS, z + 96 * RS);     // zombie 1
+                Obj(5, x + 64 * RS, -3440 * RS, z - 1000 * RS);    // zombie 2
+                // levers: 6/7 power feed, 8/9 generator
+                Obj(6, x + 852 * RS, y - 3374 * RS, z - 854 * RS); Obj(7, x + 852 * RS, y - 3374 * RS, z - 854 * RS);
+                Obj(8, x - 834 * RS, y - 3400 * RS, z + 1093 * RS); Obj(9, x - 834 * RS, y - 3400 * RS, z + 1093 * RS);
+                r.LeverSpecs.Add((7, 81, 90)); r.LeverSpecs.Add((9, -11, 0));
+                Obj(10, x - 832 * RS, y - 3484 * RS, z + 1572 * RS); // fuel pump sound
+                Obj(11, x + 2642 * RS, y - 3516 * RS, z + 1822 * RS); // map document spots
+                Obj(12, x - 2666 * RS, y - 3516 * RS, z - 1792 * RS);
                 r.RoomDoors[0] = d = Door(r.Zone, x + 330 * RS, 0, z + 656 * RS, 90, true, 3);
                 d.AutoClose = false; d.Open = true;
                 BtnPos(d, 1, x + 288 * RS, 0.7f, z + 512 * RS);

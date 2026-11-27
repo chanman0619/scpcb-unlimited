@@ -27,6 +27,10 @@ public partial class DoorNode : Node3D
     public int FastOpen;
     public bool Locked;
     public bool AutoClose;
+    /// <summary>IsElevatorDoor (set by UpdateElevators): 1 can be called, 2 moving, 3 already here.</summary>
+    public int IsElevatorDoor;
+    /// <summary>PlayerRoom is a room2elevator (CB checks PlayerRoom, not the door's room).</summary>
+    public static bool PlayerInRoom2Elevator;
     /// <summary>Ticks a door stays open before closing itself (0 = never); timerstate counts it down.</summary>
     public float Timer, TimerState;
     public DoorNode? LinkedDoor;
@@ -258,8 +262,22 @@ public partial class DoorNode : Node3D
         {
             if (showMsg)
             {
-                Sfx.Play2D(this, "SFX\\Interact\\Button2.ogg");
-                Messages.Show(Open ? "You pushed the button but nothing happened." : "The door appears to be locked.", 70 * 5);
+                if (IsElevatorDoor <= 0)
+                {
+                    Sfx.Play2D(this, "SFX\\Interact\\Button2.ogg");
+                    if (PlayerInRoom2Elevator) Messages.Show("The elevator appears to be broken.", 70 * 5);
+                    else Messages.Show(Open ? "You pushed the button but nothing happened." : "The door appears to be locked.", 70 * 5);
+                }
+                else if (IsElevatorDoor == 1) Messages.Show("You called the elevator.", 70 * 5);
+                else if (IsElevatorDoor == 3) Messages.Show("The elevator is already on this floor.", 70 * 5);
+                else if (Messages.Text != "You called the elevator." && (Messages.Text == "You already called the elevator." || Messages.Timer < 70 * 3))
+                    Messages.Show(Sfx.Rand(1, 10) switch
+                    {
+                        1 => "Stop spamming the button.",
+                        2 => "Pressing it harder does not make the elevator come faster.",
+                        3 => "If you continue pressing this button I will generate a Memory Access Violation.",
+                        _ => "You already called the elevator.",
+                    }, 70 * 7);
             }
             return;
         }

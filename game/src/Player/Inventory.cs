@@ -275,7 +275,7 @@ public partial class Inventory : Node
         Messages.Show(msg, 70 * 5);
     }
 
-    void RemoveItem(ItemNode item)
+    public void RemoveItem(ItemNode item)
     {
         for (int i = 0; i < Slots.Length; i++) if (Slots[i] == item) Slots[i] = null;
         if (SelectedItem == item) SelectedItem = null;

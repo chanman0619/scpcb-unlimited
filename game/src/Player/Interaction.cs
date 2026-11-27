@@ -31,6 +31,8 @@ public partial class Interaction : Node
     public float LastMouseDy { get; private set; }
     /// <summary>DrawHandIcon set by an event this tick: the hand points at this node.</summary>
     public Node3D? EventHand;
+    /// <summary>ClosestButton's door when MouseHit1 pressed it this tick (UpdateElevators reads it); events clear it.</summary>
+    public DoorNode? PressedDoor;
 
     void UpdateLevers()
     {
@@ -111,6 +113,7 @@ public partial class Interaction : Node
             return;
         }
         Sfx.Play3D(door.Buttons[ClosestButtonIndex]!, "SFX\\Interact\\Button.ogg");
+        PressedDoor = door;
         door.Use(Inventory);
     }
 }
