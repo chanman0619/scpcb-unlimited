@@ -89,7 +89,10 @@ The game finds the original data via `--data=<dir>`, the `SCPCB_DATA` env var, o
   is contained or breaks out exactly as in CB), 914 (key and knob, the booths, every Use914 recipe,
   the player refined: killed, cut up, mouse inverted or superhuman), room012 (SCP-012's platform,
   the pull, the 86-second composition, blood texture stages), room205 (SCP-205's lamps: the
-  woman and three shadow figures on the cycle, the camera screen; entering breaks it, fatally). Others are assigned like CB but not ported yet
+  woman and three shadow figures on the cycle, the camera screen; entering breaks it, fatally),
+  and the small events: room3pitduck, room3pit1048 (SCP-1048's drawing), room3servers, room4,
+  tunnel2smoke, tunnel2, tunnel106, 106victim, 106sinkhole, endroom106, room2pipes106, testroom,
+  room4tunnels, room2gw_b, room2scps2, room2shaft. Smoke emitters (World/Smoke.cs). Others are assigned like CB but not ported yet
   (049, 939, MTF, radio, ...).
 - The player and NPCs climb stair steps up to 0.2 units (CB's ellipsoid colliders ride up steps; Godot spheres
   don't), via NpcMotion.Slide.

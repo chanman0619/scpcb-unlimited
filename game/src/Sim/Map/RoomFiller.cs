@@ -321,6 +321,8 @@ public sealed class RoomFiller
                 break;
 
             case "room2shaft":
+                Obj(1, x + 1344 * RS, -752 * RS, z - 384 * RS); // dead guard
+                Obj(2, x + 1181 * RS, y + 180 * RS, z - 512 * RS); // the broken elevator button
                 d = Door(r.Zone, x + 1552 * RS, y, z + 552 * RS, 0, false, 0);
                 BtnPos(d, 0, d.ButtonPos[0].X, d.ButtonPos[0].Y, z + 518 * RS);
                 BtnPos(d, 1, d.ButtonPos[1].X, d.ButtonPos[1].Y, z + 575 * RS);
@@ -653,6 +655,8 @@ public sealed class RoomFiller
                 break;
 
             case "room3servers":
+                Obj(0, x + 736 * RS, -512 * RS, z - 400 * RS); Obj(1, x - 552 * RS, -512 * RS, z - 528 * RS); Obj(2, x + 736 * RS, -512 * RS, z + 272 * RS);
+                Obj(3, x + 928 * RS, -640 * RS, z + 704 * RS); // the duck
                 Item("9V Battery", "bat", x - 132 * RS, y - 368 * RS, z - 648 * RS);
                 if (Rand(2) == 1) Item("9V Battery", "bat", x - 76 * RS, y - 368 * RS, z - 648 * RS);
                 if (Rand(2) == 1) Item("9V Battery", "bat", x - 196 * RS, y - 368 * RS, z - 648 * RS);
@@ -660,11 +664,14 @@ public sealed class RoomFiller
                 break;
 
             case "room3servers2":
+                Obj(0, x - 504 * RS, -512 * RS, z + 271 * RS); Obj(1, x + 628 * RS, -512 * RS, z + 271 * RS); Obj(2, x - 532 * RS, -512 * RS, z - 877 * RS);
                 Item("Document SCP-970", "paper", x + 960 * RS, y - 448 * RS, z + 251 * RS);
                 Item("Gas Mask", "gasmask", x + 954 * RS, y - 504 * RS, z + 235 * RS);
                 break;
 
             case "testroom":
+                for (int xt = 0; xt <= 1; xt++) for (int zt = -1; zt <= 1; zt++) Obj(xt * 3 + zt + 1, x + (-236 + 280 * xt) * RS, -700 * RS, z + 384 * zt * RS); // gas vents
+                Obj(6, x + 754 * RS, y - 1248 * RS, z); // the warning trigger
                 Door(0, x + 720 * RS, 0, z, 0, false, 2, -1);
                 Door(0, x - 624 * RS, -1280 * RS, z, 90, true);
                 Item("Document SCP-682", "paper", x + 656 * RS, y - 1200 * RS, z - 16 * RS);
@@ -1014,10 +1021,27 @@ public sealed class RoomFiller
                 it.Yaw = r.Angle + Rand(245); // RotateEntity(collider, 0, r\angle + Rand(245), 0)
                 break;
 
+            case "room3pit":
+                Obj(0, x + 704 * RS, 112 * RS, z - 416 * RS); // the duck / SCP-1048 spot
+                break;
+
+            case "tunnel2":
+                Obj(0, x, 544 * RS, z + 512 * RS); Obj(1, x, 544 * RS, z - 512 * RS); // smoke vents
+                break;
+
+            case "room2pipes":
+                Obj(0, x + 368 * RS, 0, z); Obj(1, x - 368 * RS, 0, z);
+                Obj(2, x + 224 * RS - 0.005f, 192 * RS, z); Obj(3, x - 224 * RS + 0.005f, 192 * RS, z);
+                break;
+
             case "room2gw":
             case "room2gw_b":
                 if (r.Template.Name == "room2gw_b")
+                {
+                    Obj(2, x - 156.825f * RS, -37.3458f * RS, z + 121.364f * RS); // dead guard
+                    Obj(0, x + 280 * RS, y + 345 * RS, z - 340 * RS);           // steam leak
                     Decal(3, x - 156.825f * RS, -37.3458f * RS, z + 121.364f * RS, 90, Rnd(360), 0);
+                }
                 r.RoomDoors[0] = d = Door(r.Zone, x + 336 * RS, 0, z - 382 * RS, 0, false, 0);
                 BtnPos(d, 0, x + 580.822f * RS, d.ButtonPos[0].Y, z - 606.679f * RS);
                 BtnPos(d, 1, x + 580.822f * RS, d.ButtonPos[1].Y, z - 606.679f * RS);
@@ -1061,6 +1085,7 @@ public sealed class RoomFiller
                 break;
 
             case "room2scps2":
+                Obj(0, x + 576 * RS, y + 160 * RS, z + 632 * RS); // Emily
                 r.RoomDoors[0] = d = Door(r.Zone, x + 288 * RS, y, z + 576 * RS, 90, false, 0, 3);
                 d.Open = false; d.Locked = true;
                 Door(r.Zone, x + 777 * RS, y, z + 671 * RS, 90, false, 0, 4);
