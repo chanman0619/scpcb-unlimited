@@ -148,7 +148,10 @@ public static class ModelBuilder
         for (int b = 0; b < bones.Count; b++)
         {
             var (bn, parent) = bones[b];
-            sk.AddBone(string.IsNullOrEmpty(bn.Name) ? $"bone{b}" : bn.Name);
+            // a few models (the forest trees) repeat node names; Skeleton3D needs them unique
+            string boneName = string.IsNullOrEmpty(bn.Name) ? $"bone{b}" : bn.Name;
+            if (sk.FindBone(boneName) >= 0) boneName += $"#{b}";
+            sk.AddBone(boneName);
             if (parent >= 0) sk.SetBoneParent(b, parent);
             var rest = Conv(bn.Local);
             sk.SetBoneRest(b, rest);
