@@ -71,6 +71,7 @@ public partial class GameRoot : Node3D
         ProcessMode = ProcessModeEnum.Always;
 
         WorldState.Reset();
+        AudioDirector.ForcedMusic = -1;
         _facility = Facility.Generate(seed);
         _facility.ProcessMode = ProcessModeEnum.Pausable;
         AddChild(_facility);
@@ -89,6 +90,7 @@ public partial class GameRoot : Node3D
         AddChild(hud);
         var radio = new Radio { Name = "Radio", Inv = _inventory, Facility = _facility, ProcessMode = ProcessModeEnum.Pausable };
         AddChild(radio);
+        hud.AddChild(new EndingScreen { Name = "Ending", Player = _player, Facility = _facility });
         hud.AddChild(new InventoryUi { Name = "InventoryUi", Inv = _inventory, Facility = _facility, Radio = radio });
         _keypad = new KeypadUi { Name = "KeypadUi", Player = _player, Inv = _inventory };
         hud.AddChild(_keypad);
@@ -136,7 +138,7 @@ public partial class GameRoot : Node3D
         var audio = new AudioDirector { Name = "Audio", Player = _player, Facility = _facility, Scp106 = Scp106, ProcessMode = ProcessModeEnum.Pausable };
         AddChild(audio);
 
-        _events = new ScpcbD.Game.Events.EventSystem { Name = "Events", Facility = _facility, Player = _player, Scp173 = Scp173, Scp106 = Scp106, Audio = audio, Interaction = _interaction, Inventory = _inventory, ProcessMode = ProcessModeEnum.Pausable };
+        _events = new ScpcbD.Game.Events.EventSystem { Name = "Events", Facility = _facility, Player = _player, Scp173 = Scp173, Scp106 = Scp106, Audio = audio, Interaction = _interaction, Inventory = _inventory, Atmosphere = _atmo, ProcessMode = ProcessModeEnum.Pausable };
         AddChild(_events);
         if (_give != null) GiveItems(_give);
         foreach (var s in _inventory.Slots) if (s?.Data.TempName == "nav") s.Data.State = 100; // test: charged S-NAVs
@@ -498,6 +500,7 @@ public partial class GameRoot : Node3D
         if (_infect > 0 && _frames == 5) _player.Infect = _infect;
         if (_frames == 5 && OS.GetCmdlineUserArgs().Contains("--unlockexits")) _events.UnlockExits();
         if (_frames == 5 && OS.GetCmdlineUserArgs().Contains("--remotedoor=off")) DoorNode.RemoteDoorOn = false;
+        if (_frames == 5 && OS.GetCmdlineUserArgs().Contains("--nukeoff") && _events.Find("room2nuke") is { } nk) nk.State = 0;
         if (OS.GetCmdlineUserArgs().Contains("--log079") && _frames % 100 == 0 && _events.Find("room079") is { } e79)
             GD.Print($"079 t={_frames}: state {e79.State:0} state2 {e79.State2} remote {DoorNode.RemoteDoorOn} exit1 {_events.Find("exit1")?.State3} gateA {_events.Find("gateaentrance")?.State3}");
         if (_walkTest is { } wt)
@@ -529,6 +532,11 @@ public partial class GameRoot : Node3D
         if (OS.GetCmdlineUserArgs().Contains("--logcp") && _frames == 100)
             foreach (var cn in new[] { "checkpoint1", "checkpoint2" })
                 if (_facility.FindRoom(cn) is { } cr) GD.Print($"{cn}: door0 locked {_facility.DoorFor(cr.RoomDoors[0])?.Locked} room2sl state3 {_events.Find("room2sl")?.State3}");
+        if (OS.GetCmdlineUserArgs().Contains("--logend") && _frames % 300 == 0 && _events.Find("exit1") is { } exE)
+        {
+            var heli = string.Join(" ", GetChildren().OfType<ScpcbD.World.Npcs.NpcApache>().Select(a => $"[{a.State} y{a.B.Y:0}]"));
+            GD.Print($"end t={_frames}: mtf {string.Join(" ", ScpcbD.World.Npcs.NpcMtf.All.Select(m => $"[{m.State} {m.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.0}]"))} exit1 {exE.State:0} s3 {exE.State3:0} ending '{WorldState.SelectedEnding}' boom {WorldState.ExplosionTimer:0} kill {_player.KillTimer:0} endT {WorldState.EndingTimer:0} heli {heli}");
+        }
         if (_049near && _frames == 10)
         {
             // test: SCP-049 hunting, 4 units ahead

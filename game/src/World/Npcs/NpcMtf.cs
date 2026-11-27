@@ -129,6 +129,8 @@ public partial class NpcMtf : CharacterBody3D
 
     static Vector3 BOf(Node3D n) => new(n.GlobalPosition.X / K, n.GlobalPosition.Y / K, -n.GlobalPosition.Z / K);
 
+    public int FindPathTo(Vector3 target) => FindPath(target);
+
     int FindPath(Vector3 target)
     {
         PathLocation = 0;

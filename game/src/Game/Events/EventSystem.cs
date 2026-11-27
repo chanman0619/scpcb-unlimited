@@ -93,9 +93,13 @@ public partial class EventSystem : Node3D
             int gx = (int)Mathf.Floor(PlayerRoom.X / 8f), gz = (int)Mathf.Floor(PlayerRoom.Z / 8f);
             if (gx >= 0 && gz >= 0 && gx < Facility.MapFound.GetLength(0) && gz < Facility.MapFound.GetLength(1)) Facility.MapFound[gx, gz] = true;
         }
+        // On the surface CB runs UpdateEndings instead of UpdateEvents.
+        string here = PlayerRoom?.Template.Name ?? "";
+        bool surface = here == "gatea" || (here == "exit1" && PB.Y + 0.3f > 1040 * RS);
         for (int i = _events.Count - 1; i >= 0; i--)
         {
             var e = _events[i];
+            if (surface && e.Name is not ("exit1" or "gatea")) continue;
             bool remove = e.Name switch
             {
                 "lockroom173" => Lockroom173(e),
@@ -140,6 +144,7 @@ public partial class EventSystem : Node3D
         TimeCheckpointMonitors();
         UpdateInfect();
         UpdateMtf();
+        UpdateExplosion();
         if (Interaction != null) Interaction.PressedDoor = null;
     }
 

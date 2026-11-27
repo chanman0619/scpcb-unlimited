@@ -148,7 +148,7 @@ public partial class EventSystem
                 else if (PB.DistanceTo(ai) < 2.5f)
                 {
                     e.State = 10001;
-                    _079Voice?.Stop();
+                    if (_079Voice != null && IsInstanceValid(_079Voice)) _079Voice.Stop();
                     _079Voice = Sfx.Play2D(this, "SFX\\SCP\\079\\Refuse.ogg");
                 }
             }
@@ -166,7 +166,7 @@ public partial class EventSystem
         if (e.State2 == 1 && DoorNode.RemoteDoorOn)
         {
             // remote door control back on: SCP-079 opens the gates
-            _079Voice?.Stop();
+            if (_079Voice != null && IsInstanceValid(_079Voice)) _079Voice.Stop();
             _079Voice = Sfx.Play2D(this, "SFX\\SCP\\079\\GateB.ogg");
             e.State2 = 2;
             foreach (var e2 in _events) if (e2.Name is "exit1" or "gateaentrance") e2.State3 = 1;
@@ -201,6 +201,8 @@ public partial class EventSystem
         if (PlayerRoom != e.Room) return false;
         if (GateDoor(e, Facility.DoorFor(e.Room.RoomDoors[4])))
             e.State2 = Elevator(e, e.State2, 0, 1, 8, 9);
+        // UpdateEndings: above ground
+        if (PB.Y + 0.3f > 1040 * RS) return Exit1Surface(e);
         return false;
     }
 

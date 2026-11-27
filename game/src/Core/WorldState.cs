@@ -11,6 +11,11 @@ public static class WorldState
     public static float CoffinDistance = 100;
     /// <summary>MTF_CameraCheckTimer: set once the "camera check" announcement has played.</summary>
     public static float MtfCameraCheckTimer;
+    /// <summary>SelectedEnding ("A1", "A2", "B1", "B2", "B3"; "" while playing) and EndingTimer.</summary>
+    public static string SelectedEnding = "";
+    public static float EndingTimer;
+    /// <summary>ExplosionTimer: the Alpha Warheads going off (ending B2/A1). LightFlash whitens the screen.</summary>
+    public static float ExplosionTimer, LightFlash;
 
-    public static void Reset() { MtfTimer = 0; Contained106 = false; CoffinDistance = 100; MtfCameraCheckTimer = 0; }
+    public static void Reset() { MtfTimer = 0; Contained106 = false; CoffinDistance = 100; MtfCameraCheckTimer = 0; SelectedEnding = ""; EndingTimer = 0; ExplosionTimer = 0; LightFlash = 0; }
 }

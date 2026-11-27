@@ -62,9 +62,26 @@ public partial class CbAtmosphere : WorldEnvironment
         Apply();
     }
 
+    /// <summary>The surface (Gate A/B): fixed fog range and colour, ambient light and camera range,
+    /// and a sky instead of the black clear colour. Null = the facility's LightVolume fog.</summary>
+    public (float near, float far, Color color, Color ambient, float range)? Outdoor;
+    public Sky? OutdoorSky;
+
     void Apply()
     {
         var env = Environment;
+        if (Outdoor is { } o)
+        {
+            env.FogEnabled = _fogEnabled;
+            env.FogDepthBegin = o.near * Units.BlitzToMeters;
+            env.FogDepthEnd = o.far * Units.BlitzToMeters;
+            env.FogLightColor = o.color;
+            env.BackgroundColor = o.color;
+            env.AmbientLightColor = o.ambient;
+            if (OutdoorSky != null) { env.BackgroundMode = Godot.Environment.BGMode.Sky; env.Sky = OutdoorSky; }
+            if (Camera != null) Camera.Far = o.range * Units.BlitzToMeters;
+            return;
+        }
         env.FogEnabled = _fogEnabled;
         env.FogDepthBegin = FogNear * LightVolume * Units.BlitzToMeters;
         env.FogDepthEnd = FogFar * LightVolume * Units.BlitzToMeters;

@@ -471,7 +471,7 @@ public partial class EventSystem
                     p.YawDeg = YawTo(PB, sb);
                     if (temp < 94.7f)
                     {
-                        _infectVoice?.Stop();
+                        if (_infectVoice != null && IsInstanceValid(_infectVoice)) _infectVoice.Stop();
                         _infectVoice = Sfx.Play2D(this, "SFX\\SCP\\008\\KillScientist2.ogg");
                         p.Kill("Subject D-9341 found ingesting Dr. [REDACTED] at Sector [REDACTED]. Subject was immediately terminated by Nine-Tailed Fox and sent for autopsy. "
                             + "SCP-008 infection was confirmed, after which the body was incinerated.");

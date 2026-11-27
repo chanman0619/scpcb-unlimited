@@ -96,7 +96,7 @@ public partial class GameHud : CanvasLayer
         _infectOverlay.Modulate = new Color(1, 1, 1, Mathf.Min(InfectAlpha, 1));
         _nvOverlay.Modulate = Player.WearingNightVision switch { 2 => Color.Color8(0, 100, 255), 3 => Color.Color8(255, 0, 0), _ => Color.Color8(0, 255, 0) };
         // Death menu (CB: MenuOpen once KillTimer < -360): YOU DIED + DeathMSG.
-        _death.Visible = Player.KillTimer < -360;
+        _death.Visible = Player.KillTimer < -360 && WorldState.SelectedEnding == "";
         if (_death.Visible)
         {
             _death.Size = new Vector2(Mathf.Min(600, screen.X - 40), screen.Y);

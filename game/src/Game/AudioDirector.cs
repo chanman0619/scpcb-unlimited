@@ -36,6 +36,8 @@ public partial class AudioDirector : Node3D
     public int ShouldPlay = 0;
     /// <summary>Music an event asks for this tick (CB events set ShouldPlay), or -1.</summary>
     public int EventMusic = -1;
+    /// <summary>Set by the ending screen (Ending, Credits); wins over everything else.</summary>
+    public static int ForcedMusic = -1;
     int _nowPlaying = -1;
     float _currVolume, _musicVolume = 0.5f;
     AudioStreamPlayer _music = null!;
@@ -84,6 +86,7 @@ public partial class AudioDirector : Node3D
         ShouldPlay = Mathf.Min(zone, 2);
         if (Scp106 != null && Scp106.State <= 0 && !Scp106.Idle && room != "gatea") ShouldPlay = Scp106.State > -10 ? 66 : 10;
         if (EventMusic >= 0) ShouldPlay = EventMusic;
+        if (ForcedMusic >= 0) ShouldPlay = ForcedMusic;
         UpdateMusic();
 
         // ---- ambient stingers

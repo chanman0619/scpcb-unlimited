@@ -196,6 +196,21 @@ public sealed class RoomFiller
                 d.AutoClose = false; d.Open = false;
                 Obj(8, x + 720 * RS, 0, z + 1744 * RS);              // lower elevator cabin
                 Obj(9, x - 5424 * RS, 10784 * RS, z - 1068 * RS);   // upper elevator cabin (surface)
+                // Gate B surface (UpdateEndings)
+                Obj(0, x + 4356 * RS, 9767 * RS, z + 2588 * RS);        // terrain origin
+                Obj(3, x - 7680 * RS, 10992 * RS, z - 27048 * RS);      // far point for the helicopter's volume
+                Obj(4, x + 5203.36f * RS, 12128 * RS, z - 1739.19f * RS); // the sniper
+                Obj(5, x + 4363.02f * RS, 10536 * RS, z + 2766.16f * RS); // catwalk (sniper can't hit)
+                Obj(6, x + 5192 * RS, 12192 * RS, z - 1760 * RS);
+                Obj(7, x + 5192 * RS, 12192 * RS, z - 4352 * RS);       // second helicopter / crash point
+                Obj(10, x + 4352 * RS, 10778 * RS, z + 1344 * RS);      // trigger: the 682 battle starts
+                Obj(11, x + 2816 * RS, 11024 * RS, z - 2816 * RS);      // where the helicopters fire at 682
+                Obj(14, x + 3536 * RS, 10256 * RS, z + 5512 * RS);
+                Obj(15, x + 3536 * RS, 10256 * RS, z + 5824 * RS);
+                Obj(16, x + 3856 * RS, 10256 * RS, z + 5512 * RS);
+                Obj(17, x + 3856 * RS, 10256 * RS, z + 5824 * RS);
+                Obj(18, x + 3250 * RS, 9896 * RS, z + 6623 * RS);       // MTF spawn (ending B3)
+                Obj(19, x + 3808 * RS, 12320 * RS, z - 13568 * RS);     // where the helicopters leave to
                 break;
 
             case "roompj":

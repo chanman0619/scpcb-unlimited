@@ -43,7 +43,7 @@ spot), `--topdown`, `--items`, `--give=key3,nav:S-NAV 310 Navigator`, `--no173`,
 Test hooks used for scripted screenshots: `--screenshot=<png> --shotframe=<n>`, `--usedoor`,
 `--openinv`, `--hold=<slot>`, `--dblclick=<slot>`, `--dragout=<slot>`, `--look=<deg>`, `--pick`,
 `--goto-item=<name>`, `--goto-door=<n>`, `--keypad[=code|right]`, `--173near`, `--blinkat=<n>`,
-`--log173`, `--tesla`, `--infect=<0..100>`, `--radiochn=<1..5>`, `--ride=<door>:<obj>`, `--049near [--zombie]`, `--mtfnear`, `--log939`, `--log049`, `--logcp`, `--unlockexits`, `--remotedoor=off`, `--log079`, `--walktest=<x>,<z>,<yaw>[,<feetY>]`, `--obj-view=<n>:<dx>:<dz>[:<feetY>]`, `--obj-view=<n>:<dx>:<dz>`, `--logprops`, `--wear=gas|nv`, `--106now`, `--waypoints`, `--096near`, `--intro173[=trigger]`.
+`--log173`, `--tesla`, `--infect=<0..100>`, `--radiochn=<1..5>`, `--ride=<door>:<obj>`, `--049near [--zombie]`, `--mtfnear`, `--log939`, `--log049`, `--logcp`, `--unlockexits`, `--remotedoor=off`, `--log079`, `--logend`, `--nukeoff`, `--walktest=<x>,<z>,<yaw>[,<feetY>]`, `--obj-view=<n>:<dx>:<dz>[:<feetY>]`, `--obj-view=<n>:<dx>:<dz>`, `--logprops`, `--wear=gas|nv`, `--106now`, `--waypoints`, `--096near`, `--intro173[=trigger]`.
 
 ```powershell
 # room / model viewer (PgUp/PgDn cycle rooms; --model shows one model, --frame=N poses it)
@@ -67,7 +67,7 @@ The game finds the original data via `--data=<dir>`, the `SCPCB_DATA` env var, o
   keypad screen, timers, links, auto-close), items (131 templates, pickup, inventory, wearables,
   first aid, eyedrops, SCP-500, S-NAV, radio with all five channels and the code channel,
   battery swaps), player (movement, stamina, blinking, death, fall).
-- NPCs: SCP-173 (incl. MTF boxing), SCP-106, SCP-096, SCP-049, SCP-049-2, SCP-939, Nine-Tailed Fox squads
+- NPCs: Apache helicopters, SCP-173 (incl. MTF boxing), SCP-106, SCP-096, SCP-049, SCP-049-2, SCP-939, Nine-Tailed Fox squads
   (UpdateMTFUnit, all ten states; UpdateMTF arrival and intercom announcements), Class-D/clerk/guard (shooting, bleeding), waypoint
   pathfinding, skeletal animation for .b3d models. Levers (UpdateLever), rmesh trigger boxes.
 - Events: alarm (start room), lockroom173, room2doors173, testroom173, room2offices3,
@@ -80,8 +80,9 @@ The game finds the original data via `--data=<dir>`, the `SCPCB_DATA` env var, o
   SCP-939 patrols, door levers, the pit), room2sl (monitor wall with the live hallway camera feed, SCP-079's checkpoint lever,
   locked at the start like CB; SCP-049's walk-in once you look at the camera screen), room2ccont (lighting and remote door
   control levers), room079 (SCP-079 talks once remote door control is off and unlocks both gates
-  when it's back on), exit1 and gateaentrance (gate doors, elevators to the surface; the endings
-  themselves aren't ported yet). Others are assigned like CB but not ported yet
+  when it's back on), exit1 and gateaentrance (gate doors, elevators to the surface), Gate B's ending
+  (UpdateEndings: terrain and sky, the circling helicopter and rooftop sniper, the SCP-682 battle,
+  endings B2 and B3, the ending screen). Gate A's ending is next. Others are assigned like CB but not ported yet
   (049, 939, MTF, radio, ...).
 - The player and NPCs climb stair steps up to 0.2 units (CB's ellipsoid colliders ride up steps; Godot spheres
   don't), via NpcMotion.Slide.
