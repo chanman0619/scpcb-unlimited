@@ -575,6 +575,13 @@ public partial class GameRoot : Node3D
         if (OS.GetCmdlineUserArgs().Contains("--log966") && _frames % 140 == 0)
             foreach (var n966 in ScpcbD.World.Npcs.Npc966.All)
                 GD.Print($"966 t={_frames}: state {n966.State} frame {n966.Frame:0} s3 {n966.State3:0} at {n966.B} dist {n966.B.DistanceTo(_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)):0.0} stamina {_player.Stamina:0} injuries {_player.Injuries:0.00} msg '{Messages.Text}'");
+        if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--035lever=")) is { } l035 && _facility.FindRoom("room035") is { } r035)
+        {
+            var parts = l035[11..].Split('@');   // lever key @ frame, e.g. 13@300
+            if (_frames == int.Parse(parts[1]) && _facility.LeverByObj.TryGetValue((r035, int.Parse(parts[0])), out var lv)) lv.Pitch = 80;
+        }
+        if (OS.GetCmdlineUserArgs().Contains("--log035") && _frames % 140 == 0 && _events.Find("room035") is { } e035)
+            GD.Print($"035 t={_frames}: s {e035.State:0.0} s2 {e035.State2:0.00} s3 {e035.State3:0.0} sanity {_player.Sanity:0} injuries {_player.Injuries:0.00} room {_facility.PlayerRoom?.Template.Name}");
         if (OS.GetCmdlineUserArgs().Contains("--294panel") && _frames == 30) { if (Scp294Ui.Instance is { } u) { u.Tray = Vector3.Zero; u.Show294(); } }
         if (OS.GetCmdlineUserArgs().Contains("--log066") && _frames % 140 == 0 && GetParent().FindChild("SCP-066", true, false) is ScpcbD.World.Npcs.Npc066 n066)
             GD.Print($"066 t={_frames}: state {n066.State} frame {n066.Frame:0} at {n066.B} player {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} doors/lights shake {_player.CameraShake:0.0}");

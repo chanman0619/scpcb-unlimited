@@ -101,6 +101,9 @@ public partial class NpcHuman : CharacterBody3D
 
     /// <summary>ChangeNPCTextureID: a Class-D model with another skin (0 Gonzales, 1 corpse,
     /// 2 scientist, 3 scientist 2, 4 janitor, 5 106 victim, 6 Class-D 2, 7 035 victim).</summary>
+    /// <summary>Replaces the model (e.g. SCP-035's host, GFX\NPCs\035.b3d), keeping the frame.</summary>
+    public void SwapModel(string path) => LoadModel(path, null);
+
     public void ChangeTexture(int id) => LoadModel("GFX\\npcs\\classd.b3d", DTextures[id + 1]);
 
     public void SetFrame(float f) { if (Mathf.Abs(Frame - f) < 0.001f) return; Frame = f; _anim?.SetFrame(f); }

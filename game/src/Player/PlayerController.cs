@@ -26,6 +26,9 @@ public partial class PlayerController : CharacterBody3D
 
     // CB player state
     public float Stamina = 100f, StaminaEffect = 1f;
+    /// <summary>CB Sanity: recovers toward 0; below -200 the screen darkens (up to 0.6).</summary>
+    public float Sanity;
+    public bool RestoreSanity = true;
     public float BlinkTimer, BlinkFreq, BlinkEffect = 1f, EyeIrritation;
     public bool Crouch;
     public float CrouchState, CurrSpeed, Shake, DropSpeed, Injuries, Bloodloss;
@@ -307,6 +310,13 @@ public partial class PlayerController : CharacterBody3D
         // ---- blinking (KeyDown keeps the eyes shut)
         if (Playable && Input.IsActionPressed("blink") && BlinkTimer < -10) BlinkTimer = -10;
         UpdateBlink(fps);
+        Sanity = Mathf.Max(-850, Sanity);
+        if (Sanity < 0)
+        {
+            if (RestoreSanity) Sanity = Mathf.Min(Sanity + fps, 0);
+            if (Sanity < -200) DarkA = Mathf.Max(DarkA, Mathf.Min((-Sanity - 200) / 700f, 0.6f));
+        }
+        RestoreSanity = true;
 
         PlayerSoundVolume = Units.CurveValue(0f, PlayerSoundVolume, 5f);
         CameraShake = Mathf.Max(CameraShake - fps / 10f, 0);

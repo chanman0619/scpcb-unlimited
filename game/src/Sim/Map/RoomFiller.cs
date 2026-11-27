@@ -483,6 +483,16 @@ public sealed class RoomFiller
                 r.RoomDoors[3] = d = Door(0, x + 768 * RS, 0, z + 512 * RS, 90, false, 0, 0, "5731");
                 d.AutoClose = false;
                 r.RoomDoors[0]!.LinkedDoor = d2; d2.LinkedDoor = r.RoomDoors[0];
+                // levers (gas valves 1, door release... keyed 1 and 13 since Objects[3] is reused)
+                Obj(1, x + 210 * RS, y + 224 * RS, z - 208 * RS);
+                Obj(13, x + 210 * RS, y + 224 * RS, z - (208 - 76) * RS);
+                r.LeverSpecs.Add((1, -80, -90)); r.LeverSpecs.Add((13, -80, -90));
+                Obj(3, x + 456 * RS, 0.5f, z + 400 * RS);   // in front of the glass
+                Obj(4, x - 576 * RS, 0.5f, z + 640 * RS);   // the host's spot
+                Obj(5, x - 272 * RS, 424 * RS, z + 624 * RS); // gas vents
+                Obj(6, x - 272 * RS, 424 * RS, z + 112 * RS);
+                Obj(7, x - 720 * RS, 0.5f, z + 880 * RS);   // the chamber's corners
+                Obj(8, x + 176 * RS, 0.5f, z - 144 * RS);
                 Item("SCP-035 Addendum", "paper", x + 248 * RS, y + 220 * RS, z + 576 * RS);
                 Item("Radio Transceiver", "radio", x - 544 * RS, 0.5f, z + 704 * RS);
                 Item("SCP-500-01", "scp500", x + 1168 * RS, 224 * RS, z + 576 * RS);
