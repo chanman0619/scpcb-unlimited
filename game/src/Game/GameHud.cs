@@ -126,7 +126,7 @@ public partial class GameHud : CanvasLayer
 
         // Hand icon: offset toward the button by the sine of the yaw/pitch difference (clamped to 90).
         bool gui = !Inventory.InvOpen && !GetTree().Paused; // no hand icons in the inventory or keypad
-        PlaceHand(_hand, gui ? (Interaction.ClosestButton ?? Interaction.Grabbed?.Handle ?? Interaction.ClosestLever?.Handle ?? Interaction.EventHand) : null, screen);
+        PlaceHand(_hand, gui ? (Interaction.ClosestButton ?? Interaction.Grabbed?.Handle ?? Interaction.ClosestLever?.Handle ?? Interaction.EventHand ?? Interaction.ScreenHand) : null, screen);
         PlaceHand(_hand2, gui ? Inventory.ClosestItem : null, screen);
     }
 

@@ -80,6 +80,7 @@ public partial class GameRoot : Node3D
         }
         // Load Game: the save's seed and intro choice regenerate the same map before the state goes on
         if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--loadsave=")) is { } lsv) { GameSettings.Launch = true; GameSettings.LaunchLoad = lsv[11..]; }
+        if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--difficulty=")) is { } dfa) { GameSettings.LaunchDifficulty = int.Parse(dfa[13..]); GameSettings.LaunchName = "difftest"; }
         SaveData? load = GameSettings.Launch && GameSettings.LaunchLoad != "" ? SaveData.Read(GameSettings.LaunchLoad) : null;
         if (load != null) { seed = load.Seed; GameSettings.LaunchName = load.Name; GameSettings.LaunchDifficulty = load.Difficulty; }
         if (seed == "" && GameSettings.Launch && GameSettings.LaunchSeed != "" && LastSeed == null) seed = GameSettings.LaunchSeed;
@@ -116,6 +117,7 @@ public partial class GameRoot : Node3D
         hud.AddChild(new InventoryUi { Name = "InventoryUi", Inv = _inventory, Facility = _facility, Radio = radio });
         hud.AddChild(new Scp294Ui { Name = "Scp294Ui", Player = _player, Facility = _facility });
         hud.AddChild(new BlurFx { Name = "Blur" });
+        hud.AddChild(_screens = new ScreenViewer { Name = "Screens", Player = _player, Interaction = _interaction, Facility = _facility, OnSelect = ScreenSelected });
         hud.AddChild(_pause = new PauseMenu { Name = "PauseMenu", OnQuit = OnQuit });
         hud.MoveChild(hud.GetNode("Blur"), 0);
         _keypad = new KeypadUi { Name = "KeypadUi", Player = _player, Inv = _inventory };
@@ -242,7 +244,7 @@ public partial class GameRoot : Node3D
     public override void _UnhandledInput(InputEvent e)
     {
         if (_inMenu) return;
-        if (e is InputEventKey { Pressed: true, Keycode: Key.Escape, Echo: false } && _pause != null && _player.KillTimer >= 0 && !_inventory.InvOpen && Scp294Ui.Instance?.Open != true)
+        if (e is InputEventKey { Pressed: true, Keycode: Key.Escape, Echo: false } && _pause != null && _screens?.Open != true && _player.KillTimer >= 0 && !_inventory.InvOpen && Scp294Ui.Instance?.Open != true)
         {
             _pause.Toggle();
             GetViewport().SetInputAsHandled();
@@ -789,6 +791,43 @@ public partial class GameRoot : Node3D
                 GD.Print($"state t={_frames}: 714 {_player.Wearing714} 427 {_player.Scp427Using}/{_player.Scp427Timer:0} 1025 [{string.Join(",", _player.Scp1025State.Select(v => v.ToString("0.0")))}] heal {_player.HealTimer:0.0} stamina {_player.Stamina:0} injuries {_player.Injuries:0.00} msg '{Messages.Text}'");
         }
         if (OS.GetCmdlineUserArgs().Contains("--blurtest") && _frames > 60) { Drinks.BlurTimer = 900; _player.YawDeg += 1.5f; if (_frames % 60 == 0) GD.Print($"blur {BlurFx.BlurVolume:0.00} fps {Engine.GetFramesPerSecond()}"); }
+        if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--screentest")) is { } stt && _screens != null)
+        {
+            // stand 0.7 in front of the n-th readable screen (toward its room's centre), look at it, click
+            int nth = stt.Length > 13 ? int.Parse(stt[13..]) : 0;
+            if (_frames == 60)
+            {
+                var all = _facility.RoomNodes.SelectMany(kv => kv.Value.GetNodeOrNull("Entities")?.GetChildren().OfType<Marker3D>()
+                    .Where(m => (string)m.GetMeta("kind", "") == "screen" && (string)m.GetMeta("path", "") != "" && m.Position != Vector3.Zero)
+                    .Select(m => (kv.Key, m)) ?? Enumerable.Empty<(ScpcbD.Sim.Map.RoomInstance, Marker3D)>()).ToList();
+                GD.Print($"screens: {all.Count}: " + string.Join(", ", all.Select(x => $"{x.Item1.Template.Name}:{x.m.GetMeta("path")}")));
+                var (room, mk) = all[nth % all.Count];
+                var at = mk.GlobalPosition;
+                var c = _facility.RoomNodes[room].GlobalPosition;
+                var dir = new Vector3(c.X - at.X, 0, c.Z - at.Z).Normalized();
+                // the first of eight directions with a clear line from the screen
+                for (int k = 0; k < 8; k++)
+                {
+                    var tryDir = new Vector3(Mathf.Cos(k * Mathf.Pi / 4), 0, Mathf.Sin(k * Mathf.Pi / 4));
+                    var tp = at + tryDir * 0.7f * Units.BlitzToMeters;
+                    if (GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(at, tp, 1)).Count == 0) { dir = tryDir; break; }
+                }
+                var stand = at + dir * 0.7f * Units.BlitzToMeters;
+                var down = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(stand, stand + Vector3.Down * 3 * Units.BlitzToMeters, 1));
+                if (down.Count > 0) stand.Y = ((Vector3)down["position"]).Y;
+                _player.Teleport(stand, Mathf.Atan2(dir.X, dir.Z));
+                _facility.PlayerRoom = room;
+            }
+            if (_frames == 75)
+            {
+                var cam = _player.Camera.GlobalPosition;
+                var target = _facility.RoomNodes.SelectMany(kv => kv.Value.GetNodeOrNull("Entities")?.GetChildren().OfType<Marker3D>().Where(m => (string)m.GetMeta("kind", "") == "screen" && (string)m.GetMeta("path", "") != "" && m.Position != Vector3.Zero) ?? Enumerable.Empty<Marker3D>()).OrderBy(m => m.GlobalPosition.DistanceTo(cam)).First().GlobalPosition;
+                var to = target - cam;
+                _player.YawDeg = Mathf.RadToDeg(Mathf.Atan2(-to.X, -to.Z));
+                _player.PitchDeg = -Mathf.RadToDeg(Mathf.Atan2(to.Y, new Vector2(to.X, to.Z).Length()));
+            }
+            if (_frames == 90) { GD.Print($"screen aimed {_screens.Aimed}"); _screens.Activate(); GD.Print($"screen open {_screens.Open}"); }
+        }
         if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--savetest=")) is { } stn)
         {
             // pick up the nearest items, open a door, walk a bit, then save and print what was saved

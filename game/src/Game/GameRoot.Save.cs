@@ -12,13 +12,24 @@ public partial class GameRoot
     static readonly string[] PlayerSkip = { "Noclip", "Playable", "ForceMove", "InvertMouse", "DropSpeed", "Sinking", "FallTimer", "KillTimer", "CurrSpeed", "PlayerSoundVolume", "CameraZoom", "LightBlink" };
     static readonly string[] NpcSkip = { "Speed" };
     double _playTime;
+    ScreenViewer? _screens;
+
+    /// <summary>Euclid (SAVEONSCREENS): clicking a readable screen or a security monitor saves.</summary>
+    void ScreenSelected()
+    {
+        if (GameSettings.LaunchDifficulty != 1) return;
+        if (SaveBlocked() is { } why) { Messages.Show(why, 70 * 4); return; }
+        SaveGame();
+        Sfx.Play2D(this, @"SFX\General\Save2.ogg");
+        Messages.Show("Game progress saved.", 70 * 4);
+    }
     bool _saveDeleted;
 
     /// <summary>KEY_SAVE (F5): the difficulty's save rule, then SaveGame.</summary>
     void TrySave()
     {
         if (GameSettings.LaunchDifficulty == 2) { Messages.Show("Saving is only done when you quit on Keter.", 70 * 4); return; }
-        if (GameSettings.LaunchDifficulty == 1 && !LookingAtMonitor())
+        if (GameSettings.LaunchDifficulty == 1)
         {
             Messages.Show("Saving is only permitted on clickable monitors scattered throughout the facility.", 70 * 4);
             return;
@@ -37,20 +48,6 @@ public partial class GameRoot
         if (rn is "173" or "gatea" or "dimension1499" || (rn == "exit1" && y > 1040f * 8f / 2048f)) return "You cannot save in this location.";
         if (!_player.Playable || _player.KillTimer < 0 || Mathf.Abs(_player.DropSpeed) > 0.02f || !_events.CanSave) return "You cannot save at this moment.";
         return null;
-    }
-
-    /// <summary>SelectedMonitor: a security monitor in view within 1 unit of the camera, nothing in between.</summary>
-    bool LookingAtMonitor()
-    {
-        var cam = _player.Camera;
-        foreach (var sc in _facility.FindChildren("*", "", true, false).OfType<SecurityCam>())
-        {
-            if (!sc.ScreenOn || sc.ScreenGlobal is not { } at) continue;
-            if (cam.GlobalPosition.DistanceTo(at) > 1.0f * Units.BlitzToMeters || !cam.IsPositionInFrustum(at)) continue;
-            var hit = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(cam.GlobalPosition, at, 1));
-            if (hit.Count == 0 || ((Vector3)hit["position"]).DistanceTo(at) < 0.1f * Units.BlitzToMeters) return true;
-        }
-        return false;
     }
 
     public void SaveGame()

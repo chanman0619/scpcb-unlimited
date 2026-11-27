@@ -33,6 +33,8 @@ public partial class Interaction : Node
     public float LastMouseDy { get; private set; }
     /// <summary>DrawHandIcon set by an event this tick: the hand points at this node.</summary>
     public Node3D? EventHand;
+    /// <summary>A readable screen or (Euclid) a security monitor under the crosshair (ScreenViewer).</summary>
+    public Node3D? ScreenHand;
     /// <summary>ClosestButton's door when MouseHit1 pressed it this tick (UpdateElevators reads it); events clear it.</summary>
     public DoorNode? PressedDoor;
 
