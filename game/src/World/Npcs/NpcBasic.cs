@@ -42,7 +42,7 @@ public abstract partial class NpcBasic : CharacterBody3D
         if (collide)
         {
             AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = radius * K } });
-            CollisionLayer = 8; CollisionMask = 1 | DoorNode.DoorLayer;
+            CollisionLayer = 8; CollisionMask = 1 | DoorNode.DoorLayer | 4; // map, doors, the player (CB HIT_PLAYER vs HIT_PLAYER)
         }
         else { CollisionLayer = 0; CollisionMask = 1; AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = radius * K } }); }
         FloorMaxAngle = Mathf.DegToRad(60);

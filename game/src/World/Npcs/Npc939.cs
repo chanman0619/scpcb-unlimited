@@ -41,7 +41,7 @@ public partial class Npc939 : CharacterBody3D
     public override void _Ready()
     {
         AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = 0.3f * K } });
-        CollisionLayer = 8; CollisionMask = 1 | DoorNode.DoorLayer;
+        CollisionLayer = 8; CollisionMask = 1 | DoorNode.DoorLayer | 4; // map, doors, the player (CB HIT_PLAYER vs HIT_PLAYER)
         FloorMaxAngle = Mathf.DegToRad(60);
         Speed = 4.0f / 100f;
         var path = GamePaths.Resolve("GFX\\NPCs\\scp-939.b3d");

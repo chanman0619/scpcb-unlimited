@@ -56,7 +56,7 @@ public partial class NpcHuman : CharacterBody3D
     {
         float radius = Type == Kind.Guard ? 0.2f : 0.32f;
         AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = radius * K } });
-        CollisionLayer = 8; CollisionMask = 1 | DoorNode.DoorLayer;
+        CollisionLayer = 8; CollisionMask = 1 | DoorNode.DoorLayer | 4; // map, doors, the player (CB HIT_PLAYER vs HIT_PLAYER)
         FloorMaxAngle = Mathf.DegToRad(60);
         Speed = Type == Kind.Guard ? 0.02f : 0.02f;
         LoadModel(Type switch { Kind.Guard => "GFX\\npcs\\guard.b3d", Kind.Clerk => "GFX\\npcs\\clerk.b3d", _ => "GFX\\npcs\\classd.b3d" }, null);
@@ -145,6 +145,7 @@ public partial class NpcHuman : CharacterBody3D
 
     public override void _PhysicsProcess(double delta)
     {
+        if (IsDead && CollisionLayer != 0) CollisionLayer = 0; // CB EntityType HIT_DEAD: only the map
         long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         PhysicsBody(delta);
         if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add($"NpcHuman {Name} {Type} s{State} path{PathStatus} dead{IsDead}", __t);

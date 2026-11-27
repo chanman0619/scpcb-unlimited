@@ -62,7 +62,7 @@ public partial class Npc173 : CharacterBody3D
         // EntityRadius 0.23, 0.32 (ellipsoid) -> capsule
         AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = 0.23f * K, Height = 0.64f * K } });
         CollisionLayer = 8; // NPCs
-        CollisionMask = 1 | DoorNode.DoorLayer;
+        CollisionMask = 1 | DoorNode.DoorLayer | 4; // map, doors, the player (CB HIT_PLAYER vs HIT_PLAYER)
         FloorMaxAngle = Mathf.DegToRad(60);
 
         _obj = ModelBuilder.Instantiate(GamePaths.Resolve("GFX\\npcs\\173_2.b3d")) ?? new Node3D();
@@ -140,6 +140,7 @@ public partial class Npc173 : CharacterBody3D
 
     public override void _PhysicsProcess(double delta)
     {
+        if (IsDead && CollisionLayer != 0) CollisionLayer = 0; // CB EntityType HIT_DEAD: only the map
         long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         PhysicsBody(delta);
         if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("Npc173", __t);

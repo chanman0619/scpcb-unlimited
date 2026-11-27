@@ -51,7 +51,7 @@ public partial class Npc096 : CharacterBody3D
     public override void _Ready()
     {
         AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = 0.26f * K } });
-        CollisionLayer = 8; CollisionMask = 1 | DoorNode.DoorLayer;
+        CollisionLayer = 8; CollisionMask = 1 | DoorNode.DoorLayer | 4; // map, doors, the player (CB HIT_PLAYER vs HIT_PLAYER)
         FloorMaxAngle = Mathf.DegToRad(60);
         var path = GamePaths.Resolve("GFX\\npcs\\scp096.b3d");
         _obj = ModelBuilder.Instantiate(path) ?? new Node3D();

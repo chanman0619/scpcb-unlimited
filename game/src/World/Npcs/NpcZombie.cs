@@ -39,7 +39,7 @@ public partial class NpcZombie : CharacterBody3D
     public override void _Ready()
     {
         AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = 0.2f * K } });
-        CollisionLayer = 8; CollisionMask = 1 | DoorNode.DoorLayer;
+        CollisionLayer = 8; CollisionMask = 1 | DoorNode.DoorLayer | 4; // map, doors, the player (CB HIT_PLAYER vs HIT_PLAYER)
         FloorMaxAngle = Mathf.DegToRad(60);
         Speed = 0.8f / 100f;
         var path = GamePaths.Resolve("GFX\\npcs\\zombie1.b3d");
@@ -88,6 +88,7 @@ public partial class NpcZombie : CharacterBody3D
 
     public override void _PhysicsProcess(double delta)
     {
+        if (IsDead && CollisionLayer != 0) CollisionLayer = 0; // CB EntityType HIT_DEAD: only the map
         const float fps = 1f;
         var me = B; var pl = PB;
         if (Mathf.Abs(pl.Y - me.Y) >= 4.0f) { Velocity = Vector3.Zero; return; }

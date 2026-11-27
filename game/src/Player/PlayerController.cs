@@ -184,7 +184,7 @@ public partial class PlayerController : CharacterBody3D
         _collider = new CollisionShape3D { Shape = shape };
         AddChild(_collider);
         CollisionLayer = 4; // players; rooms/props/doors are layer 1, button picks layer 2
-        CollisionMask = 1 | DoorNode.DoorLayer;
+        CollisionMask = 1 | DoorNode.DoorLayer | 8; // NPCs are solid (CB HIT_PLAYER vs HIT_PLAYER)
         Camera = new Camera3D { Position = new Vector3(0, 0.6f * K, 0), Near = 0.02f, Far = 120f, Fov = 74f, Current = true };
         AddChild(Camera);
         FloorMaxAngle = Mathf.DegToRad(55);
