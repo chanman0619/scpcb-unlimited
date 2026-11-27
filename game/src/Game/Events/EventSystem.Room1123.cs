@@ -28,6 +28,7 @@ public partial class EventSystem
 
     void Touch1123()
     {
+        if (Player.Wearing714 == 1) return;
         if (PlayerRoom?.Template.Name != "room1123")
         {
             WorldState.LightFlash = 7;

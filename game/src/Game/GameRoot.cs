@@ -717,6 +717,33 @@ public partial class GameRoot : Node3D
             if (v.Length > 4) _player.PitchDeg = v[4];
             if (v.Length > 5) { _atmo.Camera = null; _atmo.Environment.FogEnabled = false; _player.Camera.Far = 300; }
         }
+        if (OS.GetCmdlineUserArgs().Contains("--cliptest") && _frames == 60)
+        {
+            string Names(ItemNode?[] a) => string.Join(", ", a.Where(x => x != null).Select(x => x!.Data.Name));
+            var clip = _inventory.Slots.FirstOrDefault(x => x?.Data.TempName == "clipboard");
+            var wal = _inventory.Slots.FirstOrDefault(x => x?.Data.TempName == "wallet");
+            var doc = _inventory.Slots.FirstOrDefault(x => x?.Data.TempName == "paper");
+            var key = _inventory.Slots.FirstOrDefault(x => x?.Data.TempName == "key1");
+            GD.Print($"clip before: inv [{Names(_inventory.Slots)}] clipSlots {clip?.Data.InvSlots} walletSlots {wal?.Data.InvSlots}");
+            if (clip != null && doc != null) { _inventory.Combine(doc, clip); GD.Print($"clip: '{Messages.Text}' inv [{Names(_inventory.Slots)}]"); }
+            if (wal != null && key != null) { _inventory.Combine(key, wal); GD.Print($"wallet: '{Messages.Text}'"); }
+            if (clip != null) { _inventory.OpenContainer(clip); GD.Print($"clipboard holds [{Names(_inventory.OtherSlots)}]"); var d = _inventory.OtherSlots.FirstOrDefault(x => x != null); if (d != null) { _inventory.DropFromContainer(d); _inventory.CloseContainer(); GD.Print($"dropped {d.Data.Name}: picked {d.Data.Picked} visible {d.Visible} clip empty img {clip.Data.UseInvImg2}"); } }
+            if (wal != null) { _inventory.OpenContainer(wal); GD.Print($"wallet holds [{Names(_inventory.OtherSlots)}]"); _inventory.CloseContainer(); }
+            _inventory.ToggleInventory(); _inventory.ToggleInventory();
+        }
+        if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--usetest=")) is { } ut)
+        {
+            var order = ut[10..].Split(',');
+            int step = (_frames - 60) / 120;
+            if (_frames >= 60 && (_frames - 60) % 120 == 0 && step < order.Length)
+            {
+                var it = _inventory.Slots.FirstOrDefault(x => x?.Data.TempName == order[step]);
+                if (it != null) { _inventory.SelectedItem = it; _inventory.OnUsed(); }
+                GD.Print($"use {order[step]}: found {it != null} msg '{Messages.Text}'");
+            }
+            if (_frames % 120 == 100)
+                GD.Print($"state t={_frames}: 714 {_player.Wearing714} 427 {_player.Scp427Using}/{_player.Scp427Timer:0} 1025 [{string.Join(",", _player.Scp1025State.Select(v => v.ToString("0.0")))}] heal {_player.HealTimer:0.0} stamina {_player.Stamina:0} injuries {_player.Injuries:0.00} msg '{Messages.Text}'");
+        }
         if (OS.GetCmdlineUserArgs().Contains("--294panel") && _frames == 30) { if (Scp294Ui.Instance is { } u) { u.Tray = Vector3.Zero; u.Show294(); } }
         if (OS.GetCmdlineUserArgs().Contains("--log066") && _frames % 140 == 0 && GetParent().FindChild("SCP-066", true, false) is ScpcbD.World.Npcs.Npc066 n066)
             GD.Print($"066 t={_frames}: state {n066.State} frame {n066.Frame:0} at {n066.B} player {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} doors/lights shake {_player.CameraShake:0.0}");

@@ -44,10 +44,20 @@ public partial class InventoryUi : Control
         return TextureCache.LoadMasked(GamePaths.Resolve(path), 255, 0, 255);
     }
 
+    /// <summary>The slots on screen: the inventory, or the open clipboard/wallet (OtherOpen).</summary>
+    ItemNode?[] Cur => Inv.OtherOpen != null ? Inv.OtherSlots : Inv.Slots;
+
     Vector2 SlotPos(int n)
     {
         var screen = GetViewportRect().Size;
         float x0 = screen.X / 2 - (W * Inventory.MaxItemAmount / 2 + Spacing * (Inventory.MaxItemAmount / 2 - 1)) / 2f;
+        if (Inv.OtherOpen != null)
+        {
+            // OtherOpen's layout: rows of five, two slot-heights apart, centred on the screen
+            int size = Cur.Length;
+            float y0 = screen.Y / 2 - (H * size / 5f + Spacing * (size / 5f - 1)) / 2;
+            return new Vector2(x0 + (n % 5) * (W + Spacing), y0 + (n / 5) * H * 2);
+        }
         float y = screen.Y / 2 - H + (n >= 5 ? H * 2 : 0);
         return new Vector2(x0 + (n % 5) * (W + Spacing), y);
     }
@@ -56,7 +66,7 @@ public partial class InventoryUi : Control
 
     int SlotAt(Vector2 p)
     {
-        for (int n = 0; n < Inventory.MaxItemAmount; n++)
+        for (int n = 0; n < Cur.Length; n++)
             if (new Rect2(SlotPos(n), new Vector2(W, H)).HasPoint(p)) return n;
         return Outside;
     }
@@ -84,15 +94,17 @@ public partial class InventoryUi : Control
             bool doubleClick = now - _lastClickMs < 800;
             _lastClickMs = now;
             if (_mouseSlot == Outside || Inv.SelectedItem != null) return;
-            var item = Inv.Slots[_mouseSlot];
+            var item = Cur[_mouseSlot];
             if (item == null) return;
             Inv.SelectedItem = item;
             if (doubleClick)
             {
                 Inv.PlayPickSound(item);
                 _mouseDown = false;
+                bool inBox = Inv.OtherOpen != null;
+                if (inBox) Inv.CloseContainer();
                 Inv.CloseForUse();
-                Inv.OnUsed();
+                if (!inBox) Inv.OnUsed();
             }
             return;
         }
@@ -101,6 +113,27 @@ public partial class InventoryUi : Control
         _mouseDown = false;
         var sel = Inv.SelectedItem;
         if (sel == null) return;
+        if (Inv.OtherOpen != null)
+        {
+            var box = Inv.OtherSlots;
+            if (_mouseSlot == Outside)
+            {
+                Inv.SelectedItem = null;
+                Inv.DropFromContainer(sel);
+                Inv.CloseContainer();
+                Inv.CloseForUse();
+                return;
+            }
+            if (box[_mouseSlot] == null)
+            {
+                for (int z = 0; z < box.Length; z++) if (box[z] == sel) box[z] = null;
+                box[_mouseSlot] = sel;
+                Inv.SyncContainer();
+            }
+            else if (box[_mouseSlot] != sel) Messages.Show("You cannot combine these two items.", 70 * 5);
+            Inv.SelectedItem = null;
+            return;
+        }
         if (_mouseSlot == Outside)
         {
             switch (sel.Data.TempName)
@@ -138,10 +171,11 @@ public partial class InventoryUi : Control
         }
 
         var mouse = GetLocalMousePosition();
-        for (int n = 0; n < Inventory.MaxItemAmount; n++)
+        var cur = Cur;
+        for (int n = 0; n < cur.Length; n++)
         {
             var p = SlotPos(n);
-            var item = Inv.Slots[n];
+            var item = cur[n];
             bool on = _mouseSlot == n;
             if (item != null && Inv.IsWorn(item)) DrawRect(new Rect2(p - new Vector2(3, 3), new Vector2(W + 6, H + 6)), Color.Color8(200, 200, 200));
             if (on) DrawRect(new Rect2(p - Vector2.One, new Vector2(W + 2, H + 2)), new Color(1, 0, 0));
@@ -153,7 +187,7 @@ public partial class InventoryUi : Control
         }
 
         // Dragged item follows the cursor.
-        if (Inv.SelectedItem is { } sel && _mouseDown && (_mouseSlot == Outside || Inv.Slots[_mouseSlot] != sel) && InvImage(sel) is { } dimg)
+        if (Inv.SelectedItem is { } sel && _mouseDown && (_mouseSlot == Outside || cur[_mouseSlot] != sel) && InvImage(sel) is { } dimg)
             DrawTexture(dimg, mouse - dimg.GetSize() / 2);
     }
 

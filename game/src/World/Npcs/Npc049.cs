@@ -321,6 +321,20 @@ public partial class Npc049 : CharacterBody3D
             }
             return;
         }
+        if (Player.Wearing714 != 0)
+        {
+            float before = _blur;
+            _blur += 2.5f;
+            ScpcbD.Player.Drinks.BlurTimer = _blur;
+            if (_blur > 250 && before <= 250 && PrevState != 3)
+            {
+                StopVoice();
+                Sfx.Play2D(this, "SFX\\SCP\\049\\714Equipped.ogg");
+                PrevState = 3;
+            }
+            else if (_blur >= 500) Player.Wearing714 = 0;
+            return;
+        }
         Sfx.Play2D(this, "SFX\\Horror\\Horror13.ogg");
         Say($"SFX\\SCP\\049\\Kidnap{Rand(1, 2)}.ogg");
         if (Facility.PlayerRoom?.Template.Name == "room049" && OnCaughtIn049 != null)

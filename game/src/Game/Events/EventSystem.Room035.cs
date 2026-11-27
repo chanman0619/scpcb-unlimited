@@ -235,7 +235,7 @@ public partial class EventSystem
             inside = true;
             e.State2 = Mathf.Min(e.State2 + 1f / 6000f, 1);
             e.State3 = Units.CurveValue(e.State2, e.State3, 50);
-            if (Player.WearingHazmat < 3 && Player.WearingGasMask < 3)
+            if (Player.Wearing714 == 0 && Player.WearingHazmat < 3 && Player.WearingGasMask < 3)
             {
                 Player.Sanity -= 1.1f;
                 Drinks.BlurTimer = Mathf.Sin(Mathf.DegToRad(Time.GetTicksMsec() / 10f)) * Mathf.Abs(Player.Sanity);
@@ -255,7 +255,7 @@ public partial class EventSystem
             e.State2 = Mathf.Max(e.State2 - 1f / 2000f, 0);
             e.State3 = Mathf.Max(e.State3 - 1f / 100f, 0);
         }
-        bool hear = e.State3 > 0 && Player.WearingHazmat < 3 && Player.WearingGasMask < 3;
+        bool hear = e.State3 > 0 && Player.Wearing714 == 0 && Player.WearingHazmat < 3 && Player.WearingGasMask < 3;
         LoopAt(ref _whisper1, RoomAnchor(e), @"SFX\Room\035Chamber\Whispers1.ogg", 10, hear ? e.State3 : 0);
         LoopAt(ref _whisper2, RoomAnchor(e), @"SFX\Room\035Chamber\Whispers2.ogg", 10, hear ? (e.State3 - 0.5f) * 2 : 0);
         return false;

@@ -99,7 +99,10 @@ The game finds the original data via `--data=<dir>`, the `SCPCB_DATA` env var, o
   SCP-860 (the forest built from CB's grid and heightmaps, SCP-860-2), the maintenance tunnels
   (room2tunnel maze, generated from the seed like CB), room1lifts, SCP-1499's dimension (the mask,
   endless chunks, SCP-1499-1, the king's court) and SCP-513-1 (ringing SCP-513).
-  Every event except the "173" intro cutscene is ported (73 of 74).
+  All 74 events are ported, the intro included (start with --intro).
+- SCP items: SCP-714 (and the plain ring), SCP-427's locket (healing, then the transformation),
+  SCP-1025 (its six diseases), SCP-420-J, the SCP-500 variants, syringes, cigarettes, pills, and the
+  clipboard and wallet as containers. SCP-178 and the glasses are disabled in CB 1.3.11.
 - SCP-372 (pj), SCP-066 (room2cafeteria) and SCP-294: two quarters, the keypad panel, every drink in
   Data\SCP-294.ini (colour, sound, messages, damage, vomiting, death timers, explosions), cups you can drink. Others are assigned like CB but not ported yet
   (049, 939, MTF, radio, ...).

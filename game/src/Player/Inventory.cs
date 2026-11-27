@@ -79,8 +79,96 @@ public partial class Inventory : Node
 
     // ---------------------------------------------------------------- open / close
 
+    // ---------------------------------------------------------------- containers (clipboard, wallet)
+
+    /// <summary>OtherOpen: the clipboard or wallet whose pockets are on screen.</summary>
+    public ItemNode? OtherOpen { get; private set; }
+    /// <summary>The open container's slots (its SecondInv, as the item nodes kept hidden while stored).</summary>
+    public ItemNode?[] OtherSlots { get; private set; } = System.Array.Empty<ItemNode?>();
+    readonly System.Collections.Generic.Dictionary<ScpcbD.Sim.Items.ItemInstance, ItemNode> _stored = new();
+
+    ItemNode? NodeFor(ScpcbD.Sim.Items.ItemInstance d)
+    {
+        if (_stored.TryGetValue(d, out var n)) return n;
+        foreach (var w in WorldItems) if (w.Data == d) return _stored[d] = w;
+        return null;
+    }
+
+    public void OpenContainer(ItemNode c)
+    {
+        OtherOpen = c;
+        OtherSlots = new ItemNode?[c.Data.InvSlots];
+        for (int i = 0; i < OtherSlots.Length; i++) OtherSlots[i] = c.Data.SecondInv[i] is { } d ? NodeFor(d) : null;
+        InvOpen = true;
+        SelectedItem = null;
+        GetTree().Paused = true;
+        Input.MouseMode = Input.MouseModeEnum.Visible;
+    }
+
+    /// <summary>Writes the slots back into SecondInv and, if it's now empty, shows the empty clipboard.</summary>
+    public void SyncContainer()
+    {
+        if (OtherOpen is not { } c) return;
+        bool empty = true;
+        for (int i = 0; i < OtherSlots.Length; i++)
+        {
+            c.Data.SecondInv[i] = OtherSlots[i]?.Data;
+            if (OtherSlots[i] is { } n)
+            {
+                string tn = n.Data.TempName;
+                // a wallet with only coins, keys or SCP-860/714 in it counts as empty (it closes flat)
+                if (c.Data.TempName != "wallet" || (tn != "25ct" && tn != "coin" && tn != "key" && tn != "scp860" && tn != "scp714")) empty = false;
+            }
+        }
+        if (empty && c.Data.TempName == "clipboard") c.Data.UseInvImg2 = true;
+    }
+
+    public void CloseContainer()
+    {
+        SyncContainer();
+        OtherOpen = null;
+        OtherSlots = System.Array.Empty<ItemNode?>();
+    }
+
+    /// <summary>Dragging an item onto a clipboard or wallet in the inventory (DrawGUI's combine).</summary>
+    bool StoreIn(ItemNode sel, ItemNode box)
+    {
+        string b = sel.Data.TempName, b2 = sel.Data.Template.Name;
+        bool card = b2 is "Playing Card" or "Mastercard";
+        bool clip = box.Data.TempName == "clipboard";
+        if (b is not ("paper" or "key1" or "key2" or "key3" or "key4" or "key5" or "key6" or "misc" or "oldpaper" or "badge" or "ticket" or "25ct" or "coin" or "key" or "scp860")) return false;
+        bool fits = clip ? (b is not ("misc" or "25ct" or "coin" or "key" or "scp860" or "scp714")) || card
+                         : (b is not ("misc" or "paper" or "oldpaper")) || card;
+        if (!fits) { Messages.Show("You cannot combine these two items.", 70 * 5); return true; }
+        for (int c = 0; c < box.Data.InvSlots; c++)
+        {
+            if (box.Data.SecondInv[c] != null) continue;
+            box.Data.SecondInv[c] = sel.Data;
+            _stored[sel.Data] = sel;
+            box.Data.State = 1;
+            box.Data.UseInvImg2 = false;
+            for (int i = 0; i < Slots.Length; i++) if (Slots[i] == sel) { Slots[i] = null; PlayPickSound(sel); }
+            Messages.Show(clip
+                ? (b is "paper" or "oldpaper" ? "This document was added to the clipboard." : b == "badge" ? $"{sel.Data.Template.Name} was added to the clipboard." : $"The {sel.Data.Template.Name} was added to the clipboard.")
+                : $"You put {sel.Data.Template.Name} into the wallet.", 70 * 5);
+            return true;
+        }
+        Messages.Show(clip ? "The paperclip is not strong enough to hold any more items." : "The wallet is full.", 70 * 5);
+        return true;
+    }
+
+    /// <summary>An item taken out of the open container and dropped in the world.</summary>
+    public void DropFromContainer(ItemNode item)
+    {
+        for (int i = 0; i < OtherSlots.Length; i++) if (OtherSlots[i] == item) OtherSlots[i] = null;
+        _stored.Remove(item.Data);
+        SyncContainer();
+        DropItem(item);
+    }
+
     public void ToggleInventory()
     {
+        if (OtherOpen != null) { CloseContainer(); InvOpen = true; }
         InvOpen = !InvOpen;
         SelectedItem = null;
         GetTree().Paused = InvOpen;
@@ -197,6 +285,8 @@ public partial class Inventory : Node
         "gasmask" => Player.WearingGasMask == 1, "supergasmask" => Player.WearingGasMask == 2, "gasmask3" => Player.WearingGasMask == 3,
         "hazmatsuit" => Player.WearingHazmat == 1, "hazmatsuit2" => Player.WearingHazmat == 2, "hazmatsuit3" => Player.WearingHazmat == 3,
         "vest" => Player.WearingVest == 1, "finevest" => Player.WearingVest == 2,
+        "scp714" => Player.Wearing714 == 1, "scp427" => Player.Scp427Using,
+        "scp1499" => Player.Wearing1499 == 1, "super1499" => Player.Wearing1499 == 2,
         "nvgoggles" => Player.WearingNightVision == 1, "supernv" => Player.WearingNightVision == 2, "finenvgoggles" => Player.WearingNightVision == 3,
         _ => false,
     };
@@ -214,10 +304,10 @@ public partial class Inventory : Node
             case "key1": case "key2": case "key3": case "key4": case "key5": case "key6":
             case "keyomni": case "scp860": case "hand": case "hand2": case "25ct":
                 return SelectedView.CenterInvImage;
-            case "paper": case "ticket": case "badge": case "oldpaper":
+            case "paper": case "ticket": case "badge": case "oldpaper": case "scp1025":
                 return SelectedItem.Data.Template.ImgPath != "" ? SelectedView.Document : SelectedView.None;
             case "vest": case "finevest": case "hazmatsuit": case "hazmatsuit2": case "hazmatsuit3":
-            case "firstaid": case "finefirstaid": case "firstaid2":
+            case "firstaid": case "finefirstaid": case "firstaid2": case "scp1499": case "super1499":
                 return SelectedView.Progress;
             case "nav":
                 return SelectedView.Navigator;
@@ -235,12 +325,16 @@ public partial class Inventory : Node
         "firstaid", "finefirstaid", "firstaid2", "veryfinefirstaid", "nav", "gasmask", "supergasmask", "gasmask3",
         "nvgoggles", "supernv", "finenvgoggles", "eyedrops", "fineeyedrops", "supereyedrops", "scp500",
         "radio", "18vradio", "fineradio", "veryfineradio",
+        "cup", "scp513", "scp1499", "super1499",
+        "scp714", "ring", "scp427", "scp1025", "syringe", "finesyringe", "veryfinesyringe",
+        "cigarette", "420", "420s", "pill", "scp500death",
     };
 
     /// <summary>Runs once when an item is double-clicked; items whose use isn't ported yet say so.</summary>
     public void OnUsed()
     {
         if (SelectedItem == null) return;
+        if (SelectedItem.Data.InvSlots > 0) { var c = SelectedItem; OpenContainer(c); return; }
         if (Usable.Contains(SelectedItem.Data.TempName)) return;
         Messages.Show($"(Using \"{SelectedItem.Data.Name}\" isn't ported yet.)", 70 * 4);
         SelectedItem = null;
@@ -261,6 +355,7 @@ public partial class Inventory : Node
     /// into navigators, radios and night vision goggles.</summary>
     public void Combine(ItemNode sel, ItemNode target)
     {
+        if (target.Data.TempName is "clipboard" or "wallet" && target.Data.InvSlots > 0 && StoreIn(sel, target)) return;
         string msg = "You cannot combine these two items.";
         string tn = target.Data.TempName, name = target.Data.Template.Name;
         void Swap(float state, string m) { PlayPickSound(sel); RemoveItem(sel); target.Data.State = state; msg = m; }
@@ -456,14 +551,140 @@ public partial class Inventory : Node
                 else SelectedItem = null;
                 break;
 
+            case "scp714":
+                if (p.Wearing714 == 1) { Messages.Show("You removed the ring.", 70 * 5); p.Wearing714 = 0; }
+                else { Messages.Show("You put on the ring.", 70 * 5); p.Wearing714 = 1; }
+                SelectedItem = null;
+                break;
+            case "ring":
+                if (p.Wearing714 == 2) { Messages.Show("You removed the ring.", 70 * 5); p.Wearing714 = 0; }
+                else { Messages.Show("You put on the ring.", 70 * 5); p.Wearing714 = 2; }
+                SelectedItem = null;
+                break;
+            case "scp427":
+                if (p.Scp427Using) { Messages.Show("You closed the locket.", 70 * 5); p.Scp427Using = false; }
+                else { Messages.Show("You opened the locket.", 70 * 5); p.Scp427Using = true; }
+                SelectedItem = null;
+                break;
+            case "scp1025":
+                // one of six pages, chosen the first time the book is read
+                if (it.Data.Template.ImgPath == "")
+                {
+                    it.Data.State = Rng.Next(0, 6);
+                    it.Data.Template.ImgPath = $@"GFX\items\1025\1025_{(int)it.Data.State}.jpg";
+                }
+                if (p.Wearing714 == 0) p.Scp1025State[(int)it.Data.State] = Mathf.Max(1, p.Scp1025State[(int)it.Data.State]);
+                break;
+            case "syringe":
+                if (CanUseItem(false, true, true))
+                {
+                    p.HealTimer = 30; p.StaminaEffect = 0.5f; p.StaminaEffectTimer = 20;
+                    Messages.Show("You injected yourself with the syringe and feel a slight adrenaline rush.", 70 * 8);
+                    RemoveItem(it);
+                }
+                else SelectedItem = null;
+                break;
+            case "finesyringe":
+                if (CanUseItem(false, true, true))
+                {
+                    p.HealTimer = Rnd(20, 40); p.StaminaEffect = Rnd(0.5f, 0.8f); p.StaminaEffectTimer = Rnd(20, 30);
+                    Messages.Show("You injected yourself with the syringe and feel an adrenaline rush.", 70 * 8);
+                    RemoveItem(it);
+                }
+                else SelectedItem = null;
+                break;
+            case "veryfinesyringe":
+                if (CanUseItem(false, true, true))
+                {
+                    switch (Rng.Next(1, 4))
+                    {
+                        case 1:
+                            p.HealTimer = Rnd(40, 60); p.StaminaEffect = 0.1f; p.StaminaEffectTimer = 30;
+                            Messages.Show("You injected yourself with the syringe and feel a huge adrenaline rush.", 70 * 8); break;
+                        case 2:
+                            p.SuperMan = true;
+                            Messages.Show("You injected yourself with the syringe and feel a humongous adrenaline rush.", 70 * 8); break;
+                        default:
+                            Drinks.VomitTimer = 30;
+                            Messages.Show("You injected yourself with the syringe and feel a pain in your stomach.", 70 * 8); break;
+                    }
+                    RemoveItem(it);
+                }
+                else SelectedItem = null;
+                break;
+            case "cigarette":
+                if (CanUseItem(false, false, true))
+                {
+                    if (it.Data.State == 0)
+                    {
+                        bool gone = false;
+                        string msg = Rng.Next(1, 7) switch
+                        {
+                            1 => "\"I don't have anything to light it with. Umm, what about that... Nevermind.\"",
+                            2 => "You are unable to get lit.",
+                            3 => (gone = true) ? "\"I quit that a long time ago.\"" : "",
+                            4 => "\"Even if I wanted one, I have nothing to light it with.\"",
+                            5 => "\"Could really go for one now... Wish I had a lighter.\"",
+                            _ => (gone = true) ? "\"Don't plan on starting, even at a time like this.\"" : "",
+                        };
+                        Messages.Show(msg, 70 * 5);
+                        it.Data.State = 1;
+                        if (gone) { RemoveItem(it); break; }
+                    }
+                    else Messages.Show("You are unable to get lit.", 70 * 5);
+                }
+                SelectedItem = null;
+                break;
+            case "420":
+                if (CanUseItem(false, false, true))
+                {
+                    if (p.Wearing714 == 1) Messages.Show("\"DUDE WTF THIS SHIT DOESN'T EVEN WORK\"", 70 * 5);
+                    else
+                    {
+                        Messages.Show("\"MAN DATS SUM GOOD ASS SHIT\"", 70 * 5);
+                        p.Injuries = Mathf.Max(p.Injuries - 0.5f, 0);
+                        Drinks.BlurTimer = 500;
+                        Sfx.Play2D(p, @"SFX\Music\420J.ogg");
+                    }
+                    RemoveItem(it);
+                }
+                else SelectedItem = null;
+                break;
+            case "420s":
+                if (CanUseItem(false, false, true))
+                {
+                    if (p.Wearing714 == 1) Messages.Show("\"DUDE WTF THIS SHIT DOESN'T EVEN WORK\"", 70 * 6);
+                    else
+                    {
+                        Messages.Show("\"UH WHERE... WHAT WAS I DOING AGAIN... MAN I NEED TO TAKE A NAP...\"", 70 * 6);
+                        p.Kill("Subject D-9341 found in a comatose state in [DATA REDACTED]. The subject was holding what appears to be a cigarette while smiling widely. Chemical analysis of the cigarette has been inconclusive, although it seems to contain a high concentration of an unidentified chemical whose molecular structure is remarkably similar to that of tetrahydrocannabinol.");
+                    }
+                    RemoveItem(it);
+                }
+                else SelectedItem = null;
+                break;
+            case "pill":
+                if (CanUseItem(false, false, true)) { Messages.Show("You swallowed the pill.", 70 * 7); RemoveItem(it); }
+                SelectedItem = null;
+                break;
+            case "scp500death":
+                if (CanUseItem(false, false, true))
+                {
+                    Messages.Show("You swallowed the pill.", 70 * 7);
+                    if (p.Scp427Timer < 70 * 360) p.Scp427Timer = 70 * 360;
+                    RemoveItem(it);
+                }
+                SelectedItem = null;
+                break;
+
             case "eyedrops":
-                if (CanUseItem(false, false, false)) { p.BlinkEffect = 0.6f; p.BlinkEffectTimer = Rng.Next(20, 31); RemoveItem(it); } else SelectedItem = null;
+                if (CanUseItem(false, false, false)) { if (p.Wearing714 == 1) { RemoveItem(it); break; } p.BlinkEffect = 0.6f; p.BlinkEffectTimer = Rng.Next(20, 31); RemoveItem(it); } else SelectedItem = null;
                 break;
             case "fineeyedrops":
-                if (CanUseItem(false, false, false)) { p.BlinkEffect = 0.4f; p.BlinkEffectTimer = Rng.Next(30, 41); p.Bloodloss = Mathf.Max(p.Bloodloss - 1, 0); RemoveItem(it); } else SelectedItem = null;
+                if (CanUseItem(false, false, false)) { if (p.Wearing714 == 1) { RemoveItem(it); break; } p.BlinkEffect = 0.4f; p.BlinkEffectTimer = Rng.Next(30, 41); p.Bloodloss = Mathf.Max(p.Bloodloss - 1, 0); RemoveItem(it); } else SelectedItem = null;
                 break;
             case "supereyedrops":
-                if (CanUseItem(false, false, false)) { p.BlinkEffect = 0f; p.BlinkEffectTimer = 60; RemoveItem(it); } else SelectedItem = null;
+                if (CanUseItem(false, false, false)) { if (p.Wearing714 == 1) { RemoveItem(it); break; } p.BlinkEffect = 0f; p.BlinkEffectTimer = 60; RemoveItem(it); } else SelectedItem = null;
                 break;
 
             case "scp500":

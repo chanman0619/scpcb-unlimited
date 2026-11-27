@@ -56,6 +56,15 @@ public partial class PlayerController : CharacterBody3D
     public int WearingGasMask, WearingVest, WearingHazmat, WearingNightVision;
     /// <summary>Wearing1499: 0 off, 1 SCP-1499, 2 the refined one (stamina recovers).</summary>
     public int Wearing1499;
+    /// <summary>Wearing714: 0 off, 1 SCP-714, 2 the plain ring.</summary>
+    public int Wearing714;
+    /// <summary>I_427: the locket open, and how long it has been open (ticks).</summary>
+    public bool Scp427Using;
+    public float Scp427Timer;
+    /// <summary>SCP1025state[0..5]: the diseases from reading SCP-1025.</summary>
+    public readonly float[] Scp1025State = new float[6];
+    /// <summary>HealTimer (seconds): the syringes' slow healing.</summary>
+    public float HealTimer;
     /// <summary>Set by SCP-106's sinkhole while it pulls you through the floor.</summary>
     public bool Sinking;
     public float BlinkEffectTimer, StaminaEffectTimer;
@@ -120,7 +129,7 @@ public partial class PlayerController : CharacterBody3D
         if (Injuries > 1f)
         {
             float before = Bloodloss;
-            Bloodloss = Mathf.Min(Bloodloss + Mathf.Min(Injuries, 3.5f) / 300f, 100);
+            if (!ScpEffects.Protected427(this)) Bloodloss = Mathf.Min(Bloodloss + Mathf.Min(Injuries, 3.5f) / 300f, 100);
             if (before <= 60 && Bloodloss > 60) Messages.Show("You are feeling faint from the amount of blood you have lost.", 70 * 4);
         }
         if (Bloodloss > 0)
@@ -231,6 +240,7 @@ public partial class PlayerController : CharacterBody3D
 {
         const float fps = 1f; // FPSfactor at 70 ticks/s
         Drinks.Tick(this);
+        ScpEffects.Tick(this);
         bool sprintKey = Input.IsActionPressed("sprint");
         var input = Playable ? Input.GetVector("move_left", "move_right", "move_forward", "move_back") : Vector2.Zero;
         if (ForceMove > 0) input = new Vector2(0, -1);

@@ -138,7 +138,7 @@ public partial class EventSystem
                     if (it.Data.State > 0 || Player.WearingNightVision == 3) { battery = true; break; }
                 }
             }
-        if (CoffinDistance < 4.0f && battery)
+        if (CoffinDistance < 4.0f && battery && Player.Wearing714 == 0)
         {
             // the coffin pulls your gaze in
             var pc = PC;
@@ -194,7 +194,7 @@ public partial class EventSystem
         if (_coffinCam is not { ScreenOn: true } || _coffinCam.ScreenGlobal is not { } sg) return;
         bool inSight = Player.BlinkTimer > -5 && Player.Camera.IsPositionInFrustum(sg) && SeeFromCamera(sg);
         if (!inSight) return;
-        if (Player.WearingHazmat >= 3 || Player.WearingGasMask >= 3) { _coffinCam.SetOverlay(null); return; }
+        if (Player.Wearing714 != 0 || Player.WearingHazmat >= 3 || Player.WearingGasMask >= 3) { _coffinCam.SetOverlay(null); return; }
         Player.Sanity -= 1;
         Player.RestoreSanity = false;
         if (Player.Sanity < -1000)

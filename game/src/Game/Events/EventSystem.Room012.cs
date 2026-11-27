@@ -89,7 +89,7 @@ public partial class EventSystem
         if (_012Light != null) _012Light.Visible = e.State2 < 250;
         if (e.State2 > 300) e.State2 = 200;
 
-        if (Player.WearingGasMask >= 3 || Player.WearingHazmat >= 3) return false;
+        if (Player.Wearing714 != 0 || Player.WearingGasMask >= 3 || Player.WearingHazmat >= 3) return false;
         var target = _012Platform != null ? B(_012Platform.GlobalPosition) : Obj(e, 2);
         var cam = B(Player.Camera.GlobalPosition);
         var pl = PB;
