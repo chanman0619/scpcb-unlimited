@@ -50,6 +50,7 @@ public partial class EventSystem : Node3D
     }
 
     readonly List<EventInstance> _events = new();
+    public EventInstance? Find(string name) => _events.Find(x => x.Name == name);
     readonly Dictionary<EventInstance, Node3D> _visuals = new();
     public RoomInstance? PlayerRoom { get; private set; }
     static readonly System.Random Rng = new();
@@ -58,7 +59,7 @@ public partial class EventSystem : Node3D
     const float RS = 8f / 2048f, K = Units.BlitzToMeters;
 
     public static bool DebugTesla = OS.GetCmdlineUserArgs().Contains("--tesla");
-    public static readonly HashSet<string> Ported = new() { "lockroom173", "room2doors173", "testroom173", "room2offices3", "room2tesla", "pocketdimension", "lockroom096", "096spawn", "room1archive", "room2trick", "682roar", "room3door", "room2poffices2", "room2pit", "room2pit106", "room2closets", "room2elevator", "room2elevator2", "room3tunnel", "toiletguard", "buttghost", "room2servers" };
+    public static readonly HashSet<string> Ported = new() { "lockroom173", "room2doors173", "testroom173", "room2offices3", "room2tesla", "pocketdimension", "lockroom096", "096spawn", "room1archive", "room2trick", "682roar", "room3door", "room2poffices2", "room2pit", "room2pit106", "room2closets", "room2elevator", "room2elevator2", "room3tunnel", "toiletguard", "buttghost", "room2servers", "alarm" };
 
     public override void _Ready()
     {
@@ -115,6 +116,7 @@ public partial class EventSystem : Node3D
                 "toiletguard" => ToiletGuard(e),
                 "buttghost" => ButtGhost(e),
                 "room2servers" => Room2Servers(e),
+                "alarm" => Alarm(e),
                 _ => false,
             };
             if (remove) RemoveEvent(e);
@@ -538,6 +540,171 @@ public partial class EventSystem : Node3D
         if (PlayerRoom != e.Room || PB.DistanceTo(Obj(e, 0)) >= 1.8f) return false;
         if (e.State == 0) { _buttGhost = Sfx.Play3D(RoomAnchor(e), "SFX\\SCP\\Joke\\789J.ogg"); e.State = 1; return false; }
         return _buttGhost == null || !IsInstanceValid(_buttGhost) || !_buttGhost.Playing;
+    }
+
+    // ---------------------------------------------------------------- the start room ("alarm")
+
+    Node3D? _introDesk, _introDrawer;
+    AudioStreamPlayer? _alarm, _alarm2;
+    readonly HashSet<int> _commotion = new();
+
+    Node3D? StartProp(string file, Vector3 b, float roomAngle)
+    {
+        var m = ModelBuilder.Instantiate(GamePaths.Resolve("GFX\\map\\" + file));
+        if (m == null) return null;
+        var holder = new Node3D { Position = Units.FromBlitz(b.X, b.Y, b.Z), Rotation = new Vector3(0, Mathf.DegToRad(roomAngle), 0) };
+        m.Scale = Vector3.One * RS * K;
+        holder.AddChild(m);
+        AddChild(holder);
+        return holder;
+    }
+
+    bool Alarm(EventInstance e)
+    {
+        var r = e.Room; var n = Npcs(e);
+        // RoomDoors[5]: the first door out of the start room, opened.
+        if (r.RoomDoors[5] == null)
+            foreach (var ad in r.AdjDoor) if (ad != null) { r.RoomDoors[5] = ad; if (Facility.DoorFor(ad) is { } dn) dn.Open = true; break; }
+        var exitDoor = Facility.DoorFor(r.RoomDoors[5]);
+        if (e.State == 0)
+        {
+            if (PlayerRoom != r) return false;
+            if (Facility.DoorFor(r.RoomDoors[2]) is { } d2) d2.Open = true;
+            if (Scp173 != null) Scp173.Idle = 0;
+            if (Facility.DoorFor(r.RoomDoors[1]) is { } d1) d1.SnapOpen();
+            _introDesk = StartProp("IntroDesk.b3d", Obj(e, 0), r.Angle);
+            _introDrawer = StartProp("IntroDrawer.b3d", Obj(e, 1), r.Angle);
+            n[1] = SpawnHuman(NpcHuman.Kind.ClassD, new Vector3(r.X, 0.5f, r.Z - 1.0f)); n[1]!.ChangeTexture(3);
+            n[1]!.SetFrame(210);
+            n[2] = SpawnHuman(NpcHuman.Kind.Guard, new Vector3(r.X, 0.5f, r.Z + 528 * RS));
+            n[2]!.State = 7;
+            n[2]!.Yaw = YawTo(n[2]!.B, n[1]!.B);
+            // No intro: the bodies in the SCP-173 chamber (a guard and two Class-D), shifted into the chamber.
+            var shift = new Vector3(r.X + 3712 * RS, 384 * RS, r.Z + 1312 * RS);
+            var g3 = SpawnHuman(NpcHuman.Kind.Guard, Obj(e, 2)); g3.Yaw = 90; g3.SetFrame(286); g3.State = 8; g3.MoveLocal(1, 0);
+            var d4 = SpawnHuman(NpcHuman.Kind.ClassD, Obj(e, 3) with { Y = 0.5f }); d4.SetFrame(19); d4.State = 3; d4.Yaw = 270; d4.MoveLocal(0, 2.65f);
+            var d5 = SpawnHuman(NpcHuman.Kind.ClassD, Obj(e, 4) with { Y = 0.5f }); d5.ChangeTexture(6); d5.SetFrame(19); d5.State = 3; d5.Yaw = 270; d5.MoveLocal(0.25f, 3.0f); d5.Yaw = 0;
+            foreach (var body in new[] { g3, d4, d5 })
+            {
+                var bb = body.B;
+                body.PlaceAt(new Vector3(shift.X + (bb.X - r.X), shift.Y + bb.Y + 0.4f, shift.Z + (bb.Z - r.Z)));
+                body.Gravity = false;
+            }
+            e.State = 1;
+            return false;
+        }
+
+        string trig = Facility.CheckTriggers(r, Player);
+        if (trig == "173scene_timer") e.State += 1;
+        else if (trig == "173scene_activated") e.State = Mathf.Max(e.State, 500);
+        var s173 = Scp173;
+        if (e.State < 850 && s173 != null) { s173.PlaceAt(new Vector3(r.X + 32 * RS, 0.31f, r.Z + 1072 * RS)); s173.ModelVisible = false; }
+
+        if (e.State >= 500)
+        {
+            e.State += 1;
+            if (e.State2 == 0 && n[1] != null && n[2] != null)
+            {
+                var sci = n[1]!; var g = n[2]!;
+                if (s173 != null) s173.ModelVisible = true;
+                if (e.State > 900 && exitDoor != null && exitDoor.Open)
+                {
+                    if (e.State - 1 <= 900) Sfx.Play3D(sci, "SFX\\Room\\Intro\\WhatThe.ogg");
+                    sci.State = 3;
+                    sci.CurrSpeed = Units.CurveValue(-0.008f, sci.CurrSpeed, 5);
+                    sci.Animate(260, 236, sci.CurrSpeed * 18);
+                    sci.Yaw = 0;
+                    if (e.State > 900 + 2.5f * 70 && g.State != 1)
+                    {
+                        g.CurrSpeed = Units.CurveValue(-0.012f, g.CurrSpeed, 5);
+                        g.Animate(39, 76, g.CurrSpeed * 40);
+                        g.ExtraMove = g.CurrSpeed;
+                        g.State = 8;
+                        if (g.B.Z < r.Z) g.Yaw = CurveAngle(YawTo(g.B, sci.B) - 180, g.Yaw, 15);
+                        else g.Yaw = 0;
+                    }
+                    if (s173 != null)
+                    {
+                        if (e.State < 900 + 4 * 70)
+                        {
+                            s173.PlaceAt(new Vector3(r.X + 32 * RS, 0.31f, r.Z + 1072 * RS)); s173.Yaw = 190;
+                            if (e.State > 900 + 70 && e.State < 900 + 2.5f * 70)
+                            {
+                                g.Animate(1539, 1553, 0.2f, false);
+                                g.Yaw = CurveAngle(YawTo(g.B, B(s173.GlobalPosition)), g.Yaw, 15);
+                            }
+                        }
+                        else
+                        {
+                            if (e.State - 1 < 900 + 4 * 70)
+                            {
+                                Sfx.Play2D(this, "SFX\\Room\\Intro\\Light2.ogg"); Player.LightBlink = 3;
+                                Sfx.Play3D(s173, "SFX\\SCP\\173\\StoneDrag.ogg");
+                                if (PB.Y < 320 * RS) Player.BlinkTimer = -10;
+                            }
+                            s173.PlaceAt(new Vector3(r.X - 96 * RS, 0.31f, r.Z + 592 * RS)); s173.Yaw = 190;
+                            if (g.State != 1 && Player.KillTimer >= 0 && g.B.Z < r.Z - 1150 * RS)
+                            {
+                                exitDoor.Open = false;
+                                Player.LightBlink = 3; Sfx.Play2D(this, "SFX\\Room\\Intro\\Light2.ogg");
+                                Player.BlinkTimer = -10;
+                                Sfx.Play3D(s173, "SFX\\SCP\\173\\StoneDrag.ogg");
+                                var pb = PB; var sb = B(s173.GlobalPosition);
+                                s173.PlaceAt(sb.DistanceTo(pb) < 2.5f && Mathf.Abs(pb.Y - sb.Y) < 1.0f ? pb : Vector3.Zero);
+                                Messages.Show("Hold Shift to run.", 70 * 8);
+                            }
+                        }
+                    }
+                    bool gSees = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(g.GlobalPosition, Player.GlobalPosition, 1 | DoorNode.DoorLayer)).Count == 0;
+                    if (trig == "173scene_end" && gSees) { g.State = 1; g.State3 = 1; }
+                    else if (g.State == 1 && !gSees) { g.State = 0; g.State3 = 0; }
+                    if (g.State == 1) exitDoor.Open = true;
+                }
+                else if (exitDoor != null && g.State != 1)
+                {
+                    if (PB.X < r.X + 1384 * RS) e.State = Mathf.Max(e.State, 900);
+                    if (exitDoor.OpenState == 0)
+                    {
+                        sci.QueueFree(); g.QueueFree(); n[1] = n[2] = null;
+                        e.State2 = 1;
+                    }
+                }
+            }
+            // The desk and drawer slowly sink into the floor (SCP-106 corrosion).
+            if (_introDesk != null)
+            {
+                var o0 = Obj(e, 0);
+                _introDesk.Position = Units.FromBlitz(o0.X, -Mathf.Max(e.State - 1300, 0) / 4500f, o0.Z);
+                _introDesk.Rotation = new Vector3(Mathf.DegToRad(Mathf.Max(e.State - 1320, 0) / 130f), Mathf.DegToRad(r.Angle), Mathf.DegToRad(-Mathf.Max(e.State - 1300, 0) / 40f));
+                if (_introDesk.GlobalPosition.DistanceTo(Player.GlobalPosition) / K < 2.5f && Rand(300) == 2) Sfx.Play3D(_introDesk, $"SFX\\SCP\\106\\Decay{Rand(1, 3)}.ogg", 3);
+            }
+            if (_introDrawer != null)
+            {
+                var o1 = Obj(e, 1);
+                _introDrawer.Position = Units.FromBlitz(o1.X, -Mathf.Max(e.State - 1800, 0) / 5000f, o1.Z);
+                _introDrawer.Rotation = new Vector3(Mathf.DegToRad(Mathf.Max(e.State - 2040, 0) / 135f), Mathf.DegToRad(r.Angle), Mathf.DegToRad(-Mathf.Max(e.State - 2040, 0) / 43f));
+            }
+        }
+
+        // The alarm, the announcements and the commotion over the PA.
+        if (e.State < 2000 && (_alarm == null || !IsInstanceValid(_alarm) || !_alarm.Playing)) _alarm = Sfx.Play2D(this, "SFX\\Alarm\\Alarm.ogg");
+        if (e.State3 < 11)
+        {
+            if (_alarm2 == null || !IsInstanceValid(_alarm2) || !_alarm2.Playing)
+            {
+                e.State3 += 1;
+                _alarm2 = Sfx.Play2D(this, $"SFX\\Alarm\\Alarm2_{(int)e.State3}.ogg");
+            }
+            else if ((int)e.State3 == 8) Player.CameraShake = 1.0f;
+        }
+        if (e.State % 600 > 300 && (e.State + 1) % 600 < 300)
+        {
+            int i = (int)Mathf.Floor((e.State - 5000) / 600f) + 1;
+            if (i == 0) Sfx.Play2D(this, "SFX\\Room\\Intro\\PA\\scripted\\scripted6.ogg");
+            if (i > 0 && i < 26 && _commotion.Add(i)) Sfx.Play2D(this, $"SFX\\Room\\Intro\\Commotion\\Commotion{i}.ogg");
+            if (i > 26) { _introDesk?.QueueFree(); _introDrawer?.QueueFree(); return true; }
+        }
+        return false;
     }
 
     AudioStreamPlayer3D? _pump, _generator;

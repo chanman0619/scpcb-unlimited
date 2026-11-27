@@ -27,6 +27,14 @@ public partial class NpcHuman : CharacterBody3D
     public float EnemyX, EnemyZ;
     /// <summary>Gravity on/off (CB GravityMult).</summary>
     public bool Gravity = true;
+    /// <summary>A MoveEntity an event applies this tick (along the NPC's facing, Blitz units).</summary>
+    public float ExtraMove;
+    public void MoveLocal(float right, float forward)
+    {
+        float a = Mathf.DegToRad(_yaw);
+        var b = B + new Vector3(right * Mathf.Cos(a) - forward * Mathf.Sin(a), 0, right * Mathf.Sin(a) + forward * Mathf.Cos(a));
+        GlobalPosition = new Vector3(b.X, b.Y, -b.Z) * K;
+    }
     float _yaw;
     readonly Waypoint?[] _path = new Waypoint?[20];
 
@@ -139,6 +147,7 @@ public partial class NpcHuman : CharacterBody3D
         float prev = Frame;
         if (Type == Kind.Guard) UpdateGuard(ref move, prev);
         else UpdateD(ref move, prev);
+        move += ExtraMove; ExtraMove = 0;
 
         var me = B; var pl = PB;
         if (Gravity && new Vector2(me.X - pl.X, me.Z - pl.Z).Length() < 15f * 0.7f) DropSpeed = Mathf.Max(DropSpeed - 0.005f * fps, -0.2f);

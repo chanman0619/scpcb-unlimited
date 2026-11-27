@@ -634,6 +634,14 @@ public sealed class RoomFiller
                 break;
 
             case "start":
+                Obj(0, x + 272 * RS, 0, z + 400 * RS);      // IntroDesk.b3d
+                Obj(1, x + 448 * RS, 0, z + 192 * RS);      // IntroDrawer.b3d
+                Obj(2, x + 40 * RS, 460 * RS, z + 1072 * RS);
+                Obj(3, x - 80 * RS, 100 * RS, z + 526 * RS);
+                Obj(4, x - 128 * RS, 100 * RS, z + 320 * RS);
+                Obj(5, x + 660 * RS, 100 * RS, z + 526 * RS);
+                Obj(6, x + 700 * RS, 100 * RS, z + 320 * RS);
+                Obj(7, x + 1472 * RS, 100 * RS, z + 912 * RS);
                 r.RoomDoors[1] = d = Door(r.Zone, x + 4000 * RS, 384 * RS, z + 1696 * RS, 90, true, 1);
                 d.Locked = false; d.AutoClose = false; d.Kind = 1; d.Open = true;
                 NoButton(d, 0); NoButton(d, 1);

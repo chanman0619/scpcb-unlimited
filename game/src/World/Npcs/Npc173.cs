@@ -87,6 +87,9 @@ public partial class Npc173 : CharacterBody3D
     public void PlaceAt(Vector3 blitz) { SetBlitzPos(blitz); DropSpeed = 0; Velocity = Vector3.Zero; }
 
     public bool ModelInView() => InView();
+    /// <summary>HideEntity/ShowEntity Curr173\obj.</summary>
+    public bool ModelVisible { get => _obj.Visible; set => _obj.Visible = value; }
+    public float Yaw { get => _yaw; set => _yaw = value; }
 
     /// <summary>EntityInView(obj, camera): any corner of the model's box inside the view frustum.</summary>
     bool InView()

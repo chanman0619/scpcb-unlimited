@@ -303,5 +303,14 @@ public partial class Facility : Node3D
         Piece("pocketdimensionterrain.b3d", new Vector3(pd.X, pd.Y + 2944 * RS, pd.Z + 32), 0, Vector3.One);
     }
 
+    /// <summary>CheckTriggers: the name of the room's first trigger box the body is inside, or "".</summary>
+    public string CheckTriggers(RoomInstance room, PhysicsBody3D body)
+    {
+        if (!RoomNodes.TryGetValue(room, out var node) || node.GetNodeOrNull<Node3D>("Triggers") is not { } tr) return "";
+        foreach (var c in tr.GetChildren())
+            if (c is Area3D a && a.OverlapsBody(body)) return (string)a.GetMeta("trigger_name");
+        return "";
+    }
+
     public RoomInstance? FindRoom(string name) => Layout.Rooms.Find(r => r.Template.Name == name);
 }

@@ -87,7 +87,7 @@ public static class RMeshBuilder
             {
                 var faces = new List<Vector3>();
                 foreach (var c in tb.Surfaces) AppendFaces(c, s, faces);
-                var area = new Area3D { Name = tb.Name, Monitorable = false };
+                var area = new Area3D { Name = tb.Name, Monitorable = false, CollisionLayer = 0, CollisionMask = 4 }; // detects players
                 // Trigger boxes are closed hulls, so a convex shape gives proper overlap tests.
                 var shape = new ConvexPolygonShape3D { Points = faces.ToArray() };
                 area.AddChild(new CollisionShape3D { Shape = shape });

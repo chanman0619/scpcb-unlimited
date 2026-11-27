@@ -186,6 +186,9 @@ public partial class DoorNode : Node3D
     public bool Moving => OpenState > 0 && OpenState < 180;
 
     /// <summary>do\open = False : do\openstate = 0 (slammed shut instantly).</summary>
+    /// <summary>Open fully at once (the start room's big door).</summary>
+    public void SnapOpen() { Open = true; while (OpenState < 180) Step(1f); }
+
     public void SnapClosed() { Open = false; OpenState = 0; PlaceClosed(); }
 
     // ---------------------------------------------------------------- UseDoor

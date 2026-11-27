@@ -40,6 +40,7 @@ public partial class GameRoot : Node3D
             else if (a == "--pd") _pdTest = 1;
             else if (a == "--pdwalk") _pdTest = 2;
             else if (a == "--096near") _096near = true;
+        else if (a.StartsWith("--intro173")) _intro173 = a.Length > 11 ? a[11..] : "173scene_activated";
             else if (a.StartsWith("--near-obj=")) _nearObj = int.Parse(a[11..]);
             else if (a.StartsWith("--pdarea=")) { _pdArea = a[9..]; _pdTest = 1; }
             else if (a == "--173near") _173near = true;
@@ -151,6 +152,30 @@ public partial class GameRoot : Node3D
     int _pdTest;
     string? _pdArea;
     bool _096near;
+    string? _intro173;
+
+    /// <summary>Test hook: list the start room's trigger boxes, step into one, log the alarm event.</summary>
+    void IntroHook()
+    {
+        var room = _facility.PlayerRoom;
+        if (room == null || !_facility.RoomNodes.TryGetValue(room, out var node) || node.GetNodeOrNull<Node3D>("Triggers") is not { } tr) return;
+        if (_frames == 60)
+            foreach (var c in tr.GetChildren())
+                if (c is Area3D a && a.GetChild(0) is CollisionShape3D { Shape: ConvexPolygonShape3D cs })
+                {
+                    var sum = Vector3.Zero; foreach (var p in cs.Points) sum += p;
+                    var g = a.ToGlobal(sum / cs.Points.Length) / Units.BlitzToMeters;
+                    GD.Print($"trigger {a.Name}: centre ({g.X:0.00}, {g.Y:0.00}, {-g.Z:0.00}) blitz");
+                    if (a.Name == _intro173)
+                    {
+                        var at = a.ToGlobal(sum / cs.Points.Length) with { Y = _player.GlobalPosition.Y };
+                        var to = (_events.Scp173?.GlobalPosition ?? at) - at;
+                        _player.Teleport(at, Mathf.Atan2(-to.X, -to.Z));
+                    }
+                }
+        var ev = _events.Find("alarm");
+        if (ev != null && _frames % 100 == 0) GD.Print($"alarm t={_frames}: state {ev.State:0} state2 {ev.State2} state3 {ev.State3} trig '{_facility.CheckTriggers(room, _player)}' 173 {(_events.Scp173 != null ? _events.Scp173.GlobalPosition / Units.BlitzToMeters : Vector3.Zero)}");
+    }
     int _nearObj = -1;
 
     /// <summary>MoveToPocketDimension (NPCs.bb).</summary>
@@ -440,6 +465,7 @@ public partial class GameRoot : Node3D
             var at = o + dir * 1.5f;
             _player.Teleport(Units.FromBlitz(at.X, at.Y, at.Z), Mathf.Atan2(-(o.X - at.X), o.Z - at.Z));
         }
+        if (_intro173 != null) IntroHook();
         if (_frames % 200 == 0 && _events.Scp096 != null && (_096near || _facility.PlayerRoom?.Template.Name == "room2servers")) GD.Print($"096 t={_frames}: state {_events.Scp096.State} frame {_events.Scp096.Frame:0} dist {_events.Scp096.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.0} killTimer {_player.KillTimer:0}");
         if (_096near && _frames == 10)
         {
