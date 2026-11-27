@@ -24,6 +24,8 @@ public partial class SecurityCam : Node3D
     SubViewport? _vp;
     Camera3D? _cam;
     MeshInstance3D? _screen;
+    /// <summary>The screen holder (CB hides/shows sc\ScrObj to make it flicker).</summary>
+    public Node3D? ScreenHolder => _screen?.GetParent<Node3D>();
     public int RenderInterval = 12;
     float _state;
     /// <summary>Only rendered while the player is near (CB: sc\room\dist &lt; 6 or PlayerRoom).</summary>
@@ -57,12 +59,12 @@ public partial class SecurityCam : Node3D
 
     /// <summary>Adds the live screen: a quad of monitor size at <paramref name="screenPos"/>
     /// facing <paramref name="screenYaw"/>, plus the monitor model behind it.</summary>
-    public void AddScreen(Node parent, Vector3 screenPos, float screenYaw, Vector2 size, float monitorScale)
+    public void AddScreen(Node parent, Vector3 screenPos, float screenYaw, Vector2 size, float monitorScale, bool overlay = true, bool monitor = true, float zoom = 0.8f)
     {
         _vp = new SubViewport { Size = new Vector2I(512, 512), RenderTargetUpdateMode = SubViewport.UpdateMode.Once };
         AddChild(_vp);
         // CameraZoom 0.8: horizontal FOV = 2 * atan(1 / 0.8)
-        _cam = new Camera3D { Near = 0.05f * K, Far = 8.0f * K, KeepAspect = Camera3D.KeepAspectEnum.Width, Fov = Mathf.RadToDeg(2 * Mathf.Atan(1 / 0.8f)), Current = true };
+        _cam = new Camera3D { Near = 0.05f * K, Far = 8.0f * K, KeepAspect = Camera3D.KeepAspectEnum.Width, Fov = Mathf.RadToDeg(2 * Mathf.Atan(1 / zoom)), Current = true };
         _vp.AddChild(_cam);
 
         var holder = new Node3D { Position = Units.FromBlitz(screenPos.X, screenPos.Y, screenPos.Z), Basis = ModelBuilder.BlitzEuler(0, screenYaw, 0) };
@@ -70,16 +72,16 @@ public partial class SecurityCam : Node3D
         var feed = new StandardMaterial3D { AlbedoTexture = _vp.GetTexture(), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
         _screen = new MeshInstance3D { Mesh = new QuadMesh { Size = size }, MaterialOverride = feed };
         holder.AddChild(_screen);
-        var overlay = new StandardMaterial3D
+        var overlayMat = new StandardMaterial3D
         {
             AlbedoTexture = TextureCache.Load(GamePaths.Resolve("GFX\\monitortexture.jpg")),
             ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, BlendMode = BaseMaterial3D.BlendModeEnum.Add,
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
         };
         // the overlay sits just in front of the feed; one on each face since the screen is two-sided
-        foreach (float side in new[] { 1f, -1f })
-            holder.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = size }, MaterialOverride = overlay, Position = new Vector3(0, 0, side * 0.002f * K) });
-        if (ModelBuilder.Instantiate(GamePaths.Resolve("GFX\\map\\monitor.b3d")) is { } mon)
+        if (overlay) foreach (float side in new[] { 1f, -1f })
+            holder.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = size }, MaterialOverride = overlayMat, Position = new Vector3(0, 0, side * 0.002f * K) });
+        if (monitor && ModelBuilder.Instantiate(GamePaths.Resolve("GFX\\map\\monitor.b3d")) is { } mon)
         {
             mon.Basis = Basis.Identity.Scaled(Vector3.One * monitorScale * K);
             holder.AddChild(mon);

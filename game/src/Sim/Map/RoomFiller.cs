@@ -794,6 +794,9 @@ public sealed class RoomFiller
                 r.RoomDoors[0] = d = Door(r.Zone, x - 1392 * RS, -128 * RS, z - 384 * RS, 0, true, 0, 3, "", true);
                 d.AutoClose = false; d.Open = false;
                 NoButton(d, 0); NoButton(d, 1);
+                Obj(0, x - 1536 * RS, y + 730 * RS, z + 192 * RS);  // SCP-205's lamp and its figures (turned -90)
+                Obj(1, x - 1716 * RS, y + 160 * RS, z + 176 * RS);  // the big viewing screen (turned 90)
+                Obj(2, x - 1152 * RS, y + 900 * RS, z + 176 * RS);  // the chamber camera (angle 90)
                 break;
 
             case "endroom":

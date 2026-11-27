@@ -552,6 +552,9 @@ public partial class GameRoot : Node3D
             GD.Print($"pd t={_frames}: room {_facility.PlayerRoom?.Template.Name} at {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} injuries {_player.Injuries:0.00} kill {_player.KillTimer:0}");
         if (OS.GetCmdlineUserArgs().Contains("--log012") && _frames % 300 == 0 && _events.Find("room012") is { } e12)
             GD.Print($"012 t={_frames}: s {e12.State:0.0} s3 {e12.State3:0} at {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} injuries {_player.Injuries:0.00} kill {_player.KillTimer:0} msg '{Messages.Text}'");
+        if (OS.GetCmdlineUserArgs().Contains("--log205") && _frames % 300 == 0 && _events.Find("room205") is { } e205)
+            GD.Print($"205 t={_frames}: s {e205.State:0} s2 {e205.State2:0} injuries {_player.Injuries:0.00} kill {_player.KillTimer:0}");
+        if (OS.GetCmdlineUserArgs().Contains("--open205") && _frames == 15 && _facility.FindRoom("room205") is { } r205) { var d205 = _facility.DoorFor(r205.RoomDoors[1]); if (d205 != null) d205.Open = true; }
         if (_049near && _frames == 10)
         {
             // test: SCP-049 hunting, 4 units ahead
