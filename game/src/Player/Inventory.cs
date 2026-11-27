@@ -49,8 +49,11 @@ public partial class Inventory : Node
             if (dist >= 1.2f || dist >= best) continue;
             if (!cam.IsPositionInFrustum(it.GlobalPosition)) continue; // EntityInView
             // EntityVisible: nothing on the map layer between camera and item.
-            var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(cam.GlobalPosition, it.GlobalPosition, ItemNode.MapMask));
-            if (hit.Count > 0 && ((Vector3)hit["position"]).DistanceTo(it.GlobalPosition) > 0.05f * k) continue;
+            // (aimed a little above the item: its origin lies on the surface it rests on, where CB's
+            // collider sphere sits a radius higher, so a paper on a desk isn't hidden by the desk)
+            var target = it.GlobalPosition + new Vector3(0, 0.03f * k, 0);
+            var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(cam.GlobalPosition, target, ItemNode.MapMask));
+            if (hit.Count > 0 && ((Vector3)hit["position"]).DistanceTo(target) > 0.25f * k) continue; // collision hulls stand proud of the visible desks
             best = dist;
             ClosestItem = it;
         }

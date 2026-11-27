@@ -73,7 +73,9 @@ public partial class GameRoot : Node3D
         WorldState.Reset();
         AudioDirector.ForcedMusic = -1;
         if (OS.GetCmdlineUserArgs().Contains("--contained106")) WorldState.Contained106 = true;
-        _facility = Facility.Generate(seed);
+        bool intro = OS.GetCmdlineUserArgs().Contains("--intro");
+        _facility = Facility.Generate(seed, 18, intro);
+        if (intro && spawn == "start") spawn = "173";
         _facility.ProcessMode = ProcessModeEnum.Pausable;
         AddChild(_facility);
 
@@ -643,6 +645,49 @@ public partial class GameRoot : Node3D
             if (_frames == 30) ScpcbD.Player.Inventory.Ring513?.Invoke();
             if (_frames % 280 == 0 && ScpcbD.World.Npcs.Npc5131.Current is { } n513)
                 GD.Print($"513 t={_frames}: idle {n513.Idle} state {n513.State} timer {n513.State2:0} at {n513.B} dist {n513.B.DistanceTo(_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)):0.0}");
+        }
+        if (OS.GetCmdlineUserArgs().Contains("--logintro") && _frames % 140 == 0 && _events.Find("173") is { } ein)
+        {
+            foreach (var lf in _facility.Items.Where(i => i.Data.Name.StartsWith("Class D Orientation")))
+            {
+                var cam = _player.Camera; float kk = Units.BlitzToMeters;
+                var tgt = lf.GlobalPosition + new Vector3(0, 0.03f * kk, 0);
+                var hit = cam.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(cam.GlobalPosition, tgt, ItemNode.MapMask));
+                GD.Print($"leaf check: dist {cam.GlobalPosition.DistanceTo(lf.GlobalPosition) / kk:0.00} frustum {cam.IsPositionInFrustum(lf.GlobalPosition)} hit {(hit.Count > 0 ? (((Vector3)hit["position"]).DistanceTo(tgt) / kk).ToString("0.000") + " " + ((Node)hit["collider"].AsGodotObject()).GetPath() : "none")} cam {cam.GlobalPosition / kk}");
+            }
+            GD.Print($"leaflet: {string.Join(" ", _facility.Items.Where(i => i.Data.Name.Contains("Leaflet")).Select(i => $"{i.Data.Name} at ({i.Data.X:0.00},{i.Data.Y:0.00},{i.Data.Z:0.00}) node {i.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} picked {i.Data.Picked} inWorldList {_inventory.WorldItems.Contains(i)}"))} closest {_inventory.ClosestItem?.Data.Name ?? "-"}");
+            GD.Print($"intro t={_frames}: r ({ein.Room.X},{ein.Room.Z}) ulgrin {_events.IntroGuard?.B} st {_events.IntroGuard?.State} room {_facility.PlayerRoom?.Template.Name} s {ein.State:0} s2 {ein.State2} s3 {ein.State3:0.0} at {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} yaw {_player.YawDeg:0} pitch {_player.PitchDeg:0} kill {_player.KillTimer:0} msg '{Messages.Text}'");
+        }
+        if (OS.GetCmdlineUserArgs().Contains("--introauto") && _events.Find("173") is { } eia && eia.State2 == 0)
+        {
+            const float rs = 8f / 2048f;
+            var rIntro = eia.Room;
+            var me = _player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1);
+            void Put(float x, float z) => _player.Teleport(Units.FromBlitz(x, 0.05f, z), _player.Rotation.Y);
+            if (eia.State3 >= 15 && eia.State3 < 40 && _facility.Items.FirstOrDefault(i => i.Data.Name == "Class D Orientation Leaflet" && !i.Data.Picked) is { } leaf) _inventory.PickItem(leaf);
+            else if (eia.State3 >= 40 && eia.State3 < 170 && _inventory.Slots[0] != null) _inventory.SelectedItem = _inventory.Slots[0];
+            else if (eia.State3 >= 170 && eia.State3 < 905 && _frames % 35 == 0 && _events.IntroGuard is { } ug)
+            {
+                _inventory.SelectedItem = null;
+                if (eia.State3 < 700)
+                {
+                    // out of the cell, just past Ulgrin
+                    var cell = new Vector3(rIntro.X - 4096 * rs, 0, rIntro.Z + 192 * rs);
+                    var o = new Vector3(ug.B.X - cell.X, 0, ug.B.Z - cell.Z).Normalized() * 1.0f;
+                    if (new Vector2(me.X - cell.X, me.Z - cell.Z).Length() < 2) Put(ug.B.X + o.X, ug.B.Z + o.Z);
+                }
+                else
+                {
+                    // trail behind him as he walks
+                    float ya = Mathf.DegToRad(ug.Yaw);
+                    var behind = new Vector3(ug.B.X + Mathf.Sin(ya) * 1.4f, 0, ug.B.Z - Mathf.Cos(ya) * 1.4f);
+                    if (new Vector2(me.X - ug.B.X, me.Z - ug.B.Z).Length() > 2.2f) Put(behind.X, behind.Z);
+                }
+            }
+            else if (eia.State3 >= 900 && eia.State3 <= 905 && _frames % 70 == 0) ScpcbD.Game.Events.EventSystem.ForceIntroClick = true;
+            else if (eia.State3 >= 910 && _frames % 70 == 0) Put(rIntro.X, rIntro.Z + 1.5f);
+            else if (eia.State3 == 0 && eia.State > 300 && eia.State < 10000 && _frames % 70 == 0) Put(rIntro.X + 600 * rs, rIntro.Z + 700 * rs);
+            else if (eia.State > 14300 && eia.State < 20000 && _frames % 70 == 0) Put(rIntro.X + 300 * rs, rIntro.Z + 700 * rs);
         }
         if (OS.GetCmdlineUserArgs().Contains("--294panel") && _frames == 30) { if (Scp294Ui.Instance is { } u) { u.Tray = Vector3.Zero; u.Show294(); } }
         if (OS.GetCmdlineUserArgs().Contains("--log066") && _frames % 140 == 0 && GetParent().FindChild("SCP-066", true, false) is ScpcbD.World.Npcs.Npc066 n066)

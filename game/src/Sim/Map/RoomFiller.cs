@@ -1202,6 +1202,12 @@ public sealed class RoomFiller
     void Fill173(float x, float y, float z)
     {
         DoorInstance d;
+        Obj(0, x + 40 * RS, 460 * RS, z + 1072 * RS);   // the balcony guard
+        Obj(1, x - 80 * RS, 100 * RS, z + 526 * RS);    // the two Class-Ds' starting spots
+        Obj(2, x - 128 * RS, 100 * RS, z + 320 * RS);
+        Obj(3, x + 660 * RS, 100 * RS, z + 526 * RS);   // where they walk to
+        Obj(4, x + 700 * RS, 100 * RS, z + 320 * RS);
+        Obj(5, x + 1472 * RS, 100 * RS, z + 912 * RS);  // SCP-173
         r.RoomDoors[1] = d = Door(r.Zone, x + 288 * RS, 0, z + 384 * RS, 90, false, 1);
         d.AutoClose = false; d.Kind = 1; d.Open = false;
         NoButton(d, 0); NoButton(d, 1);
