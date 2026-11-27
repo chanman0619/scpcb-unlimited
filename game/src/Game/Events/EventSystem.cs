@@ -67,6 +67,7 @@ public partial class EventSystem : Node3D
         InitZoneProps();
         ScpcbD.Player.Inventory.Touch1123 = Touch1123;
         ScpcbD.Player.Inventory.Toggle1499 = Toggle1499;
+        ScpcbD.Player.Inventory.Ring513 = () => { if (Npc5131.Current == null) SpawnNpc<Npc5131>(Vector3.Zero, "SCP-513-1"); };
         Announcements.Parent = this;
         if (OS.GetCmdlineUserArgs().Contains("--tesla"))
             foreach (var e in _events) if (e.Name == "room2tesla") GD.Print($"event {e}: objects {e.Room.Objects.Count} obj2 {(e.Room.Objects.TryGetValue(2, out var o) ? o.ToString() : "-")}");

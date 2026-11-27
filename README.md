@@ -93,6 +93,13 @@ The game finds the original data via `--data=<dir>`, the `SCPCB_DATA` env var, o
   and the small events: room3pitduck, room3pit1048 (SCP-1048's drawing), room3servers, room4,
   tunnel2smoke, tunnel2, tunnel106, 106victim, 106sinkhole, endroom106, room2pipes106, testroom,
   room4tunnels, room2gw_b, room2scps2, room2shaft. Smoke emitters (World/Smoke.cs).
+- SCP-1048-A (1048a), SCP-008-1 in the medibay, SCP-1162, the gateway airlocks (room_gw), SCP-966
+  (room966), SCP-035 with its tentacles (room035, room2offices035), SCP-1123's memory, SCP-895
+  (coffin, coffin106: the camera feed, night vision, the falling guard), SCP-970 (room2storage's loop),
+  SCP-860 (the forest built from CB's grid and heightmaps, SCP-860-2), the maintenance tunnels
+  (room2tunnel maze, generated from the seed like CB), room1lifts, SCP-1499's dimension (the mask,
+  endless chunks, SCP-1499-1, the king's court) and SCP-513-1 (ringing SCP-513).
+  Every event except the "173" intro cutscene is ported (73 of 74).
 - SCP-372 (pj), SCP-066 (room2cafeteria) and SCP-294: two quarters, the keypad panel, every drink in
   Data\SCP-294.ini (colour, sound, messages, damage, vomiting, death timers, explosions), cups you can drink. Others are assigned like CB but not ported yet
   (049, 939, MTF, radio, ...).

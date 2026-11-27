@@ -638,6 +638,12 @@ public partial class GameRoot : Node3D
                 GD.Print($"1499 t={_frames} npcs: " + string.Join(" ", ScpcbD.World.Npcs.Npc1499.All.Select(n => $"[{n.Id} r{n.PrevState} s{n.State}/{n.State2:0} d{n.B.DistanceTo(pp):0.0} y{n.B.Y:0.0}]")));
             }
         }
+        if (OS.GetCmdlineUserArgs().Contains("--513test"))
+        {
+            if (_frames == 30) ScpcbD.Player.Inventory.Ring513?.Invoke();
+            if (_frames % 280 == 0 && ScpcbD.World.Npcs.Npc5131.Current is { } n513)
+                GD.Print($"513 t={_frames}: idle {n513.Idle} state {n513.State} timer {n513.State2:0} at {n513.B} dist {n513.B.DistanceTo(_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)):0.0}");
+        }
         if (OS.GetCmdlineUserArgs().Contains("--294panel") && _frames == 30) { if (Scp294Ui.Instance is { } u) { u.Tray = Vector3.Zero; u.Show294(); } }
         if (OS.GetCmdlineUserArgs().Contains("--log066") && _frames % 140 == 0 && GetParent().FindChild("SCP-066", true, false) is ScpcbD.World.Npcs.Npc066 n066)
             GD.Print($"066 t={_frames}: state {n066.State} frame {n066.Frame:0} at {n066.B} player {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} doors/lights shake {_player.CameraShake:0.0}");

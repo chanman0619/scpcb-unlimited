@@ -99,6 +99,8 @@ public partial class Inventory : Node
     public static System.Action? Touch1123;
     /// <summary>Set by the event system: SCP-1499 put on (1/2) or taken off (0).</summary>
     public static System.Action<int>? Toggle1499;
+    /// <summary>Set by the event system: SCP-513 rung (creates SCP-513-1 once).</summary>
+    public static System.Action? Ring513;
 
     public void PickItem(ItemNode item)
     {
@@ -321,6 +323,12 @@ public partial class Inventory : Node
                     p.WearingGasMask = p.WearingGasMask == 0 ? v : 0;
                 }
                 else Messages.Show("You need to take off the hazmat suit in order to put on the gas mask.", 70 * 5);
+                SelectedItem = null;
+                break;
+
+            case "scp513":
+                Sfx.Play2D(p, @"SFX\SCP\513\Bell1.ogg");
+                Ring513?.Invoke();
                 SelectedItem = null;
                 break;
 
