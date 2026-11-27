@@ -20,8 +20,21 @@ public partial class GameRoot : Node3D
     string? _screenshot;
     int _frames;
 
+    bool _inMenu;
+    PauseMenu? _pause;
+
     public override void _Ready()
     {
+        // Launched plainly (no test arguments) and not from the menu's START: show the main menu.
+        if ((OS.GetCmdlineUserArgs().Length == 0 || OS.GetCmdlineUserArgs().Contains("--menu")) && !GameSettings.Launch)
+        {
+            _inMenu = true;
+            GetTree().Paused = false;
+            var menuLayer = new CanvasLayer();
+            AddChild(menuLayer);
+            menuLayer.AddChild(new MainMenu { Name = "MainMenu" });
+            return;
+        }
         string seed = "", spawn = "start";
         foreach (var a in OS.GetCmdlineUserArgs())
         {
@@ -65,6 +78,7 @@ public partial class GameRoot : Node3D
             else if (a == "--openinv") _openInv = true;
             else if (a.StartsWith("--hold=")) _hold = int.Parse(a[7..]);
         }
+        if (seed == "" && GameSettings.Launch && GameSettings.LaunchSeed != "" && LastSeed == null) seed = GameSettings.LaunchSeed;
         if (seed == "") seed = LastSeed ?? RandomSeed();
         LastSeed = seed;
         // The inventory pauses the tree (CB FPSfactor = 0); this node keeps the HUD and test hooks alive.
@@ -73,7 +87,7 @@ public partial class GameRoot : Node3D
         WorldState.Reset();
         AudioDirector.ForcedMusic = -1;
         if (OS.GetCmdlineUserArgs().Contains("--contained106")) WorldState.Contained106 = true;
-        bool intro = OS.GetCmdlineUserArgs().Contains("--intro");
+        bool intro = OS.GetCmdlineUserArgs().Contains("--intro") || (GameSettings.Launch && GameSettings.IntroEnabled);
         _facility = Facility.Generate(seed, 18, intro);
         if (intro && spawn == "start") spawn = "173";
         _facility.ProcessMode = ProcessModeEnum.Pausable;
@@ -97,6 +111,7 @@ public partial class GameRoot : Node3D
         hud.AddChild(new InventoryUi { Name = "InventoryUi", Inv = _inventory, Facility = _facility, Radio = radio });
         hud.AddChild(new Scp294Ui { Name = "Scp294Ui", Player = _player, Facility = _facility });
         hud.AddChild(new BlurFx { Name = "Blur" });
+        hud.AddChild(_pause = new PauseMenu { Name = "PauseMenu" });
         hud.MoveChild(hud.GetNode("Blur"), 0);
         _keypad = new KeypadUi { Name = "KeypadUi", Player = _player, Inv = _inventory };
         hud.AddChild(_keypad);
@@ -219,6 +234,13 @@ public partial class GameRoot : Node3D
 
     public override void _UnhandledInput(InputEvent e)
     {
+        if (_inMenu) return;
+        if (e is InputEventKey { Pressed: true, Keycode: Key.Escape, Echo: false } && _pause != null && _player.KillTimer >= 0 && !_inventory.InvOpen && Scp294Ui.Instance?.Open != true)
+        {
+            _pause.Toggle();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (e is InputEventKey { Pressed: true, Keycode: Key.R } && _player.KillTimer < -360)
             GetTree().ReloadCurrentScene();
     }
@@ -446,6 +468,16 @@ public partial class GameRoot : Node3D
 
     public override void _Process(double delta)
     {
+        if (_inMenu)
+        {
+            // --menu --menushot=<png>: screenshot the menu (optionally on a tab) and quit
+            if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--menushot=")) is { } ms && ++_frames == 90)
+            {
+                GetViewport().GetTexture().GetImage().SavePng(ms[11..]);
+                GetTree().Quit();
+            }
+            return;
+        }
         var p = _player.GlobalPosition / Units.BlitzToMeters;
         int gx = Mathf.RoundToInt(p.X / 8f), gy = Mathf.RoundToInt(-p.Z / 8f);
         var here = _facility.PlayerRoom;

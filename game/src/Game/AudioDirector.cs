@@ -83,6 +83,7 @@ public partial class AudioDirector : Node3D
         int zone = PlayerZone();
 
         // ---- ShouldPlay
+        _musicVolume = ScpcbD.Core.GameSettings.MusicVolume;
         ShouldPlay = Mathf.Min(zone, 2);
         if (Scp106 != null && Scp106.State <= 0 && !Scp106.Idle && room != "gatea") ShouldPlay = Scp106.State > -10 ? 66 : 10;
         if (EventMusic >= 0) ShouldPlay = EventMusic;

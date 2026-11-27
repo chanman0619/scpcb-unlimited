@@ -206,14 +206,12 @@ public partial class PlayerController : CharacterBody3D
     {
         if (e is InputEventMouseButton { Pressed: true } && Input.MouseMode != Input.MouseModeEnum.Captured)
             Input.MouseMode = Input.MouseModeEnum.Captured;
-        else if (e is InputEventKey { Pressed: true, Keycode: Key.Escape })
-            Input.MouseMode = Input.MouseModeEnum.Visible;
         else if (e is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured)
         {
-            float sens = 0.003f / (1f + WearingVest); // the vest makes turning heavier
+            float sens = 0.003f * ScpcbD.Core.GameSettings.MouseSensitivity / (1f + WearingVest); // the vest makes turning heavier
             _yaw -= mm.Relative.X * sens;
             // CB limits pitch to +-70 degrees
-            _pitch = Mathf.Clamp(_pitch - mm.Relative.Y * sens * (InvertMouse ? -1 : 1), Mathf.DegToRad(-70), Mathf.DegToRad(70));
+            _pitch = Mathf.Clamp(_pitch - mm.Relative.Y * sens * (InvertMouse ^ ScpcbD.Core.GameSettings.InvertMouse ? -1 : 1), Mathf.DegToRad(-70), Mathf.DegToRad(70));
         }
         else if (e.IsActionPressed("noclip"))
         {

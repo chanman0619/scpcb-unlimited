@@ -1,0 +1,118 @@
+using Godot;
+using ScpcbD.Core;
+using ScpcbD.World;
+
+namespace ScpcbD.Game;
+
+/// <summary>
+/// The in-game menu (Esc): pausemenu.jpg with RESUME, OPTIONS (mouse/invert/volumes),
+/// QUIT TO MENU and QUIT GAME. The tree is paused while it's open.
+/// </summary>
+public partial class PauseMenu : Control
+{
+    public bool Open { get; private set; }
+    Texture2D? _bg;
+    Font? _font;
+    bool _options, _clicked, _held;
+    int _dragging = -1;
+    Vector2 _mouse;
+    float S => GetViewportRect().Size.Y / 1024f;
+
+    public override void _Ready()
+    {
+        ProcessMode = ProcessModeEnum.Always;
+        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        MouseFilter = MouseFilterEnum.Ignore;
+        _bg = TextureCache.LoadImageAny(GamePaths.Resolve(@"GFX\menu\pausemenu.jpg")) is { } i ? ImageTexture.CreateFromImage(i) : null;
+        var fontPath = GamePaths.Resolve(@"GFX\font\cour\Courier New.ttf");
+        if (System.IO.File.Exists(fontPath)) { var ff = new FontFile(); ff.LoadDynamicFont(fontPath); _font = ff; }
+        _font ??= ThemeDB.FallbackFont;
+    }
+
+    public void Toggle()
+    {
+        Open = !Open;
+        _options = false;
+        GetTree().Paused = Open;
+        MouseFilter = Open ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
+        Input.MouseMode = Open ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
+        if (!Open) GameSettings.Save();
+        QueueRedraw();
+    }
+
+    public override void _GuiInput(InputEvent e)
+    {
+        if (!Open) return;
+        if (e is InputEventMouseMotion mm) _mouse = mm.Position;
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } mb) { _mouse = mb.Position; if (mb.Pressed) _clicked = true; _held = mb.Pressed; if (!mb.Pressed) _dragging = -1; }
+        AcceptEvent();
+        QueueRedraw();
+    }
+
+    void Txt(Vector2 p, string s, bool centre = false, int size = 19)
+    {
+        int px = (int)(size * S) + 4;
+        var sz = _font!.GetStringSize(s, HorizontalAlignment.Left, -1, px);
+        DrawString(_font, centre ? p - new Vector2(sz.X / 2, -sz.Y / 4) : p + new Vector2(0, sz.Y * 0.8f), s, HorizontalAlignment.Left, -1, px, Colors.White);
+    }
+
+    bool Button(Rect2 r, string label)
+    {
+        DrawRect(r, Colors.White, false, 2);
+        bool over = r.HasPoint(_mouse);
+        if (over) DrawRect(r.Grow(-2), new Color(0.15f, 0.15f, 0.15f));
+        Txt(r.GetCenter(), label, true, 24);
+        if (over && _clicked) { _clicked = false; Sfx.Play2D(this, @"SFX\Interact\Button.ogg"); return true; }
+        return false;
+    }
+
+    float Slider(int id, Vector2 p, float width, float value)
+    {
+        var bar = new Rect2(p, new Vector2(width, 20 * S));
+        DrawRect(bar, Colors.White, false, 2);
+        DrawRect(new Rect2(p.X + value * width - 4 * S, p.Y - 4 * S, 8 * S, 28 * S), Colors.White);
+        if (_clicked && bar.Grow(6 * S).HasPoint(_mouse)) { _dragging = id; _clicked = false; }
+        if (_dragging == id && _held) value = Mathf.Clamp((_mouse.X - p.X) / width, 0, 1);
+        return value;
+    }
+
+    public override void _Draw()
+    {
+        if (!Open) return;
+        var screen = GetViewportRect().Size;
+        DrawRect(new Rect2(Vector2.Zero, screen), new Color(0, 0, 0, 0.6f));
+        var size = (_bg?.GetSize() ?? new Vector2(600, 700)) * S;
+        var at = screen / 2 - size / 2;
+        if (_bg != null) DrawTextureRect(_bg, new Rect2(at, size), false);
+        float x = at.X + 132 * S, y = at.Y + 122 * S, w = 430 * S, h = 60 * S;
+        Txt(new Vector2(at.X + size.X / 2, at.Y + 70 * S), _options ? "OPTIONS" : "PAUSED", true, 40);
+        if (_options)
+        {
+            Txt(new Vector2(x, y), "Mouse sensitivity:");
+            GameSettings.MouseSensitivity = 0.25f + 1.75f * Slider(0, new Vector2(x + 240 * S, y), 180 * S, (GameSettings.MouseSensitivity - 0.25f) / 1.75f);
+            Txt(new Vector2(x, y + 50 * S), "Invert mouse Y-axis:");
+            var tick = new Rect2(x + 240 * S, y + 50 * S, 20 * S, 20 * S);
+            DrawRect(tick, Colors.White, GameSettings.InvertMouse);
+            if (_clicked && tick.HasPoint(_mouse)) { GameSettings.InvertMouse = !GameSettings.InvertMouse; _clicked = false; }
+            Txt(new Vector2(x, y + 100 * S), "Music volume:");
+            GameSettings.MusicVolume = Slider(1, new Vector2(x + 240 * S, y + 100 * S), 180 * S, GameSettings.MusicVolume);
+            Txt(new Vector2(x, y + 150 * S), "Sound volume:");
+            GameSettings.SoundVolume = Slider(2, new Vector2(x + 240 * S, y + 150 * S), 180 * S, GameSettings.SoundVolume);
+            GameSettings.Apply();
+            if (Button(new Rect2(x, y + 230 * S, w, h), "BACK")) { _options = false; GameSettings.Save(); }
+        }
+        else
+        {
+            if (Button(new Rect2(x, y, w, h), "RESUME")) { _clicked = false; Toggle(); return; }
+            if (Button(new Rect2(x, y + 80 * S, w, h), "OPTIONS")) _options = true;
+            if (Button(new Rect2(x, y + 160 * S, w, h), "QUIT TO MENU"))
+            {
+                GameSettings.Launch = false;
+                GetTree().Paused = false;
+                GetTree().ReloadCurrentScene();
+            }
+            if (Button(new Rect2(x, y + 240 * S, w, h), "QUIT GAME")) GetTree().Quit();
+        }
+        _clicked = false;
+    }
+}
