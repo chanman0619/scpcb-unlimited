@@ -36,6 +36,13 @@ public partial class Inventory : Node
 
     public override void _PhysicsProcess(double delta)
     {
+        long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        PhysicsBody(delta);
+        if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("Inventory", __t);
+    }
+
+    void PhysicsBody(double delta)
+{
         if (GetTree().Paused) return;
         UpdateSelectedItem();
         ClosestItem = null;

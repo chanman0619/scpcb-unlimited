@@ -132,6 +132,13 @@ public partial class Npc173 : CharacterBody3D
 
     public override void _PhysicsProcess(double delta)
     {
+        long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        PhysicsBody(delta);
+        if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("Npc173", __t);
+    }
+
+    void PhysicsBody(double delta)
+{
         const float fps = 1f;
         if (Idle == 3) return;
         var me = B; var pl = PB;

@@ -25,6 +25,16 @@ public partial class EventSystem
     string _pa = "";
     bool _see173Played, _introDone;
 
+    /// <summary>PositionEntity Collider with one coordinate changed: moves the body directly (no Teleport,
+    /// which lifts the feet and resets the view).</summary>
+    void ClampPlayer(float? x = null, float? z = null)
+    {
+        var g = Player.GlobalPosition;
+        if (x is { } bx) g.X = bx * K;
+        if (z is { } bz) g.Z = -bz * K;
+        Player.GlobalPosition = g;
+    }
+
     Vector3 IR(EventInstance e, float x, float y, float z) => new(e.Room.X + x * RS, y, e.Room.Z + z * RS);
 
     void BuildIntro(RoomInstance r)
@@ -160,7 +170,7 @@ public partial class EventSystem
                     else if (before < 550 && e.State3 >= 550) Say(ref _ulgrinVoice, ulgrin, $"SFX\\Room\\Intro\\Guard\\Ulgrin\\CellGas{Rand(1, 2)}.ogg");
                     else if (e.State3 > 630)
                     {
-                        if (PC.Z > r.Z + 490 * RS) PutPlayer(PC.X, PC.Y, r.Z + 490 * RS);
+                        if (PC.Z > r.Z + 490 * RS) ClampPlayer(z: r.Z + 490 * RS);
                         if (Facility.DoorFor(r.RoomDoors[6]) is { Open: true })
                         {
                             OpenLocked(r, 6);
@@ -200,6 +210,7 @@ public partial class EventSystem
             talker.Yaw = 180 + Mathf.Sin(Mathf.DegToRad(Time.GetTicksMsec() / 20f)) * 3;
             talker.PlaceAt(new Vector3(r.X - 3361 * RS, -315 * RS, r.Z - 2165 * RS));
             talker.State = 6; talker.SetFrame(182);
+            talker.Gravity = false; talker.CollisionMask = 0; talker.CollisionLayer = 0;
             if (_in[6]?.State == 1) LoopAt(ref _scientistTalk, talker, @"SFX\Room\Intro\Scientist\Conversation.ogg", 7, 1);
         }
     }
@@ -376,7 +387,13 @@ public partial class EventSystem
                 Say(ref _ulgrinVoice, ulgrin, $"SFX\\Room\\Intro\\Guard\\Ulgrin\\EscortDone{Rand(1, 5)}.ogg");
                 if (_in[6] is { } sci2)
                 {
-                    sci2.PlaceAt(new Vector3(r.X - 1190 * RS, 450 * RS, r.Z + 456 * RS));
+                    // CB drops him from here onto the floor by the window; he's posed by the script from
+                    // now on, so stand him on the floor and keep the desk from shoving him every tick
+                    var at = new Vector3(r.X - 1190 * RS, 450 * RS, r.Z + 456 * RS);
+                    var down = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(Units.FromBlitz(at.X, at.Y, at.Z), Units.FromBlitz(at.X, at.Y - 3, at.Z), 1));
+                    if (down.Count > 0) at.Y = ((Vector3)down["position"]).Y / K + 0.32f;
+                    sci2.PlaceAt(at);
+                    sci2.Gravity = false; sci2.CollisionMask = 0; sci2.CollisionLayer = 0;
                     sci2.Yaw = YawTo(sci2.B, new Vector3(r.X, 0, r.Z));
                     sci2.CurrSpeed = 0; sci2.State = 0;
                 }
@@ -506,7 +523,7 @@ public partial class EventSystem
                         e.State2 = 1;
                         return;
                     }
-                    if (e.State > 850) PutPlayer(Mathf.Min(PC.X, r.X + 352 * RS), PC.Y, PC.Z);
+                    if (e.State > 850 && PC.X > r.X + 352 * RS) ClampPlayer(x: r.X + 352 * RS);
                 }
                 else if (inPlace)
                 {
@@ -524,13 +541,13 @@ public partial class EventSystem
             float before = e.State;
             e.State = Mathf.Min(e.State + 1, 13000);
             bool Crossed(float t) => e.State >= t && before < t;
-            if (e.State < 10300) PutPlayer(Mathf.Max(PC.X, r.X + 352 * RS), PC.Y, PC.Z);
+            if (e.State < 10300 && PC.X < r.X + 352 * RS) ClampPlayer(x: r.X + 352 * RS);
             sci.State = 6;
             if (s173 != null) sci.Yaw = Units.CurveValue(YawTo(sci.B, B(s173.GlobalPosition)), sci.Yaw, 50);
             if (Crossed(10300))
             {
                 _franklin = Sfx.Play2D(this, @"SFX\Room\Intro\Scientist\Franklin\Approach173.ogg");
-                PutPlayer(Mathf.Max(PC.X, r.X + 352 * RS), PC.Y, PC.Z);
+                if (PC.X < r.X + 352 * RS) ClampPlayer(x: r.X + 352 * RS);
             }
             else if (Crossed(10440)) { Facility.DoorFor(r.RoomDoors[1])?.Use(null, false); Sfx.Play2D(this, @"SFX\Room\Intro\Bang1.ogg"); }
             else if (Crossed(10740)) _franklin = Sfx.Play2D(this, @"SFX\Room\Intro\Scientist\Franklin\Problem.ogg");
@@ -701,6 +718,12 @@ public partial class EventSystem
                 for (int i = 0; i <= 2; i++)
                     if (_in[i] is { } n) n.PlaceAt(new Vector3(x + (n.B.X - r.X), y + n.B.Y + 0.4f, z + (n.B.Z - r.Z)));
                 balcony.State = 8;
+                if (_events.Find(x2 => x2.Name == "alarm" && x2.Room == start) is { } alarm)
+                {
+                    var an = Npcs(alarm);
+                    an[0] = balcony;   // r\NPC[0] = the guard
+                    an[1] = _in[6];    // r\NPC[1] = the scientist
+                }
                 for (int i = 3; i <= 4; i++) { _in[i]?.QueueFree(); _in[i] = null; }
                 PlayerRoom = start; Facility.PlayerRoom = start;
                 if (Atmosphere != null) Atmosphere.Outdoor = null;

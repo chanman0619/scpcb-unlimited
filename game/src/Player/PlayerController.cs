@@ -220,6 +220,13 @@ public partial class PlayerController : CharacterBody3D
 
     public override void _PhysicsProcess(double delta)
     {
+        long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        PhysicsBody(delta);
+        if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("Player", __t);
+    }
+
+    void PhysicsBody(double delta)
+{
         const float fps = 1f; // FPSfactor at 70 ticks/s
         Drinks.Tick(this);
         bool sprintKey = Input.IsActionPressed("sprint");

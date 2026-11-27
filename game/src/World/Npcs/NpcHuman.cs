@@ -145,6 +145,13 @@ public partial class NpcHuman : CharacterBody3D
 
     public override void _PhysicsProcess(double delta)
     {
+        long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        PhysicsBody(delta);
+        if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add($"NpcHuman {Name} {Type} s{State} path{PathStatus} dead{IsDead}", __t);
+    }
+
+    void PhysicsBody(double delta)
+{
         const float fps = 1f;
         float move = 0;
         float prev = Frame;

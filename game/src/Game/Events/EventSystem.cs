@@ -58,6 +58,8 @@ public partial class EventSystem : Node3D
     static float Rnd(float a, float b = 0) => a + (float)Rng.NextDouble() * (b - a);
     const float RS = 8f / 2048f, K = Units.BlitzToMeters;
 
+    public static readonly bool Profile = OS.GetCmdlineUserArgs().Contains("--profev");
+    public static readonly Dictionary<string, double> ProfileTimes = new();
     public static bool DebugTesla = OS.GetCmdlineUserArgs().Contains("--tesla");
     public static readonly HashSet<string> Ported = new() { "lockroom173", "room2doors173", "testroom173", "room2offices3", "room2tesla", "pocketdimension", "lockroom096", "096spawn", "room1archive", "room2trick", "682roar", "room3door", "room2poffices2", "room2pit", "room2pit106", "room2closets", "room2elevator", "room2elevator2", "room3tunnel", "toiletguard", "buttghost", "room2servers", "alarm", "checkpoint", "room2fan", "room2offices2", "008", "room049", "room2nuke", "room3storage", "room2sl", "room2ccont", "room079", "exit1", "gateaentrance", "gatea", "room106", "914", "room012", "room205", "pj", "room2cafeteria", "1048a", "medibay", "room1162", "room_gw", "room966", "room035", "room2offices035", "room1123", "coffin", "coffin106", "room2storage", "room860", "room1lifts", "room2tunnel", "dimension1499", "173", "room3pitduck", "room3pit1048", "room3servers", "room4", "tunnel2smoke", "tunnel2", "tunnel106", "106victim", "106sinkhole", "endroom106", "room2pipes106", "testroom", "room4tunnels", "room2gw_b", "room2scps2", "room2shaft" };
 
@@ -104,6 +106,7 @@ public partial class EventSystem : Node3D
         {
             var e = _events[i];
             if (surface && e.Name is not ("exit1" or "gatea")) continue;
+            long t0 = Profile ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             bool remove = e.Name switch
             {
                 "lockroom173" => Lockroom173(e),
@@ -181,6 +184,7 @@ public partial class EventSystem : Node3D
                 "room3storage" => Room3Storage(e),
                 _ => false,
             };
+            if (Profile) { ProfileTimes[e.Name] = ProfileTimes.GetValueOrDefault(e.Name) + (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; }
             if (remove) RemoveEvent(e);
         }
         TimeCheckpointMonitors();
@@ -641,12 +645,17 @@ public partial class EventSystem : Node3D
             if (Facility.DoorFor(r.RoomDoors[1]) is { } d1) d1.SnapOpen();
             _introDesk = StartProp("IntroDesk.b3d", Obj(e, 0), r.Angle);
             _introDrawer = StartProp("IntroDrawer.b3d", Obj(e, 1), r.Angle);
-            n[1] = SpawnHuman(NpcHuman.Kind.ClassD, new Vector3(r.X, 0.5f, r.Z - 1.0f)); n[1]!.ChangeTexture(3);
+            // after the intro, NPC[0] (the balcony guard) and NPC[1] (the scientist) came along with you
+            if (n[0] != null) { n[0]!.SetFrame(74); n[0]!.State = 8; }
+            if (n[1] == null) { n[1] = SpawnHuman(NpcHuman.Kind.ClassD, Vector3.Zero); n[1]!.ChangeTexture(3); }
+            n[1]!.PlaceAt(new Vector3(r.X, 0.5f, r.Z - 1.0f));
             n[1]!.SetFrame(210);
             n[2] = SpawnHuman(NpcHuman.Kind.Guard, new Vector3(r.X, 0.5f, r.Z + 528 * RS));
             n[2]!.State = 7;
             n[2]!.Yaw = YawTo(n[2]!.B, n[1]!.B);
             // No intro: the bodies in the SCP-173 chamber (a guard and two Class-D), shifted into the chamber.
+            if (n[0] == null)
+            {
             var shift = new Vector3(r.X + 3712 * RS, 384 * RS, r.Z + 1312 * RS);
             var g3 = SpawnHuman(NpcHuman.Kind.Guard, Obj(e, 2)); g3.Yaw = 90; g3.SetFrame(286); g3.State = 8; g3.MoveLocal(1, 0);
             var d4 = SpawnHuman(NpcHuman.Kind.ClassD, Obj(e, 3) with { Y = 0.5f }); d4.SetFrame(19); d4.State = 3; d4.Yaw = 270; d4.MoveLocal(0, 2.65f);
@@ -656,6 +665,7 @@ public partial class EventSystem : Node3D
                 var bb = body.B;
                 body.PlaceAt(new Vector3(shift.X + (bb.X - r.X), shift.Y + bb.Y + 0.4f, shift.Z + (bb.Z - r.Z)));
                 body.Gravity = false;
+            }
             }
             e.State = 1;
             return false;

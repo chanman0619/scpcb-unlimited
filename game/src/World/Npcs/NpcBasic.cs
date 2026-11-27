@@ -184,6 +184,13 @@ public abstract partial class NpcBasic : CharacterBody3D
 
     public override void _PhysicsProcess(double delta)
     {
+        long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        PhysicsBody(delta);
+        if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("NpcBasic", __t);
+    }
+
+    void PhysicsBody(double delta)
+{
         Move = 0;
         Dormant = false;
         Tick();

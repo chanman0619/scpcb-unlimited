@@ -62,6 +62,13 @@ public partial class Interaction : Node
 
     public override void _PhysicsProcess(double delta)
     {
+        long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        PhysicsBody(delta);
+        if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("Interaction", __t);
+    }
+
+    void PhysicsBody(double delta)
+{
         UpdateLevers();
         ClosestDoor = null;
         ClosestButtonIndex = -1;

@@ -48,6 +48,13 @@ public partial class CbAtmosphere : WorldEnvironment
 
     public override void _PhysicsProcess(double delta)
     {
+        long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        PhysicsBody(delta);
+        if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("Atmosphere", __t);
+    }
+
+    void PhysicsBody(double delta)
+{
         if (Camera == null) return;
         var p = Camera.GlobalPosition;
         float temp = 0;

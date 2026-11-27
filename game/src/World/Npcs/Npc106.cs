@@ -122,6 +122,13 @@ public partial class Npc106 : Node3D
 
     public override void _PhysicsProcess(double delta)
     {
+        long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        PhysicsBody(delta);
+        if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("Npc106", __t);
+    }
+
+    void PhysicsBody(double delta)
+{
         const float fps = 1f;
         if (Idle) { Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0); _eyes.Visible = false; if (_breath.Playing) _breath.Stop(); return; }
         var me = B; var pl = PB;

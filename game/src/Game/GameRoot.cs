@@ -656,7 +656,7 @@ public partial class GameRoot : Node3D
                 GD.Print($"leaf check: dist {cam.GlobalPosition.DistanceTo(lf.GlobalPosition) / kk:0.00} frustum {cam.IsPositionInFrustum(lf.GlobalPosition)} hit {(hit.Count > 0 ? (((Vector3)hit["position"]).DistanceTo(tgt) / kk).ToString("0.000") + " " + ((Node)hit["collider"].AsGodotObject()).GetPath() : "none")} cam {cam.GlobalPosition / kk}");
             }
             GD.Print($"leaflet: {string.Join(" ", _facility.Items.Where(i => i.Data.Name.Contains("Leaflet")).Select(i => $"{i.Data.Name} at ({i.Data.X:0.00},{i.Data.Y:0.00},{i.Data.Z:0.00}) node {i.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} picked {i.Data.Picked} inWorldList {_inventory.WorldItems.Contains(i)}"))} closest {_inventory.ClosestItem?.Data.Name ?? "-"}");
-            GD.Print($"intro t={_frames}: r ({ein.Room.X},{ein.Room.Z}) ulgrin {_events.IntroGuard?.B} st {_events.IntroGuard?.State} room {_facility.PlayerRoom?.Template.Name} s {ein.State:0} s2 {ein.State2} s3 {ein.State3:0.0} at {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} yaw {_player.YawDeg:0} pitch {_player.PitchDeg:0} kill {_player.KillTimer:0} msg '{Messages.Text}'");
+            GD.Print($"intro fps {Engine.GetFramesPerSecond()} draws {Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame)} prims {Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame)} phys {Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000:0}ms t={_frames}: r ({ein.Room.X},{ein.Room.Z}) ulgrin {_events.IntroGuard?.B} st {_events.IntroGuard?.State} room {_facility.PlayerRoom?.Template.Name} s {ein.State:0} s2 {ein.State2} s3 {ein.State3:0.0} at {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} yaw {_player.YawDeg:0} pitch {_player.PitchDeg:0} kill {_player.KillTimer:0} msg '{Messages.Text}'");
         }
         if (OS.GetCmdlineUserArgs().Contains("--introauto") && _events.Find("173") is { } eia && eia.State2 == 0)
         {
@@ -688,6 +688,14 @@ public partial class GameRoot : Node3D
             else if (eia.State3 >= 910 && _frames % 70 == 0) Put(rIntro.X, rIntro.Z + 1.5f);
             else if (eia.State3 == 0 && eia.State > 300 && eia.State < 10000 && _frames % 70 == 0) Put(rIntro.X + 600 * rs, rIntro.Z + 700 * rs);
             else if (eia.State > 14300 && eia.State < 20000 && _frames % 70 == 0) Put(rIntro.X + 300 * rs, rIntro.Z + 700 * rs);
+            if (eia.State > 14130 && eia.State < 30000) _player.BlinkTimer = _player.BlinkFreq; // keep watching SCP-173
+        }
+        if (ScpcbD.Game.Events.EventSystem.Profile && _frames % 280 == 0)
+        {
+            GD.Print($"prof t={_frames}: " + string.Join(", ", ScpcbD.Game.Events.EventSystem.ProfileTimes.OrderByDescending(kv => kv.Value).Take(4).Select(kv => $"{kv.Key} {kv.Value:0}ms")) + "; bodies " + string.Join(" ", GetParent().FindChildren("*", "CharacterBody3D", true, false).Cast<Node3D>().Select(b => $"{b.Name}:{b.GlobalPosition.Y / Units.BlitzToMeters:0.0}")));
+            ScpcbD.Game.Events.EventSystem.ProfileTimes.Clear();
+            GD.Print($"prof nodes t={_frames}: " + string.Join(", ", ScpcbD.Core.Prof.Times.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {kv.Value:0}ms")));
+            ScpcbD.Core.Prof.Times.Clear();
         }
         if (OS.GetCmdlineUserArgs().Contains("--294panel") && _frames == 30) { if (Scp294Ui.Instance is { } u) { u.Tray = Vector3.Zero; u.Show294(); } }
         if (OS.GetCmdlineUserArgs().Contains("--log066") && _frames % 140 == 0 && GetParent().FindChild("SCP-066", true, false) is ScpcbD.World.Npcs.Npc066 n066)
