@@ -1054,6 +1054,7 @@ public sealed class RoomFiller
                 d.Kind = 0; d.AutoClose = false; d.Open = true; d.Locked = true; d.MTFClose = false;
                 if (r.Template.Name == "room2gw")
                 {
+                    Obj(0, x + 344 * RS, 128 * RS, z); // the decontamination trigger
                     bool bdTemp = _room2gwBrokenDoor && _room2gwX == x && _room2gwZ == z;
                     bool roll = Rand(1, 2) == 1; // Blitz And/Or evaluate every operand
                     if ((!_room2gwBrokenDoor && roll) || bdTemp)
@@ -1079,10 +1080,12 @@ public sealed class RoomFiller
                 BtnPos(d, 1, x + 580.822f * RS, d.ButtonPos[1].Y, z - 606.679f * RS);
                 d.Kind = 0; d.AutoClose = false; d.Open = true; d.Locked = true; d.MTFClose = false;
                 d.HasObj2 = false;
+                Obj(0, x - 48 * RS, 128 * RS, z + 320 * RS);
                 break;
 
             case "room1162":
                 Door(r.Zone, x + 248 * RS, 0, z - 736 * RS, 90, false, 0, 2);
+                Obj(0, x + 1012 * RS, y + 128 * RS, z - 640 * RS); // the hole
                 Item("Document SCP-1162", "paper", x + 863.227f * RS, y + 152 * RS, z - 953.231f * RS);
                 break;
 

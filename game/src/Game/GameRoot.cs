@@ -560,6 +560,16 @@ public partial class GameRoot : Node3D
         }
         if (OS.GetCmdlineUserArgs().Contains("--log008") && _frames % 70 == 0 && GetParent().FindChild("SCP-008-1", true, false) is ScpcbD.World.Npcs.Npc008 n008)
             GD.Print($"008 t={_frames}: state {n008.State} frame {n008.Frame:0} at {n008.B} player {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} injuries {_player.Injuries:0.00} infect {_player.Infect:0.0}");
+        if (OS.GetCmdlineUserArgs().Contains("--1162test") && _frames > 30 && _frames % 140 == 0)
+        {
+            ScpcbD.Game.Events.EventSystem.Force1162Grab = true;
+            var near = string.Join(", ", _facility.Items.Where(i => !i.Data.Picked && _facility.PlayerRoom?.Template.Name == "room1162" && new Vector2(i.Data.X - _facility.PlayerRoom.X, i.Data.Z - _facility.PlayerRoom.Z).Length() < 6).Select(i => i.Data.Name));
+            GD.Print($"1162 t={_frames}: room {_facility.PlayerRoom?.Template.Name} d0 {(_facility.PlayerRoom != null && _facility.PlayerRoom.Objects.TryGetValue(0, out var o1162) ? (_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1) + new Vector3(0, 0.3f, 0)).DistanceTo(new Vector3(o1162.X, o1162.Y, o1162.Z)) : -1):0.00} inv [{string.Join(", ", _inventory.Slots.Where(x => x != null).Select(x => x!.Data.Name))}] injuries {_player.Injuries:0.0} room items [{near}] msg '{Messages.Text}'");
+        }
+        if (OS.GetCmdlineUserArgs().Contains("--loggw") && _frames == 35)
+            GD.Print($"gw rooms: {string.Join(", ", _facility.Layout.Rooms.Where(r => r.Template.Name.Contains("gw")).Select(r => r.Template.Name))} player in {_facility.PlayerRoom?.Template.Name}");
+        if (OS.GetCmdlineUserArgs().Contains("--loggw") && _frames % 70 == 0 && _events.Find("room_gw") is { } egw)
+            GD.Print($"gw t={_frames}: room {egw.Room.Template.Name} s {egw.State} s2 {egw.State2} s3 {egw.State3} doors {_facility.DoorFor(egw.Room.RoomDoors[0])?.Open}/{_facility.DoorFor(egw.Room.RoomDoors[1])?.Open}");
         if (OS.GetCmdlineUserArgs().Contains("--294panel") && _frames == 30) { if (Scp294Ui.Instance is { } u) { u.Tray = Vector3.Zero; u.Show294(); } }
         if (OS.GetCmdlineUserArgs().Contains("--log066") && _frames % 140 == 0 && GetParent().FindChild("SCP-066", true, false) is ScpcbD.World.Npcs.Npc066 n066)
             GD.Print($"066 t={_frames}: state {n066.State} frame {n066.Frame:0} at {n066.B} player {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} doors/lights shake {_player.CameraShake:0.0}");

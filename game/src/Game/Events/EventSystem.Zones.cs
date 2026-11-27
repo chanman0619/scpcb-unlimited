@@ -132,6 +132,9 @@ public partial class EventSystem
                 case "room205":
                     Build205(r);
                     break;
+                case "room2gw": case "room2gw_b": case "room3gw":
+                    BuildGateway(r);
+                    break;
                 case "medibay":
                     SolidProp(@"GFX\map\medibay_props.b3d", new Vector3(r.X, r.Y, r.Z), RS, r.Angle);
                     break;
