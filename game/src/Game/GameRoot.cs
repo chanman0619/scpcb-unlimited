@@ -40,6 +40,7 @@ public partial class GameRoot : Node3D
             else if (a == "--pd") _pdTest = 1;
             else if (a == "--pdwalk") _pdTest = 2;
             else if (a == "--096near") _096near = true;
+            else if (a.StartsWith("--near-obj=")) _nearObj = int.Parse(a[11..]);
             else if (a.StartsWith("--pdarea=")) { _pdArea = a[9..]; _pdTest = 1; }
             else if (a == "--173near") _173near = true;
             else if (a.StartsWith("--blinkat=")) _blinkAt = int.Parse(a[10..]);
@@ -150,6 +151,7 @@ public partial class GameRoot : Node3D
     int _pdTest;
     string? _pdArea;
     bool _096near;
+    int _nearObj = -1;
 
     /// <summary>MoveToPocketDimension (NPCs.bb).</summary>
     void MoveToPocketDimension()
@@ -430,6 +432,14 @@ public partial class GameRoot : Node3D
             }
         }
         if (_pdTest > 0 && _frames == 10) MoveToPocketDimension();
+        if (_nearObj >= 0 && _frames == 5 && _facility.PlayerRoom is { } nr && nr.Objects.TryGetValue(_nearObj, out var no))
+        {
+            // stand 1.5 units from the spawn room's Objects[n], on the room-centre side, facing it
+            var o = new Vector3(no.X, no.Y, no.Z); var c = new Vector3(nr.X, no.Y, nr.Z);
+            var dir = (c - o); dir.Y = 0; dir = dir.LengthSquared() > 0.01f ? dir.Normalized() : Vector3.Forward;
+            var at = o + dir * 1.5f;
+            _player.Teleport(Units.FromBlitz(at.X, at.Y, at.Z), Mathf.Atan2(-(o.X - at.X), o.Z - at.Z));
+        }
         if (_096near && _frames % 200 == 0 && _events.Scp096 != null) GD.Print($"096 t={_frames}: state {_events.Scp096.State} frame {_events.Scp096.Frame:0} dist {_events.Scp096.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.0} killTimer {_player.KillTimer:0}");
         if (_096near && _frames == 10)
         {

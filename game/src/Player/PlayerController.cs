@@ -55,6 +55,61 @@ public partial class PlayerController : CharacterBody3D
         Playable = false;
     }
 
+    /// <summary>Shoot(..., hitProb, instaKill) from a guard's gun (Main.bb): hit chances, the vest's
+    /// protection, wound messages, Injuries capped at 4.</summary>
+    public void Shot(float hitProb, bool instaKill, string deathMsg)
+    {
+        if (KillTimer < 0) return;
+        if (instaKill) { Kill(deathMsg); Sfx.Play2D(this, "SFX\\General\\BulletHit.ogg"); return; }
+        if (Rnd(0, 1) > hitProb) return;
+        string msg = "";
+        if (WearingVest > 0)
+        {
+            if (WearingVest == 1)
+                switch (Rand(1, 8))
+                {
+                    case 1: case 2: case 3: case 4: case 5: Stamina = 0; msg = "A bullet penetrated your vest, making you gasp."; Injuries += Rnd(0.1f, 0.5f); break;
+                    case 6: msg = "A bullet hit your left leg."; Injuries += Rnd(0.8f, 1.2f); break;
+                    case 7: msg = "A bullet hit your right leg."; Injuries += Rnd(0.8f, 1.2f); break;
+                    default: Stamina = 0; msg = "A bullet struck your neck, making you gasp."; Injuries += Rnd(1.2f, 1.6f); break;
+                }
+            else if (Rand(1, 10) == 1) { Stamina -= 1; msg = "A bullet hit your chest. The vest absorbed some of the damage."; Injuries += Rnd(0.8f, 1.1f); }
+            else { msg = "A bullet hit your chest. The vest absorbed most of the damage."; Injuries += Rnd(0.1f, 0.5f); }
+            if (Injuries >= 5 && Rand(1, 3) == 1) Kill(deathMsg);
+        }
+        else
+            switch (Rand(1, 6))
+            {
+                case 1: Kill(deathMsg); break;
+                case 2: msg = "A bullet hit your left leg."; Injuries += Rnd(0.8f, 1.2f); break;
+                case 3: msg = "A bullet hit your right leg."; Injuries += Rnd(0.8f, 1.2f); break;
+                case 4: msg = "A bullet hit your right shoulder."; Injuries += Rnd(0.8f, 1.2f); break;
+                case 5: msg = "A bullet hit your left shoulder."; Injuries += Rnd(0.8f, 1.2f); break;
+                default: msg = "A bullet hit your right shoulder."; Injuries += Rnd(2.5f, 4.0f); break;
+            }
+        if (msg != "" && Messages.Timer < 64 * 4) Messages.Show(msg, 70 * 6);
+        Injuries = Mathf.Min(Injuries, 4f);
+        Sfx.Play2D(this, "SFX\\General\\BulletHit.ogg");
+    }
+
+    /// <summary>MovePlayer's bleeding: Injuries above 1 drain blood; over 60 you faint into a crouch,
+    /// at 100 you die.</summary>
+    void UpdateBleeding()
+    {
+        if (Injuries > 1f)
+        {
+            float before = Bloodloss;
+            Bloodloss = Mathf.Min(Bloodloss + Mathf.Min(Injuries, 3.5f) / 300f, 100);
+            if (before <= 60 && Bloodloss > 60) Messages.Show("You are feeling faint from the amount of blood you have lost.", 70 * 4);
+        }
+        if (Bloodloss > 0)
+        {
+            if (Rnd(0, 200) < Mathf.Min(Injuries, 4f)) Sfx.Play2D(this, $"SFX\\Character\\D9341\\BloodDrip{Rand(0, 2)}.ogg", Rnd(0, 0.8f));
+            if (Bloodloss > 60) Crouch = true;
+            if (Bloodloss >= 100) Kill(DeathMsg);
+        }
+    }
+
     /// <summary>MoveToPocketDimension: end the fall at a new spot with the eyes shut.</summary>
     public void EndFall(Vector3 feet)
     {
@@ -219,6 +274,8 @@ public partial class PlayerController : CharacterBody3D
             DarkA = Mathf.Max(dark, Mathf.Min(Mathf.Abs(FallTimer / 400f), 1f));
             return;
         }
+
+        UpdateBleeding();
 
         // ---- blinking (KeyDown keeps the eyes shut)
         if (Playable && Input.IsActionPressed("blink") && BlinkTimer < -10) BlinkTimer = -10;

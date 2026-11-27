@@ -24,6 +24,20 @@ public partial class EventSystem : Node3D
     /// <summary>Curr096: created by the first event that needs it.</summary>
     public Npc096? Scp096;
 
+    /// <summary>r\NPC[] of each event's room.</summary>
+    readonly Dictionary<EventInstance, NpcHuman?[]> _npcs = new();
+    NpcHuman?[] Npcs(EventInstance e) { if (!_npcs.TryGetValue(e, out var a)) _npcs[e] = a = new NpcHuman?[4]; return a; }
+
+    NpcHuman SpawnHuman(NpcHuman.Kind kind, Vector3 b)
+    {
+        var n = new NpcHuman { Type = kind, Name = kind.ToString(), Player = Player, Facility = Facility, ProcessMode = ProcessModeEnum.Pausable };
+        GetParent().AddChild(n);
+        n.PlaceAt(b);
+        return n;
+    }
+
+    Vector3 Obj(EventInstance e, int i) { var o = e.Room.Objects[i]; return new Vector3(o.X, o.Y, o.Z); }
+
     Npc096 Spawn096(Vector3 b)
     {
         if (Scp096 == null)
@@ -44,7 +58,7 @@ public partial class EventSystem : Node3D
     const float RS = 8f / 2048f, K = Units.BlitzToMeters;
 
     public static bool DebugTesla = OS.GetCmdlineUserArgs().Contains("--tesla");
-    public static readonly HashSet<string> Ported = new() { "lockroom173", "room2doors173", "testroom173", "room2offices3", "room2tesla", "pocketdimension", "lockroom096", "096spawn", "room1archive", "room2trick", "682roar", "room3door", "room2poffices2", "room2pit", "room2pit106" };
+    public static readonly HashSet<string> Ported = new() { "lockroom173", "room2doors173", "testroom173", "room2offices3", "room2tesla", "pocketdimension", "lockroom096", "096spawn", "room1archive", "room2trick", "682roar", "room3door", "room2poffices2", "room2pit", "room2pit106", "room2closets", "room2elevator", "room2elevator2", "room3tunnel", "toiletguard", "buttghost" };
 
     public override void _Ready()
     {
@@ -94,6 +108,12 @@ public partial class EventSystem : Node3D
                 "room2poffices2" => Room2Poffices2(e),
                 "room2pit" => Room2Pit(e),
                 "room2pit106" => Room2Pit106(e),
+                "room2closets" => Room2Closets(e),
+                "room2elevator" => Room2Elevator(e),
+                "room2elevator2" => Room2Elevator2(e),
+                "room3tunnel" => Room3Tunnel(e),
+                "toiletguard" => ToiletGuard(e),
+                "buttghost" => ButtGhost(e),
                 _ => false,
             };
             if (remove) RemoveEvent(e);
@@ -336,6 +356,187 @@ public partial class EventSystem : Node3D
         Scp106.AnimateExt(334, 494, 0.3f);
         if (e.State > 800 && Player.BlinkTimer < -5) { Scp106.Idle = false; return true; }
         return false;
+    }
+
+    bool Room2Closets(EventInstance e)
+    {
+        var n = Npcs(e);
+        var rc = new Vector3(e.Room.X, e.Room.Y, e.Room.Z);
+        if (e.State == 0)
+        {
+            if (PlayerRoom != e.Room || Scp173 == null || Scp173.Idle >= 2) return false;
+            // QuickLoadEvents: a janitor and a scientist by the vent, talking.
+            n[0] = SpawnHuman(NpcHuman.Kind.ClassD, Obj(e, 0)); n[0]!.ChangeTexture(4);
+            Sfx.Play3D(n[0]!, "SFX\\Room\\Storeroom\\Escape1.ogg", 12);
+            n[1] = SpawnHuman(NpcHuman.Kind.ClassD, Obj(e, 1)); n[1]!.ChangeTexture(2);
+            n[0]!.Yaw = YawTo(n[0]!.B, n[1]!.B); n[1]!.Yaw = YawTo(n[1]!.B, n[0]!.B);
+            e.State = 1;
+            return false;
+        }
+        e.State += 1;
+        if (n[0] == null || n[1] == null) return true;
+        if (e.State < 70 * 3.5f)
+        {
+            n[1]!.Yaw = CurveAngle(e.Room.Angle + 90, n[1]!.Yaw, 100);
+            n[0]!.State = 1;
+            if (e.State > 70 * 3.2f && e.State - 1 <= 70 * 3.2f) Sfx.Play3D(RoomAnchor(e), "SFX\\Room\\Intro\\173Vent.ogg", 15);
+        }
+        else if (e.State < 70 * 6.5f)
+        {
+            if (e.State - 1 < 70 * 3.5f) { n[0]!.State = 0; Sfx.Play3D(n[1]!, "SFX\\Room\\Storeroom\\Escape2.ogg", 12); }
+            if (e.State > 70 * 4.5f) n[0]!.Yaw = CurveAngle(YawTo(n[0]!.B, rc), n[0]!.Yaw, 30);
+            n[1]!.Yaw = CurveAngle(YawTo(n[1]!.B, rc) + Mathf.Sin(Mathf.DegToRad(e.State)) * 25, n[1]!.Yaw, 30);
+        }
+        else
+        {
+            if (e.State - 1 < 70 * 6.5f) { Sfx.Play2D(this, "SFX\\Horror\\Horror0.ogg"); Sfx.Play2D(this, "SFX\\General\\LightSwitch.ogg"); }
+            Player.BlinkTimer = Mathf.Max((70 * 6.5f - e.State) / 5f - Rnd(0, 2), -10);
+            if (Player.BlinkTimer == -10)
+            {
+                if (e.State > 70 * 7.5f && e.State - 1 <= 70 * 7.5f)
+                {
+                    Sfx.Play3D(n[0]!, "SFX\\SCP\\173\\NeckSnap1.ogg", 8);
+                    var w = n[0]!.B; var dir = (n[1]!.B - w).Normalized();
+                    var wallet = Facility.SpawnItem("Wallet", "wallet", w.X - dir.X * 0.2f, w.Y, w.Z - dir.Z * 0.2f);
+                    for (int i = 0; i < 2; i++)
+                    {
+                        var q = Facility.SpawnItem("Quarter", "25ct", 1, 1, 1);
+                        q.Data.Picked = true; q.Visible = false;
+                        wallet.Data.SecondInv[i] = q.Data;
+                    }
+                }
+                if (e.State > 70 * 8.0f && e.State - 1 <= 70 * 8.0f) Sfx.Play3D(n[1]!, "SFX\\SCP\\173\\NeckSnap2.ogg", 8);
+                n[0]!.CurrSpeed = 0; n[0]!.SetFrame(60); n[0]!.State = 8;
+                n[1]!.CurrSpeed = 0; n[1]!.SetFrame(19); n[1]!.State = 6;
+            }
+            if (e.State > 70 * 8.5f && Scp173 != null)
+            {
+                var a = Obj(e, 0); var b = Obj(e, 1);
+                Scp173.PlaceAt(new Vector3((a.X + b.X) / 2, a.Y, (a.Z + b.Z) / 2));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static float CurveAngle(float target, float old, float smooth) => old + (Mathf.Wrap(target - old + 180f, 0f, 360f) - 180f) / smooth;
+
+    readonly Dictionary<RoomInstance, Node3D> _anchors = new();
+    Node3D RoomAnchor(EventInstance e)
+    {
+        if (!_anchors.TryGetValue(e.Room, out var a)) { a = new Node3D { Position = Units.FromBlitz(e.Room.X, e.Room.Y, e.Room.Z) }; AddChild(a); _anchors[e.Room] = a; }
+        return a;
+    }
+
+    bool Room2Elevator(EventInstance e)
+    {
+        var n = Npcs(e);
+        var door = Facility.DoorFor(e.Room.RoomDoors[0]);
+        if (e.State == 0)
+        {
+            if (Dist(e.Room) < 8 && Dist(e.Room) > 0)
+            {
+                n[0] = SpawnHuman(NpcHuman.Kind.Guard, new Vector3(e.Room.X, 0.5f, e.Room.Z));
+                n[0]!.Yaw = YawTo(n[0]!.B, PB);
+                e.State = 1;
+            }
+            return false;
+        }
+        if (n[0] == null || door == null) return true;
+        if (e.State == 1)
+        {
+            if (Dist(e.Room) < 5 || Rand(700) == 1)
+            {
+                e.State = 2;
+                var o1 = Obj(e, 1);
+                n[0]!.State = 5; n[0]!.EnemyX = o1.X; n[0]!.EnemyZ = o1.Z;
+            }
+        }
+        else if (e.State == 2)
+        {
+            if (n[0]!.B.DistanceTo(Obj(e, 1)) < 2.0f)
+            {
+                door.Open = false;
+                Sfx.Play3D(door, "SFX\\Door\\ElevatorClose1.ogg", 8);
+                Sfx.Play2D(this, "SFX\\Room\\Room2ElevatorDeath.ogg");
+                e.State = 2.05f;
+            }
+        }
+        else if (e.State < 13 * 70)
+        {
+            e.State += 1;
+            if (e.State > 6.7f * 70 && e.State < 7.4f * 70) Player.CameraShake = 7.4f - e.State / 70f;
+            else if (e.State > 8.6f * 70 && e.State < 10.6f * 70) Player.CameraShake = 10.6f - e.State / 70f;
+            else if (e.State > 12.6f * 70)
+            {
+                Player.CameraShake = 0;
+                if (e.State - 1 < 12.6f * 70 && n[0] != null) { n[0]!.QueueFree(); n[0] = null; }
+                door.Locked = false;
+            }
+        }
+        else if (door.Open) { door.Locked = true; return true; }
+        return false;
+    }
+
+    bool Room2Elevator2(EventInstance e)
+    {
+        float d = Dist(e.Room);
+        if (d >= 8 || d <= 0) return false;
+        var n = SpawnHuman(NpcHuman.Kind.ClassD, Obj(e, 0) with { Y = 0.5f });
+        n.ChangeTexture(0);
+        n.Yaw = e.Room.Angle - 80;
+        n.SetFrame(19); n.State = 8;
+        return true;
+    }
+
+    bool Room3Tunnel(EventInstance e)
+    {
+        var o = Obj(e, 0);
+        var n = SpawnHuman(NpcHuman.Kind.Guard, o + new Vector3(0, 0.5f, 0));
+        n.Yaw = YawTo(o, new Vector3(e.Room.X, 0, e.Room.Z)) + Rnd(-20, 20);
+        n.SetFrame(288); n.State = 8;
+        return true;
+    }
+
+    AudioStreamPlayer3D? _toiletVoice;
+    bool ToiletGuard(EventInstance e)
+    {
+        var n = Npcs(e);
+        float d = Dist(e.Room);
+        if (e.State == 0) { if (d < 8 && d > 0) e.State = 1; return false; }
+        if (e.State == 1)
+        {
+            var o = Obj(e, 1);
+            n[0] = SpawnHuman(NpcHuman.Kind.Guard, o + new Vector3(0, 0.5f, 0));
+            n[0]!.Yaw = YawTo(o, new Vector3(e.Room.X, 0, e.Room.Z)) - 20;
+            n[0]!.SetFrame(287); n[0]!.State = 8;
+            e.State = 2;
+            return false;
+        }
+        if (n[0] == null) return true;
+        if (d < 15 && d >= 4 && e.State2 == 0)
+        {
+            if (_toiletVoice == null || !IsInstanceValid(_toiletVoice) || !_toiletVoice.Playing) _toiletVoice = Sfx.Play3D(n[0]!, "SFX\\Character\\Guard\\SuicideGuard1.ogg", 15);
+        }
+        else if (d < 4 && Player.PlayerSoundVolume > 1.0f)
+        {
+            if (e.State2 == 0)
+            {
+                e.State2 = 1;
+                if (_toiletVoice != null && IsInstanceValid(_toiletVoice)) _toiletVoice.Stop();
+                _toiletVoice = Sfx.Play3D(n[0]!, "SFX\\Character\\Guard\\SuicideGuard2.ogg", 15);
+            }
+        }
+        if (e.State2 == 1 && (_toiletVoice == null || !IsInstanceValid(_toiletVoice) || !_toiletVoice.Playing)) return true;
+        return false;
+    }
+
+    AudioStreamPlayer3D? _buttGhost;
+    bool ButtGhost(EventInstance e)
+    {
+        if (PlayerRoom != e.Room || PB.DistanceTo(Obj(e, 0)) >= 1.8f) return false;
+        if (e.State == 0) { _buttGhost = Sfx.Play3D(RoomAnchor(e), "SFX\\SCP\\Joke\\789J.ogg"); e.State = 1; return false; }
+        return _buttGhost == null || !IsInstanceValid(_buttGhost) || !_buttGhost.Playing;
     }
 
     bool Room2Offices3(EventInstance e)

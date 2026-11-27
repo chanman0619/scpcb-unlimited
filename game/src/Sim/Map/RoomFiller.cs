@@ -338,6 +338,8 @@ public sealed class RoomFiller
                 break;
 
             case "room2elevator":
+                Obj(0, x + 888 * RS, 240 * RS, z);
+                Obj(1, x + 1024 * RS - 0.01f, 120 * RS, z);
                 r.RoomDoors[0] = d = Door(r.Zone, x + 448 * RS, 0, z, 90, false, 3);
                 BtnPos(d, 1, x + 416 * RS, d.ButtonPos[1].Y, z - 208 * RS);
                 BtnPos(d, 0, x + 480 * RS, d.ButtonPos[0].Y, z + 184 * RS);
@@ -571,6 +573,8 @@ public sealed class RoomFiller
                 break;
 
             case "room2closets":
+                Obj(0, x - 1120 * RS, -256 * RS, z + 896 * RS);
+                Obj(1, x - 1232 * RS, -256 * RS, z - 160 * RS);
                 Item("Document SCP-1048", "paper", x + 736 * RS, y + 176 * RS, z + 736 * RS);
                 Item("Gas Mask", "gasmask", x + 736 * RS, y + 176 * RS, z + 544 * RS);
                 Item("9V Battery", "bat", x + 736 * RS, y + 176 * RS, z - 448 * RS);
@@ -824,6 +828,16 @@ public sealed class RoomFiller
                 break;
 
             case "room3z3":
+                break;
+
+            case "room3tunnel":
+                Obj(0, x - 190 * RS, 4 * RS, z + 190 * RS);
+                break;
+
+            case "room2toilets":
+                Obj(0, x + 1040 * RS, 192 * RS, z);
+                Obj(1, x + 1530 * RS, 0.5f, z + 512 * RS);
+                Obj(2, x + 1535 * RS, y + 150 * RS, z + 512 * RS);
                 break;
 
             case "room2pit":
