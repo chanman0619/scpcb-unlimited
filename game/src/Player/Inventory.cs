@@ -95,6 +95,9 @@ public partial class Inventory : Node
 
     // ---------------------------------------------------------------- PickItem
 
+    /// <summary>Set by the event system: what touching SCP-1123 does.</summary>
+    public static System.Action? Touch1123;
+
     public void PickItem(ItemNode item)
     {
         int free = System.Array.IndexOf(Slots, null);
@@ -104,7 +107,8 @@ public partial class Inventory : Node
         {
             case "1123":
                 // Touching SCP-1123 outside its room kills; inside it starts the room1123 event.
-                // Neither is ported yet, and CB never picks it up either way.
+                // CB never picks it up either way.
+                Touch1123?.Invoke();
                 return;
             case "veryfinevest":
                 Messages.Show("The vest is too heavy to pick up.", 70 * 6);

@@ -582,6 +582,15 @@ public partial class GameRoot : Node3D
         }
         if (OS.GetCmdlineUserArgs().Contains("--log035") && _frames % 140 == 0 && _events.Find("room035") is { } e035)
             GD.Print($"035 t={_frames}: s {e035.State:0.0} s2 {e035.State2:0.00} s3 {e035.State3:0.0} sanity {_player.Sanity:0} injuries {_player.Injuries:0.00} room {_facility.PlayerRoom?.Template.Name}");
+        if (OS.GetCmdlineUserArgs().Contains("--1123test") && _events.Find("room1123") is { } e1123)
+        {
+            if (_frames == 30) ScpcbD.Player.Inventory.Touch1123?.Invoke();
+            // walk the memory through: run from the room, open the door, the attic door
+            if (e1123.State == 2 && e1123.State2 > 1100) _player.Teleport(_player.GlobalPosition + new Vector3(2 * Units.BlitzToMeters, 0, 0), _player.Rotation.Y);
+            if (e1123.State == 3 && _facility.DoorFor(e1123.Room.RoomDoors[0]) is { } d1123) d1123.Open = true;
+            if (e1123.State == 4 && _frames % 200 == 0) ScpcbD.Game.Events.EventSystem.Force1123Click = true;
+            if (_frames % 140 == 0) GD.Print($"1123 t={_frames}: s {e1123.State} s2 {e1123.State2:0} injuries {_player.Injuries:0.0} blood {_player.Bloodloss:0} at {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} kill {_player.KillTimer:0}");
+        }
         if (OS.GetCmdlineUserArgs().Contains("--294panel") && _frames == 30) { if (Scp294Ui.Instance is { } u) { u.Tray = Vector3.Zero; u.Show294(); } }
         if (OS.GetCmdlineUserArgs().Contains("--log066") && _frames % 140 == 0 && GetParent().FindChild("SCP-066", true, false) is ScpcbD.World.Npcs.Npc066 n066)
             GD.Print($"066 t={_frames}: state {n066.State} frame {n066.Frame:0} at {n066.B} player {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} doors/lights shake {_player.CameraShake:0.0}");

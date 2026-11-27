@@ -969,6 +969,17 @@ public sealed class RoomFiller
                 d = Door(r.Zone, x + 280 * RS, 512 * RS, z - 607 * RS, 90, false, 0);
                 NoButton(d, 1);
                 r.RoomDoors[0] = d;
+                Obj(3, x + 832 * RS, y + 166 * RS, z + 784 * RS);
+                Obj(4, x - 648 * RS, y + 592 * RS, z + 692 * RS);  // where the memory starts
+                Obj(5, x + 828 * RS, y + 592 * RS, z + 592 * RS);
+                Obj(6, x - 76 * RS, y + 620 * RS, z + 744 * RS);   // the officer
+                Obj(7, x - 640 * RS, y + 620 * RS, z - 864 * RS);
+                Obj(8, x - 272 * RS, 512 * RS, z + 288 * RS);       // wooden door frames and doors
+                Obj(9, x - 272 * RS, 512 * RS, z + (288 - 70) * RS);
+                Obj(10, x - 272 * RS, 512 * RS, z + 736 * RS);
+                Obj(11, x - 272 * RS, 512 * RS, z + (736 - 70) * RS);
+                Obj(12, x - 592 * RS, 512 * RS, z - 704 * RS);
+                Obj(13, x - (592 + 70) * RS, 512 * RS, z - 704 * RS);
                 break;
 
             case "pocketdimension":
