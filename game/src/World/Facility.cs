@@ -297,6 +297,7 @@ public partial class Facility : Node3D
             holder.Rotation = new Vector3(0, Mathf.DegToRad(yawDeg), 0);
             var faces = new List<Vector3>();
             ModelBuilder.AppendCollisionFaces(m, m.Transform, faces);
+            if (file == "pocketdimension3.b3d") faces = OpenThroneDoorway(faces);
             if (faces.Count > 0)
             {
                 var shape = new ConcavePolygonShape3D { BackfaceCollision = true };
@@ -320,6 +321,27 @@ public partial class Facility : Node3D
         PdPillar10 = Piece("pocketdimension4.b3d", new Vector3(o8.X, o8.Y, o8.Z), 0, new Vector3(1.5f, 2.0f, 1.5f), true) as AnimatableBody3D;
         Piece("pocketdimension5.b3d", new Vector3(o11.X, o11.Y, o11.Z), 0, Vector3.One);
         Piece("pocketdimensionterrain.b3d", new Vector3(pd.X, pd.Y + 2944 * RS, pd.Z + 32), 0, Vector3.One);
+    }
+
+    /// <summary>
+    /// The throne room's doorway off the 4-way hallway is a one-sided wall: its back faces the hallway,
+    /// so it isn't drawn from there and Blitz's one-sided collision lets you walk through into the
+    /// throne room. Godot collides with it from both sides, so the faces in that plane (3.5 units in
+    /// front of the room's centre, across the hallway's width) are left out of the collision.
+    /// </summary>
+    static List<Vector3> OpenThroneDoorway(List<Vector3> faces)
+    {
+        float k = Units.BlitzToMeters, plane = 3.5f * k, half = 1.6f * k, tol = 0.05f * k;
+        var kept = new List<Vector3>(faces.Count);
+        for (int i = 0; i + 2 < faces.Count; i += 3)
+        {
+            Vector3 a = faces[i], b = faces[i + 1], c = faces[i + 2];
+            bool inPlane = Mathf.Abs(a.Z - plane) < tol && Mathf.Abs(b.Z - plane) < tol && Mathf.Abs(c.Z - plane) < tol;
+            bool inDoor = Mathf.Abs(a.X) < half && Mathf.Abs(b.X) < half && Mathf.Abs(c.X) < half;
+            if (inPlane && inDoor) continue;
+            kept.Add(a); kept.Add(b); kept.Add(c);
+        }
+        return kept;
     }
 
     /// <summary>CheckTriggers: the name of the room's first trigger box the body is inside, or "".</summary>
