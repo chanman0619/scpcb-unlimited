@@ -43,7 +43,7 @@ spot), `--topdown`, `--items`, `--give=key3,nav:S-NAV 310 Navigator`, `--no173`,
 Test hooks used for scripted screenshots: `--screenshot=<png> --shotframe=<n>`, `--usedoor`,
 `--openinv`, `--hold=<slot>`, `--dblclick=<slot>`, `--dragout=<slot>`, `--look=<deg>`, `--pick`,
 `--goto-item=<name>`, `--goto-door=<n>`, `--keypad[=code|right]`, `--173near`, `--blinkat=<n>`,
-`--log173`, `--tesla`, `--infect=<0..100>`, `--radiochn=<1..5>`, `--ride=<door>:<obj>`, `--049near [--zombie]`, `--mtfnear`, `--log939`, `--log049`, `--logcp`, `--unlockexits`, `--remotedoor=off`, `--log079`, `--logend`, `--nukeoff`, `--contained106`, `--walktest=<x>,<z>,<yaw>[,<feetY>]`, `--obj-view=<n>:<dx>:<dz>[:<feetY>]`, `--obj-view=<n>:<dx>:<dz>`, `--logprops`, `--wear=gas|nv`, `--106now`, `--waypoints`, `--096near`, `--intro173[=trigger]`.
+`--log173`, `--tesla`, `--infect=<0..100>`, `--radiochn=<1..5>`, `--ride=<door>:<obj>`, `--049near [--zombie]`, `--mtfnear`, `--log939`, `--log049`, `--logcp`, `--unlockexits`, `--remotedoor=off`, `--log079`, `--logend`, `--nukeoff`, `--contained106`, `--femurtest[=fail]`, `--walktest=<x>,<z>,<yaw>[,<feetY>]`, `--obj-view=<n>:<dx>:<dz>[:<feetY>]`, `--obj-view=<n>:<dx>:<dz>`, `--logprops`, `--wear=gas|nv`, `--106now`, `--waypoints`, `--096near`, `--intro173[=trigger]`.
 
 ```powershell
 # room / model viewer (PgUp/PgDn cycle rooms; --model shows one model, --frame=N poses it)
@@ -83,7 +83,9 @@ The game finds the original data via `--data=<dir>`, the `SCPCB_DATA` env var, o
   when it's back on), exit1 and gateaentrance (gate doors, elevators to the surface), Gate B's ending
   (UpdateEndings: terrain and sky, the circling helicopter and rooftop sniper, the SCP-682 battle,
   endings B2 and B3, the ending screen) and Gate A's (SCP-106 against the H.I.D. turret, the run
-  for the tunnel and the Chaos Insurgency, endings A1 and A2). All four endings play through. Others are assigned like CB but not ported yet
+  for the tunnel and the Chaos Insurgency, endings A1 and A2). All four endings play through.
+  room106 (femur breaker: lure subject, sound transmission, magnets and the moving chamber; SCP-106
+  is contained or breaks out exactly as in CB). Others are assigned like CB but not ported yet
   (049, 939, MTF, radio, ...).
 - The player and NPCs climb stair steps up to 0.2 units (CB's ellipsoid colliders ride up steps; Godot spheres
   don't), via NpcMotion.Slide.

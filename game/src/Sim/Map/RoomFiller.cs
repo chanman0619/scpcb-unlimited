@@ -863,6 +863,18 @@ public sealed class RoomFiller
 
             case "room106":
                 Obj(10, x, y, z - 720 * RS); // pocket dimension exit point
+                // levers 0/1 magnets (up = on), 2/3 sound transmission (down = off)
+                for (int n = 0; n <= 2; n += 2)
+                {
+                    Obj(n, x - (555 - 81 * (n / 2)) * RS, y - 576 * RS, z + 3040 * RS);
+                    Obj(n + 1, x - (555 - 81 * (n / 2)) * RS, y - 576 * RS, z + 3040 * RS);
+                }
+                r.LeverSpecs.Add((1, 81, -180)); r.LeverSpecs.Add((3, -81, -180));
+                Obj(4, x - 146 * RS, y - 576 * RS, z + 3045 * RS);   // the femur breaker button
+                Obj(5, x + 1088 * RS, 1104 * RS, z + 1888 * RS);     // the lure subject (turned 180)
+                Obj(6, x + 784 * RS, -980 * RS, z + 720 * RS);       // SCP-106's chamber (room1062.b3d)
+                Obj(11, x + 768 * RS, y + 1392 * RS, z + 1696 * RS); // the security camera over the lure
+                Obj(12, x - 272 * RS, -544 * RS, z + 3020 * RS);     // its screen (turned -10)
                 Item("Level 5 Key Card", "key5", x - 752 * RS, y - 592 * RS, z + 3026 * RS);
                 Item("Dr. Allok's Note", "paper", x - 416 * RS, y - 576 * RS, z + 2492 * RS);
                 Item("Recall Protocol RP-106-N", "paper", x + 268 * RS, y - 576 * RS, z + 2593 * RS);
