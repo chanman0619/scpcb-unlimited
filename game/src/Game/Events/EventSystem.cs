@@ -646,7 +646,7 @@ public partial class EventSystem : Node3D
             _introDesk = StartProp("IntroDesk.b3d", Obj(e, 0), r.Angle);
             _introDrawer = StartProp("IntroDrawer.b3d", Obj(e, 1), r.Angle);
             // after the intro, NPC[0] (the balcony guard) and NPC[1] (the scientist) came along with you
-            if (n[0] != null) { n[0]!.SetFrame(74); n[0]!.State = 8; }
+            if (n[0] != null) { n[0]!.SetFrame(286); n[0]!.State = 8; } // dead (CB's frame 74 stands in this model)
             if (n[1] == null) { n[1] = SpawnHuman(NpcHuman.Kind.ClassD, Vector3.Zero); n[1]!.ChangeTexture(3); }
             n[1]!.PlaceAt(new Vector3(r.X, 0.5f, r.Z - 1.0f));
             n[1]!.SetFrame(210);

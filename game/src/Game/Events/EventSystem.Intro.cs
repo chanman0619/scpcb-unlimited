@@ -579,7 +579,7 @@ public partial class EventSystem
             }
             if (s173 != null) { var o5 = Obj(e, 5); s173.PlaceAt(new Vector3(o5.X, B(s173.GlobalPosition).Y, o5.Z)); }
         }
-        else if (e.State < 20000) Blackout(e, sci, d1!, d2!, balcony!);
+        else if (e.State < 20000) { Blackout(e, sci, d1!, d2!, balcony!); if (e.State >= 14065) _173DragSnd?.Stop(); }
         else if (e.State < 30000) Vent(e, balcony!);
     }
 
@@ -621,6 +621,7 @@ public partial class EventSystem
             }
             else if (e.State < 14065)
             {
+                _173DragSnd?.Stop();
                 Player.BlinkTimer = -10;
                 if (d1.State == 0) Sfx.Play3D(s173, $"SFX\\SCP\\173\\NeckSnap{Rand(1, 3)}.ogg");
                 d1.SetFrame(0); d1.State = 6;
@@ -694,7 +695,9 @@ public partial class EventSystem
         }
         else if (e.State < 20300)
         {
-            // the guard opens fire
+            // the guard opens fire (SCP-173 stays put on the rail, idle, until the lights go)
+            s173.Idle = 1;
+            s173.PlaceAt(new Vector3(r.X - 608 * RS, r.Y + 480 * RS, r.Z + 1312 * RS));
             balcony.Yaw = YawTo(balcony.B, B(s173.GlobalPosition));
             balcony.ExtraMove = -0.002f;
             balcony.State = 2;
@@ -728,6 +731,7 @@ public partial class EventSystem
                 PlayerRoom = start; Facility.PlayerRoom = start;
                 if (Atmosphere != null) Atmosphere.Outdoor = null;
                 _chamberHum?.Stop();
+                _173DragSnd?.Stop();
                 e.State2 = 1;
                 _introDone = true;
             }
