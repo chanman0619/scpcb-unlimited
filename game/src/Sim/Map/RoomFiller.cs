@@ -622,6 +622,10 @@ public sealed class RoomFiller
                 d.AutoClose = false; d.Open = false; d.Locked = true;
                 BtnPos(d, 0, x + 176 * RS, -512 * RS, z - 364 * RS);
                 NoButton(d, 1);
+                Obj(0, x + 240 * RS, y - 512 * RS, z - 364 * RS); Obj(1, x + 240 * RS, y - 512 * RS, z - 364 * RS);
+                r.LeverSpecs.Add((1, 10, -180));
+                Obj(2, x - 360 * RS, -130 * RS, z + 456 * RS);   // the lowering platform (room012_2.b3d) with 012 (room012_3.b3d)
+                Obj(3, x - 43.5f * RS, -574 * RS, z - 362 * RS);  // the blinking light
                 Item("Document SCP-012", "paper", x - 56 * RS, y - 576 * RS, z - 408 * RS);
                 Item("Severed Hand", "hand", x - 784 * RS, -576 * RS + 0.3f, z + 640 * RS);
                 Decal(3, x - 784 * RS, -768 * RS + 0.01f, z + 640 * RS, 90, Rnd(360), 0);

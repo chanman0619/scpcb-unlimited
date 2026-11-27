@@ -43,7 +43,7 @@ spot), `--topdown`, `--items`, `--give=key3,nav:S-NAV 310 Navigator`, `--no173`,
 Test hooks used for scripted screenshots: `--screenshot=<png> --shotframe=<n>`, `--usedoor`,
 `--openinv`, `--hold=<slot>`, `--dblclick=<slot>`, `--dragout=<slot>`, `--look=<deg>`, `--pick`,
 `--goto-item=<name>`, `--goto-door=<n>`, `--keypad[=code|right]`, `--173near`, `--blinkat=<n>`,
-`--log173`, `--tesla`, `--infect=<0..100>`, `--radiochn=<1..5>`, `--ride=<door>:<obj>`, `--049near [--zombie]`, `--mtfnear`, `--log939`, `--log049`, `--logcp`, `--unlockexits`, `--remotedoor=off`, `--log079`, `--logend`, `--nukeoff`, `--contained106`, `--femurtest[=fail|talk]`, `--914test=<setting>`, `--walktest=<x>,<z>,<yaw>[,<feetY>]`, `--obj-view=<n>:<dx>:<dz>[:<feetY>]`, `--obj-view=<n>:<dx>:<dz>`, `--logprops`, `--wear=gas|nv`, `--106now`, `--waypoints`, `--096near`, `--intro173[=trigger]`.
+`--log173`, `--tesla`, `--infect=<0..100>`, `--radiochn=<1..5>`, `--ride=<door>:<obj>`, `--049near [--zombie]`, `--mtfnear`, `--log939`, `--log049`, `--logcp`, `--unlockexits`, `--remotedoor=off`, `--log079`, `--logend`, `--nukeoff`, `--contained106`, `--femurtest[=fail|talk]`, `--914test=<setting>`, `--log012`, `--walktest=<x>,<z>,<yaw>[,<feetY>]`, `--obj-view=<n>:<dx>:<dz>[:<feetY>]`, `--obj-view=<n>:<dx>:<dz>`, `--logprops`, `--wear=gas|nv`, `--106now`, `--waypoints`, `--096near`, `--intro173[=trigger]`.
 
 ```powershell
 # room / model viewer (PgUp/PgDn cycle rooms; --model shows one model, --frame=N poses it)
@@ -87,7 +87,8 @@ The game finds the original data via `--data=<dir>`, the `SCPCB_DATA` env var, o
   for the tunnel and the Chaos Insurgency, endings A1 and A2). All four endings play through.
   room106 (femur breaker: lure subject, sound transmission, magnets and the moving chamber; SCP-106
   is contained or breaks out exactly as in CB), 914 (key and knob, the booths, every Use914 recipe,
-  the player refined: killed, cut up, mouse inverted or superhuman). Others are assigned like CB but not ported yet
+  the player refined: killed, cut up, mouse inverted or superhuman), room012 (SCP-012's platform,
+  the pull, the 86-second composition, blood texture stages). Others are assigned like CB but not ported yet
   (049, 939, MTF, radio, ...).
 - The player and NPCs climb stair steps up to 0.2 units (CB's ellipsoid colliders ride up steps; Godot spheres
   don't), via NpcMotion.Slide.

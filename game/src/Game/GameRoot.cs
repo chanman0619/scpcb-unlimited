@@ -550,6 +550,8 @@ public partial class GameRoot : Node3D
         if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--crouchat=")) is { } ca && _frames == int.Parse(ca[11..])) _player.Crouch = true;
         if (_pdArea != null && _frames % 100 == 0 && _frames > 20)
             GD.Print($"pd t={_frames}: room {_facility.PlayerRoom?.Template.Name} at {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} injuries {_player.Injuries:0.00} kill {_player.KillTimer:0}");
+        if (OS.GetCmdlineUserArgs().Contains("--log012") && _frames % 300 == 0 && _events.Find("room012") is { } e12)
+            GD.Print($"012 t={_frames}: s {e12.State:0.0} s3 {e12.State3:0} at {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} injuries {_player.Injuries:0.00} kill {_player.KillTimer:0} msg '{Messages.Text}'");
         if (_049near && _frames == 10)
         {
             // test: SCP-049 hunting, 4 units ahead
