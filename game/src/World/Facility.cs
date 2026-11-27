@@ -18,6 +18,8 @@ public partial class Facility : Node3D
     public List<RoomTemplate> Templates { get; private set; } = new();
     public readonly Dictionary<RoomInstance, Node3D> RoomNodes = new();
     public readonly List<DoorNode> Doors = new();
+    public readonly List<LeverNode> Levers = new();
+    public readonly Dictionary<(RoomInstance, int), LeverNode> LeverByObj = new();
     /// <summary>CB MapFound: grid cells the player has been in (the S-NAV 300 only shows these).</summary>
     public bool[,] MapFound = new bool[0, 0];
     /// <summary>CB PlayerRoom: sticky, updated by UpdatePlayerRoom (UpdateRooms' search).</summary>
@@ -103,6 +105,18 @@ public partial class Facility : Node3D
         }
 
         BuildPocketDimension();
+
+        // Levers (r\Levers): one node per FillRoom lever spec, keyed by room and handle object.
+        var leverRoot = new Node3D { Name = "Levers" };
+        AddChild(leverRoot);
+        foreach (var r in Layout.Rooms)
+            foreach (var (obj, pitch, yaw) in r.LeverSpecs)
+            {
+                var l = LeverNode.Create(r.Objects[obj], yaw + r.Angle, pitch);
+                leverRoot.AddChild(l);
+                Levers.Add(l);
+                LeverByObj[(r, obj)] = l;
+            }
 
         var doors = new Node3D { Name = "Doors" };
         AddChild(doors);

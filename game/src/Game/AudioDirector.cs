@@ -48,6 +48,9 @@ public partial class AudioDirector : Node3D
     static float Rnd(float a, float b) => a + (float)Rng.NextDouble() * (b - a);
     const float K = Units.BlitzToMeters;
 
+    /// <summary>RoomAmbience[id] (rooms.ini ambienceN), or null.</summary>
+    public string? RoomAmbienceFile(int id) => id >= 1 && id <= _roomAmbience.Count ? _roomAmbience[id - 1] : null;
+
     public override void _Ready()
     {
         _music = new AudioStreamPlayer { Name = "Music" };

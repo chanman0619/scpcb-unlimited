@@ -23,9 +23,36 @@ public partial class Interaction : Node
     public Node3D? ClosestButton => ClosestDoor?.ButtonPicks[ClosestButtonIndex];
 
     bool _armed, _wasCaptured;
+    /// <summary>GrabbedEntity: the lever being dragged; ClosestLever: the one under the hand icon.</summary>
+    public LeverNode? Grabbed { get; private set; }
+    public LeverNode? ClosestLever { get; private set; }
+    float _mouseDy;
+
+    void UpdateLevers()
+    {
+        bool down = Input.IsMouseButtonPressed(MouseButton.Left) && Input.MouseMode == Input.MouseModeEnum.Captured;
+        if (!down) Grabbed = null;
+        ClosestLever = null;
+        var cam = Player.Camera;
+        foreach (var l in Facility.Levers)
+        {
+            float dist = cam.GlobalPosition.DistanceTo(l.Handle.GlobalPosition) / Units.BlitzToMeters;
+            if (dist < 0.8f && !l.Locked && cam.IsPositionInFrustum(l.Handle.GlobalPosition))
+            {
+                // EntityPick(camera, 0.65) hitting the handle's 0.1-radius pick sphere
+                var fwd = -cam.GlobalBasis.Z.Normalized();
+                var rel = (l.Handle.GlobalPosition - cam.GlobalPosition) / Units.BlitzToMeters;
+                float along = rel.Dot(fwd);
+                if (along > 0 && along < 0.65f + 0.1f && (rel - fwd * along).Length() < 0.1f) ClosestLever = l;
+            }
+            l.Tick(Grabbed == l, down, _mouseDy, cam.GlobalPosition);
+        }
+        _mouseDy = 0;
+    }
 
     public override void _PhysicsProcess(double delta)
     {
+        UpdateLevers();
         ClosestDoor = null;
         ClosestButtonIndex = -1;
         if (Player.Noclip) return;
@@ -64,6 +91,8 @@ public partial class Interaction : Node
 
     public override void _UnhandledInput(InputEvent e)
     {
+        if (e is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured) _mouseDy += mm.Relative.Y * 0.1f;
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } && _wasCaptured && ClosestLever != null) { Grabbed = ClosestLever; return; }
         if (e is not InputEventMouseButton { ButtonIndex: MouseButton.Left } mb) return;
         if (mb.Pressed) { _armed = _wasCaptured; return; }
         if (!_armed) return;

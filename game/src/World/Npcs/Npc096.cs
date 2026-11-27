@@ -37,6 +37,13 @@ public partial class Npc096 : CharacterBody3D
     static float Rnd(float a, float b) => a + (float)Rng.NextDouble() * (b - a);
 
     public float Yaw { get => _yaw; set => _yaw = value; }
+    /// <summary>n\Target: an NPC 096 goes after instead of the player (the room2servers guard).</summary>
+    public NpcHuman? Target;
+    public bool LastSeen { get => _lastSeen; set => _lastSeen = value; }
+    public void AnimateExt(float start, float quit, float speed, bool loop = true) => Animate(start, quit, speed, loop);
+    public void SetFrameExt(float f) => SetFrame(f);
+    public void Turn(float deg) => _yaw += deg;
+    public void MoveForward(float d) { float a = Mathf.DegToRad(_yaw + 90); var b = B + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * d; GlobalPosition = new Vector3(b.X, b.Y, -b.Z) * K; }
     Vector3 B => new(GlobalPosition.X / K, GlobalPosition.Y / K, -GlobalPosition.Z / K);
     Vector3 PB => new(Player.GlobalPosition.X / K, Player.GlobalPosition.Y / K, -Player.GlobalPosition.Z / K);
     public void PlaceAt(Vector3 b) { GlobalPosition = new Vector3(b.X, b.Y, -b.Z) * K; Velocity = Vector3.Zero; DropSpeed = 0; }
@@ -170,15 +177,17 @@ public partial class Npc096 : CharacterBody3D
                 break;
 
             case 4:
-                Voice("SFX\\SCP\\096\\Scream.ogg", 7.5f, dist);
-                if (_chase == null)
+                if (Target != null && !IsInstanceValid(Target)) Target = null;
+                if (Target != null) { pl = Target.B; dist = me.DistanceTo(pl); }
+                else Voice("SFX\\SCP\\096\\Scream.ogg", 7.5f, dist);
+                if (Target == null && _chase == null)
                 {
                     _chase = new AudioStreamPlayer();
                     if (Sfx.Get("SFX\\Music\\096Chase.ogg") is AudioStreamOggVorbis cs) { cs = (AudioStreamOggVorbis)cs.Duplicate(); cs.Loop = true; _chase.Stream = cs; }
                     AddChild(_chase);
                     _chase.Play();
                 }
-                _chase.VolumeDb = Mathf.LinearToDb(Mathf.Clamp(8f - dist, 0.6f, 1f));
+                if (_chase != null) _chase.VolumeDb = Mathf.LinearToDb(Mathf.Clamp(8f - dist, 0.6f, 1f));
                 if (Player.KillTimer >= 0)
                 {
                     if (Time.GetTicksMsec() > _state3Ms)
@@ -195,13 +204,14 @@ public partial class Npc096 : CharacterBody3D
                             if (Frame > 193) SetFrame(2);
                             Animate(2, 193, 0.7f);
                             if (dist > 1.0f) CurrSpeed = Units.CurveValue(Speed * 2.0f, CurrSpeed, 15);
-                            else
+                            else if (Target == null)
                             {
                                 CurrSpeed = 0;
                                 Sfx.Play2D(this, "SFX\\Character\\D9341\\Damage5.ogg");
                                 Player.CameraShake = 30;
                                 Player.Kill("A large amount of blood found in [DATA REDACTED]. DNA indentified as Subject D-9341. Most likely [DATA REDACTED] by SCP-096.");
                             }
+                            else CurrSpeed = 0;
                             _yaw = YawTo(me, pl);
                         }
                         else

@@ -24,6 +24,9 @@ public sealed class RoomInstance
     public float FillX, FillY, FillZ;
     /// <summary>r\Objects[i] pivots FillRoom places that events use (Blitz world after generation).</summary>
     public readonly Dictionary<int, Vector3> Objects = new();
+    /// <summary>Levers FillRoom creates: the r\Objects index of the handle, its pitch and its yaw
+    /// relative to the room (CB r\Levers / lever handle objects).</summary>
+    public readonly List<(int obj, float pitch, float yaw)> LeverSpecs = new();
     /// <summary>Waypoints FillRoom creates with CreateWaypoint (in addition to the mesh's).</summary>
     public readonly List<Vector3> Waypoints = new();
     /// <summary>Lights added by AddLight (MaxRoomLights = 32 slots).</summary>

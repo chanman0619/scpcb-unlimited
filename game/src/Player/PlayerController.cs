@@ -30,6 +30,8 @@ public partial class PlayerController : CharacterBody3D
     public bool Crouch;
     public float CrouchState, CurrSpeed, Shake, DropSpeed, Injuries, Bloodloss;
     public float CameraShake;
+    /// <summary>CB LightBlink: the lights flicker (darkness up to LightBlink*Rnd(0.3,0.8)).</summary>
+    public float LightBlink;
     /// <summary>Darkness of the screen overlay this tick (CB darkA): blinking etc.</summary>
     public float DarkA { get; private set; }
     /// <summary>How loud the player is (NPC hearing), decays each tick.</summary>
@@ -337,6 +339,8 @@ public partial class PlayerController : CharacterBody3D
         }
         EyeIrritation = Mathf.Max(0, EyeIrritation - fps);
         if (BlinkEffectTimer > 0) BlinkEffectTimer -= fps / 70f; else BlinkEffect = 1f;
+        LightBlink = Mathf.Max(LightBlink - fps / 35f, 0);
+        if (LightBlink > 0) dark = Mathf.Min(Mathf.Max(dark, LightBlink * Rnd(0.3f, 0.8f)), 1f);
         DarkA = dark;
     }
 

@@ -58,7 +58,7 @@ public partial class EventSystem : Node3D
     const float RS = 8f / 2048f, K = Units.BlitzToMeters;
 
     public static bool DebugTesla = OS.GetCmdlineUserArgs().Contains("--tesla");
-    public static readonly HashSet<string> Ported = new() { "lockroom173", "room2doors173", "testroom173", "room2offices3", "room2tesla", "pocketdimension", "lockroom096", "096spawn", "room1archive", "room2trick", "682roar", "room3door", "room2poffices2", "room2pit", "room2pit106", "room2closets", "room2elevator", "room2elevator2", "room3tunnel", "toiletguard", "buttghost" };
+    public static readonly HashSet<string> Ported = new() { "lockroom173", "room2doors173", "testroom173", "room2offices3", "room2tesla", "pocketdimension", "lockroom096", "096spawn", "room1archive", "room2trick", "682roar", "room3door", "room2poffices2", "room2pit", "room2pit106", "room2closets", "room2elevator", "room2elevator2", "room3tunnel", "toiletguard", "buttghost", "room2servers" };
 
     public override void _Ready()
     {
@@ -114,6 +114,7 @@ public partial class EventSystem : Node3D
                 "room3tunnel" => Room3Tunnel(e),
                 "toiletguard" => ToiletGuard(e),
                 "buttghost" => ButtGhost(e),
+                "room2servers" => Room2Servers(e),
                 _ => false,
             };
             if (remove) RemoveEvent(e);
@@ -537,6 +538,177 @@ public partial class EventSystem : Node3D
         if (PlayerRoom != e.Room || PB.DistanceTo(Obj(e, 0)) >= 1.8f) return false;
         if (e.State == 0) { _buttGhost = Sfx.Play3D(RoomAnchor(e), "SFX\\SCP\\Joke\\789J.ogg"); e.State = 1; return false; }
         return _buttGhost == null || !IsInstanceValid(_buttGhost) || !_buttGhost.Playing;
+    }
+
+    AudioStreamPlayer3D? _pump, _generator;
+    ulong _serverVoiceUntil;
+
+    bool Room2Servers(EventInstance e)
+    {
+        var n = Npcs(e);
+        var r = e.Room;
+        var d0 = Facility.DoorFor(r.RoomDoors[0]); var d1 = Facility.DoorFor(r.RoomDoors[1]);
+        if (d0 == null || d1 == null) return true;
+        bool inRoom = PlayerRoom == r;
+        if (e.State == 0)
+        {
+            if (!inRoom) return false;
+            d0.Use(null, false); d0.Locked = true;
+            d1.Use(null, false); d1.Locked = true;
+            var n96 = Spawn096(Obj(e, 6) + new Vector3(0, 0.1f, 0));
+            n96.Yaw = r.Angle + 270;
+            n96.State = 6; n96.State2 = 70 * 10;
+            Sfx.Play2D(this, "SFX\\Character\\Guard\\096ServerRoom1.ogg");
+            _serverVoiceUntil = Time.GetTicksMsec() + 20000;
+            n[0] = SpawnHuman(NpcHuman.Kind.Guard, Obj(e, 7));
+            e.State = 1;
+            return false;
+        }
+        if (e.State < 70 * 45)
+        {
+            if (Rand(200) < 5 && inRoom)
+            {
+                Player.LightBlink = Rnd(1, 2);
+                if (Rand(5) == 1) Sfx.Play3D(RoomAnchor(e), $"SFX\\Room\\Intro\\Light{Rand(10, 12) - 9}.ogg", 8, Rnd(0.1f, 0.3f));
+            }
+            e.State = Mathf.Min(e.State + 1, 70 * 43);
+            var g = n[0];
+            var s = Scp096;
+            if (g != null && s != null)
+            {
+                s.Target = g;
+                var gb = g.B; var sb = B(s.GlobalPosition);
+                if (e.State < 70 * 8)
+                {
+                    s.AnimateExt(472, 520, 0.25f);
+                    g.Yaw = YawTo(gb, sb);
+                }
+                else if (e.State < 70 * 10)
+                {
+                    bool nearDoor0 = Player.GlobalPosition.DistanceTo(d0.GlobalPosition) < Player.GlobalPosition.DistanceTo(d1.GlobalPosition);
+                    float a0 = nearDoor0 ? 521 : 556, a1 = nearDoor0 ? 555 : 590;
+                    s.AnimateExt(a0, a1, 0.25f, false);
+                    if (s.Frame >= a1 - 0.5f)
+                    {
+                        e.State = 70 * 10;
+                        s.SetFrameExt(677);
+                        s.State = 1;
+                        s.Turn(180);
+                        s.MoveForward(0.3f);
+                    }
+                    g.Yaw = YawTo(gb, sb);
+                }
+                else if (e.State < 70 * 20)
+                {
+                    s.State = Mathf.Clamp(s.State, 1, 3);
+                    s.State2 = Mathf.Max(s.State2, 70 * 12);
+                    if (e.State - 1 <= 70 * 15)
+                    {
+                        if (e.State > 70 * 15) { g.State = 14; g.FindPath(new Vector3(sb.X, 0.4f, sb.Z)); g.PathTimer = 300; }
+                        else g.Yaw = YawTo(gb, sb);
+                    }
+                    if (GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(g.GlobalPosition, s.GlobalPosition, 1 | DoorNode.DoorLayer)).Count == 0)
+                    {
+                        if (Facility.DoorFor(r.RoomDoors[2]) is { } d2) d2.Open = false;
+                        g.State = 13;
+                        g.Yaw = CurveAngle(YawTo(gb, sb), g.Yaw, 30);
+                    }
+                }
+                else
+                {
+                    if (s.State == 4)
+                    {
+                        s.LastSeen = true;
+                        g.State = 2; // shoots at 096
+                        g.Yaw = CurveAngle(YawTo(gb, sb), g.Yaw, 30);
+                        if (inRoom) Player.LightBlink = g.Reload + Rnd(0.5f, 2.0f);
+                        s.Target = g;
+                    }
+                    else
+                    {
+                        if (e.State > 70 * 22) s.State = 4;
+                        if (g.State == 13)
+                        {
+                            g.State = 14;
+                            g.FindPath(new Vector3(r.X, 0.4f, r.Z));
+                            g.PathTimer = 300;
+                            g.Speed *= 1.8f;
+                        }
+                    }
+                }
+                if (s.Frame > 25 && s.Frame < 150)
+                {
+                    // 096 got him.
+                    Sfx.Play2D(this, "SFX\\Character\\Guard\\096ServerRoom2.ogg");
+                    _serverVoiceUntil = Time.GetTicksMsec() + 8000;
+                    s.CurrSpeed = 0;
+                    s.State = 5;
+                    s.Target = null;
+                    g.QueueFree(); n[0] = null;
+                }
+            }
+            else
+            {
+                if (e.State >= 70 * 40 && e.State - 1 < 70 * 40)
+                {
+                    d0.Locked = false; d1.Locked = false;
+                    d0.Use(null, false); d1.Use(null, false);
+                    d0.Locked = true; d1.Locked = true;
+                }
+                if (inRoom)
+                {
+                    if (Time.GetTicksMsec() < _serverVoiceUntil)
+                    {
+                        Player.LightBlink = Rnd(0.5f, 6.0f);
+                        if (Rand(50) == 1) Sfx.Play3D(RoomAnchor(e), $"SFX\\Room\\Intro\\Light{Rand(10, 12) - 9}.ogg", 8, Rnd(0.1f, 0.3f));
+                    }
+                    var p = PB;
+                    bool alongX = r.Angle == 0 || r.Angle == 180;
+                    if ((alongX ? Mathf.Abs(p.X - r.X) : Mathf.Abs(p.Z - r.Z)) > 1.3f) e.State = 70 * 50;
+                }
+            }
+            return false;
+        }
+        if (!inRoom) return false;
+        // The power room: power switch (1), fuel pump (3), generator (5).
+        Facility.LeverByObj.TryGetValue((r, 1), out var power);
+        Facility.LeverByObj.TryGetValue((r, 3), out var pump);
+        Facility.LeverByObj.TryGetValue((r, 5), out var gen);
+        bool temp = power?.On ?? false, x = pump?.On ?? false, z = gen?.On ?? false;
+        if (x)
+        {
+            e.State2 = Mathf.Min(1, e.State2 + 1f / 350);
+            e.State3 = z ? Mathf.Min(1, e.State3 + 1f / 450) : Mathf.Min(0, e.State3 - 1f / 450);
+        }
+        else { e.State2 = Mathf.Max(0, e.State2 - 1f / 350); e.State3 = Mathf.Max(0, e.State3 - 1f / 450); }
+        LoopAt(ref _pump, pump, Audio?.RoomAmbienceFile(8), 5, e.State2 * 0.8f);
+        LoopAt(ref _generator, gen, "SFX\\General\\GeneratorOn.ogg", 6, e.State3);
+        if (!temp && x && z) { d0.Locked = false; d1.Locked = false; }
+        else
+        {
+            if (Rand(200) < 5) Player.LightBlink = Rnd(0.5f, 1.0f);
+            if (d0.Open) { d0.Locked = false; d0.Use(null, false); }
+            if (d1.Open) { d1.Locked = false; d1.Use(null, false); }
+            d0.Locked = true; d1.Locked = true;
+        }
+        return false;
+    }
+
+    /// <summary>LoopSound2 at a node: a looping sound whose volume fades linearly to the range.</summary>
+    void LoopAt(ref AudioStreamPlayer3D? p, Node3D? at, string? file, float range, float volume)
+    {
+        if (at == null || file == null) return;
+        if (volume <= 0) { p?.Stop(); return; }
+        if (p == null || !IsInstanceValid(p))
+        {
+            if (Sfx.Get(file) is not AudioStreamOggVorbis s) return;
+            s = (AudioStreamOggVorbis)s.Duplicate(); s.Loop = true;
+            p = new AudioStreamPlayer3D { Stream = s, AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled };
+            at.AddChild(p);
+        }
+        if (!p.Playing) p.Play();
+        float dist = at.GlobalPosition.DistanceTo(Player.Camera.GlobalPosition) / K;
+        p.VolumeDb = Mathf.LinearToDb(Mathf.Max(volume * (1 - dist / range), 0.0001f));
     }
 
     bool Room2Offices3(EventInstance e)

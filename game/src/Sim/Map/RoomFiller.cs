@@ -543,6 +543,15 @@ public sealed class RoomFiller
                 break;
 
             case "room2servers":
+                // levers: 0/1 power switch, 2/3 generator fuel pump, 4/5 generator on/off
+                Obj(0, x - 1260 * RS, y + 234 * RS, z + 750 * RS); Obj(1, x - 1260 * RS, y + 234 * RS, z + 750 * RS);
+                Obj(2, x - 920 * RS, y + 164 * RS, z + 898 * RS); Obj(3, x - 920 * RS, y + 164 * RS, z + 898 * RS);
+                Obj(4, x - 837 * RS, y + 152 * RS, z + 886 * RS); Obj(5, x - 837 * RS, y + 152 * RS, z + 886 * RS);
+                r.LeverSpecs.Add((1, 81, -180)); r.LeverSpecs.Add((3, -81, -180)); r.LeverSpecs.Add((5, -81, -180));
+                Obj(6, x - 320 * RS, 0.5f, z);
+                Obj(7, x - 1328 * RS, 0.5f, z + 528 * RS);
+                Obj(8, x - 1376 * RS, 0.5f, z + 32 * RS);
+                Obj(9, x - 848 * RS, 0.5f, z + 576 * RS);
                 d = Door(0, x, 0, z, 0, false, 2, 0);
                 d.Locked = true;
                 r.RoomDoors[0] = d = Door(r.Zone, x - 208 * RS, 0, z - 736 * RS, 90, true, 0, 0, "", true);
