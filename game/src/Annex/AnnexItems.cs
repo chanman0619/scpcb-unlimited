@@ -24,11 +24,13 @@ public static class AnnexItems
     {
         if (_done) return;
         _done = true;
+        AnnexModels.Hook();
+        const float S = AnnexModels.ItemScale;
         // SCP-004's keys: "SCP-004-2" .. "SCP-004-13"
-        for (int i = 2; i <= 13; i++) ItemTemplates.Register($"SCP-004-{i}", "scp004key", @"GFX\items\key.b3d", @"GFX\items\INVkey.jpg", "", 0.001f).Snd(3);
-        ItemTemplates.Register("SCP-005", "scp005", @"GFX\items\key.b3d", @"GFX\items\INVkey.jpg", "", 0.001f).Snd(3).Col(200, 170, 90);
-        ItemTemplates.Register("Vial labelled SCP-006", "scp006", @"GFX\items\eyedrops.b3d", @"GFX\items\INVbottle.jpg", "", 0.0012f).Snd(2).Col(150, 200, 255);
-        ItemTemplates.Register("SCP-010-1 Remote", "scp010remote", @"GFX\items\electronics.x", @"GFX\items\INVelectronics.jpg", "", 0.0015f).Snd(2);
-        ItemTemplates.Register("SCP-010 Collar", "scp010collar", @"GFX\items\badge.x", @"GFX\items\INVoldbadge.jpg", "", 0.0002f).Snd(2);
+        for (int i = 2; i <= 13; i++) ItemTemplates.Register($"SCP-004-{i}", "scp004key", "annexgen:key004", "annexgen:icon:key004", "", S).Snd(3);
+        ItemTemplates.Register("SCP-005", "scp005", "annexgen:key005", "annexgen:icon:key005", "", S).Snd(3);
+        ItemTemplates.Register("Vial labelled SCP-006", "scp006", "annexgen:vial006", "annexgen:icon:vial006", "", S).Snd(2);
+        ItemTemplates.Register("SCP-010-1 Remote", "scp010remote", "annexgen:remote010", "annexgen:icon:remote010", "", S).Snd(2);
+        ItemTemplates.Register("SCP-010 Collar", "scp010collar", "annexgen:collar010", "annexgen:icon:collar010", "", S).Snd(2);
     }
 }

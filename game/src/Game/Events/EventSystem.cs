@@ -208,6 +208,8 @@ public partial class EventSystem : Node3D
         }
         TimeCheckpointMonitors();
         UpdateInfect();
+        Dementia008();
+        Outbreak008();
         UpdateMtf();
         UpdateExplosion();
         if (Interaction != null) Interaction.PressedDoor = null;

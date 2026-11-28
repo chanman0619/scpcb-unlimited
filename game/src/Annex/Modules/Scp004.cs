@@ -32,6 +32,8 @@ public sealed class Scp004 : AnnexModule
     Vector3 _boxAt;
     readonly List<ItemNode> _boxItems = new();
 
+    public override (Vector3 eye, Vector3 at) Photo => (new Vector3(-2.5f, 0, 11.6f), new Vector3(-2.5f, 1.5f, 15.85f));
+
     public override void Build()
     {
         var floor = AnnexKit.Mat("tilefloor.jpg");
@@ -43,21 +45,22 @@ public sealed class Scp004 : AnnexModule
         Kit.Light(new Vector3(-2.5f, H - 0.2f, 8), new Color(1f, 0.96f, 0.9f), 1.1f, 11);
         Kit.Light(new Vector3(5.5f, H - 0.2f, 8), new Color(1f, 0.96f, 0.9f), 1.0f, 8);
 
-        // the barn door against the far wall: planks in a frame, a dozen keyholes
-        var wood = AnnexKit.Mat("wood.jpg", new Color(0.55f, 0.42f, 0.32f));
-        Kit.Box(DoorAt + new Vector3(0, 1.4f, -0.06f), new Vector3(2.2f, 2.8f, 0.12f), wood);
-        Kit.Box(DoorAt + new Vector3(-1.2f, 1.5f, -0.1f), new Vector3(0.2f, 3f, 0.25f), AnnexKit.Mat("wood.jpg", new Color(0.4f, 0.3f, 0.22f)));
-        Kit.Box(DoorAt + new Vector3(1.2f, 1.5f, -0.1f), new Vector3(0.2f, 3f, 0.25f), AnnexKit.Mat("wood.jpg", new Color(0.4f, 0.3f, 0.22f)));
-        Kit.Box(DoorAt + new Vector3(0, 3.05f, -0.1f), new Vector3(2.6f, 0.2f, 0.25f), AnnexKit.Mat("wood.jpg", new Color(0.4f, 0.3f, 0.22f)));
-        Kit.Sphere(DoorAt + new Vector3(0.75f, 1.2f, -0.15f), 0.07f, AnnexKit.Mat("metal3.jpg", new Color(0.6f, 0.4f, 0.3f)));
-        Kit.Sign("SCP-004-1\nDO NOT OPEN WITHOUT O5 APPROVAL", DoorAt + new Vector3(0, 3.5f, -0.05f), 180, 0.003f, new Color(1, 0.4f, 0.3f));
-        Click(DoorAt + new Vector3(0.6f, 1.2f, -0.2f), 2.2f, UseDoor);
+        // the barn door (SCP-004-1) against the far wall, in its own timber frame
+        Model("barndoor004", DoorAt + new Vector3(0, 0, -0.05f), 0, true);
+        Kit.Sign("SCP-004-1 — DO NOT OPEN WITHOUT O5 APPROVAL", DoorAt + new Vector3(0, 3.25f, -0.06f), 180, 0.0026f, new Color(1, 0.4f, 0.3f));
+        Kit.LabelPlate("004", DoorAt + new Vector3(2.2f, 1.75f, -0.06f), 180);
+        Kit.LabelPlate("004", new Vector3(-1.4f, 1.75f, 0.12f), 0, 0.8f);
+        // hazard markings on the floor in front of it
+        Kit.Box(DoorAt + new Vector3(0, 0.005f, -1.2f), new Vector3(3f, 0.01f, 2.2f), AnnexMesh.Tex("hazard.png", 3f, 0.8f), collide: false);
+        Click(DoorAt + new Vector3(0.12f, 1.25f, -0.2f), 2.2f, UseDoor);
 
         // office: desk, the key locker
         Kit.Box(new Vector3(5.5f, 0.4f, 13), new Vector3(2.4f, 0.8f, 1.1f), AnnexKit.Mat("wood.jpg"));
         Kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(5.5f, 0, 12), 0, 1f, false);
         Doc("SCP-004 Test Log, 1949", TestLog, new Vector3(5.2f, 0.82f, 13));
-        var locker = Kit.Box(new Vector3(7.6f, 1.0f, 6), new Vector3(0.6f, 2f, 1.4f), AnnexKit.Mat("metal_darker.jpg"));
+        Kit.Box(new Vector3(7.6f, 1.0f, 6), new Vector3(0.6f, 2f, 1.4f), AnnexMesh.Tex("paint.png", 1f, 0.5f, 0.6f, new Color(0.55f, 0.58f, 0.62f)));
+        for (int i = 0; i < 4; i++) Kit.Box(new Vector3(7.29f, 0.35f + i * 0.45f, 6), new Vector3(0.02f, 0.4f, 1.3f), AnnexMesh.Solid(new Color(0.42f, 0.44f, 0.48f), 0.5f, 0.6f), collide: false);
+        Kit.Prop("GFX\\map\\ButtonKeycard.x", new Vector3(7.28f, 1.1f, 6.9f), -90, 1f, false);
         Kit.Sign("KEY LOCKER\nLEVEL 4", new Vector3(7.28f, 1.7f, 6), -90, 0.003f);
         Click(new Vector3(7.25f, 1.1f, 6), 1.8f, OpenLocker);
         Kit.Prop("GFX\\map\\Props\\cabinet_a.x", new Vector3(7.4f, 0, 2), -90, 1f, true);
@@ -112,6 +115,12 @@ public sealed class Scp004 : AnnexModule
             Say("You stumble back. You can't remember closing the door.", 8);
             return;
         }
+        // pieces turn up across the site: blood in other rooms, some of them locked
+        foreach (var m in A.Modules.FindAll(x => x != this).OrderBy(_ => Rng.Next()).Take(4))
+        {
+            var at = ToBlitz(m.W(new Vector3(Rnd(-m.Width / 3, m.Width / 3), 0.01f, Rnd(2, m.Depth - 2))));
+            ScpcbD.World.Decals.Spawn(A, Rand(1, 2), at, 90, Rnd(0, 360), 0, Rnd(0.5f, 0.9f));
+        }
         Player.Kill("Subject D-9341 opened SCP-004-1 with key SCP-004-" + n + ". Pieces of the subject were later recovered across the site, in rooms that had been locked at the time.");
     }
 
@@ -140,7 +149,8 @@ public sealed class Scp004 : AnnexModule
         // SCP-004-14, a plain wooden box some distance away (only visible up close)
         _boxAt = Void + new Vector3(Rnd(-5, 5), 0, 11);
         _voidRoot.AddChild(new OmniLight3D { Position = _boxAt - Void + new Vector3(0, 2.2f, 0), LightEnergy = 0.35f, OmniRange = 3.5f, LightColor = new Color(0.9f, 0.8f, 0.6f) });
-        var box = Kit.Box(_boxAt + new Vector3(0, 0.45f, 0), new Vector3(1.3f, 0.9f, 0.9f), AnnexKit.Mat("wood.jpg", new Color(0.5f, 0.38f, 0.28f)));
+        Kit.Box(_boxAt + new Vector3(0, 0.45f, 0), new Vector3(1.3f, 0.9f, 0.9f), AnnexMesh.Tex("planks.png", 1f, 0.95f, 0, new Color(0.75f, 0.65f, 0.55f)));
+        Kit.Box(_boxAt + new Vector3(0, 0.92f, 0), new Vector3(1.1f, 0.03f, 0.7f), AnnexMesh.Solid(new Color(0, 0, 0)), collide: false); // the open top: pitch black inside
         Click(_boxAt + new Vector3(0, 0.95f, 0), 2.2f, OpenBox);
         _playerGlow = new OmniLight3D { LightEnergy = 0, OmniRange = 3.5f, LightColor = new Color(0.9f, 0.85f, 0.8f) };
         Root.AddChild(_playerGlow);

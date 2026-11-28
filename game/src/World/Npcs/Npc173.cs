@@ -111,6 +111,8 @@ public partial class Npc173 : CharacterBody3D
     public void PlaceAt(Vector3 blitz) { SetBlitzPos(blitz); DropSpeed = 0; Velocity = Vector3.Zero; }
 
     public bool ModelInView() => InView();
+    /// <summary>Someone other than the player is watching it (SCP annex: a collared puppet holding a stare).</summary>
+    public static System.Func<Npc173, bool>? WatchedByOthers;
     /// <summary>HideEntity/ShowEntity Curr173\obj.</summary>
     public bool ModelVisible { get => _obj.Visible; set => _obj.Visible = value; }
     public float Yaw { get => _yaw; set => _yaw = value; }
@@ -176,6 +178,7 @@ public partial class Npc173 : CharacterBody3D
                     if ((bt < -16 || bt > -6) && InView()) canMove = false;
                 }
                 else if (_drag.Playing) _drag.Stop();
+                if (canMove && WatchedByOthers?.Invoke(this) == true) canMove = false;
 
                 if (!canMove)
                 {

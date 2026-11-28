@@ -71,11 +71,20 @@ later). Start it with `--annex` (implies `--no173 --no106`; add `--annex-scps` t
   at the origin, interior toward +z); `Annex` lays out the corridor and modules and runs clickable
   spots; `AnnexUi` has the dialog box (number keys), the text document reader, tints and fades;
   `AnnexItems` adds item templates after CB's table (documents use tempname `adoc`).
-- Modules so far: 002, 003, 004, 005, 006, 007, 009, 010 (008 is a CB SCP: its agreed changes go into
-  the CB event, not the annex).
+- Modules so far: 002, 003, 004, 005, 006, 007, 009, 010. SCP-008's agreed changes live in the CB event
+  (`Game/Events/EventSystem.Outbreak008.cs`: dementia stage, Protocol G2 incineration, the outbreak
+  spreading to guards and MTF).
+- Models are built in code (`AnnexMesh`, `AnnexModels`): items use `annexgen:<name>` model paths and get
+  inventory icons rendered from the same model (`AnnexIcons`). Textures come from
+  `tools/annex_assets/textures.py`; CB-style containment labels from `tools/annex_assets/labels.py`, which
+  reuses CB's label art (header, hazard icons) and an in-game photo (`--annex-photo=NNN` + `--screenshot`).
+  Both write to `game/assets/annex` (`.gdignore`d; loaded at runtime).
+- Human NPCs blink (`NpcHuman.BlinkTimer`); a collared puppet holding a stare keeps SCP-173 frozen except
+  while it blinks, and its blink meter shows above the player's.
 - Test hooks: `--annexlog` (state every ~second), `--annex-ft=<n>` (speed up module time),
   `--annex-test=NNN:arg` (scripted actions, e.g. `004:key7`, `003:fix`, `009:touch`, `010:follow`),
-  `--annex-doorsize` (prints CB's door frame bounds).
+  `--annex-doorsize` (prints CB's door frame bounds), `--annex-show=model[:scale[:y[:yaw]]],...` (model
+  showroom), `--annex-photo=NNN` (frames the label photo).
 
 ## What is ported
 

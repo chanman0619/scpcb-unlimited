@@ -183,7 +183,7 @@ public partial class InventoryUi : Control
             if (item != null && (Inv.SelectedItem != item || on) && InvImage(item) is { } img)
                 DrawTexture(img, p + new Vector2(W / 2f - 32, H / 2f - 32));
             if (item != null && Inv.SelectedItem == null && on)
-                DrawCentredText(item.Data.Name, new Vector2(p.X + W / 2f, p.Y + H + Spacing - 15));
+                DrawCentredText(ScpcbD.Player.Inventory.NameFilter?.Invoke(item.Data.Name) ?? item.Data.Name, new Vector2(p.X + W / 2f, p.Y + H + Spacing - 15));
         }
 
         // Dragged item follows the cursor.

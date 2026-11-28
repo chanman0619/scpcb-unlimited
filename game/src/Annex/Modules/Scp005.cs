@@ -23,6 +23,8 @@ public sealed class Scp005 : AnnexModule
     bool _taken;
     Node3D _keyModel = null!;
 
+    public override (Vector3 eye, Vector3 at) Photo => (new Vector3(-4, 0, 11.1f), new Vector3(-4, 1.05f, 12.5f));
+
     public override void Build()
     {
         var floor = AnnexKit.Mat("tilefloor.jpg", new Color(0.85f, 0.85f, 0.8f));
@@ -47,12 +49,14 @@ public sealed class Scp005 : AnnexModule
         Kit.Light(new Vector3(-4, H - 0.15f, 11), new Color(1f, 0.97f, 0.9f), 0.9f, 7);
         Kit.Light(new Vector3(4.5f, H - 0.15f, 11), new Color(1f, 0.97f, 0.9f), 0.7f, 7);
 
-        // the display case in the vault
-        Kit.Box(new Vector3(-4, 0.5f, 12.5f), new Vector3(1.2f, 1.0f, 0.8f), AnnexKit.Mat("wood.jpg"));
-        Kit.Box(new Vector3(-4, 1.25f, 12.5f), new Vector3(1.1f, 0.5f, 0.7f), AnnexKit.GlassMat, 4, collide: false);
-        _keyModel = Kit.Prop("GFX\\items\\key.b3d", new Vector3(-4, 1.05f, 12.5f), 30, 0.25f, false) ?? new Node3D();
+        // the display case in the vault: velvet, glass, brass; the key on a stand
+        Model("case005", new Vector3(-4, 0, 12.5f), 0, true);
+        _keyModel = Model("key005", new Vector3(-4, 1.03f, 12.5f), 30, false, 2.2f);
+        _keyModel.RotationDegrees = new Vector3(0, 30, 0);
+        Kit.LabelPlate("005", new Vector3(-6.0f, 1.75f, 7.89f), 180);
+        Kit.LabelPlate("005", new Vector3(-6.88f, 1.75f, 11.5f), 90, 0.75f);
         Click(new Vector3(-4, 1.2f, 12.1f), 1.8f, TakeKey, () => !_taken);
-        Kit.Sign("SCP-005", new Vector3(-4, 0.75f, 12.08f), 180, 0.0025f);
+        Kit.Sign("SCP-005", new Vector3(-4, 0.75f, 12.14f), 180, 0.0022f, new Color(0.95f, 0.85f, 0.5f));
         // office: desk with the document and the sign-out clipboard, a vending machine
         Kit.Box(new Vector3(0, 0.4f, 5), new Vector3(2.4f, 0.8f, 1.1f), AnnexKit.Mat("wood.jpg"));
         Kit.Prop("GFX\\map\\Props\\monitor.x", new Vector3(0.6f, 0.8f, 5.1f), 180, 1f, false);
@@ -60,7 +64,7 @@ public sealed class Scp005 : AnnexModule
         Doc("Lost Pass Sign-Out Sheet", SignOut, new Vector3(0.2f, 0.82f, 4.8f));
         Item("Level 3 Key Card", "key3", new Vector3(0.9f, 0.82f, 4.7f)); // annex test card
         var vend = Kit.Box(new Vector3(-6.3f, 1.0f, 3), new Vector3(1.0f, 2.0f, 1.4f), AnnexKit.Mat("metalpanels.jpg", new Color(0.6f, 0.2f, 0.2f)));
-        Kit.Sign("SNACKS", new Vector3(-5.78f, 1.7f, 3), 90, 0.004f);
+        Kit.Sign("SNACKS", new Vector3(-5.78f, 1.7f, 3), 90, 0.0024f);
         Click(new Vector3(-5.75f, 1.1f, 3), 1.8f, Vending);
         // a note with the store room code, for comparing the key against the keypad
         Doc("Sticky note", "Store room: 7291\n(don't tell Facilities)", new Vector3(4.5f, 0.05f, 6.5f));

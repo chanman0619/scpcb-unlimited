@@ -341,6 +341,8 @@ public partial class Inventory : Node
     /// <summary>Runs once when an item is double-clicked; items whose use isn't ported yet say so.</summary>
     /// <summary>SCP annex item uses (src/Annex): return true when the item was handled.</summary>
     public static System.Func<Inventory, ItemNode, bool>? ExtraUse;
+    /// <summary>Changes how item names read in the inventory (SCP-008 dementia garbles them).</summary>
+    public static System.Func<string, string>? NameFilter;
     /// <summary>SCP-500 was swallowed (annex conditions it cures).</summary>
     public static System.Action? On500;
 
@@ -367,8 +369,12 @@ public partial class Inventory : Node
 
     /// <summary>Dropping the selected item onto another slot (DrawGUI's combine block): batteries
     /// into navigators, radios and night vision goggles.</summary>
+    /// <summary>SCP annex combinations (e.g. a battery into SCP-010-1): return true when handled.</summary>
+    public static System.Func<Inventory, ItemNode, ItemNode, bool>? ExtraCombine;
+
     public void Combine(ItemNode sel, ItemNode target)
     {
+        if (ExtraCombine?.Invoke(this, sel, target) == true) return;
         if (target.Data.TempName is "clipboard" or "wallet" && target.Data.InvSlots > 0 && StoreIn(sel, target)) return;
         string msg = "You cannot combine these two items.";
         string tn = target.Data.TempName, name = target.Data.Template.Name;

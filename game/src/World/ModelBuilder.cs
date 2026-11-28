@@ -28,8 +28,13 @@ public static class ModelBuilder
     static Shader? _lightmapShader;
 
     /// <summary>Loads (cached) and returns a new instance, or null if the file can't be loaded.</summary>
+    /// <summary>Models the SCP annex builds in code: paths containing "annexgen:name" (see src/Annex/AnnexModels).</summary>
+    public static System.Func<string, Node3D?>? Procedural;
+
     public static Node3D? Instantiate(string absPath)
     {
+        int ag = absPath.IndexOf("annexgen:", StringComparison.Ordinal);
+        if (ag >= 0) return Procedural?.Invoke(absPath[(ag + 9)..]);
         var entry = Load(absPath);
         return entry == null ? null : (Node3D)entry.Value.proto.Duplicate();
     }

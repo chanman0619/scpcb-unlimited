@@ -48,12 +48,27 @@ public partial class NpcHuman : CharacterBody3D
     static readonly string[] DTextures = { "", "gonzales.jpg", "corpse.jpg", "scientist.jpg", "scientist2.jpg", "janitor.jpg", "106victim.jpg", "classd2.jpg", "035victim.jpg" };
 
     public float Yaw { get => _yaw; set => _yaw = value; }
+
+    /// <summary>Ticks until the next blink, and the blink itself (eyes shut while BlinkShut &gt; 0).</summary>
+    public float BlinkTimer = 70 * 8 + (float)System.Random.Shared.NextDouble() * 70 * 6, BlinkShut;
+    public const float BlinkFreq = 70 * 11;
+    public bool EyesClosed => BlinkShut > 0 || IsDead;
+    void UpdateBlink()
+    {
+        if (BlinkShut > 0) { BlinkShut -= 1; return; }
+        BlinkTimer -= 1;
+        if (BlinkTimer <= 0) { BlinkShut = 14; BlinkTimer = BlinkFreq * (0.75f + (float)System.Random.Shared.NextDouble() * 0.5f); }
+    }
     public Vector3 B => new(GlobalPosition.X / K, GlobalPosition.Y / K, -GlobalPosition.Z / K);
     Vector3 PB => new(Player.GlobalPosition.X / K, Player.GlobalPosition.Y / K, -Player.GlobalPosition.Z / K);
     public void PlaceAt(Vector3 b) { GlobalPosition = new Vector3(b.X, b.Y, -b.Z) * K; Velocity = Vector3.Zero; DropSpeed = 0; }
 
+    public static readonly System.Collections.Generic.List<NpcHuman> All = new();
+    public override void _ExitTree() => All.Remove(this);
+
     public override void _Ready()
     {
+        All.Add(this);
         float radius = Type == Kind.Guard ? 0.2f : 0.32f;
         AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = radius * K } });
         CollisionLayer = 8; CollisionMask = 1 | DoorNode.DoorLayer | 4; // map, doors, the player (CB HIT_PLAYER vs HIT_PLAYER)
@@ -154,6 +169,7 @@ public partial class NpcHuman : CharacterBody3D
     void PhysicsBody(double delta)
 {
         const float fps = 1f;
+        UpdateBlink();
         float move = 0;
         float prev = Frame;
         if (Type == Kind.Guard) UpdateGuard(ref move, prev);

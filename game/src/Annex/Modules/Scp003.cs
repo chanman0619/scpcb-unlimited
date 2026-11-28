@@ -43,6 +43,8 @@ public sealed class Scp003 : AnnexModule
     Node3D _lever = null!;
     float _whisperCd;
 
+    public override (Vector3 eye, Vector3 at) Photo => (new Vector3(-3.2f, 0, 12.6f), new Vector3(-4.8f, 0.6f, 16.6f));
+
     public override void Build()
     {
         var wall = AnnexKit.Mat("concretewall.jpg");
@@ -57,23 +59,21 @@ public sealed class Scp003 : AnnexModule
         Door(new Vector3(6, 0, 6), 0);
         // cell / generator room divider
         Partition(new Vector3(3, 0, 6), new Vector3(3, 0, Depth), H, wall);
-        Kit.Sign("SCP-003 — KEEP ABOVE 35 °C", new Vector3(-4.5f, 3.1f, 5.88f), 180, 0.004f, new Color(1, 0.6f, 0.3f));
-        Kit.Sign("GENERATOR 003-IX", new Vector3(6, 3.4f, 5.88f), 180, 0.004f);
-        _readout = Kit.Sign("", new Vector3(-0.2f, 1.9f, 5.88f), 180, 0.005f, new Color(0.4f, 1f, 0.4f));
+        Kit.Sign("SCP-003 — KEEP ABOVE 35 °C", new Vector3(-4.5f, 3.1f, 5.88f), 180, 0.0024f, new Color(1, 0.6f, 0.3f));
+        Kit.Sign("GENERATOR 003-IX", new Vector3(6, 3.4f, 5.88f), 180, 0.0024f);
+        _readout = Kit.Sign("", new Vector3(-0.2f, 1.9f, 5.88f), 180, 0.0024f, new Color(0.4f, 1f, 0.4f));
         Kit.Box(new Vector3(-0.2f, 1.9f, 5.95f), new Vector3(1.6f, 0.6f, 0.06f), AnnexKit.Flat(new Color(0.02f, 0.05f, 0.02f)), collide: false);
         Kit.Light(new Vector3(0, H - 0.2f, 3), new Color(1, 0.95f, 0.85f), 1.0f, 12);
 
         // the cell: heat lamps, tablet, the mass
         _cellLight = Kit.Light(new Vector3(-3, H - 0.3f, 13), new Color(1f, 0.55f, 0.25f), 1.4f, 12);
-        Kit.Box(new Vector3(-3, 0.5f, 14), new Vector3(2.2f, 1f, 1.4f), AnnexKit.Mat("metal_darker.jpg"));
-        var tablet = Kit.Box(new Vector3(-3, 1.6f, 14.2f), new Vector3(1.2f, 1.2f, 0.12f), AnnexKit.Mat("rock.jpg"), collide: false);
-        tablet.Rotation = new Vector3(Mathf.DegToRad(-12), 0, 0);
-        Kit.Sign("ᚱ ᛟ ᚦ ᛉ ᛗ ᚨ", new Vector3(-3, 1.6f, 14.13f), 180, 0.003f, new Color(0.9f, 0.6f, 0.2f));
-        var mass = AnnexKit.Flat(new Color(0.35f, 0.38f, 0.2f));
-        Kit.Sphere(new Vector3(-6.5f, 0.9f, 17.5f), 1.4f, mass, true);
-        Kit.Sphere(new Vector3(-5.2f, 0.6f, 18.4f), 0.9f, mass, true);
-        // the growth stages (hidden until reached)
-        var tendril = AnnexKit.Flat(new Color(0.28f, 0.32f, 0.16f));
+        // SCP-003-2, the runed tablet, on a plinth; SCP-003-1, the biological motherboard, on the floor
+        Kit.Box(new Vector3(-3, 0.45f, 14), new Vector3(1.6f, 0.9f, 1.0f), AnnexMesh.Tex("paint.png", 1f, 0.6f, 0.4f));
+        Place("tablet003", new Vector3(-3, 0.9f, 14.1f), 180, true);
+        Place("board003", new Vector3(-5.6f, 0, 17.6f), 20, true);
+        Kit.LabelPlate("003", new Vector3(-8.4f, 1.75f, 5.89f), 180);
+        Kit.LabelPlate("003", new Vector3(-8.88f, 1.75f, 9f), 90, 0.8f);
+        // the growth stages (hidden until reached): tendrils rising from the floor and the mass
         for (int s = 1; s <= 4; s++)
         {
             int n = s * 5;
@@ -82,9 +82,10 @@ public sealed class Scp003 : AnnexModule
                 float x, z;
                 if (s < 4) { x = Rnd(-8.5f, 2.5f); z = Rnd(Mathf.Lerp(18, 7, s / 3f), 19.5f); }
                 else { x = Rnd(-8.5f, 8.5f); z = Rnd(0.8f, 5.6f); }
-                var c = Kit.Cylinder(new Vector3(x, H / 2, z), Rnd(0.08f, 0.22f), H, tendril, false);
-                c.Rotation = new Vector3(Rnd(-0.3f, 0.3f), 0, Rnd(-0.3f, 0.3f));
+                var c = AnnexModels.Tendril003(s * 100 + i, Rnd(H * 0.6f, H * 1.05f));
+                c.Position = new Vector3(x, 0, z);
                 c.Visible = false;
+                Root.AddChild(c);
                 _growth[s].Add(c);
             }
         }
@@ -95,8 +96,8 @@ public sealed class Scp003 : AnnexModule
         _burst = Kit.Light(new Vector3(-3, 2, 12), new Color(0.7f, 1f, 0.5f), 0, 30);
 
         // generator room: the generator, three breakers and the lever
-        var gen = Kit.Box(new Vector3(6, 1.1f, 16), new Vector3(3.5f, 2.2f, 2.5f), AnnexKit.Mat("metalpanels2.jpg"));
-        _genLabel = Kit.Sign("OFFLINE", new Vector3(6, 2.0f, 14.7f), 180, 0.004f, new Color(1, 0.3f, 0.2f));
+        Place("generator003", new Vector3(6, 0, 16.2f), 0, true);
+        _genLabel = Kit.Sign("OFFLINE", new Vector3(6, 2.0f, 14.7f), 180, 0.0024f, new Color(1, 0.3f, 0.2f));
         _genLabel.Text = "RUNNING";
         _genLabel.Modulate = new Color(0.4f, 1, 0.4f);
         Kit.Light(new Vector3(6, H - 0.2f, 11), new Color(0.9f, 0.95f, 1f), 0.9f, 9);
@@ -129,6 +130,15 @@ public sealed class Scp003 : AnnexModule
         "rapidly, filling the space around it. Personnel who touch it report being held, and hearing 'whispering' " +
         "they cannot repeat. SCP-003-2 is a stone tablet with runes; its role is unknown.\n\n" +
         "— original article by Xian, rewritten by thedeadlymoose (CC BY-SA 3.0)";
+
+    Node3D Place(string model, Vector3 at, float yaw, bool collide)
+    {
+        var m = AnnexModels.Make(model)!;
+        m.Position = at; m.RotationDegrees = new Vector3(0, yaw, 0);
+        Root.AddChild(m);
+        if (collide) AnnexMesh.Collide(m);
+        return m;
+    }
 
     void Breaker(int i)
     {

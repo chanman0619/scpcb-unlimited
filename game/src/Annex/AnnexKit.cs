@@ -265,6 +265,22 @@ public sealed class AnnexKit
         return holder;
     }
 
+    /// <summary>
+    /// A CB-style SCP label plate (game/assets/annex/labelNNN.png, made by tools/annex_assets/labels.py)
+    /// on a wall: a square textured panel facing yaw (0 = facing +z).
+    /// </summary>
+    public MeshInstance3D LabelPlate(string number, Vector3 pos, float yawDeg, float size = 0.95f)
+    {
+        var mat = new StandardMaterial3D
+        {
+            AlbedoTexture = TextureCache.Load(ScpcbD.Annex.AnnexMesh.AssetPath($"label{number}.png")),
+            Roughness = 0.6f, TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
+        };
+        var mi = new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(size, size) }, MaterialOverride = mat, Position = pos, Rotation = new Vector3(0, Mathf.DegToRad(yawDeg), 0) };
+        Root.AddChild(mi);
+        return mi;
+    }
+
     /// <summary>A sign or label on a wall.</summary>
     public Label3D Sign(string text, Vector3 pos, float yawDeg, float pixel = 0.004f, Color? color = null, int font = 64)
     {

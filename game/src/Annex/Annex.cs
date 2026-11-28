@@ -75,6 +75,24 @@ public partial class Annex : Node3D
 
         BuildCorridor();
         SpawnSupplies();
+        // --annex-show=name[:scale][:y],...: models side by side in front of the corridor start (model check)
+        if (Args.FirstOrDefault(a => a.StartsWith("--annex-show=")) is { } show)
+        {
+            var names = show[13..].Split(',');
+            for (int i = 0; i < names.Length; i++)
+            {
+                var p = names[i].Split(':');
+                var mdl = AnnexModels.Make(p[0]);
+                if (mdl == null) continue;
+                float sc = p.Length > 1 ? float.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture) : 1f;
+                float y = p.Length > 2 ? float.Parse(p[2], System.Globalization.CultureInfo.InvariantCulture) : 0f;
+                mdl.Scale = Vector3.One * sc;
+                mdl.Position = new Vector3(1.5f, y, (i - (names.Length - 1) / 2f) * (5.4f / Mathf.Max(1, names.Length - 1)));
+                mdl.RotationDegrees = new Vector3(0, p.Length > 3 ? float.Parse(p[3], System.Globalization.CultureInfo.InvariantCulture) : 90, 0);
+                AddChild(mdl);
+            }
+            _kit.Light(new Vector3(-0.5f, 3.2f, 0), Colors.White, 2.5f, 10);
+        }
         foreach (var m in Modules)
         {
             m.Kit = new AnnexKit(m.Root);
@@ -226,6 +244,23 @@ public partial class Annex : Node3D
     {
         float ft = (float)delta * 70f * TimeScale;
         _frame++;
+        if (Args.FirstOrDefault(a => a.StartsWith("--annex-photo=")) is { } ph && Modules.Find(m => m.Number == ph[14..]) is { } pm && _frame >= 3)
+        {
+            Messages.Show("", 0);
+            var (eye, at) = pm.Photo;
+            var w = pm.W(at);
+            if (_frame > 6) { Messages.Show("", 0); }
+            else if (_frame == 3)
+            {
+                var from = pm.W(eye);
+                Player.Teleport(from, Mathf.Atan2(-(w.X - from.X), -(w.Z - from.Z)));
+            }
+            else if (_frame == 6)
+            {
+                var c = Player.Camera.GlobalPosition;
+                Player.SetPitch(Mathf.Atan2(w.Y - c.Y, new Vector2(w.X - c.X, w.Z - c.Z).Length()));
+            }
+        }
         if (_frame == 60)
             foreach (var t in Args.Where(a => a.StartsWith("--annex-test=")))
             {

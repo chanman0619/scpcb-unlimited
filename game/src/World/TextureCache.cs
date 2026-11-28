@@ -25,8 +25,13 @@ public static class TextureCache
     }
 
     /// <summary>Returns null when the file is missing or unreadable (LoadTexture returning 0 in CB).</summary>
+    /// <summary>Textures the SCP annex makes at runtime (inventory icons): paths containing "annexgen:name".</summary>
+    public static System.Func<string, Texture2D?>? Procedural;
+
     public static Texture2D? Load(string absPath, bool mipmaps = true)
     {
+        int ag = absPath.IndexOf("annexgen:", System.StringComparison.Ordinal);
+        if (ag >= 0) return Procedural?.Invoke(absPath[(ag + 9)..]);
         if (Cache.TryGetValue(absPath, out var t)) return t;
         Texture2D? tex = null;
         if (File.Exists(absPath))
@@ -53,6 +58,8 @@ public static class TextureCache
     /// Sniffs the format, since some CB images have odd extensions (bn.it, dh.s).</summary>
     public static Texture2D? LoadMasked(string absPath, byte mr = 0, byte mg = 0, byte mb = 0)
     {
+        int ag = absPath.IndexOf("annexgen:", System.StringComparison.Ordinal);
+        if (ag >= 0) return Procedural?.Invoke(absPath[(ag + 9)..]);
         string key = $"{absPath}|{mr},{mg},{mb}";
         if (MaskedCache.TryGetValue(key, out var t)) return t;
         var img = LoadImageAny(absPath);

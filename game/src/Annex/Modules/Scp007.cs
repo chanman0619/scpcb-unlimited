@@ -26,6 +26,8 @@ public sealed class Scp007 : AnnexModule
     bool _gaveNotes;
     int _talks;
 
+    public override (Vector3 eye, Vector3 at) Photo => (new Vector3(-0.6f, 0, 8.9f), new Vector3(-0.6f, 1.35f, 10.4f));
+
     public override void Build()
     {
         var floor = AnnexKit.Mat("tilefloor.jpg");
@@ -36,7 +38,7 @@ public sealed class Scp007 : AnnexModule
             new AnnexKit.Hole(1.5f, 6f, 1.0f, 2.4f, true),
             new AnnexKit.Hole(10.5f - Annex.DoorHoleW / 2, Annex.DoorHoleW, 0, Annex.DoorHoleH));
         Door(new Vector3(3.5f, 0, Win), 0, keycard: 2);
-        Kit.Sign("SCP-007 — RESIDENT", new Vector3(-2.5f, 2.8f, Win - 0.12f), 180, 0.0035f);
+        Kit.Sign("SCP-007 — RESIDENT", new Vector3(-2.5f, 2.8f, Win - 0.12f), 180, 0.0024f);
         Kit.Light(new Vector3(0, H - 0.15f, 2.5f), new Color(1f, 0.97f, 0.9f), 0.9f, 9);
         // supply closet on the corridor's left end, keypad with the overheard code
         Partition(new Vector3(-hw, 0, 3.6f), new Vector3(-4.5f, 0, 3.6f), H, wall);
@@ -70,25 +72,16 @@ public sealed class Scp007 : AnnexModule
         _man.Gravity = true;
         _planet = new Node3D { Position = new Vector3(0, 0.52f, -0.17f) };
         _man.AddChild(_planet);
-        var ocean = new StandardMaterial3D { AlbedoColor = new Color(0.12f, 0.35f, 0.75f), Roughness = 0.4f, EmissionEnabled = true, Emission = new Color(0.03f, 0.08f, 0.18f) };
-        var land = new StandardMaterial3D { AlbedoColor = new Color(0.25f, 0.5f, 0.2f), Roughness = 0.9f };
-        _planet.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.17f, Height = 0.34f }, MaterialOverride = ocean });
-        for (int i = 0; i < 7; i++)
-        {
-            var c = new MeshInstance3D { Mesh = new SphereMesh { Radius = Rnd(0.04f, 0.08f), Height = Rnd(0.05f, 0.1f) }, MaterialOverride = land };
-            var dir = new Vector3(Rnd(-1, 1), Rnd(-1, 1), Rnd(-1, 1)).Normalized();
-            c.Position = dir * 0.15f;
-            _planet.AddChild(c);
-        }
+        var world = new StandardMaterial3D { AlbedoTexture = ScpcbD.World.TextureCache.Load(AnnexMesh.AssetPath("planet.png")), Roughness = 0.45f, EmissionEnabled = true, Emission = new Color(0.02f, 0.05f, 0.1f) };
+        _planet.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.17f, Height = 0.34f, RadialSegments = 48, Rings = 24 }, MaterialOverride = world });
         _clouds = new Node3D();
         _planet.AddChild(_clouds);
-        var cloud = new StandardMaterial3D { AlbedoColor = new Color(1, 1, 1, 0.75f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = 1 };
-        for (int i = 0; i < 9; i++)
-        {
-            var c = new MeshInstance3D { Mesh = new SphereMesh { Radius = Rnd(0.03f, 0.06f), Height = 0.03f }, MaterialOverride = cloud };
-            c.Position = new Vector3(Rnd(-1, 1), Rnd(-0.6f, 0.6f), Rnd(-1, 1)).Normalized() * 0.185f;
-            _clouds.AddChild(c);
-        }
+        var cloud = new StandardMaterial3D { AlbedoTexture = ScpcbD.World.TextureCache.Load(AnnexMesh.AssetPath("clouds.png")), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = 1, CullMode = BaseMaterial3D.CullModeEnum.Back };
+        _clouds.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.178f, Height = 0.356f, RadialSegments = 48, Rings = 24 }, MaterialOverride = cloud });
+        // a thin glowing atmosphere
+        _planet.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.186f, Height = 0.372f }, MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.5f, 0.7f, 1f, 0.12f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Front } });
+        Kit.LabelPlate("007", new Vector3(-5.2f, 1.75f, Win - 0.11f), 180);
+        Kit.LabelPlate("007", new Vector3(6.88f, 1.75f, 2.5f), -90, 0.8f);
         Click(_planet, 2.2f, Talk);
     }
 
@@ -104,6 +97,7 @@ public sealed class Scp007 : AnnexModule
 
     void Talk()
     {
+        if (_dead) { Say("He's dead. The little planet on the floor is dark, its oceans still."); return; }
         // face the player
         _man.Yaw = YawToward(_man.GlobalPosition, Player.GlobalPosition);
         var held = Inv.SelectedItem;
@@ -130,9 +124,37 @@ public sealed class Scp007 : AnnexModule
         });
     }
 
+    int _scan;
+    bool _dead;
+
+    /// <summary>SCP-049 or SCP-106 reaching his room kills him; the planet goes dark on the floor.</summary>
+    void CheckIntruders()
+    {
+        if (_dead || ++_scan % 70 != 0) return;
+        foreach (var n in A.GetParent().GetChildren()) // SCP-049 and SCP-106 live at the game root
+        {
+            if (n is not (ScpcbD.World.Npcs.Npc049 or ScpcbD.World.Npcs.Npc106) || n is not Node3D n3) continue;
+            var lp = L(n3.GlobalPosition);
+            if (InsideLocal(lp) && lp.Z > Win) { Die(); return; }
+        }
+    }
+
+    public void Die()
+    {
+        _dead = true;
+        _man.SetFrame(0); _man.State = 8; _man.CurrSpeed = 0; _man.SetFrame(19); _man.IsDead = true;
+        var gp = _planet.GlobalPosition;
+        _planet.Reparent(Root);
+        _planet.GlobalPosition = new Vector3(gp.X, Root.GlobalPosition.Y + 0.17f, gp.Z) + (gp - _man.GlobalPosition) with { Y = 0 };
+        foreach (var c in _planet.FindChildren("*", "MeshInstance3D", true, false))
+            if (((MeshInstance3D)c).MaterialOverride is StandardMaterial3D m) { var d = (StandardMaterial3D)m.Duplicate(); d.EmissionEnabled = false; d.AlbedoColor = d.AlbedoColor.Darkened(0.75f); ((MeshInstance3D)c).MaterialOverride = d; }
+    }
+
     public override void Tick(float ft)
     {
         if (!GodotObject.IsInstanceValid(_man)) return;
+        CheckIntruders();
+        if (_dead) return;
         // idle, rooted; planet and clouds turn
         _man.State = 0;
         _planet.RotateY(0.0025f * ft);
@@ -142,6 +164,7 @@ public sealed class Scp007 : AnnexModule
 
     public override void Test(string arg)
     {
+        if (arg == "die") { Die(); return; }
         Talk();
     }
 

@@ -28,18 +28,24 @@ public sealed class Scp010 : AnnexModule
     {
         public NpcHuman Npc = null!;
         public int Collar;
-        public enum Cmd { Idle, Follow, Goto, Hold, Panic }
+        public enum Cmd { Idle, Follow, Goto, Hold, Panic, Attack }
+        public NpcHuman? Victim;
+        public float ShotTimer;
+        public int Shots;
         public Cmd Mode = Cmd.Idle;
         public Vector3 Target;      // world
         public float HoldYaw, PanicTimer;
     }
 
-    readonly List<Puppet> _wearers = new();   // everyone wearing a collar
+    readonly List<Puppet> _wearers = new();
+    ScpcbD.World.Npcs.Npc173? _test173;   // everyone wearing a collar
     Puppet? _tuned;                          // the one the remote controls
     int _remoteCollar = 2;
     NpcHuman _guard = null!;
     bool _guardAlert;
     int _collarsLeft = 2;
+
+    public override (Vector3 eye, Vector3 at) Photo => (new Vector3(-3.8f, 0, 13.5f), new Vector3(-4f, 1.55f, 12f));
 
     public override void Build()
     {
@@ -57,7 +63,7 @@ public sealed class Scp010 : AnnexModule
         Kit.Light(new Vector3(-3, H - 0.15f, 2.5f), new Color(1f, 0.97f, 0.9f), 0.9f, 9);
         Kit.Light(new Vector3(-3, H - 0.15f, 11.5f), new Color(1f, 0.97f, 0.9f), 1.0f, 11);
         Kit.Light(new Vector3(6, H - 0.15f, 9), new Color(1f, 0.93f, 0.8f), 0.8f, 10);
-        Kit.Sign("SCP-010 TEST CHAMBER", new Vector3(-5, 2.8f, Booth - 0.12f), 180, 0.0035f);
+        Kit.Sign("SCP-010 TEST CHAMBER", new Vector3(-5, 2.8f, Booth - 0.12f), 180, 0.0024f);
         Kit.Sign("SECURITY POST 4", new Vector3(3.12f, 3.1f, 2.4f), 90, 0.003f);
 
         // booth: console, the dead researcher, the remote, the collar locker
@@ -65,8 +71,10 @@ public sealed class Scp010 : AnnexModule
         var doc = Corpse(NpcHuman.Kind.ClassD, new Vector3(-1.5f, 0, 2.6f), 120, "Dr. Oyelaran");
         doc.ChangeTexture(2); doc.SetFrame(0); doc.SetFrame(19);
         Item("SCP-010-1 Remote", "scp010remote", new Vector3(-0.8f, 0.05f, 2.2f)).Data.State = 100;
-        Kit.Box(new Vector3(-8.3f, 0.9f, 2.5f), new Vector3(1.0f, 1.8f, 2.6f), AnnexKit.Mat("metal_darker.jpg"));
-        Kit.Sign("SCP-010 COLLARS\n#1 RETIRED  #2-#7 IN USE", new Vector3(-7.78f, 1.6f, 2.5f), 90, 0.0028f);
+        Model("locker010", new Vector3(-8.6f, 0, 2.5f), -90, true);
+        Kit.Sign("SCP-010 COLLARS — #1 RETIRED", new Vector3(-8.85f, 2.05f, 2.5f), 90, 0.0024f);
+        Kit.LabelPlate("010", new Vector3(-7.5f, 1.75f, Booth - 0.11f), 180);
+        Kit.LabelPlate("010", new Vector3(1.6f, 1.75f, 0.12f), 0, 0.8f);
         Click(new Vector3(-7.75f, 1.0f, 2.5f), 1.8f, Locker);
         int subjectCollar = Rand(2, 7);
         Doc("SCP-010 Test Log", TestLog(subjectCollar), new Vector3(-6, 1.02f, Booth - 0.6f));
@@ -76,6 +84,16 @@ public sealed class Scp010 : AnnexModule
         var d = Human(NpcHuman.Kind.ClassD, new Vector3(-4, 0, 12), 180, "Collared D-class");
         _wearers.Add(new Puppet { Npc = d, Collar = subjectCollar, Mode = Puppet.Cmd.Hold, HoldYaw = d.Yaw });
         FitCollar(d);
+
+        ScpcbD.World.Npcs.Npc173.WatchedByOthers = PuppetsWatch;
+        ScpcbD.Player.Inventory.ExtraCombine = (inv, sel, target) =>
+        {
+            if (target.Data.TempName != "scp010remote" || sel.Data.TempName is not ("bat" or "battery" or "18vbat")) return false;
+            inv.RemoveItem(sel);
+            target.Data.State = 100;
+            Say("You swap the battery into the remote. The screen lights up.", 5);
+            return true;
+        };
 
         // the guard, facing away from the booth door
         _guard = Human(NpcHuman.Kind.Guard, new Vector3(6, 0, 13), 0, "Guard");
@@ -106,11 +124,10 @@ public sealed class Scp010 : AnnexModule
 
     static void FitCollar(NpcHuman n)
     {
-        var mi = new MeshInstance3D { Mesh = new TorusMesh { InnerRadius = 0.075f, OuterRadius = 0.115f }, Position = new Vector3(0, n.Type == NpcHuman.Kind.Guard ? 0.85f : 0.78f, -0.01f),
-            MaterialOverride = AnnexKit.Flat(new Color(0.15f, 0.15f, 0.17f)) };
-        n.AddChild(mi);
-        var led = new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.012f, Height = 0.024f }, Position = mi.Position + new Vector3(0, 0, -0.1f), MaterialOverride = AnnexKit.Flat(new Color(1, 0.2f, 0.1f), true) };
-        n.AddChild(led);
+        var c = new Node3D { Name = "Collar", Position = new Vector3(0, n.Type == NpcHuman.Kind.Guard ? 1.12f : 1.08f, -0.01f) };
+        AnnexModels.Collar010(c, true);
+        n.AddChild(c);
+        if (System.Array.IndexOf(OS.GetCmdlineUserArgs(), "--collardebug") >= 0) c.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.05f, Height = 0.1f }, MaterialOverride = AnnexMesh.Solid(new Color(0, 1, 0), 0.5f, 0, 5), Position = new Vector3(0.25f, 0, 0) });
     }
 
     void Locker()
@@ -150,7 +167,14 @@ public sealed class Scp010 : AnnexModule
             if (o.StartsWith("Follow")) _tuned.Mode = Puppet.Cmd.Follow;
             else if (o.StartsWith("Go")) { _tuned.Mode = Puppet.Cmd.Goto; _tuned.Target = AimPoint(); }
             else if (o.StartsWith("Hold")) { _tuned.Mode = Puppet.Cmd.Hold; _tuned.HoldYaw = Player.YawDeg; Say($"{_tuned.Npc.Name} turns and stares, unblinking."); }
-            else if (o.StartsWith("Attack")) Say(_tuned.Npc.Type == NpcHuman.Kind.Guard ? "The guard raises their weapon, but there's no target in sight." : "The D-class is unarmed.");
+            else if (o.StartsWith("Attack"))
+            {
+                if (_tuned.Npc.Type != NpcHuman.Kind.Guard) { Say("The D-class is unarmed."); return; }
+                var target = LookedAtHuman(_tuned.Npc);
+                if (target == null) { Say("Look at a target first. The guard raises their weapon and waits."); return; }
+                _tuned.Mode = Puppet.Cmd.Attack; _tuned.Victim = target; _tuned.ShotTimer = 20;
+                Say($"The guard turns on {target.Name}.");
+            }
         });
         return true;
     }
@@ -193,6 +217,40 @@ public sealed class Scp010 : AnnexModule
         }
         Say("There's no one close enough to put it on.");
         return true;
+    }
+
+    /// <summary>The living human (not the shooter) closest to the crosshair line, within 15 m.</summary>
+    NpcHuman? LookedAtHuman(NpcHuman shooter)
+    {
+        var cam = Player.Camera; var fwd = -cam.GlobalBasis.Z;
+        NpcHuman? best = null; float bestDot = 0.97f;
+        foreach (var h in A.Humans)
+        {
+            if (h == shooter || !GodotObject.IsInstanceValid(h) || h.IsDead) continue;
+            var to = h.GlobalPosition + Vector3.Up * 0.5f - cam.GlobalPosition;
+            if (to.Length() > 15) continue;
+            float d = to.Normalized().Dot(fwd);
+            if (d > bestDot) { bestDot = d; best = h; }
+        }
+        return best;
+    }
+
+    /// <summary>A collared puppet holding a stare keeps SCP-173 frozen (collars hold the eyes open).</summary>
+    bool PuppetsWatch(ScpcbD.World.Npcs.Npc173 scp)
+    {
+        foreach (var w in _wearers)
+        {
+            if (w.Mode != Puppet.Cmd.Hold || !GodotObject.IsInstanceValid(w.Npc) || w.Npc.IsDead || w.Npc.EyesClosed) continue;
+            var eye = w.Npc.GlobalPosition + Vector3.Up * 0.8f;
+            var to = scp.GlobalPosition + Vector3.Up * 0.6f - eye;
+            if (to.Length() > 24) continue;
+            float ya = Mathf.DegToRad(w.Npc.Yaw);
+            var fwd = new Vector3(-Mathf.Sin(ya), 0, -Mathf.Cos(ya));
+            if (fwd.Dot(new Vector3(to.X, 0, to.Z).Normalized()) < 0.55f) continue;
+            var hit = scp.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(eye, eye + to, 1 | DoorNode.DoorLayer));
+            if (hit.Count == 0) return true;
+        }
+        return false;
     }
 
     ItemNode? FindSlot(string tn) { foreach (var s in Inv.Slots) if (s?.Data.TempName == tn) return s; return null; }
@@ -245,6 +303,8 @@ public sealed class Scp010 : AnnexModule
             }
             else remote.Data.State = Mathf.Max(0, remote.Data.State - 0.006f * ft);
         }
+        if (_tuned != null && GodotObject.IsInstanceValid(_tuned.Npc) && !_tuned.Npc.IsDead)
+            A.Ui.NpcBlink(_tuned.Npc.Name, _tuned.Npc.EyesClosed ? 0 : _tuned.Npc.BlinkTimer / NpcHuman.BlinkFreq);
         foreach (var w in _wearers)
         {
             var n = w.Npc;
@@ -272,6 +332,23 @@ public sealed class Scp010 : AnnexModule
             case Puppet.Cmd.Hold:
                 n.Yaw = Mathf.LerpAngle(Mathf.DegToRad(n.Yaw), Mathf.DegToRad(w.HoldYaw), 0.1f) * 180 / Mathf.Pi;
                 break;
+            case Puppet.Cmd.Attack:
+                if (w.Victim == null || !GodotObject.IsInstanceValid(w.Victim) || w.Victim.IsDead) { w.Mode = Puppet.Cmd.Hold; w.HoldYaw = n.Yaw; break; }
+                n.Yaw = Mathf.RadToDeg(Mathf.LerpAngle(Mathf.DegToRad(n.Yaw), Mathf.DegToRad(YawToward(n.GlobalPosition, w.Victim.GlobalPosition)), 0.2f));
+                n.Animate(245, 248, 0.35f);
+                w.ShotTimer -= ft;
+                if (w.ShotTimer <= 0)
+                {
+                    w.ShotTimer = 25;
+                    Sfx.Play3D(n, "SFX\\General\\Gunshot.ogg", 35);
+                    if (++w.Shots >= 3)
+                    {
+                        w.Victim.SetFrame(0); w.Victim.State = 8; w.Victim.CurrSpeed = 0; w.Victim.SetFrame(19); w.Victim.IsDead = true;
+                        Sfx.Play3D(w.Victim, "SFX\\General\\BodyFall.ogg", 12);
+                        w.Shots = 0;
+                    }
+                }
+                return;
             case Puppet.Cmd.Panic:
                 w.PanicTimer -= ft;
                 if (w.PanicTimer > 0) { var away = n.GlobalPosition * 2 - Player.GlobalPosition; goal = away; speed = 0.03f; }
@@ -298,7 +375,18 @@ public sealed class Scp010 : AnnexModule
         _remoteCollar = _wearers[0].Collar; Retune();
         if (_tuned != null && arg == "follow") _tuned.Mode = Puppet.Cmd.Follow;
         if (arg == "drop") { Inv.RemoveItem(r); }
+        if (arg == "collar") foreach (var w in _wearers) { var c = w.Npc.GetNodeOrNull<Node3D>("Collar"); foreach (var ch in w.Npc.GetChildren()) GD.Print($"  child {ch.Name} {ch.GetType().Name} {(ch is Node3D n3 ? n3.Position.ToString() + " vis " + n3.Visible : "")}");
+            GD.Print($"collar test: npc {w.Npc.GlobalPosition} scale {w.Npc.Scale} collar {(c == null ? "MISSING" : c.GlobalPosition.ToString() + " vis " + c.IsVisibleInTree() + " kids " + c.GetChildCount())}"); }
+        if (arg.StartsWith("173"))
+        {
+            // SCP-173 in the chamber; the puppet stares at it while you look away
+            var scp = new ScpcbD.World.Npcs.Npc173 { Name = "SCP-173", Player = Player, Facility = Facility, ProcessMode = Node.ProcessModeEnum.Pausable };
+            A.AddChild(scp);
+            scp.GlobalPosition = W(new Vector3(-6, 0.7f, 15.5f));
+            if (_tuned != null) { _tuned.Mode = Puppet.Cmd.Hold; _tuned.HoldYaw = YawToward(_tuned.Npc.GlobalPosition, scp.GlobalPosition) + (arg == "173away" ? 180 : 0); }
+            _test173 = scp;
+        }
     }
 
-    public override string Describe() => $"remote #{_remoteCollar} tuned {(_tuned?.Npc.Name ?? "-")} {(_tuned?.Mode.ToString() ?? "")} guard {(_guardAlert ? "ALERT" : "calm")} wearers {_wearers.Count}";
+    public override string Describe() => (_test173 != null ? $"173 at {L(_test173.GlobalPosition):0.0} " : "") + $"remote #{_remoteCollar} tuned {(_tuned?.Npc.Name ?? "-")} {(_tuned?.Mode.ToString() ?? "")} guard {(_guardAlert ? "ALERT" : "calm")} wearers {_wearers.Count}";
 }

@@ -411,6 +411,7 @@ public partial class EventSystem
                 if (Player.WearingHazmat == 0 && Player.Bloodloss > 0 && Player.Infect == 0) Player.Infect = 1;
             }
             lid?.Pose(lid.Frame, r.Angle);
+            ProtocolG2(e, dist < 2.0f, lid != null && lid.Frame < 40);
             if (lid != null && lid.Frame < 40)
             {
                 e.State = 2;

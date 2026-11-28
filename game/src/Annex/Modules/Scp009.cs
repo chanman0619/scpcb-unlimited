@@ -34,9 +34,13 @@ public sealed class Scp009 : AnnexModule
     bool _warned;
     readonly MeshInstance3D[] _unitLamps = new MeshInstance3D[3];
     readonly MeshInstance3D[] _fuseLamps = new MeshInstance3D[2];
-    MeshInstance3D _coolant = null!, _tankGlass = null!;
+    MeshInstance3D _coolant = null!;
+    Node3D _tankNode = null!, _valve = null!;
+    readonly MeshInstance3D[] _fans = new MeshInstance3D[3];
     Label3D _panel = null!;
     StandardMaterial3D _ice = null!;
+
+    public override (Vector3 eye, Vector3 at) Photo => (new Vector3(1.0f, 0, 7.0f), new Vector3(1.5f, 1.2f, 11.5f));
 
     public override void Build()
     {
@@ -60,28 +64,30 @@ public sealed class Scp009 : AnnexModule
         // chamber
         Kit.Light(new Vector3(0, H - 0.15f, 8), new Color(0.75f, 0.85f, 1f), 1.0f, 12);
         Kit.Light(new Vector3(3, H - 0.15f, 14), new Color(0.75f, 0.85f, 1f), 0.9f, 10);
-        Kit.Sign("NO LIQUIDS BEYOND THIS POINT", new Vector3(3.5f, 2.9f, 0.15f), 0, 0.004f, new Color(1, 0.35f, 0.3f));
-        _panel = Kit.Sign("", new Vector3(-2.5f, 1.8f, 6.62f), 0, 0.004f, new Color(0.5f, 0.9f, 1f));
+        Kit.Sign("NO LIQUIDS BEYOND THIS POINT", new Vector3(3.5f, 2.9f, 0.15f), 0, 0.0024f, new Color(1, 0.35f, 0.3f));
+        _panel = Kit.Sign("", new Vector3(-2.5f, 1.8f, 6.62f), 0, 0.0024f, new Color(0.5f, 0.9f, 1f));
         Kit.Box(new Vector3(-2.5f, 1.4f, 6.8f), new Vector3(1.6f, 1.4f, 0.3f), AnnexKit.Mat("metal_darker.jpg"));
-        // the tank: a red-tinted cylinder of glass with the ice inside
-        _ice = new StandardMaterial3D { AlbedoColor = new Color(0.75f, 0.05f, 0.08f, 0.85f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = 0.1f, Metallic = 0.2f, EmissionEnabled = true, Emission = new Color(0.25f, 0, 0), EmissionEnergyMultiplier = 0.6f };
-        Kit.Cylinder(Tank + new Vector3(0, 0.15f, 0), 1.4f, 0.3f, AnnexKit.Mat("metal3.jpg"));
-        Kit.Cylinder(Tank + new Vector3(0, 1.0f, 0), 0.9f, 1.4f, _ice, false);
-        _tankGlass = Kit.Cylinder(Tank + new Vector3(0, 1.4f, 0), 1.3f, 2.5f, AnnexKit.GlassMat);
-        Kit.Cylinder(Tank + new Vector3(0, 2.75f, 0), 1.4f, 0.25f, AnnexKit.Mat("metal3.jpg"));
+        // the tank: steel rings, glass, the red ice inside, pipes to the ceiling
+        _ice = AnnexMesh.Tex("redice.png", 1f, 0.08f, 0.1f, new Color(1, 1, 1, 0.92f), true);
+        _ice.EmissionEnabled = true; _ice.Emission = new Color(0.22f, 0, 0.02f);
+        _tankNode = Model("tank009", Tank, 0, false);
+        Kit.Collider(Tank + new Vector3(0, 1.5f, 0), new Vector3(2.7f, 3f, 2.7f));
+        Kit.LabelPlate("009", new Vector3(-5.5f, 1.75f, 6.61f), 0);
+        Kit.LabelPlate("009", new Vector3(1.6f, 1.75f, 0.12f), 0, 0.8f);
         // three cooling units on the back wall
         for (int i = 0; i < 3; i++)
         {
-            var at = new Vector3(-4 + i * 4, 1.2f, 17.3f);
-            Kit.Box(at, new Vector3(2.4f, 2.4f, 1.2f), AnnexKit.Mat("metalpanels2.jpg"));
-            _unitLamps[i] = Kit.Sphere(at + new Vector3(0.9f, 0.9f, -0.62f), 0.07f, AnnexKit.Flat(new Color(0.2f, 0.9f, 0.2f), true));
-            Kit.Sign($"COOLING UNIT {i + 1}", at + new Vector3(0, 0.6f, -0.62f), 180, 0.003f);
+            var at = new Vector3(-4 + i * 4, 0, 17.3f);
+            var u = Model("cooler009", at, 0, true);
+            _fans[i] = u.GetNode<MeshInstance3D>("Fan");
+            _unitLamps[i] = Kit.Sphere(at + new Vector3(0.9f, 2.1f, -0.62f), 0.07f, AnnexKit.Flat(new Color(0.2f, 0.9f, 0.2f), true));
+            Kit.Sign($"COOLING UNIT {i + 1}", at + new Vector3(0, 2.55f, -0.62f), 180, 0.003f);
         }
-        // the flood valve
-        var valve = Kit.Cylinder(new Vector3(7.8f, 1.3f, 9), 0.35f, 0.08f, AnnexKit.Flat(new Color(0.7f, 0.15f, 0.1f)), false);
-        valve.Rotation = new Vector3(0, 0, Mathf.Pi / 2);
+        // the flood valve on the east wall
+        _valve = Model("valve009", new Vector3(7.6f, 1.3f, 9), 0);
         Kit.Sign("EMERGENCY COOLANT FLOOD", new Vector3(7.85f, 1.9f, 9), -90, 0.003f);
-        Click(new Vector3(7.7f, 1.3f, 9), 1.8f, Flood);
+        Kit.Box(new Vector3(7.85f, 1.3f, 9), new Vector3(0.1f, 0.5f, 0.5f), AnnexMesh.Tex("hazard.png", 1f, 0.7f), collide: false);
+        Click(new Vector3(7.55f, 1.3f, 9), 1.8f, Flood);
         _coolant = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(Width - 0.2f, 0.02f, Depth - 6.4f) }, Position = new Vector3(0, 0.12f, 6.3f + (Depth - 6.4f) / 2),
             MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.55f, 0.8f, 1f, 0.45f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = 0.05f }, Visible = false };
         Root.AddChild(_coolant);
@@ -124,7 +130,7 @@ public sealed class Scp009 : AnnexModule
 
     void AddPatch(Vector3 at, float r)
     {
-        var m = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = r, BottomRadius = r, Height = 0.04f }, MaterialOverride = _ice, Position = at + new Vector3(0, 0.03f, 0) };
+        var m = new MeshInstance3D { Mesh = AnnexMesh.Blob(r, 0.35f, _patches.Count + 900, 16, 2f, 0.06f), MaterialOverride = _ice, Position = at + new Vector3(0, 0.02f, 0) };
         Root.AddChild(m);
         _patches.Add((m, at, r));
     }
@@ -165,6 +171,9 @@ public sealed class Scp009 : AnnexModule
             _patches.RemoveAt(_patches.Count - 1);
         }
 
+        for (int i = 0; i < 3; i++) if (i == 0 || _fuses[i - 1]) _fans[i].RotateZ(0.25f * ft);
+        if (_flooded && _valve.RotationDegrees.X < 720) _valve.RotateX(0.08f * ft);
+
         // the flood's cold
         if (_flooded && inChamber) { Player.Stamina = Mathf.Max(0, Player.Stamina - 0.35f * ft); A.Ui.Tint(new Color(0.6f, 0.8f, 1f, 0.15f)); }
 
@@ -178,7 +187,7 @@ public sealed class Scp009 : AnnexModule
             if (_flooded && inChamber || UnitsOn && inChamber) rate *= 0.5f;
             if (Player.Bloodloss > 0 || Player.Injuries > 1) rate *= 1.5f;
             _frost += rate * ft;
-            A.Ui.Tint(new Color(0.7f, 0.02f, 0.05f, Mathf.Clamp(_frost / 100f, 0, 1) * 0.75f));
+            A.Ui.Vignette(new Color(0.75f, 0.03f, 0.06f), Mathf.Clamp(_frost / 100f, 0, 1));
             if (_frost > 40 && Rand(1, 900) == 1) Say("Your fingertips are red and glassy. You feel warm.", 5);
             if (_frost >= 100 && Player.KillTimer >= 0)
                 Player.Kill("Subject D-9341 was found converted into SCP-009 from the extremities inward. EEG data suggests the subject remained conscious until the conversion reached the brain stem.");

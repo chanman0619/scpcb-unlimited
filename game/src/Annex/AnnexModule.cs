@@ -43,6 +43,8 @@ public abstract class AnnexModule
     public virtual void Tick(float ft) { }
     /// <summary>A double-clicked item: return true when this module handled it.</summary>
     public virtual bool UseItem(ItemNode item) => false;
+    /// <summary>Where the label photo is taken from and what it looks at (local), for --annex-photo=NNN.</summary>
+    public virtual (Vector3 eye, Vector3 at) Photo => (new Vector3(0, 0, 3), new Vector3(0, 1.4f, Depth - 2));
     /// <summary>Scripted test hook (--annex-test=NNN:arg), run once a second into the game.</summary>
     public virtual void Test(string arg) { }
     /// <summary>Extra state for the debug HUD line.</summary>
@@ -144,6 +146,16 @@ public abstract class AnnexModule
     {
         AnnexItems.Doc(name, text);
         return Item(name, "adoc", local);
+    }
+
+    /// <summary>An annex model (AnnexModels) at a local position and yaw, optionally solid.</summary>
+    protected Node3D Model(string name, Vector3 at, float yawDeg = 0, bool collide = false, float scale = 1f)
+    {
+        var m = AnnexModels.Make(name)!;
+        m.Position = at; m.RotationDegrees = new Vector3(0, yawDeg, 0); m.Scale = Vector3.One * scale;
+        Root.AddChild(m);
+        if (collide) AnnexMesh.Collide(m);
+        return m;
     }
 
     /// <summary>A human NPC standing at a local position, facing a local yaw (0 = toward local -z).</summary>

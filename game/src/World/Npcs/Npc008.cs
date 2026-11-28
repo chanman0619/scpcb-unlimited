@@ -11,12 +11,19 @@ namespace ScpcbD.World.Npcs;
 /// </summary>
 public partial class Npc008 : NpcBasic
 {
+    /// <summary>Never lowered: gunfire doesn't kill SCP-008-1 (SCP review, 2026-11-27).</summary>
     public float HP = 120;
+    /// <summary>A person it's going after when it can't see the player (the outbreak spreads).</summary>
+    public Node3D? NpcTarget;
     AudioStreamPlayer3D? _breath;
     const float HideDistance = 15;
 
+    public static readonly System.Collections.Generic.List<Npc008> All = new();
+    public override void _ExitTree() => All.Remove(this);
+
     public override void _Ready()
     {
+        All.Add(this);
         LoadModel("GFX\\npcs\\zombiesurgeon.b3d", 1);
         ObjScale = WidthScale(Obj, 0.5f);
         Speed = 2.0f / 100f;
@@ -50,7 +57,15 @@ public partial class Npc008 : NpcBasic
                 }
                 else
                 {
-                    if (PathStatus == 1)
+                    if (NpcTarget != null && IsInstanceValid(NpcTarget))
+                    {
+                        var tb = new Vector3(NpcTarget.GlobalPosition.X / K, NpcTarget.GlobalPosition.Y / K, -NpcTarget.GlobalPosition.Z / K);
+                        Yaw = CurveAngle(YawTo(B, tb), Yaw, 20);
+                        Animate(64, 93, CurrSpeed * 30);
+                        CurrSpeed = Units.CurveValue(Speed * 0.7f, CurrSpeed, 20);
+                        MoveForward(CurrSpeed);
+                    }
+                    else if (PathStatus == 1)
                     {
                         Animate(64, 93, CurrSpeed * 30);
                         FollowPath(Speed * 0.7f);
