@@ -188,7 +188,7 @@ public sealed class Scp003 : AnnexModule
     public override void Tick(float ft)
     {
         var pl = PlayerLocal;
-        if (!_breached && PlayerInside)
+        if (!_breached && PlayerInside && !Annex.PhotoMode)
         {
             _breached = true; _generatorOn = false;
             ResetBreakers();

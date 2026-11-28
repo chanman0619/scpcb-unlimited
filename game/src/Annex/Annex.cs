@@ -238,6 +238,8 @@ public partial class Annex : Node3D
     static readonly string[] Args = OS.GetCmdlineUserArgs();
     static readonly float TimeScale = Args.FirstOrDefault(a => a.StartsWith("--annex-ft=")) is { } fa ? float.Parse(fa[11..], System.Globalization.CultureInfo.InvariantCulture) : 1f;
     static readonly bool Log = Args.Contains("--annexlog");
+    /// <summary>Taking a label photo: SCPs stay as they are under normal containment (no breaches).</summary>
+    public static readonly bool PhotoMode = Args.Any(a => a.StartsWith("--annex-photo="));
     int _frame;
 
     public override void _PhysicsProcess(double delta)

@@ -247,7 +247,7 @@ public sealed class Scp009 : AnnexModule
     {
         var pl = PlayerLocal;
         bool inChamber = PlayerInside && pl.Z > 6.5f;
-        if (!_breached && inChamber)
+        if (!_breached && inChamber && !Annex.PhotoMode)
         {
             _breached = true;
             _fuses[0] = _fuses[1] = false;
