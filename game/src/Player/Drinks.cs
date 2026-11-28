@@ -77,7 +77,7 @@ public static class Drinks
                 _prevInjuries = p.Injuries; _prevBloodloss = p.Bloodloss;
                 p.Injuries = 1.5f; p.Bloodloss = 70; p.EyeIrritation = 9 * 70;
                 var at = p.GlobalPosition / Units.BlitzToMeters;
-                var de = World.Decals.Spawn(p.GetParent(), 5, new Vector3(at.X, at.Y - 0.3f + 0.005f, -at.Z), 90, 180, 0, 0.6f);
+                var de = World.Decals.Spawn(p.GetParent(), 5, new Vector3(at.X, at.Y - 0.3f + 0.005f, -at.Z), 90, 180, 0, 0.001f)?.Grow(0.001f, 0.6f);
                 if (de?.MaterialOverride is StandardMaterial3D m) m.AlbedoColor = new Color(0, Rng.Next(200, 256) / 255f, 0);
                 _vomit = true;
             }

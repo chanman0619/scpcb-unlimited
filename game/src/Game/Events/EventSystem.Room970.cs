@@ -196,7 +196,7 @@ public partial class EventSystem
             }
             case 35:
                 for (int i = 0; i <= 3; i++)
-                    Decals.Spawn(this, 17, new Vector3(r.X + Rnd(-2, 2), 700 * RS, r.Z + Rnd(-2, 2)), 270, Rand(360), 0, 0.05f, 0.8f);
+                    Decals.Spawn(this, 17, new Vector3(r.X + Rnd(-2, 2), 700 * RS, r.Z + Rnd(-2, 2)), 270, Rand(360), 0, 0.05f, 0.8f)?.Grow(0.0005f);
                 break;
             case 40: Sfx.Play2D(this, @"SFX\radio\franklin4.ogg"); break;
             case 50:

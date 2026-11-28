@@ -272,7 +272,7 @@ public partial class EventSystem
                 if (!WorldState.Contained106 && Scp106 is { } s)
                 {
                     // SCP-106 comes up through the floor by the nearer elevator
-                    Decals.Spawn(this, 0, new Vector3(o.X, o.Y + 0.05f, o.Z), 90, Rand(360), 0, 0.05f, 0.8f);
+                    Decals.Spawn(this, 0, new Vector3(o.X, o.Y + 0.05f, o.Z), 90, Rand(360), 0, 0.05f, 0.8f)?.Grow(0.001f);
                     s.B = new Vector3(o.X, PC.Y - 3, o.Z);
                     s.AnimateExt(110, 110, 0, false);
                     s.State = -0.1f;

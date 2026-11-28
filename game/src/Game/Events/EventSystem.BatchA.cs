@@ -250,7 +250,7 @@ public partial class EventSystem
                 s.Idle = false; s.State = -10;
                 s.B = new Vector3(e.Room.X, -3.0f, e.Room.Z);
                 s.PathTimer = 70 * 10; s.PathStatus = 0; s.PathLocation = 0;
-                Decals.Spawn(this, 0, new Vector3(e.Room.X, 0.01f, e.Room.Z), 90, Rand(360), 0, 0.5f, 0.8f);
+                Decals.Spawn(this, 0, new Vector3(e.Room.X, 0.01f, e.Room.Z), 90, Rand(360), 0, 0.05f, 0.8f)?.Grow(0.01f);
                 e.State = 300;
             }
             else if (e.State < 800)
@@ -274,7 +274,7 @@ public partial class EventSystem
         if (WorldState.Contained106) return false;
         if (PlayerRoom == e.Room && e.State == 0)
         {
-            Decals.Spawn(this, 0, new Vector3(e.Room.X, 799 * RS, e.Room.Z), -90, Rand(360), 0, 0.5f, 0.8f);
+            Decals.Spawn(this, 0, new Vector3(e.Room.X, 799 * RS, e.Room.Z), -90, Rand(360), 0, 0.05f, 0.8f)?.Grow(0.0015f);
             Sfx.Play3D(RoomAnchor(e), "SFX\\SCP\\106\\Decay3.ogg", 15);
             e.State = 1;
         }
@@ -398,7 +398,7 @@ public partial class EventSystem
         {
             if (n.B.DistanceTo(RoomB(e)) < 1.5f)
             {
-                Decals.Spawn(this, 0, new Vector3(r.X, 0.01f, r.Z), 90, Rand(360), 0, 0.6f);
+                Decals.Spawn(this, 0, new Vector3(r.X, 0.01f, r.Z), 90, Rand(360), 0, 0.05f)?.Grow(0.008f, 1, 10000);
                 e.State = 3;
             }
         }
@@ -476,10 +476,10 @@ public partial class EventSystem
         if (e.State / 250f > 0.3f && before / 250f <= 0.3f)
         {
             Sfx.Play2D(this, "SFX\\Horror\\Horror6.ogg");
-            Decals.Spawn(this, 0, Obj(e, 2), 0, e.Room.Angle - 90, Rnd(0, 360), 0.4f);
+            Decals.Spawn(this, 0, Obj(e, 2), 0, e.Room.Angle - 90, Rnd(0, 360), 0.1f)?.Grow(0.003f, 1, 90000).Fade(0.01f, 0.005f);
         }
         if (e.State / 250f > 0.65f && before / 250f <= 0.65f)
-            Decals.Spawn(this, 0, Obj(e, 3), 0, e.Room.Angle + 90, Rnd(0, 360), 0.4f);
+            Decals.Spawn(this, 0, Obj(e, 3), 0, e.Room.Angle + 90, Rnd(0, 360), 0.1f)?.Grow(0.003f, 1, 90000).Fade(0.01f, 0.005f);
         if (e.State > 250) { s.Idle = false; return true; }
         return false;
     }

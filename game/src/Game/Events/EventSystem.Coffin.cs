@@ -58,7 +58,7 @@ public partial class EventSystem
             if (!WorldState.Contained106 && e.Name == "coffin106" && e.State2 == 0 && Scp106 is { } s && s.State > 0)
             {
                 // SCP-106 comes up beside the coffin
-                Decals.Spawn(this, 0, new Vector3(o1.X, -1531 * RS, o1.Z), 90, Rand(360), 0, 0.05f, 0.8f);
+                Decals.Spawn(this, 0, new Vector3(o1.X, -1531 * RS, o1.Z), 90, Rand(360), 0, 0.05f, 0.8f)?.Grow(0.001f);
                 s.B = new Vector3(o1.X, -10240 * RS, o1.Z);
                 s.State = -0.1f;
                 s.Visible = true;

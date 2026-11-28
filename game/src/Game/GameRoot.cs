@@ -242,6 +242,7 @@ public partial class GameRoot : Node3D
     string? _wear;
     /// <summary>Seed of the running game, reused when restarting after death.</summary>
     public static string? LastSeed;
+    CbDecal? _testDecal;
     bool _intro;
 
     public override void _UnhandledInput(InputEvent e)
@@ -850,6 +851,19 @@ public partial class GameRoot : Node3D
         }
         if (OS.GetCmdlineUserArgs().Any(a => a.StartsWith("--loadsave=")) && _frames == 100) GD.Print($"loaded: {SaveTestSummary()}");
         if (OS.GetCmdlineUserArgs().Contains("--096elevator")) _events.Test096Elevator(_frames);
+        if (OS.GetCmdlineUserArgs().Contains("--decaltest"))
+        {
+            // SCP-106's corrosion at tunnel106's rate, 1.5 in front of the player
+            if (_frames == 60)
+            {
+                var f = -_player.GlobalBasis.Z; f.Y = 0; f = f.Normalized();
+                var at = (_player.GlobalPosition + f * 1.5f * Units.BlitzToMeters) / Units.BlitzToMeters;
+                _testDecal = Decals.Spawn(_facility, 0, new Vector3(at.X, 0.01f, -at.Z), 90, 0, 0, 0.05f, 0.8f)?.Grow(0.01f);
+                _player.PitchDeg = 40;
+            }
+            if (_frames % 30 == 0 && _testDecal != null && IsInstanceValid(_testDecal))
+                GD.Print($"decal t={_frames}: size {_testDecal.Size:0.000} stains {_facility.GetChildren().OfType<CbDecal>().Count()}");
+        }
         if (OS.GetCmdlineUserArgs().Contains("--logbodies") && _frames % 100 == 0)
             foreach (var h in GetParent().FindChildren("*", "", true, false).OfType<ScpcbD.World.Npcs.NpcHuman>())
                 GD.Print($"body t={_frames} {h.Name} {h.Type} frame {h.Frame:0} state {h.State} at {h.B.ToString("0.00")} floor {h.IsOnFloor()} grav {h.Gravity}");

@@ -165,6 +165,7 @@ public partial class EventSystem
             s106.State = -0.1f; _106Sink = 0; _106Walking = true;
             s106.B = new Vector3(o3.X, o3.Y - 0.3f, o3.Z);
             s106.AnimateExt(110, 110, 0);
+            Decals.Spawn(this, 0, new Vector3(o3.X, o3.Y + 0.01f, o3.Z), 90, Rand(360), 0, 0.05f, 0.8f)?.Grow(0.001f);
             Sfx.Play2D(this, "SFX\\Horror\\Horror5.ogg");
             Sfx.Play2D(this, "SFX\\SCP\\106\\Decay0.ogg");
         }
@@ -187,6 +188,9 @@ public partial class EventSystem
                 for (int i = 5; i <= 8; i++)
                     if (_gaMtf[i] is { } m && IsInstanceValid(m)) { m.State = 5; m.EnemyX = b.X; m.EnemyY = b.Y + 0.4f; m.EnemyZ = b.Z; }
                 AimHid(b);
+                // corrosion left under it as it walks
+                if ((e.State - 1) % 100 <= 50 && e.State % 100 > 50)
+                    Decals.Spawn(this, 0, new Vector3(b.X, o3.Y + 0.01f, b.Z), 90, Rand(360), 0, 0.2f, 0.8f)?.Grow(0.004f, 1, 90000);
 
                 if (d < 15 && _gaSound == null) _gaSound = Sfx.Play2D(this, "SFX\\Ending\\GateA\\Franklin.ogg");
                 if (d < 0.4f) _106Walking = false;
@@ -213,6 +217,8 @@ public partial class EventSystem
                     Sfx.Play3D(s106, "SFX\\Ending\\GateA\\106Retreat.ogg", 35);
                 }
                 s106.AnimateExt(259, 110, -0.1f, false);
+                if ((e.State - 1) % 160 <= 50 && e.State % 160 > 50)
+                    Decals.Spawn(this, 0, new Vector3(b.X, o3.Y + 0.01f, b.Z), 90, Rand(360), 0, 0.05f, 0.8f)?.Grow(0.004f, 1, 90000);
                 _106Sink += 1;
                 s106.B = new Vector3(b.X, Units.CurveValue(o3.Y - _106Sink / 4500f, b.Y, 100), b.Z);
                 if (_106Sink > 700)

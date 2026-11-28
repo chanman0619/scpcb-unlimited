@@ -6,8 +6,9 @@ namespace ScpcbD.World;
 /// <summary>
 /// CreateDecal at runtime: a sprite (SpriteViewMode 2) with one of CB's DecalTextures, rotated
 /// pitch/yaw/roll (pitch 90 lays it on the floor), Size the half-width (ScaleSprite; CB's default 1.0).
-/// multiply: EntityBlend 2 + EntityFX 1+8 (the pocket dimension's floor marks: fullbright, no fog).
-/// Static for now: no SizeChange/AlphaChange growth or timers.
+/// multiply: EntityBlend 2 + EntityFX 1+8 (the pocket dimension's floor marks, bullet holes).
+/// The returned <see cref="CbDecal"/> runs UpdateDecals: SizeChange growth to MaxSize, AlphaChange,
+/// lifetime, and SCP-106's corrosion (id 0) spreading smaller stains around itself while it grows.
 /// </summary>
 public static class Decals
 {
@@ -24,7 +25,7 @@ public static class Decals
         _ => "GFX\\decal427.png",
     };
 
-    public static MeshInstance3D? Spawn(Node parent, int id, Vector3 b, float pitch, float yaw, float roll, float size = 1, float alpha = 1, bool multiply = false)
+    public static CbDecal? Spawn(Node parent, int id, Vector3 b, float pitch, float yaw, float roll, float size = 1, float alpha = 1, bool multiply = false)
     {
         var tex = TextureCache.Load(GamePaths.Resolve(TexturePath(id)));
         if (tex == null) return null;
@@ -40,10 +41,72 @@ public static class Decals
             mat.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
             mat.DisableFog = true;
         }
-        var m = new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(2 * size, 2 * size) * Units.BlitzToMeters }, MaterialOverride = mat };
+        var m = new CbDecal { Id = id, Size = size, Alpha = alpha, Mesh = new QuadMesh { Size = new Vector2(2, 2) * Units.BlitzToMeters }, MaterialOverride = mat, ProcessMode = Node.ProcessModeEnum.Pausable };
+        m.Rot = ModelBuilder.BlitzEuler(pitch, yaw, roll); m.Pitch = pitch; m.Roll = roll;
         m.Position = Units.FromBlitz(b.X, b.Y, b.Z);
-        m.Basis = ModelBuilder.BlitzEuler(pitch, yaw, roll);
+        m.ApplyScale();
         parent.AddChild(m);
         return m;
+    }
+}
+
+/// <summary>One decal and its UpdateDecals state.</summary>
+public partial class CbDecal : MeshInstance3D
+{
+    public int Id;
+    public float Pitch, Roll;
+    public float Size = 1, MaxSize = 1, SizeChange, Alpha = 1, AlphaChange, Timer, Lifetime;
+    public Basis Rot = Basis.Identity;
+    static readonly System.Random Rng = new();
+
+    public void ApplyScale() => Basis = Rot.Scaled(Vector3.One * Size);
+
+    /// <summary>Grow: de\Size = s : de\SizeChange = c (: de\MaxSize = m : de\Timer = t).</summary>
+    public CbDecal Grow(float sizeChange, float maxSize = 1, float timer = 0)
+    {
+        SizeChange = sizeChange; MaxSize = maxSize; Timer = timer;
+        return this;
+    }
+
+    /// <summary>Fade in: d\Alpha = a : d\AlphaChange = c.</summary>
+    public CbDecal Fade(float alpha, float alphaChange)
+    {
+        Alpha = alpha; AlphaChange = alphaChange;
+        SetAlpha();
+        return this;
+    }
+
+    void SetAlpha() { if (MaterialOverride is StandardMaterial3D m) m.AlbedoColor = m.AlbedoColor with { A = Alpha }; }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        const float fps = 1f;
+        if (SizeChange != 0)
+        {
+            Size += SizeChange * fps;
+            ApplyScale();
+            if (Id == 0)
+            {
+                // the corrosion spreads: another stain at a random point within its radius, with a decay sound
+                if (Timer <= 0)
+                {
+                    float angle = Rng.Next(0, 361), r = (float)Rng.NextDouble() * Size, k = Units.BlitzToMeters;
+                    var p = Position / k;
+                    var d2 = Decals.Spawn(GetParent(), 1, new Vector3(p.X + Mathf.Cos(Mathf.DegToRad(angle)) * r, p.Y - 0.0005f, -p.Z + Mathf.Sin(Mathf.DegToRad(angle)) * r),
+                        Pitch, Rng.Next(0, 360), Roll, 0.1f + (float)Rng.NextDouble() * 0.4f);
+                    if (d2 != null) { Sfx.Play3D(d2, $"SFX\\SCP\\106\\Decay{Rng.Next(1, 4)}.ogg", 10, 0.1f + (float)Rng.NextDouble() * 0.4f); }
+                    Timer = Rng.Next(50, 101);
+                }
+                else Timer -= fps;
+            }
+            if (Size >= MaxSize) { SizeChange = 0; Size = MaxSize; ApplyScale(); }
+        }
+        if (AlphaChange != 0)
+        {
+            Alpha = Mathf.Min(Alpha + fps * AlphaChange, 1);
+            SetAlpha();
+        }
+        if (Lifetime > 0) Lifetime = Mathf.Max(Lifetime - fps, 5);
+        if (Size <= 0 || Alpha <= 0 || Lifetime == 5) QueueFree();
     }
 }

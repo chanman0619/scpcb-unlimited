@@ -145,7 +145,7 @@ public partial class NpcApache : Node3D
                                     string msg = Facility.PlayerRoom?.Template.Name == "exit1"
                                         ? "\"CH-2 to control. Shot down a runaway Class D at Gate B.\""
                                         : "\"CH-2 to control. Shot down a runaway Class D at Gate A.\"";
-                                    Player.Shot((10 / d) * (1 / d), false, msg);
+                                    Player.Shot((10 / d) * (1 / d), false, msg, GlobalPosition);
                                 }
                                 Reload = 5;
                             }

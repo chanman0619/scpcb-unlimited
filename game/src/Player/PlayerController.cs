@@ -89,11 +89,11 @@ public partial class PlayerController : CharacterBody3D
 
     /// <summary>Shoot(..., hitProb, instaKill) from a guard's gun (Main.bb): hit chances, the vest's
     /// protection, wound messages, Injuries capped at 4.</summary>
-    public void Shot(float hitProb, bool instaKill, string deathMsg)
+    public void Shot(float hitProb, bool instaKill, string deathMsg, Vector3? missFrom = null)
     {
         if (KillTimer < 0) return;
         if (instaKill) { Kill(deathMsg); Sfx.Play2D(this, "SFX\\General\\BulletHit.ogg"); return; }
-        if (Rnd(0, 1) > hitProb) return;
+        if (Rnd(0, 1) > hitProb) { if (missFrom is { } f) BulletMiss(f); return; }
         string msg = "";
         if (WearingVest > 0)
         {
@@ -154,6 +154,26 @@ public partial class PlayerController : CharacterBody3D
         Camera.Position = new Vector3(0, 0.6f * K, 0);
     }
     public string DeathMsg = "";
+
+    /// <summary>Shoot's miss with particles on (the helicopter): the bullet carries on past the player,
+    /// 2.5 units straight away from the shooter; where it hits there's a ricochet and a bullet hole
+    /// (multiplied, fullbright) for 20 seconds.</summary>
+    void BulletMiss(Vector3 shooter)
+    {
+        var mid = (GlobalPosition + Camera.GlobalPosition) / 2;
+        var dir = (mid - shooter).Normalized();
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(mid, mid + dir * 2.5f * Units.BlitzToMeters, 1));
+        if (hit.Count == 0) return;
+        var at = (Vector3)hit["position"]; var n = (Vector3)hit["normal"];
+        var b = (at + n * 0.001f * Units.BlitzToMeters) / Units.BlitzToMeters;
+        if (Decals.Spawn(GetParent(), Rand(13, 14), new Vector3(b.X, b.Y, -b.Z), 0, 0, 0, 1, 1, multiply: true) is { } d)
+        {
+            d.Rot = Basis.LookingAt(n, Mathf.Abs(n.Y) > 0.9f ? Vector3.Forward : Vector3.Up);
+            d.ApplyScale();
+            d.Lifetime = 70 * 20;
+            Sfx.Play3D(d, "SFX\\General\\BulletMiss.ogg", 0.4f, Rnd(0.8f, 1.0f));
+        }
+    }
     int _killAnim;
     float _headDrop;
 

@@ -141,7 +141,9 @@ public partial class Npc106 : Node3D
         {
             if (me.Y < pl.Y - 20f - 0.55f)
             {
-                // Rise out of the floor under the player.
+                // Rise out of the floor under the player, the corrosion spreading where it comes up.
+                if (Facility.PlayerRoom is not { Template.DisableDecals: true })
+                    Decals.Spawn(GetParent(), 0, new Vector3(pl.X, 0.01f, pl.Z), 90, Rand(0, 360), 0, 0.05f, 0.8f)?.Grow(0.001f);
                 PrevY = pl.Y;
                 SetFrame(110);
                 if (room != "coffin") B = new Vector3(pl.X, pl.Y - 15, pl.Z);

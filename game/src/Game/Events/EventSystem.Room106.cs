@@ -183,6 +183,9 @@ public partial class EventSystem
                 {
                     if (_106Voice != null && IsInstanceValid(_106Voice)) _106Voice.Stop();
                     _106Voice = LureSay("SFX\\Character\\LureSubject\\106Bait.ogg");
+                    // SCP-106's corrosion fading in on the chamber's ceiling
+                    var c5 = Obj(e, 5);
+                    Decals.Spawn(this, 0, new Vector3(c5.X, 936 * RS, c5.Z), 90, 0, Rnd(0, 360), 0.1f)?.Grow(0.003f, 1, 90000).Fade(0.01f, 0.005f);
                 }
                 else if (e.State3 > 3200)
                 {
