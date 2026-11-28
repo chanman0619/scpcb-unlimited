@@ -104,8 +104,18 @@ The game finds the original data via `--data=<dir>`, the `SCPCB_DATA` env var, o
   SCP-1025 (its six diseases), SCP-420-J, the SCP-500 variants, syringes, cigarettes, pills, and the
   clipboard and wallet as containers. SCP-178 and the glasses are disabled in CB 1.3.11.
 - SCP-372 (pj), SCP-066 (room2cafeteria) and SCP-294: two quarters, the keypad panel, every drink in
-  Data\SCP-294.ini (colour, sound, messages, damage, vomiting, death timers, explosions), cups you can drink. Others are assigned like CB but not ported yet
-  (049, 939, MTF, radio, ...).
+  Data\SCP-294.ini (colour, sound, messages, damage, vomiting, death timers, explosions), cups you can drink.
+- Menus: CB's main menu (new game with seed, intro and difficulty; load game; options), the pause
+  menu (options, achievements), loading screens.
+- Difficulty: Safe/Euclid/Keter change the event odds, NPC speeds and persistence, the blink rate,
+  SCP-914's keycard odds and saving (Safe: F5 anywhere; Euclid: click a readable monitor; Keter: on
+  quit, deleted on death).
+- Save/load (user://saves): the player, items, doors, every event's states, every NPC linked back to
+  its event, achievements, the explored map. The 37 achievements with CB's pop-ups.
+- Readable monitors (the rmesh screens), SCP-096's gate elevator ambush, growing decals and SCP-106's
+  spreading corrosion, helicopter bullet holes, solid NPCs.
+- SCP-066's Ninth deafens until SCP-500 or SCP-427 cures it (a change from CB's 45 seconds).
+- Not ported: CB's developer console.
 - The player and NPCs climb stair steps up to 0.2 units (CB's ellipsoid colliders ride up steps; Godot spheres
   don't), via NpcMotion.Slide.
 - Elevators (UpdateElevators): rides move the player, NPCs and items between cabins.
