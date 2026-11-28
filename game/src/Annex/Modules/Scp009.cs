@@ -110,6 +110,103 @@ public sealed class Scp009 : AnnexModule
         "minutes. Subjects remain conscious throughout, and report only 'a slight warmth'.\n\n" +
         "— original article by Chameleon X; image by S D Locke, from The Cut (CC BY-SA 3.0)";
 
+    // ---------------------------------------------------------------- the breach: broken glass, the spill
+
+    /// <summary>The side of the tank that breaks: toward the chamber's entrance, a little to the right.</summary>
+    static readonly Vector3 SpillDir = new Vector3(0.6f, 0, -0.8f).Normalized();
+    Node3D? _spill;
+    MeshInstance3D? _inner, _footPool;
+    readonly List<MeshInstance3D> _streams = new();
+    CpuParticles3D? _drips;
+    AudioStreamPlayer3D? _dripSound;
+    float _level = 0.1f, _spillT;
+
+    void Shatter()
+    {
+        var glass = _tankNode.GetNodeOrNull<Node3D>("Glass");
+        if (glass != null) glass.Visible = false;
+        _spill = new Node3D { Name = "Spill", Position = Tank };
+        Root.AddChild(_spill);
+        float holeAngle = Mathf.Atan2(SpillDir.Z, SpillDir.X);
+        // the cracked glass with its hole
+        // (the glass is a whole cylinder whose UVs are centred on the hole; the shader cuts the jagged hole)
+        AnnexMesh.Inst(AnnexMeshX.BrokenCylinder(1.3f, 2.4f, holeAngle, 0f, 0f, 91, 96, 24), AnnexMeshX.HoledGlass(new Vector2(0.5f, 0.2f), new Vector2(0.12f, 0.42f)), _spill, new Vector3(0, 0.25f, 0));
+        // glass on the floor, thrown outward from the hole
+        var rnd = new System.Random(92);
+        for (int i = 0; i < 34; i++)
+        {
+            float a = holeAngle + ((float)rnd.NextDouble() - 0.5f) * 1.6f, d = 1.5f + (float)rnd.NextDouble() * 2.2f;
+            var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles);
+            float s = 0.04f + (float)rnd.NextDouble() * 0.12f;
+            for (int k = 0; k < 3; k++) { float t = k * Mathf.Tau / 3 + (float)rnd.NextDouble() * 0.8f; st.SetNormal(Vector3.Up); st.AddVertex(new Vector3(Mathf.Cos(t) * s, 0, Mathf.Sin(t) * s * (0.4f + (float)rnd.NextDouble()))); }
+            AnnexMesh.Inst(st.Commit(), AnnexMeshX.CrackedGlass(), _spill, new Vector3(Mathf.Cos(a) * d, 0.012f + i * 0.0003f, Mathf.Sin(a) * d), new Vector3(0, (float)rnd.NextDouble() * 360, 0));
+        }
+        // a few jagged pieces still leaning against the base
+        for (int i = 0; i < 4; i++)
+        {
+            float a = holeAngle + (i - 1.5f) * 0.25f;
+            AnnexMesh.Inst(new QuadMesh { Size = new Vector2(0.25f + i * 0.05f, 0.45f) }, AnnexMeshX.CrackedGlass(), _spill,
+                new Vector3(Mathf.Cos(a) * 1.55f, 0.22f, Mathf.Sin(a) * 1.55f), new Vector3(-55 + i * 8, -Mathf.RadToDeg(a) + 90, i * 9));
+        }
+        // the liquid still inside, draining
+        _inner = AnnexMesh.Inst(new CylinderMesh { TopRadius = 1.26f, BottomRadius = 1.26f, Height = 1f, RadialSegments = 40 }, AnnexMeshX.RedLiquid(), _spill, new Vector3(0, 0.3f + _level / 2, 0), null, new Vector3(1, _level, 1));
+        // a sheet of liquid pouring over the broken lip, down the base plate and out across the floor,
+        // with a couple of thinner runnels beside it
+        var side = new Vector3(-SpillDir.Z, 0, SpillDir.X);
+        for (int i = 0; i < 3; i++)
+        {
+            var dir = (SpillDir + side * (i - 1) * 0.22f).Normalized();
+            var sd = new Vector3(-dir.Z, 0, dir.X);
+            var path = new List<Vector3>();
+            for (int k = 0; k <= 16; k++)
+            {
+                float t = k / 16f;
+                // inside lip (y 0.36) -> over the edge of the plate (r 1.47, y 0.31) -> down to the floor -> out
+                float rad = Mathf.Lerp(1.22f, 2.0f, t);
+                float y = rad < 1.47f ? 0.36f - (rad - 1.22f) * 0.2f : Mathf.Max(0.01f, 0.31f - (rad - 1.47f) * 1.6f);
+                path.Add(dir * rad + new Vector3(0, y + 0.005f, 0));
+            }
+            float w = i == 1 ? 0.55f : 0.16f;
+            var sheet = AnnexMesh.Inst(AnnexMeshX.Ribbon(path, t => w * (0.8f + t * 0.9f), sd), AnnexMeshX.RedLiquid(), _spill);
+            _streams.Add(sheet);
+        }
+        // the pool at the foot of the tank, growing toward the first patch
+        _footPool = AnnexMesh.Inst(AnnexMeshX.Puddle(1.1f, 93, 32, 0.02f), AnnexMeshX.RedLiquid(), _spill, SpillDir * 1.9f + new Vector3(0, 0.008f, 0), null, new Vector3(0.05f, 1, 0.05f));
+        // drips off the broken lip
+        _drips = new CpuParticles3D
+        {
+            Position = SpillDir * 1.32f + new Vector3(0, 0.45f, 0), Amount = 40, Lifetime = 0.7f, Explosiveness = 0,
+            Direction = SpillDir + Vector3.Down, Spread = 25, InitialVelocityMin = 0.2f, InitialVelocityMax = 0.7f, Gravity = new Vector3(0, -9.8f, 0),
+            EmissionShape = CpuParticles3D.EmissionShapeEnum.Box, EmissionBoxExtents = new Vector3(0.35f, 0.05f, 0.35f),
+            Mesh = new SphereMesh { Radius = 0.012f, Height = 0.03f, RadialSegments = 6, Rings = 3 }, ScaleAmountMin = 0.6f, ScaleAmountMax = 1.4f,
+        };
+        _drips.MaterialOverride = AnnexMeshX.RedLiquid();
+        _spill.AddChild(_drips);
+        _dripSound = Loop("SFX\\Ambient\\Room ambience\\drip.ogg", Tank + SpillDir * 1.5f, 8f, -4);
+    }
+
+    /// <summary>Each tick after the breach: the tank drains into the pool until it's cooled, which freezes the spill.</summary>
+    void UpdateSpill(float ft)
+    {
+        if (_spill == null || _inner == null || _footPool == null) return;
+        bool frozen = UnitsOn || _flooded;
+        _spillT += ft;
+        if (!frozen)
+        {
+            _level = Mathf.Max(0.025f, _level - 0.00004f * ft);
+            float g = Mathf.Clamp(_spillT / (70 * 8f), 0.05f, 1f);
+            _footPool.Scale = new Vector3(g, 1, g);
+        }
+        _inner.Scale = new Vector3(1, _level, 1);
+        _inner.Position = new Vector3(0, 0.3f + _level / 2, 0);
+        bool pouring = !frozen && _level > 0.03f;
+        foreach (var s in _streams) s.Visible = pouring;
+        if (_drips != null) _drips.Emitting = pouring;
+        if (_dripSound != null) _dripSound.VolumeDb = pouring ? -4 : -80;
+        var mat = frozen ? (Material)AnnexMeshX.RedIce(true) : AnnexMeshX.RedLiquid();
+        if (_footPool.MaterialOverride != mat) { _footPool.MaterialOverride = mat; _inner.MaterialOverride = frozen ? AnnexMeshX.RedIce() : AnnexMeshX.RedLiquid(); }
+    }
+
     void Fuse(int i)
     {
         if (!_breached) { Say("The fuse box is humming. Everything is on."); return; }
@@ -157,7 +254,8 @@ public sealed class Scp009 : AnnexModule
             Sfx.Play2D(Player, "SFX\\General\\GlassBreak.ogg");
             Say("The tank cracks. Two cooling units sputter and die.", 6);
             for (int i = 0; i < 2; i++) { _fuseLamps[i].MaterialOverride = AnnexKit.Flat(new Color(0.9f, 0.15f, 0.1f), true); _unitLamps[i + 1].MaterialOverride = AnnexKit.Flat(new Color(0.9f, 0.15f, 0.1f), true); }
-            AddPatch(Tank + new Vector3(1.6f, 0, -0.8f), 0.7f);
+            Shatter();
+            AddPatch(Tank + SpillDir * 2.4f, 0.7f);
         }
         _panel.Text = !_breached ? "TANK  -14.2 °C\nUNITS 3/3" : $"TANK  {(UnitsOn || _flooded ? -8.0 : 6.5):0.0} °C\nUNITS {(UnitsOn ? 3 : 1)}/3{(_flooded ? "\nFLOODED" : "")}";
 
@@ -180,6 +278,7 @@ public sealed class Scp009 : AnnexModule
             _patches[^1].Melt = Mathf.Max(_patches[^1].Melt, 0.001f);
         }
 
+        UpdateSpill(ft);
         for (int i = _patches.Count - 1; i >= 0; i--)
         {
             var pt = _patches[i];
@@ -203,6 +302,7 @@ public sealed class Scp009 : AnnexModule
 
         // touching red ice
         if (Player.KillTimer >= 0 && PlayerInside && pl.Y < 0.6f)
+            if (_footPool != null && _footPool.Scale.X > 0.3f && new Vector2(Tank.X + SpillDir.X * 1.9f - pl.X, Tank.Z + SpillDir.Z * 1.9f - pl.Z).Length() < 0.9f * _footPool.Scale.X) Expose(8);
             foreach (var pt in _patches)
                 if (pt.Melt <= 0 && pt.Age > 70 && new Vector2(pt.At.X - pl.X, pt.At.Z - pl.Z).Length() < pt.R * 0.9f + 0.15f) { Expose(8); break; }
         if (_frost > 0)

@@ -74,7 +74,7 @@ public static partial class AnnexMeshX
     }
 
     /// <summary>A flat, irregular puddle: noisy outline, slightly domed, with a thin edge.</summary>
-    public static ArrayMesh Puddle(float r, int seed, int pts = 28, float dome = 0.035f)
+    public static ArrayMesh Puddle(float r, int seed, int pts = 48, float dome = 0.035f)
     {
         var noise = new FastNoiseLite { Seed = seed, Frequency = 0.9f };
         var st = new SurfaceTool();
@@ -83,7 +83,7 @@ public static partial class AnnexMeshX
         for (int i = 0; i < pts; i++)
         {
             float a = i * Mathf.Tau / pts;
-            float rr = r * (0.75f + 0.45f * (noise.GetNoise2D(Mathf.Cos(a) * 3, Mathf.Sin(a) * 3) + 0.5f));
+            float rr = r * (0.85f + 0.28f * noise.GetNoise2D(Mathf.Cos(a) * 1.3f, Mathf.Sin(a) * 1.3f) + 0.06f * noise.GetNoise2D(Mathf.Cos(a) * 4f, Mathf.Sin(a) * 4f));
             rim[i] = new Vector3(Mathf.Cos(a) * rr, 0.004f, Mathf.Sin(a) * rr);
         }
         var mid = rim[0] * 0;

@@ -418,7 +418,7 @@ public static class AnnexModels
         var steel = Solid(new Color(0.55f, 0.58f, 0.6f), 0.35f, 0.85f);
         Cyl(r, new Vector3(0, 0.15f, 0), 1.45f, 0.3f, steel, null, 40);
         Cyl(r, new Vector3(0, 2.8f, 0), 1.45f, 0.3f, steel, null, 40);
-        Cyl(r, new Vector3(0, 1.45f, 0), 1.3f, 2.4f, Glass, null, 40);
+        Cyl(r, new Vector3(0, 1.45f, 0), 1.3f, 2.4f, Glass, null, 40).Name = "Glass";
         for (int i = 0; i < 6; i++)
         {
             float a = i * Mathf.Tau / 6;

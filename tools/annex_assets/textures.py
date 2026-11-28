@@ -241,3 +241,39 @@ save("skinwall.png", a)
 n = noise(cells=3, octaves=6, seed=33)
 grain = np.sin(np.linspace(0, 60, N)[:, None] * 1.0 + n * 9) * 0.5 + 0.5
 save("veneer.png", colorize(grain * 0.5 + n * 0.5, (38, 22, 14), (92, 58, 34)))
+
+# ---- added: cracked glass overlay (RGBA): cracks radiating from a hole centred at u=0.5, v=0.22,
+# with concentric fracture rings; mapped round the tank (u = angle, v = height)
+W3, H3 = 2048, 512
+img = Image.new("RGBA", (W3, H3), (0, 0, 0, 0))
+d = ImageDraw.Draw(img)
+r = random.Random(40)
+cx, cy = W3 * 0.5, H3 * 0.25   # image row = v (v = 0 at the tank's base)
+for k in range(46):
+    ang = r.uniform(0, math.tau)
+    x, y = cx, cy
+    length = r.uniform(120, 520)
+    steps = int(length / 14)
+    for s in range(steps):
+        ang += r.uniform(-0.35, 0.35)
+        nx, ny = x + math.cos(ang) * 14, y + math.sin(ang) * 14 * 0.6
+        a = int(230 * (1 - s / steps))
+        d.line((x, y, nx, ny), fill=(255, 255, 255, a), width=2 if s < steps // 2 else 1)
+        if r.random() < 0.08:   # branch
+            bx, by, ba = nx, ny, ang + r.uniform(-1, 1)
+            for t in range(r.randint(3, 8)):
+                nbx, nby = bx + math.cos(ba) * 12, by + math.sin(ba) * 7
+                d.line((bx, by, nbx, nby), fill=(255, 255, 255, int(a * 0.7)), width=1)
+                bx, by = nbx, nby
+        x, y = nx, ny
+for ring in (90, 150, 230):
+    pts = []
+    for i in range(80):
+        t = i / 79 * math.tau
+        rr = ring * r.uniform(0.85, 1.15)
+        pts.append((cx + math.cos(t) * rr, cy + math.sin(t) * rr * 0.6))
+    for i in range(len(pts) - 1):
+        if r.random() < 0.7:
+            d.line((*pts[i], *pts[i + 1]), fill=(255, 255, 255, 140), width=1)
+img.save(OUT / "glasscrack.png")
+print("wrote glasscrack.png")
