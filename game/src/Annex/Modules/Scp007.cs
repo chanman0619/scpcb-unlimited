@@ -38,12 +38,12 @@ public sealed class Scp007 : AnnexModule
             new AnnexKit.Hole(1.5f, 6f, 1.0f, 2.4f, true),
             new AnnexKit.Hole(10.5f - Annex.DoorHoleW / 2, Annex.DoorHoleW, 0, Annex.DoorHoleH));
         Door(new Vector3(3.5f, 0, Win), 0, keycard: 2);
-        Kit.Sign("SCP-007 — RESIDENT", new Vector3(-2.5f, 2.8f, Win - 0.12f), 180, 0.0024f);
+        Kit.Plate("SCP-007\nRESIDENT", new Vector3(3.5f, 2.85f, Win - 0.225f), 180, 0.55f, AnnexPlates.Style.Black);
         Kit.Light(new Vector3(0, H - 0.15f, 2.5f), new Color(1f, 0.97f, 0.9f), 0.9f, 9);
         // supply closet on the corridor's left end, keypad with the overheard code
-        Partition(new Vector3(-hw, 0, 3.6f), new Vector3(-4.5f, 0, 3.6f), H, wall);
-        Partition(new Vector3(-4.5f, 0, 0), new Vector3(-4.5f, 0, 3.6f), H, wall, new AnnexKit.Hole(1.8f - Annex.DoorHoleW / 2, Annex.DoorHoleW, 0, Annex.DoorHoleH));
-        Door(new Vector3(-4.5f, 0, 1.8f), 90, code: _code);
+        Partition(new Vector3(-hw, 0, 4.7f), new Vector3(-4.5f, 0, 4.7f), H, wall);
+        Partition(new Vector3(-4.5f, 0, 0), new Vector3(-4.5f, 0, 4.7f), H, wall, new AnnexKit.Hole(2.55f - Annex.DoorHoleW / 2, Annex.DoorHoleW, 0, Annex.DoorHoleH));
+        Door(new Vector3(-4.5f, 0, 2.55f), 90, code: _code, pocket: 2.25f);
         Item("S-NAV 300 Navigator", "nav", new Vector3(-6, 0.05f, 1.3f));
         Item("Level 3 Key Card", "key3", new Vector3(-5.5f, 0.05f, 2.6f));
 
@@ -51,21 +51,13 @@ public sealed class Scp007 : AnnexModule
         Kit.Light(new Vector3(-2, H - 0.15f, 10), new Color(1f, 0.88f, 0.72f), 1.0f, 10);
         Kit.Light(new Vector3(4, H - 0.15f, 12), new Color(1f, 0.88f, 0.72f), 0.8f, 8);
         var wood = AnnexKit.Mat("wood.jpg");
-        Kit.Box(new Vector3(-5, 0.3f, 13.5f), new Vector3(2.0f, 0.6f, 3.4f), AnnexKit.Mat("cloth.jpg"));
-        Kit.Box(new Vector3(-5, 0.75f, 15.1f), new Vector3(2.0f, 0.3f, 0.4f), AnnexKit.Mat("cloth.jpg", new Color(0.9f, 0.9f, 1f)));
-        Kit.Box(new Vector3(5.6f, 1.1f, 13), new Vector3(0.6f, 2.2f, 3f), wood);
-        for (int i = 0; i < 4; i++)
-            for (int j = 0; j < 7; j++)
-                Kit.Box(new Vector3(5.25f, 0.35f + i * 0.5f, 11.8f + j * 0.35f), new Vector3(0.2f, 0.35f, 0.25f),
-                    AnnexKit.Flat(new Color(Rnd(0.2f, 0.7f), Rnd(0.15f, 0.4f), Rnd(0.1f, 0.35f))), collide: false);
-        Kit.Box(new Vector3(0.5f, 0.38f, 11), new Vector3(1.0f, 0.76f, 1.0f), wood);
-        Kit.Box(new Vector3(0.5f, 0.765f, 11), new Vector3(0.7f, 0.01f, 0.7f), AnnexKit.Flat(new Color(0.85f, 0.8f, 0.7f)), collide: false);
-        for (int i = 0; i < 14; i++)
-            Kit.Cylinder(new Vector3(0.5f + Rnd(-0.3f, 0.3f), 0.81f, 11 + Rnd(-0.3f, 0.3f)), 0.025f, 0.09f,
-                AnnexKit.Flat(i % 2 == 0 ? new Color(0.92f, 0.9f, 0.85f) : new Color(0.12f, 0.1f, 0.1f)), false);
+        Model("bed", new Vector3(-5.6f, 0, 14.4f), 180, true);
+        Model("bookcase", new Vector3(6.75f, 0, 11.6f), 90, true);
+        Model("bookcase", new Vector3(6.75f, 0, 12.7f), 90, true);
+        Model("chesstable", new Vector3(0.5f, 0, 11), 0, true);
         Kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(0.5f, 0, 12.2f), 180, 1f, false);
-        Doc("Document SCP-007", DocText, new Vector3(1.5f, 1.02f, Win - 0.6f));
-        Kit.Box(new Vector3(1.5f, 0.5f, Win - 0.6f), new Vector3(2.0f, 1.0f, 0.8f), AnnexKit.Mat("metalpanels.jpg"));
+        Doc("Document SCP-007", DocText, new Vector3(1.3f, 0.85f, Win - 0.6f));
+        Model("desk", new Vector3(1.5f, 0, Win - 0.6f), 0, true);
 
         // SCP-007 himself, standing by the chess table, and his planet
         _man = Human(NpcHuman.Kind.ClassD, new Vector3(-0.6f, 0, 10.4f), 0, "SCP-007");
@@ -80,16 +72,16 @@ public sealed class Scp007 : AnnexModule
         _clouds.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.178f, Height = 0.356f, RadialSegments = 48, Rings = 24 }, MaterialOverride = cloud });
         // a thin glowing atmosphere
         _planet.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.186f, Height = 0.372f }, MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.5f, 0.7f, 1f, 0.12f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Front } });
-        Kit.LabelPlate("007", new Vector3(-5.2f, 1.75f, Win - 0.11f), 180);
-        Kit.LabelPlate("007", new Vector3(6.88f, 1.75f, 2.5f), -90, 0.8f);
+        Kit.LabelPlate("007", new Vector3(-2.6f, 1.75f, Win - 0.015f), 180, 0.8f);
+        Kit.LabelPlate("007", new Vector3(6.985f, 1.75f, 2.5f), -90, 0.8f);
         Click(_planet, 2.2f, Talk);
     }
 
     const string DocText =
         "Item #: SCP-007\nObject Class: Euclid\n\n" +
         "Special Containment Procedures: SCP-007 lives in a furnished 10 m apartment cell. He is to be given " +
-        "reading material and a chess partner on request. He is not to be allowed near computer equipment " +
-        "without supervision; he finds them fascinating and will ask to keep them.\n\n" +
+        "reading material and a chess partner on request. **He is not to be allowed near computer equipment " +
+        "without supervision; he finds them fascinating and will ask to keep them.**\n\n" +
         "Description: SCP-007 is a Caucasian male. In place of his abdomen there is a planet about 35 cm across, " +
         "with oceans, continents and weather. It rotates once every 51 minutes. SCP-007 feels the weather on it " +
         "as mild sensations and is otherwise in good health and good spirits.\n\n" +

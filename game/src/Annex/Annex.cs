@@ -95,10 +95,10 @@ public partial class Annex : Node3D
         }
         foreach (var m in Modules)
         {
-            m.Kit = new AnnexKit(m.Root);
-            BuildFront(m);
+            m.Kit = new AnnexKit(m.Root) { Cage = m.Zone == "HCZ" };
             try { m.Build(); }
             catch (Exception ex) { GD.PushError($"Annex SCP-{m.Number} build failed: {ex}"); }
+            BuildFront(m);
         }
         // Bounds for "the player is in the annex" (local to the annex origin).
         float maxDepth = Modules.Count > 0 ? Modules.Max(m => m.Depth) : 0;
@@ -132,8 +132,8 @@ public partial class Annex : Node3D
         }
         _kit.Room(-6, -CorrW / 2, _corrLen, CorrW / 2, 0, CorrH, floor, wall, ceil, open);
         for (float x = -2; x < _corrLen; x += 8) _kit.Light(new Vector3(x, CorrH - 0.15f, 0), new Color(1f, 0.97f, 0.9f), 1.1f, 9f);
-        _kit.Sign("SCP ANNEX — TEST WING", new Vector3(-5.85f, 2.2f, 0), 90, 0.006f);
-        _kit.Sign(string.Join("\n", Modules.Select((m, i) => $"SCP-{m.Number}  {m.Title}  ({(i % 2 == 0 ? "right" : "left")})")), new Vector3(-5.85f, 1.3f, 0), 90, 0.0035f);
+        _kit.Plate("SCP ANNEX\nTEST WING", new Vector3(-5.98f, 2.55f, 0), 90, 1.4f, AnnexPlates.Style.Hazard);
+        _kit.Plate(string.Join("\n", Modules.Select((m, i) => $"SCP-{m.Number}  {(i % 2 == 0 ? "RIGHT" : "LEFT")}")), new Vector3(-5.98f, 1.35f, 0), 90, 0.9f, AnnexPlates.Style.White);
         // supply shelf at the corridor's start for testing
         _kit.Box(new Vector3(-4.5f, 0.45f, -2.2f), new Vector3(2.5f, 0.9f, 0.9f), AnnexKit.Mat("wood.jpg"));
     }
@@ -157,9 +157,8 @@ public partial class Annex : Node3D
         // The corridor wall is the module's front wall (z = 0, doorway cut there); this adds the
         // entrance door and its sign. The rest of the module is the module's own Build, which
         // should leave its side walls open at z = 0 (they meet the corridor wall).
-        m.Entrance = m.Door(new Vector3(0, 0, 0), 0, m.EntranceKey, m.EntranceCode);
-        m.Kit.Sign($"SCP-{m.Number}", new Vector3(0, 3.0f, -0.05f), 180, 0.0032f, new Color(0.95f, 0.85f, 0.3f));
-        m.Kit.Sign(m.Title.ToUpperInvariant(), new Vector3(0, 2.72f, -0.05f), 180, 0.0016f);
+        m.Entrance = m.Door(new Vector3(0, 0, 0), 0, m.EntranceKey, m.EntranceCode, front: AnnexKit.Mat("whitewall.jpg"));
+        m.Kit.Plate($"SCP-{m.Number}", new Vector3(0, 2.92f, -0.225f), 180, 0.62f, AnnexPlates.Style.Black);
     }
 
     /// <summary>Where the player starts: the corridor's start, facing down it (or at a module's door).</summary>
@@ -263,6 +262,19 @@ public partial class Annex : Node3D
                 Player.SetPitch(Mathf.Atan2(w.Y - c.Y, new Vector2(w.X - c.X, w.Z - c.Z).Length()));
             }
         }
+        if (_frame == 40 && Args.FirstOrDefault(x => x.StartsWith("--annex-platetest=")) is { } pt)
+        {
+            int k = 0;
+            foreach (var st in new[] { AnnexPlates.Style.Black, AnnexPlates.Style.Caution, AnnexPlates.Style.Hazard, AnnexPlates.Style.Steel })
+                AnnexPlates.Get(st == AnnexPlates.Style.Caution ? "CAUTION\nNO PERSONNEL MAY\nENTER ALONE" : "SCP-002\nCHAMBER", st).tex.GetImage().SavePng(pt[18..] + $"_{k++}.png");
+        }
+        if (_frame == 50 && Args.FirstOrDefault(x => x.StartsWith("--annex-doc=")) is { } dname)
+        {
+            var nm = dname[12..];
+            Ui.ShowDocument(nm, AnnexItems.DocText.TryGetValue(nm, out var dt) ? dt : "(no such document)");
+        }
+        if (_frame == 30 && Args.Contains("--annex-opendoors"))
+            foreach (var d in Facility.Doors) if (_bounds.HasPoint(d.GlobalPosition - Origin)) { d.Locked = false; d.Open = true; }
         if (_frame == 60)
             foreach (var t in Args.Where(a => a.StartsWith("--annex-test=")))
             {

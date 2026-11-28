@@ -36,15 +36,15 @@ public sealed class Scp005 : AnnexModule
         Partition(new Vector3(-hw, 0, 8), new Vector3(-1, 0, 8), H, wall, new AnnexKit.Hole(3f - Annex.DoorHoleW / 2, Annex.DoorHoleW, 0, Annex.DoorHoleH));
         Partition(new Vector3(-1, 0, 8), new Vector3(-1, 0, 14), H, wall);
         Door(new Vector3(-4, 0, 8), 0, keycard: 3);
-        Kit.Sign("SAFE-CLASS STORAGE — LEVEL 3", new Vector3(-4, 3.2f, 7.88f), 180, 0.0032f);
+        Kit.Plate("SAFE-CLASS STORAGE\nLEVEL 3", new Vector3(-4, 2.92f, 7.775f), 180, 0.7f, AnnexPlates.Style.Black);
         // right side: a keypad closet and a sealed (lockdown) closet
         Partition(new Vector3(2, 0, 8), new Vector3(hw, 0, 8), H, wall,
             new AnnexKit.Hole(1.5f - Annex.DoorHoleW / 2, Annex.DoorHoleW, 0, Annex.DoorHoleH));
         Partition(new Vector3(2, 0, 8), new Vector3(2, 0, 14), H, wall);
         Door(new Vector3(3.5f, 0, 8), 0, code: "7291");
-        Kit.Sign("STORE ROOM (KEYPAD)", new Vector3(3.6f, 3.2f, 7.88f), 180, 0.003f);
-        Door(new Vector3(hw - 0.05f, 0, 1.6f), 90, locked: true); // set against the wall: nothing behind it
-        Kit.Sign("SEALED — LOCKDOWN", new Vector3(hw - 0.12f, 3.2f, 1.6f), -90, 0.003f, new Color(1, 0.35f, 0.3f));
+        Kit.Plate("STORE ROOM", new Vector3(3.5f, 2.92f, 7.775f), 180, 0.6f, AnnexPlates.Style.Black);
+        Door(new Vector3(hw - 0.05f, 0, 1.6f), 90, locked: true, pocket: 0); // set against the wall: nothing behind it
+        Kit.Plate("SEALED\nLOCKDOWN", new Vector3(hw - 0.03f, 2.85f, 1.6f), -90, 0.5f, AnnexPlates.Style.Danger);
         Kit.Light(new Vector3(0, H - 0.15f, 4), new Color(1f, 0.97f, 0.9f), 1.1f, 10);
         Kit.Light(new Vector3(-4, H - 0.15f, 11), new Color(1f, 0.97f, 0.9f), 0.9f, 7);
         Kit.Light(new Vector3(4.5f, H - 0.15f, 11), new Color(1f, 0.97f, 0.9f), 0.7f, 7);
@@ -53,19 +53,20 @@ public sealed class Scp005 : AnnexModule
         Model("case005", new Vector3(-4, 0, 12.5f), 0, true);
         _keyModel = Model("key005", new Vector3(-4, 1.03f, 12.5f), 30, false, 2.2f);
         _keyModel.RotationDegrees = new Vector3(0, 30, 0);
-        Kit.LabelPlate("005", new Vector3(-6.0f, 1.75f, 7.89f), 180);
+        Kit.LabelPlate("005", new Vector3(-6.45f, 1.75f, 7.775f), 180, 0.75f);
         Kit.LabelPlate("005", new Vector3(-6.88f, 1.75f, 11.5f), 90, 0.75f);
         Click(new Vector3(-4, 1.2f, 12.1f), 1.8f, TakeKey, () => !_taken);
-        Kit.Sign("SCP-005", new Vector3(-4, 0.75f, 12.14f), 180, 0.0022f, new Color(0.95f, 0.85f, 0.5f));
+        Kit.Plate("SCP-005", new Vector3(-4, 0.78f, 12.145f), 180, 0.26f, AnnexPlates.Style.Steel);
         // office: desk with the document and the sign-out clipboard, a vending machine
-        Kit.Box(new Vector3(0, 0.4f, 5), new Vector3(2.4f, 0.8f, 1.1f), AnnexKit.Mat("wood.jpg"));
-        Kit.Prop("GFX\\map\\Props\\monitor.x", new Vector3(0.6f, 0.8f, 5.1f), 180, 1f, false);
-        Doc("Document SCP-005", DocText, new Vector3(-0.5f, 0.82f, 5));
-        Doc("Lost Pass Sign-Out Sheet", SignOut, new Vector3(0.2f, 0.82f, 4.8f));
-        Item("Level 3 Key Card", "key3", new Vector3(0.9f, 0.82f, 4.7f)); // annex test card
-        var vend = Kit.Box(new Vector3(-6.3f, 1.0f, 3), new Vector3(1.0f, 2.0f, 1.4f), AnnexKit.Mat("metalpanels.jpg", new Color(0.6f, 0.2f, 0.2f)));
-        Kit.Sign("SNACKS", new Vector3(-5.78f, 1.7f, 3), 90, 0.0024f);
-        Click(new Vector3(-5.75f, 1.1f, 3), 1.8f, Vending);
+        Model("desk", new Vector3(0, 0, 5), 180, true);
+        Kit.Prop("GFX\\map\\Props\\monitor.x", new Vector3(0.5f, 0.78f, 5.15f), 180, 1f, false);
+        Kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(0, 0, 5.9f), 180, 1f, false);
+        Doc("Document SCP-005", DocText, new Vector3(-0.5f, 0.85f, 5));
+        Doc("Lost Pass Sign-Out Sheet", SignOut, new Vector3(0.15f, 0.85f, 4.85f));
+        Item("Level 3 Key Card", "key3", new Vector3(-0.2f, 0.85f, 5.2f)); // annex test card
+        Model("vending", new Vector3(-6.5f, 0, 3), -90, true);
+
+        Click(new Vector3(-6.05f, 1.2f, 3), 1.8f, Vending);
         // a note with the store room code, for comparing the key against the keypad
         Doc("Sticky note", "Store room: 7291\n(don't tell Facilities)", new Vector3(4.5f, 0.05f, 6.5f));
         Item("Gas Mask", "gasmask", new Vector3(4.5f, 0.05f, 11.5f));
@@ -77,7 +78,7 @@ public sealed class Scp005 : AnnexModule
         "Its use requires the approval of two Level 4 personnel and must be signed out.\n\n" +
         "Description: SCP-005 is an ornate key. It opens any lock it is held up to, mechanical or electronic, " +
         "including keycard readers. Keypad locks are less reliable: the key appears to find a hidden keyhole about " +
-        "half of the time. It has never opened a door sealed by a lockdown or by remote command.\n\n" +
+        "half of the time. **It has never opened a door sealed by a lockdown or by remote command.**\n\n" +
         "Testing on lockers, safes with no keyhole and vending machines has been discontinued.\n\n" +
         "— original article: Unknown Author; image: Brian Uhreen (CC BY-SA 3.0)";
 

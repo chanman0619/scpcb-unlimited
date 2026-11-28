@@ -54,6 +54,9 @@ public static class AnnexModels
             case "armchair002": Armchair002(root); break;
             case "rug002": Rug002(root); break;
             case "frame002": Frame002(root); break;
+            case "desk": case "console": case "locker": case "vending": case "bed": case "bookcase": case "chesstable":
+            case "fixture": case "fixturecage": case "vent": case "breakerbox":
+                return AnnexEquip.Make(name);
             default: GD.PushWarning($"AnnexModels: unknown model {name}"); return null;
         }
         return root;

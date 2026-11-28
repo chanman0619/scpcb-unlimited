@@ -55,9 +55,9 @@ public sealed class Scp009 : AnnexModule
         {
             int idx = i;
             var at = new Vector3(-7.85f, 1.5f, 1.8f + i * 2.4f);
-            Kit.Box(at, new Vector3(0.2f, 0.8f, 0.6f), AnnexKit.Mat("ElecBox.jpg"), collide: false);
+            Model("breakerbox", at + new Vector3(-0.12f, 0, 0), -90);
             _fuseLamps[i] = Kit.Sphere(at + new Vector3(0.12f, 0.3f, 0), 0.05f, AnnexKit.Flat(new Color(0.2f, 0.9f, 0.2f), true));
-            Kit.Sign($"COOLING FUSE {i + 2}", at + new Vector3(0.12f, 0.55f, 0), 90, 0.0025f);
+            Kit.Plate($"FUSE {i + 2}", at + new Vector3(0.13f, 0.58f, 0), 90, 0.3f, AnnexPlates.Style.Steel);
             Click(at + new Vector3(0.12f, 0, 0), 1.6f, () => Fuse(idx));
         }
         _fuses[0] = _fuses[1] = true;
@@ -66,16 +66,17 @@ public sealed class Scp009 : AnnexModule
         Kit.Light(new Vector3(0, H - 0.15f, 8), new Color(0.75f, 0.85f, 1f), 1.7f, 14);
         Kit.Light(new Vector3(3, H - 0.15f, 14), new Color(0.75f, 0.85f, 1f), 1.4f, 12);
         Kit.Light(new Vector3(-4, H - 0.15f, 12), new Color(0.75f, 0.85f, 1f), 1.2f, 10);
-        Kit.Sign("NO LIQUIDS BEYOND THIS POINT", new Vector3(3.5f, 2.9f, 0.15f), 0, 0.0024f, new Color(1, 0.35f, 0.3f));
-        _panel = Kit.Sign("", new Vector3(-2.5f, 1.8f, 6.62f), 0, 0.0024f, new Color(0.5f, 0.9f, 1f));
-        Kit.Box(new Vector3(-2.5f, 1.4f, 6.8f), new Vector3(1.6f, 1.4f, 0.3f), AnnexKit.Mat("metal_darker.jpg"));
+        Kit.Plate("WARNING\nNO LIQUIDS\nBEYOND THIS POINT", new Vector3(3.6f, 1.6f, 0.225f), 0, 0.7f, AnnexPlates.Style.Danger);
+        Kit.Box(new Vector3(-2.5f, 1.25f, 6.8f), new Vector3(1.6f, 2.5f, 0.3f), AnnexMesh.Tex("paint.png", 1f, 0.5f, 0.6f, new Color(0.8f, 0.85f, 0.9f)));
+        _panel = Kit.Readout(new Vector3(-2.5f, 1.65f, 6.645f), 180, 1.2f, 0.6f, new Color(0.5f, 0.9f, 1f), 48);
+        Kit.Plate("CRYO STATUS", new Vector3(-2.5f, 2.2f, 6.645f), 180, 0.6f, AnnexPlates.Style.Steel);
         // the tank: steel rings, glass, the red ice inside, pipes to the ceiling
         _ice = AnnexMesh.Tex("redice.png", 1f, 0.08f, 0.1f, new Color(1, 1, 1, 0.92f), true);
         _ice.EmissionEnabled = true; _ice.Emission = new Color(0.22f, 0, 0.02f);
         _tankNode = Model("tank009", Tank, 0, false);
         Kit.Collider(Tank + new Vector3(0, 1.5f, 0), new Vector3(2.7f, 3f, 2.7f));
-        Kit.LabelPlate("009", new Vector3(-5.5f, 1.75f, 6.61f), 0);
-        Kit.LabelPlate("009", new Vector3(1.6f, 1.75f, 0.12f), 0, 0.8f);
+        Kit.LabelPlate("009", new Vector3(-5.6f, 1.75f, 6.015f), 180);
+        Kit.LabelPlate("009", new Vector3(1.6f, 1.75f, 0.225f), 0, 0.8f);
         // three cooling units on the back wall
         for (int i = 0; i < 3; i++)
         {
@@ -83,11 +84,11 @@ public sealed class Scp009 : AnnexModule
             var u = Model("cooler009", at, 0, true);
             _fans[i] = u.GetNode<MeshInstance3D>("Fan");
             _unitLamps[i] = Kit.Sphere(at + new Vector3(0.9f, 2.1f, -0.62f), 0.07f, AnnexKit.Flat(new Color(0.2f, 0.9f, 0.2f), true));
-            Kit.Sign($"COOLING UNIT {i + 1}", at + new Vector3(0, 2.55f, -0.62f), 180, 0.003f);
+            Kit.Plate($"COOLING UNIT {i + 1}", at + new Vector3(0, 2.6f, -0.605f), 180, 0.8f, AnnexPlates.Style.Steel);
         }
         // the flood valve on the east wall
         _valve = Model("valve009", new Vector3(7.6f, 1.3f, 9), 0);
-        Kit.Sign("EMERGENCY COOLANT FLOOD", new Vector3(7.85f, 1.9f, 9), -90, 0.003f);
+        Kit.Plate("EMERGENCY\nCOOLANT FLOOD", new Vector3(7.89f, 1.95f, 9), -90, 0.6f, AnnexPlates.Style.Hazard);
         Kit.Box(new Vector3(7.85f, 1.3f, 9), new Vector3(0.1f, 0.5f, 0.5f), AnnexMesh.Tex("hazard.png", 1f, 0.7f), collide: false);
         Click(new Vector3(7.55f, 1.3f, 9), 1.8f, Flood);
         _coolant = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(Width - 0.2f, 0.02f, Depth - 6.4f) }, Position = new Vector3(0, 0.12f, 6.3f + (Depth - 6.4f) / 2),
@@ -106,8 +107,8 @@ public sealed class Scp009 : AnnexModule
         "No liquids are permitted within 30 m of the chamber. Should the tank be breached, restart the cooling " +
         "units from the fuse room or flood the chamber with coolant and evacuate.\n\n" +
         "Description: SCP-009 is a reddish water-like substance with inverted thermal behaviour: it freezes when " +
-        "heated and melts when cooled. Contact with skin converts the body's water into SCP-009 over several " +
-        "minutes. Subjects remain conscious throughout, and report only 'a slight warmth'.\n\n" +
+        "heated and melts when cooled. **Contact with skin converts the body's water into SCP-009 over several " +
+        "minutes.** Subjects remain conscious throughout, and report only 'a slight warmth'.\n\n" +
         "— original article by Chameleon X; image by S D Locke, from The Cut (CC BY-SA 3.0)";
 
     // ---------------------------------------------------------------- the breach: broken glass, the spill

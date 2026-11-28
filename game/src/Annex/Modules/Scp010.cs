@@ -69,22 +69,23 @@ public sealed class Scp010 : AnnexModule
         Kit.Light(new Vector3(-3, H - 0.15f, 2.5f), new Color(1f, 0.97f, 0.9f), 0.9f, 9);
         Kit.Light(new Vector3(-3, H - 0.15f, 11.5f), new Color(1f, 0.97f, 0.9f), 1.0f, 11);
         Kit.Light(new Vector3(6, H - 0.15f, 9), new Color(1f, 0.93f, 0.8f), 0.8f, 10);
-        Kit.Sign("SCP-010 TEST CHAMBER", new Vector3(-5, 2.8f, Booth - 0.12f), 180, 0.0024f);
-        Kit.Sign("SECURITY POST 4", new Vector3(3.12f, 3.1f, 2.4f), 90, 0.003f);
+        Kit.Plate("TEST CHAMBER\nSCP-010", new Vector3(-5, 2.9f, Booth - 0.02f), 180, 0.9f, AnnexPlates.Style.Black);
+        Kit.Plate("SECURITY\nPOST 4", new Vector3(2.98f, 2.95f, 1.0f), -90, 0.5f, AnnexPlates.Style.Black);
 
         // booth: console, the dead researcher, the remote, the collar locker
-        Kit.Box(new Vector3(-5, 0.5f, Booth - 0.6f), new Vector3(5.5f, 1.0f, 0.8f), AnnexKit.Mat("metalpanels.jpg"));
+        Model("console", new Vector3(-6.2f, 0, Booth - 0.5f), 0, true);
+        Model("console", new Vector3(-3.8f, 0, Booth - 0.5f), 0, true);
         var doc = Corpse(NpcHuman.Kind.ClassD, new Vector3(-1.5f, 0, 2.6f), 120, "Dr. Oyelaran");
         doc.ChangeTexture(2); doc.SetFrame(0); doc.SetFrame(19);
         Item("SCP-010-1 Remote", "scp010remote", new Vector3(-0.8f, 0.05f, 2.2f)).Data.State = 100;
         Model("locker010", new Vector3(-8.6f, 0, 2.5f), -90, true);
-        Kit.Sign("SCP-010 COLLARS — #1 RETIRED", new Vector3(-8.85f, 2.05f, 2.5f), 90, 0.0024f);
-        Kit.LabelPlate("010", new Vector3(-7.5f, 1.75f, Booth - 0.11f), 180);
-        Kit.LabelPlate("010", new Vector3(1.6f, 1.75f, 0.12f), 0, 0.8f);
+        Kit.Plate("SCP-010\nCOLLARS", new Vector3(-8.98f, 2.25f, 2.5f), 90, 0.5f, AnnexPlates.Style.Black);
+        Kit.LabelPlate("010", new Vector3(-7.6f, 1.75f, Booth - 0.015f), 180);
+        Kit.LabelPlate("010", new Vector3(1.6f, 1.75f, 0.225f), 0, 0.8f);
         Click(new Vector3(-7.75f, 1.0f, 2.5f), 1.8f, Locker);
         int subjectCollar = Rand(2, 7);
-        Doc("SCP-010 Test Log", TestLog(subjectCollar), new Vector3(-6, 1.02f, Booth - 0.6f));
-        Doc("Document SCP-010", DocText, new Vector3(-4.2f, 1.02f, Booth - 0.6f));
+        Doc("SCP-010 Test Log", TestLog(subjectCollar), new Vector3(-6.4f, 0.84f, Booth - 0.92f));
+        Doc("Document SCP-010", DocText, new Vector3(-4.0f, 0.84f, Booth - 0.92f));
 
         // the collared D-class, frozen mid-test
         var d = Human(NpcHuman.Kind.ClassD, new Vector3(-4, 0, 12), 180, "Collared D-class");
@@ -105,7 +106,7 @@ public sealed class Scp010 : AnnexModule
         _guard = Human(NpcHuman.Kind.Guard, new Vector3(6, 0, 13), 0, "Guard");
         _guard.Yaw = RootYawDeg + 180; // looks toward local +z (away from the doorway at z ~2.4)
         _guard.State = 99;
-        Kit.Box(new Vector3(7.5f, 0.4f, 14.5f), new Vector3(1.6f, 0.8f, 0.8f), AnnexKit.Mat("wood.jpg"));
+        Model("desk", new Vector3(7.4f, 0, 14.6f), 180, true);
         Item("9V Battery", "bat", new Vector3(7.4f, 0.82f, 14.5f));
     }
 
@@ -124,8 +125,8 @@ public sealed class Scp010 : AnnexModule
         "SCP-010-1 (the remote) is kept separately. Collars are only to be fitted to Class-D personnel.\n\n" +
         "Description: SCP-010 is a set of collars controlled by SCP-010-1. Once a collar is fitted it cannot be " +
         "removed without its key, and the wearer's body follows commands given through the remote, though " +
-        "their mind stays their own. The remote runs on standard batteries. If the signal is lost, wearers " +
-        "regain control of their bodies, usually in a state of panic.\n\n" +
+        "their mind stays their own. The remote runs on standard batteries. **If the signal is lost, wearers " +
+        "regain control of their bodies, usually in a state of panic.**\n\n" +
         "— original article by Le Blue Dude (CC BY-SA 3.0)";
 
     static void FitCollar(NpcHuman n)

@@ -154,11 +154,23 @@ void fragment(){
 
     public void CloseDialog() { _dialog.Visible = false; _onPick = null; }
 
+    TextureRect? _docPage;
+
+    /// <summary>Shows a document as a CB-style page (AnnexDocs), centred and scaled to the screen like CB's.</summary>
     public void ShowDocument(string title, string body)
     {
-        _docTitle.Text = title;
-        _docText.Text = body;
+        var tex = AnnexDocs.Render(title, body);
+        if (_docPage == null)
+        {
+            _docPage = new TextureRect { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, MouseFilter = Control.MouseFilterEnum.Ignore };
+            _docPage.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+            _docPage.OffsetTop = 24; _docPage.OffsetBottom = -24;
+            AddChild(_docPage);
+        }
+        _docPage.Texture = tex;
+        _docPage.Visible = true;
         _doc.Visible = true;
+        _doc.Modulate = new Color(1, 1, 1, 0); // the old text panel stays only as the open/close state
     }
 
     /// <summary>Request a full-screen tint for this tick; the strongest request wins.</summary>
@@ -267,6 +279,7 @@ void fragment(){
         if (_doc.Visible && (e is InputEventMouseButton { Pressed: true } || e is InputEventKey { Pressed: true, Keycode: Key.Escape }))
         {
             _doc.Visible = false;
+            if (_docPage != null) _docPage.Visible = false;
             GetViewport().SetInputAsHandled();
             return;
         }

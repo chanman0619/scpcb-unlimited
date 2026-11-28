@@ -83,12 +83,20 @@ later). Start it with `--annex` (implies `--no173 --no106`; add `--annex-scps` t
   left-click the subject for orders (follow, stay and stare, give/take/drop items, rename, attack), left-click
   another collared person to tune to them, right-click to put it away. Each linked subject has its own
   colour: name tag over its head and a meter row on the left above the player's.
+- Doors sit in 0.4 m wall sections reaching 2.3 m to each side (CB's leaves slide ~1.4 m each way).
+- Signs are CB-style plates (`AnnexPlates`: stencil lettering on black/caution/danger/hazard/white/steel
+  plates); live displays are LCD readouts in CB's DS-Digital font. Documents are rendered as CB pages
+  (`AnnexDocs`: CB's header and footer from `doc_template.png`, Courier New body, `**highlights**`, the
+  SCP's photo; typed logs, Journal-font notes, sticky notes). `tools/annex_assets/doctemplate.py` makes
+  the templates. Equipment (desks, consoles, lockers, vending machine, bed, bookcases, chess table,
+  breaker boxes, light fixtures, vents, HCZ pipes) is in `AnnexModels2.cs`.
 - Human NPCs blink (`NpcHuman.BlinkTimer`); a collared puppet holding a stare keeps SCP-173 frozen except
   while it blinks, and its blink meter shows above the player's.
 - Test hooks: `--annexlog` (state every ~second), `--annex-ft=<n>` (speed up module time),
   `--annex-test=NNN:arg` (scripted actions, e.g. `004:key7`, `003:fix`, `009:touch`, `010:follow`),
   `--annex-doorsize` (prints CB's door frame bounds), `--annex-show=model[:scale[:y[:yaw]]],...` (model
-  showroom), `--annex-photo=NNN` (frames the label photo).
+  showroom), `--annex-photo=NNN` (frames the label photo), `--annex-doc=<name>` (opens a document),
+  `--annex-opendoors`, `--annex-platetest=<path>` (dumps plate textures).
 
 ## What is ported
 

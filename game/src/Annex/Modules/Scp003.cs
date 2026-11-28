@@ -59,20 +59,20 @@ public sealed class Scp003 : AnnexModule
         Door(new Vector3(6, 0, 6), 0);
         // cell / generator room divider
         Partition(new Vector3(3, 0, 6), new Vector3(3, 0, Depth), H, wall);
-        Kit.Sign("SCP-003 — KEEP ABOVE 35 °C", new Vector3(-4.5f, 3.1f, 5.88f), 180, 0.0024f, new Color(1, 0.6f, 0.3f));
-        Kit.Sign("GENERATOR 003-IX", new Vector3(6, 3.4f, 5.88f), 180, 0.0024f);
-        _readout = Kit.Sign("", new Vector3(-0.2f, 1.9f, 5.88f), 180, 0.0024f, new Color(0.4f, 1f, 0.4f));
-        Kit.Box(new Vector3(-0.2f, 1.9f, 5.95f), new Vector3(1.6f, 0.6f, 0.06f), AnnexKit.Flat(new Color(0.02f, 0.05f, 0.02f)), collide: false);
+        Kit.Plate("CAUTION\nKEEP CELL ABOVE 35°C", new Vector3(-4.5f, 2.95f, 5.98f), 180, 1.0f, AnnexPlates.Style.Caution);
+        Kit.Plate("GENERATOR\n003-IX", new Vector3(6, 2.85f, 5.775f), 180, 0.6f, AnnexPlates.Style.Black);
+        _readout = Kit.Readout(new Vector3(-0.2f, 1.75f, 5.96f), 180, 1.1f, 0.4f, new Color(0.4f, 1f, 0.4f));
         Kit.Light(new Vector3(0, H - 0.2f, 3), new Color(1, 0.95f, 0.85f), 1.0f, 12);
 
         // the cell: heat lamps, tablet, the mass
         _cellLight = Kit.Light(new Vector3(-3, H - 0.3f, 13), new Color(1f, 0.55f, 0.25f), 1.4f, 12);
         // SCP-003-2, the runed tablet, on a plinth; SCP-003-1, the biological motherboard, on the floor
-        Kit.Box(new Vector3(-3, 0.45f, 14), new Vector3(1.6f, 0.9f, 1.0f), AnnexMesh.Tex("paint.png", 1f, 0.6f, 0.4f));
+        Kit.Box(new Vector3(-3, 0.45f, 14), new Vector3(1.6f, 0.9f, 1.0f), AnnexKit.Mat("concretewall.jpg", new Color(0.8f, 0.8f, 0.8f)));
+        Kit.Box(new Vector3(-3, 0.91f, 14), new Vector3(1.7f, 0.04f, 1.1f), AnnexKit.Mat("metal3.jpg"), collide: false);
         Place("tablet003", new Vector3(-3, 0.9f, 14.1f), 180, true);
         Place("board003", new Vector3(-5.6f, 0, 17.6f), 20, true);
-        Kit.LabelPlate("003", new Vector3(-8.4f, 1.75f, 5.89f), 180);
-        Kit.LabelPlate("003", new Vector3(-8.88f, 1.75f, 9f), 90, 0.8f);
+        Kit.LabelPlate("003", new Vector3(-8.35f, 1.75f, 5.985f), 180);
+        Kit.LabelPlate("003", new Vector3(-8.985f, 1.75f, 9f), 90, 0.8f);
         // the growth stages (hidden until reached): tendrils rising from the floor and the mass
         for (int s = 1; s <= 4; s++)
         {
@@ -97,23 +97,26 @@ public sealed class Scp003 : AnnexModule
 
         // generator room: the generator, three breakers and the lever
         Place("generator003", new Vector3(6, 0, 16.2f), 0, true);
-        _genLabel = Kit.Sign("OFFLINE", new Vector3(6, 2.0f, 14.7f), 180, 0.0024f, new Color(1, 0.3f, 0.2f));
+        _genLabel = Kit.Readout(new Vector3(6.6f, 1.75f, 15.17f), 180, 0.7f, 0.22f, new Color(1, 0.3f, 0.2f));
         _genLabel.Text = "RUNNING";
         _genLabel.Modulate = new Color(0.4f, 1, 0.4f);
         Kit.Light(new Vector3(6, H - 0.2f, 11), new Color(0.9f, 0.95f, 1f), 0.9f, 9);
-        Kit.Sign("RESTART: BREAKERS B - A - C, THEN THE MAIN LEVER", new Vector3(8.88f, 2.4f, 11), -90, 0.0028f);
+        Kit.Plate("RESTART PROCEDURE\n1. BREAKERS B - A - C\n2. MAIN LEVER", new Vector3(8.985f, 2.45f, 11), -90, 0.9f, AnnexPlates.Style.White);
         string[] names = { "A", "B", "C" };
         for (int i = 0; i < 3; i++)
         {
             int idx = i;
             var at = new Vector3(8.8f, 1.5f, 9.5f + i * 1.2f);
-            Kit.Box(at, new Vector3(0.15f, 0.7f, 0.5f), AnnexKit.Mat("ElecBox.jpg"), collide: false);
+            Model("breakerbox", at + new Vector3(0.12f, 0, 0), 90);
             _breakerMesh[i] = Kit.Sphere(at + new Vector3(-0.1f, 0.1f, 0), 0.07f, AnnexKit.Flat(new Color(0.6f, 0.1f, 0.1f), true), false);
-            Kit.Sign(names[i], at + new Vector3(-0.1f, 0.45f, 0), -90, 0.003f);
+            Kit.Plate(names[i], at + new Vector3(-0.09f, 0.48f, 0), -90, 0.14f, AnnexPlates.Style.Steel);
             Click(at + new Vector3(-0.1f, 0, 0), 1.6f, () => Breaker(idx));
         }
-        _lever = Kit.Box(new Vector3(8.75f, 1.2f, 13.6f), new Vector3(0.1f, 0.6f, 0.1f), AnnexKit.Mat("metal.jpg"), collide: false);
-        Kit.Box(new Vector3(8.85f, 1.0f, 13.6f), new Vector3(0.15f, 0.4f, 0.4f), AnnexKit.Mat("metal_darker.jpg"), collide: false);
+        // CB's lever (leverbase.x / leverhandle.x), on a plate
+        Kit.Box(new Vector3(8.95f, 1.2f, 13.6f), new Vector3(0.06f, 0.6f, 0.45f), AnnexMesh.Tex("hazard.png", 1f, 0.7f), collide: false);
+        Kit.Prop("GFX\\map\\leverbase.x", new Vector3(8.9f, 1.2f, 13.6f), -90, 1f, false);
+        _lever = Kit.Prop("GFX\\map\\leverhandle.x", new Vector3(8.9f, 1.2f, 13.6f), -90, 1f, false) ?? new Node3D();
+        Kit.Plate("MAIN", new Vector3(8.92f, 1.6f, 13.6f), -90, 0.22f, AnnexPlates.Style.Steel);
         Click(new Vector3(8.7f, 1.2f, 13.6f), 1.6f, Lever);
         Doc("Document SCP-003", DocText, new Vector3(7.5f, 0.05f, 8.5f));
         Item("Level 3 Key Card", "key3", new Vector3(4.2f, 0.05f, 19));
@@ -126,8 +129,8 @@ public sealed class Scp003 : AnnexModule
         "by Generator 003-IX. Should the generator fail, Protocol RESTART applies: reset breakers B, A and C in " +
         "that order, then throw the main lever. The resulting surge fires the cell's radiation emitters, which " +
         "destroy any SCP-003-1 growth.\n\n" +
-        "Description: SCP-003-1 is a biological mass resembling a computer motherboard. Below 35 °C it grows " +
-        "rapidly, filling the space around it. Personnel who touch it report being held, and hearing 'whispering' " +
+        "Description: SCP-003-1 is a biological mass resembling a computer motherboard. **Below 35 °C it grows " +
+        "rapidly, filling the space around it.** Personnel who touch it report being held, and hearing 'whispering' " +
         "they cannot repeat. SCP-003-2 is a stone tablet with runes; its role is unknown.\n\n" +
         "— original article by Xian, rewritten by thedeadlymoose (CC BY-SA 3.0)";
 
@@ -154,7 +157,7 @@ public sealed class Scp003 : AnnexModule
     void Lever()
     {
         Sfx.Play2D(Player, "SFX\\Interact\\LeverFlip.ogg");
-        _lever.Rotation = new Vector3(0, 0, _lever.Rotation.Z == 0 ? 0.6f : 0);
+        _lever.Rotation = new Vector3(_lever.Rotation.X == 0 ? Mathf.DegToRad(-70) : 0, _lever.Rotation.Y, 0);
         if (_generatorOn) { Say("The generator is running."); return; }
         if (_seqPos == 3)
         {

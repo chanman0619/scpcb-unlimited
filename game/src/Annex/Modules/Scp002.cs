@@ -47,15 +47,16 @@ public sealed class Scp002 : AnnexModule
             new AnnexKit.Hole(3f, 7f, 1.1f, 2.6f, true),          // observation window (x -6 .. 1)
             new AnnexKit.Hole(hw * 2 - 4.4f, Annex.DoorHoleW, 0, Annex.DoorHoleH)); // door at x ~ 6
         _chamberDoor = Door(new Vector3(hw - 4.4f + Annex.DoorHoleW / 2, 0, CorrZ), 0, keycard: 3);
-        Kit.Sign("SCP-002 — OBSERVATION", new Vector3(-2.5f, 3.0f, CorrZ - 0.12f), 180, 0.0024f);
-        Kit.Sign("NO PERSONNEL MAY ENTER ALONE", new Vector3(hw - 3.05f, 3.3f, CorrZ - 0.12f), 180, 0.0032f, new Color(1, 0.4f, 0.3f));
+        Kit.Plate("OBSERVATION", new Vector3(-2.5f, 2.95f, CorrZ - 0.02f), 180, 1.1f, AnnexPlates.Style.Black);
+        Kit.Plate("CAUTION\nNO PERSONNEL MAY\nENTER ALONE", new Vector3(6.9f, 1.55f, CorrZ - 0.225f), 180, 0.62f, AnnexPlates.Style.Caution);
+        Kit.Plate("SCP-002\nCHAMBER", new Vector3(5.35f, 2.85f, CorrZ - 0.225f), 180, 0.55f, AnnexPlates.Style.Black);
         // corridor lights + a console under the window
         _lights.Add(Kit.Light(new Vector3(-4, H - 0.2f, 2.5f), new Color(0.9f, 0.95f, 1f), 1.0f, 9));
         _lights.Add(Kit.Light(new Vector3(4, H - 0.2f, 2.5f), new Color(0.9f, 0.95f, 1f), 1.0f, 9));
-        Kit.Box(new Vector3(-2.5f, 0.5f, CorrZ - 0.6f), new Vector3(6.5f, 1.0f, 0.9f), AnnexKit.Mat("metalpanels.jpg"));
-        Kit.Prop("GFX\\map\\Props\\monitor.x", new Vector3(-4, 1.0f, CorrZ - 0.6f), 180, 1f, false);
-        Doc("Document SCP-002", DocText, new Vector3(-1.5f, 1.03f, CorrZ - 0.6f));
-        Item("First Aid Kit", "firstaid", new Vector3(0.5f, 1.05f, CorrZ - 0.6f));
+        Model("console", new Vector3(-4.4f, 0, CorrZ - 0.5f), 0, true);
+        Model("console", new Vector3(-1.9f, 0, CorrZ - 0.5f), 0, true);
+        Doc("Document SCP-002", DocText, new Vector3(-2.2f, 0.84f, CorrZ - 0.92f));
+        Item("First Aid Kit", "firstaid", new Vector3(-4.7f, 0.84f, CorrZ - 0.92f));
 
         // the mass: a lumpy, veined room-sized growth filling the back of the chamber
         var flesh = AnnexMesh.Tex("flesh.png", 2f, 0.35f);
@@ -88,8 +89,8 @@ public sealed class Scp002 : AnnexModule
         hatch.Position = Hatch;
         Root.AddChild(hatch);
         // label plates, CB style: by the observation window and inside the chamber door
-        Kit.LabelPlate("002", new Vector3(-7.2f, 1.75f, CorrZ - 0.11f), 180);
-        Kit.LabelPlate("002", new Vector3(hw - 2.3f, 1.75f, CorrZ + 0.11f), 0, 0.8f);
+        Kit.LabelPlate("002", new Vector3(-7.4f, 1.75f, CorrZ - 0.015f), 180);
+        Kit.LabelPlate("002", new Vector3(8.3f, 1.75f, CorrZ + 0.015f), 0, 0.75f);
         BuildApartment();
         // chamber lights and the strobe array
         _lights.Add(Kit.Light(new Vector3(-5, H - 0.3f, 11), new Color(1f, 0.92f, 0.85f), 1.6f, 14));
@@ -105,7 +106,7 @@ public sealed class Scp002 : AnnexModule
         "Special Containment Procedures: SCP-002 is to remain connected to a suitable power supply at all times, " +
         "in order to keep it in a recharging state. In case of a power outage, the emergency X-ray and UV strobes " +
         "are to be fired in bursts until power is restored.\n\n" +
-        "No personnel are to enter SCP-002 alone. Two persons of Level 3 clearance or higher must be present, and " +
+        "**No personnel are to enter SCP-002 alone.** Two persons of Level 3 clearance or higher must be present, and " +
         "the hatch is never to be opened.\n\n" +
         "Description: SCP-002 is a tumorous, fleshy mass about 60 cubic metres in volume, with a round valve hatch " +
         "leading to its inner chamber: a living room of furniture made from bone, skin and hair. Personnel who " +

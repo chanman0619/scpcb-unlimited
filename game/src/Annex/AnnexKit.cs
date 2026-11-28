@@ -14,6 +14,8 @@ namespace ScpcbD.Annex;
 public sealed class AnnexKit
 {
     public readonly Node3D Root;
+    /// <summary>HCZ rooms: caged light fixtures.</summary>
+    public bool Cage;
     readonly StaticBody3D _body;
     static readonly Dictionary<string, StandardMaterial3D> Mats = new();
 
@@ -231,10 +233,12 @@ public sealed class AnnexKit
 
     public OmniLight3D Light(Vector3 pos, Color color, float energy = 1.2f, float range = 9f, bool shadow = false)
     {
-        var l = new OmniLight3D { Position = pos, LightColor = color, LightEnergy = energy, OmniRange = range, ShadowEnabled = shadow, OmniAttenuation = 1.2f };
+        var l = new OmniLight3D { Position = pos + Vector3.Down * 0.1f, LightColor = color, LightEnergy = energy, OmniRange = range, ShadowEnabled = shadow, OmniAttenuation = 1.2f };
         Root.AddChild(l);
-        // a small fixture so the light has a visible source
-        var fx = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.5f, 0.05f, 0.5f) }, MaterialOverride = Flat(color.Lightened(0.3f), true), Position = pos + Vector3.Up * 0.1f, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        // the fixture, flush with the ceiling (HCZ: caged)
+        var fx = ScpcbD.Annex.AnnexEquip.Make(Cage ? "fixturecage" : "fixture");
+        fx.Position = pos + Vector3.Up * 0.15f;
+        foreach (var n in fx.FindChildren("*", "MeshInstance3D", true, false)) ((MeshInstance3D)n).CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         Root.AddChild(fx);
         return l;
     }
@@ -279,6 +283,35 @@ public sealed class AnnexKit
         var mi = new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(size, size) }, MaterialOverride = mat, Position = pos, Rotation = new Vector3(0, Mathf.DegToRad(yawDeg), 0) };
         Root.AddChild(mi);
         return mi;
+    }
+
+    /// <summary>
+    /// A CB-style plate on a wall (or on equipment): a thin dark metal backing with the plate's face
+    /// on its front. width in metres; yaw as for signs (0 = facing +z).
+    /// </summary>
+    public Node3D Plate(string text, Vector3 pos, float yawDeg, float width = 0.8f, ScpcbD.Annex.AnnexPlates.Style style = ScpcbD.Annex.AnnexPlates.Style.Black, Node3D? parent = null)
+    {
+        var (tex, aspect) = ScpcbD.Annex.AnnexPlates.Get(text, style);
+        float h = width / aspect;
+        var n = new Node3D { Position = pos, Rotation = new Vector3(0, Mathf.DegToRad(yawDeg), 0), Name = "Plate" };
+        (parent ?? Root).AddChild(n);
+        n.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(width + 0.02f, h + 0.02f, 0.012f) }, Position = new Vector3(0, 0, -0.006f), MaterialOverride = Flat(new Color(0.12f, 0.12f, 0.13f)) });
+        var face = new StandardMaterial3D { AlbedoTexture = tex, Roughness = style == ScpcbD.Annex.AnnexPlates.Style.Steel ? 0.35f : 0.55f, Metallic = style == ScpcbD.Annex.AnnexPlates.Style.Steel ? 0.6f : 0.15f, TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic };
+        n.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(width, h) }, Position = new Vector3(0, 0, 0.001f), MaterialOverride = face });
+        return n;
+    }
+
+    /// <summary>An LCD readout in a bezel (CB's DS-Digital font): returns the label to update.</summary>
+    public Label3D Readout(Vector3 pos, float yawDeg, float width, float height, Color color, int fontSize = 64)
+    {
+        var n = new Node3D { Position = pos, Rotation = new Vector3(0, Mathf.DegToRad(yawDeg), 0), Name = "Readout" };
+        Root.AddChild(n);
+        n.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(width + 0.08f, height + 0.08f, 0.05f) }, Position = new Vector3(0, 0, -0.025f), MaterialOverride = Flat(new Color(0.16f, 0.16f, 0.17f)) });
+        n.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(width, height) }, Position = new Vector3(0, 0, 0.002f), MaterialOverride = Flat(new Color(0.02f, 0.035f, 0.025f), true) });
+        var l = new Label3D { Position = new Vector3(0, 0, 0.006f), PixelSize = height / 140f, FontSize = fontSize, Modulate = color, Shaded = false, OutlineSize = 0, AlphaCut = Label3D.AlphaCutMode.Discard };
+        if (ScpcbD.Annex.AnnexPlates.Digital is { } f) l.Font = f;
+        n.AddChild(l);
+        return l;
     }
 
     /// <summary>A sign or label on a wall.</summary>

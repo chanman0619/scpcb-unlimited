@@ -95,20 +95,81 @@ public abstract class AnnexModule
     protected void Shell(Material floor, Material wall, Material ceil, float h, AnnexKit.Openings? open = null, bool ceiling = true)
     {
         float hw = Width / 2;
+        WallMat = wall;
         Kit.Room(-hw, 0, hw, Depth, 0, h, floor, wall, ceil, open, ceiling, skipSides: 1);
         if (h > Annex.CorrH + 0.01f) Kit.Wall(new Vector3(-hw, Annex.CorrH, 0), new Vector3(hw, Annex.CorrH, 0), h - Annex.CorrH, wall);
         // The front wall belongs to the corridor (its white tile); give it this module's own face on
         // the inside, with the entrance doorway, so the room's walls match all the way round.
         Kit.Wall(new Vector3(-hw, 0, 0.21f), new Vector3(hw, 0, 0.21f), Mathf.Min(h, Annex.CorrH), wall,
             new[] { new AnnexKit.Hole(hw - Annex.DoorHoleW / 2, Annex.DoorHoleW, 0, Annex.DoorHoleH) }, 0.21f);
+        Dress(h);
+    }
+
+    /// <summary>
+    /// Room furniture every CB room has: dark steel skirting along the walls, a vent high on a side
+    /// wall, and in HCZ a run of pipes under the ceiling along the back wall.
+    /// </summary>
+    protected void Dress(float h)
+    {
+        float hw = Width / 2;
+        var skirt = AnnexMesh.Solid(new Color(0.16f, 0.16f, 0.17f), 0.5f, 0.4f);
+        void Strip(Vector3 c, Vector3 s) => Kit.Box(c, s, skirt, 2f, false);
+        Strip(new Vector3(-hw + 0.02f, 0.06f, Depth / 2), new Vector3(0.04f, 0.12f, Depth));
+        Strip(new Vector3(hw - 0.02f, 0.06f, Depth / 2), new Vector3(0.04f, 0.12f, Depth));
+        Strip(new Vector3(0, 0.06f, Depth - 0.02f), new Vector3(Width, 0.12f, 0.04f));
+        Strip(new Vector3((-hw - 2.3f) / 2, 0.06f, 0.24f), new Vector3(hw - 2.3f, 0.12f, 0.04f));
+        Strip(new Vector3((hw + 2.3f) / 2, 0.06f, 0.24f), new Vector3(hw - 2.3f, 0.12f, 0.04f));
+        var vent = AnnexEquip.Make("vent");
+        vent.Position = new Vector3(-hw + 0.02f, h - 0.5f, Depth * 0.7f);
+        vent.RotationDegrees = new Vector3(0, -90, 0);
+        Root.AddChild(vent);
+        if (Zone == "HCZ")
+        {
+            var pipes = AnnexEquip.Pipes(Width - 0.3f, 3, 0.24f);
+            pipes.Position = new Vector3(0, h - 0.3f, Depth - 0.75f);
+            Root.AddChild(pipes);
+        }
     }
 
     /// <summary>An inner partition wall between two local points (floor level), with holes measured from 'from'.</summary>
     protected void Partition(Vector3 from, Vector3 to, float h, Material mat, params AnnexKit.Hole[] holes) => Kit.Wall(from, to, h, mat, holes, 0.2f);
 
     /// <summary>A CB door at a local position; yaw is local (0 = frame along x, passage along z).</summary>
-    public DoorNode Door(Vector3 local, float yawDeg = 0, int keycard = 0, string code = "", int big = 0, bool open = false, bool locked = false)
+    /// <summary>The module's main wall material (set by <see cref="Shell"/>); door surrounds use it.</summary>
+    public Material? WallMat;
+
+    /// <summary>
+    /// A CB door at a local position; yaw is local (0 = frame along x, passage along z). CB's door
+    /// leaves slide about 1.4 m each way, so the door is set into a 0.4 m thick wall section reaching
+    /// 'pocket' metres to each side that hides them (0 = none). front/back pick that section's
+    /// material on the door's -z / +z side (default: the module's wall).
+    /// </summary>
+    public DoorNode Door(Vector3 local, float yawDeg = 0, int keycard = 0, string code = "", int big = 0, bool open = false, bool locked = false,
+        float pocket = 2.3f, Material? front = null, Material? back = null, float pocketL = -1, float pocketR = -1)
     {
+        if (pocket > 0 && big == 0)
+        {
+            var basis = new Basis(Vector3.Up, Mathf.DegToRad(yawDeg));
+            float half = Annex.DoorHoleW / 2, hgt = Annex.DoorHoleH + 0.13f;
+            foreach (int s in new[] { -1, 1 })
+            {
+                float reach = s < 0 ? (pocketL >= 0 ? pocketL : pocket) : (pocketR >= 0 ? pocketR : pocket);
+                if (reach <= half) continue;
+                float len = reach - half;
+                foreach (int side in new[] { -1, 1 })
+                {
+                    var mat = (side < 0 ? front : back) ?? WallMat ?? AnnexKit.Mat("whitewall.jpg");
+                    var c = local + basis * new Vector3(s * (half + len / 2), hgt / 2, side * 0.105f);
+                    Kit.Box(c, new Vector3(len, hgt, 0.21f), mat, 2f, true, null, yawDeg);
+                }
+            }
+            // lintel strip over the opening, so the frame sits in the thick section
+            foreach (int side in new[] { -1, 1 })
+            {
+                var mat = (side < 0 ? front : back) ?? WallMat ?? AnnexKit.Mat("whitewall.jpg");
+                Kit.Box(local + basis * new Vector3(0, hgt - 0.065f, side * 0.105f), new Vector3(Annex.DoorHoleW + 0.02f, 0.13f, 0.21f), mat, 2f, true, null, yawDeg);
+            }
+        }
         var b = ToBlitz(W(local));
         float angle = RootYawDeg + yawDeg;
         var d = new DoorInstance { Level = 0, X = b.X, Y = b.Y, Z = b.Z, Angle = angle, Open = open, Kind = big, Model = big, KeyCard = keycard, Code = code, Locked = locked };

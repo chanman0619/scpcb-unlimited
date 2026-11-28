@@ -47,21 +47,20 @@ public sealed class Scp004 : AnnexModule
 
         // the barn door (SCP-004-1) against the far wall, in its own timber frame
         Model("barndoor004", DoorAt + new Vector3(0, 0, -0.05f), 0, true);
-        Kit.Sign("SCP-004-1 — DO NOT OPEN WITHOUT O5 APPROVAL", DoorAt + new Vector3(0, 3.25f, -0.06f), 180, 0.0026f, new Color(1, 0.4f, 0.3f));
-        Kit.LabelPlate("004", DoorAt + new Vector3(2.2f, 1.75f, -0.06f), 180);
-        Kit.LabelPlate("004", new Vector3(-1.4f, 1.75f, 0.12f), 0, 0.8f);
+        Kit.Plate("SCP-004-1\nDO NOT OPEN WITHOUT O5 APPROVAL", DoorAt + new Vector3(0, 3.35f, 0.13f), 180, 1.4f, AnnexPlates.Style.Danger);
+        Kit.LabelPlate("004", DoorAt + new Vector3(2.0f, 1.75f, 0.13f), 180);
+        Kit.LabelPlate("004", new Vector3(-1.6f, 1.75f, 0.225f), 0, 0.8f);
         // hazard markings on the floor in front of it
         Kit.Box(DoorAt + new Vector3(0, 0.005f, -1.2f), new Vector3(3f, 0.01f, 2.2f), AnnexMesh.Tex("hazard.png", 3f, 0.8f), collide: false);
         Click(DoorAt + new Vector3(0.12f, 1.25f, -0.2f), 2.2f, UseDoor);
 
         // office: desk, the key locker
-        Kit.Box(new Vector3(5.5f, 0.4f, 13), new Vector3(2.4f, 0.8f, 1.1f), AnnexKit.Mat("wood.jpg"));
+        Model("desk", new Vector3(5.5f, 0, 13), 180, true);
         Kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(5.5f, 0, 12), 0, 1f, false);
-        Doc("SCP-004 Test Log, 1949", TestLog, new Vector3(5.2f, 0.82f, 13));
-        Kit.Box(new Vector3(7.6f, 1.0f, 6), new Vector3(0.6f, 2f, 1.4f), AnnexMesh.Tex("paint.png", 1f, 0.5f, 0.6f, new Color(0.55f, 0.58f, 0.62f)));
-        for (int i = 0; i < 4; i++) Kit.Box(new Vector3(7.29f, 0.35f + i * 0.45f, 6), new Vector3(0.02f, 0.4f, 1.3f), AnnexMesh.Solid(new Color(0.42f, 0.44f, 0.48f), 0.5f, 0.6f), collide: false);
-        Kit.Prop("GFX\\map\\ButtonKeycard.x", new Vector3(7.28f, 1.1f, 6.9f), -90, 1f, false);
-        Kit.Sign("KEY LOCKER\nLEVEL 4", new Vector3(7.28f, 1.7f, 6), -90, 0.003f);
+        Doc("SCP-004 Test Log, 1949", TestLog, new Vector3(5.2f, 0.85f, 13));
+        Model("locker", new Vector3(7.62f, 0, 6), 90, true, 1.0f);
+        Kit.Prop("GFX\\map\\ButtonKeycard.x", new Vector3(7.33f, 1.1f, 6.55f), -90, 1f, false);
+        Kit.Plate("KEY LOCKER\nLEVEL 4", new Vector3(7.29f, 1.72f, 6), -90, 0.45f, AnnexPlates.Style.Black);
         Click(new Vector3(7.25f, 1.1f, 6), 1.8f, OpenLocker);
         Kit.Prop("GFX\\map\\Props\\cabinet_a.x", new Vector3(7.4f, 0, 2), -90, 1f, true);
         Item("Level 4 Key Card", "key4", new Vector3(-6.5f, 0.05f, 3)); // for testing (annex)
