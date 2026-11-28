@@ -196,11 +196,85 @@ public partial class EventSystem
         return true;
     }
 
+    /// <summary>SCP-096 is after the player (not idle in its room, State 0/5).</summary>
+    bool Hunting096 => Scp096 != null && IsInstanceValid(Scp096) && Scp096.State != 0 && Scp096.State != 5;
+
+    AudioStreamPlayer? _slam096;
+
+    /// <summary>Update096ElevatorEvent: with SCP-096 hunting, stepping into the gate elevator jams it. It
+    /// appears outside the doors, slams them for seven seconds while they stay a crack open, then they
+    /// burst open and it comes in.</summary>
+    float Elevator096(float state, DoorNode? d, System.Numerics.Vector3 elevator)
+    {
+        if (d == null || Scp096 is not { } s) return state;
+        float prev = state;
+        if (state < 0) { state = 0; prev = 0; }
+        if (d.OpenState == 0 && !d.Open)
+        {
+            var pc = PB + new Vector3(0, 0.3f, 0);
+            float reach = 280 * RS + 0.015f;
+            if (Mathf.Abs(pc.X - elevator.X) <= reach && Mathf.Abs(pc.Z - elevator.Z) <= reach && Mathf.Abs(pc.Y - elevator.Y) <= reach)
+            {
+                d.Locked = true;
+                if (state == 0)
+                {
+                    // TeleportEntity to the door frame, face the elevator, step back half a unit
+                    var f = B(d.GlobalPosition);
+                    float yaw = Mathf.RadToDeg(Mathf.Atan2(-(elevator.X - f.X), elevator.Z - f.Z));
+                    var back = new Vector3(Mathf.Sin(Mathf.DegToRad(yaw)), 0, -Mathf.Cos(Mathf.DegToRad(yaw))) * 0.5f;
+                    s.PlaceAt(new Vector3(f.X + back.X, f.Y + 1.0f, f.Z + back.Z));
+                    s.Yaw = yaw;
+                    s.State = 6;
+                    s.SetFrameExt(0);
+                    state += 1.4f;
+                }
+            }
+        }
+        if (state > 0)
+        {
+            if (prev == 0) _slam096 = Sfx.Play2D(this, "SFX\\SCP\\096\\ElevatorSlam.ogg");
+            if (state > 70 * 1.9f && state < 70 * 2 + 1) Player.CameraShake = 7;
+            else if (state > 70 * 4.2f && state < 70 * 4.25f + 1) Player.CameraShake = 1;
+            else if (state > 70 * 5.9f && state < 70 * 5.95f + 1) Player.CameraShake = 1;
+            else if (state > 70 * 7.25f && state < 70 * 7.3f + 1)
+            {
+                Player.CameraShake = 1;
+                d.FastOpen = 1; d.Open = true;
+                s.State = 4; s.LastSeen = true;
+            }
+            else if (state > 70 * 8.1f && state < 70 * 8.15f + 1) Player.CameraShake = 1;
+            if (state <= 70 * 8.1f) d.OpenState = Mathf.Min(d.OpenState, 20);
+            state += 1.4f;
+        }
+        return state;
+    }
+
+    /// <summary>--096elevator: SCP-096 hunting from far off, the player standing in the Gate A entrance elevator.</summary>
+    public void Test096Elevator(int frame)
+    {
+        var r = Facility.FindRoom("gateaentrance");
+        if (r == null || !r.Objects.TryGetValue(0, out var c0)) return;
+        if (frame == 60)
+        {
+            var s = Spawn096(new Vector3(r.X + 6, 0.5f, r.Z + 6));
+            s.State = 4;
+            Player.Teleport(Units.FromBlitz(c0.X, c0.Y + 0.05f, c0.Z), 0);
+            Facility.DoorFor(r.RoomDoors[0])?.SnapClosed();
+            if (Find("gateaentrance") is { } ge) ge.State3 = 1; // gate unlocked
+            Facility.PlayerRoom = r; GD.Print($"096el room centre ({r.X},{r.Y},{r.Z})");
+        }
+        if (frame > 60 && frame % 35 == 0 && Find("gateaentrance") is { } e && Scp096 is { } n && Facility.DoorFor(r.RoomDoors[0]) is { } d)
+            GD.Print($"096el t={frame}: ev {e.State:0} 096 state {n.State} at {B(n.GlobalPosition).ToString("0.0")} door open {d.Open} openstate {d.OpenState:0} locked {d.Locked} shake {Player.CameraShake:0.0} room {PlayerRoom?.Template.Name} pb {PB.ToString("0.00")} c0 ({c0.X:0.00},{c0.Y:0.00},{c0.Z:0.00}) remote {DoorNode.RemoteDoorOn} st3 {e.State3}");
+    }
+
     bool Exit1(EventInstance e)
     {
         if (PlayerRoom != e.Room) return false;
         if (GateDoor(e, Facility.DoorFor(e.Room.RoomDoors[4])))
-            e.State2 = Elevator(e, e.State2, 0, 1, 8, 9);
+        {
+            if (Hunting096 && e.Room.Objects.TryGetValue(8, out var el)) e.State2 = Elevator096(e.State2, Facility.DoorFor(e.Room.RoomDoors[0]), el);
+            else e.State2 = Elevator(e, e.State2, 0, 1, 8, 9);
+        }
         // UpdateEndings: above ground
         if (PB.Y + 0.3f > 1040 * RS) return Exit1Surface(e);
         return false;
@@ -217,7 +291,8 @@ public partial class EventSystem
         var d1 = Facility.DoorFor(gatea.RoomDoors[1]);
         if (d0 == null || d1 == null) return false;
         float before = e.State;
-        e.State = UpdateElevators(e.State, d0, d1, new Vector3(c0.X, c0.Y, c0.Z), new Vector3(c1.X, c1.Y, c1.Z), e);
+        if (Hunting096) e.State = Elevator096(e.State, d0, c0);
+        else e.State = UpdateElevators(e.State, d0, d1, new Vector3(c0.X, c0.Y, c0.Z), new Vector3(c1.X, c1.Y, c1.Z), e);
         if (!WorldState.Contained106 && e.State < -1.5f && before >= -1.5f)
             Sfx.Play2D(this, "SFX\\SCP\\106\\Laugh.ogg");
         if (PB.DistanceTo(new Vector3(c1.X, c1.Y, c1.Z)) < 4.0f)

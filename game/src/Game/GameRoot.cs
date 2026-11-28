@@ -849,6 +849,7 @@ public partial class GameRoot : Node3D
             }
         }
         if (OS.GetCmdlineUserArgs().Any(a => a.StartsWith("--loadsave=")) && _frames == 100) GD.Print($"loaded: {SaveTestSummary()}");
+        if (OS.GetCmdlineUserArgs().Contains("--096elevator")) _events.Test096Elevator(_frames);
         if (OS.GetCmdlineUserArgs().Contains("--logbodies") && _frames % 100 == 0)
             foreach (var h in GetParent().FindChildren("*", "", true, false).OfType<ScpcbD.World.Npcs.NpcHuman>())
                 GD.Print($"body t={_frames} {h.Name} {h.Type} frame {h.Frame:0} state {h.State} at {h.B.ToString("0.00")} floor {h.IsOnFloor()} grav {h.Gravity}");
