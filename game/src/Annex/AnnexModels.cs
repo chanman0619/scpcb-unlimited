@@ -52,6 +52,8 @@ public static class AnnexModels
             case "shelf002": Shelf002(root); break;
             case "tv002": Tv002(root); break;
             case "armchair002": Armchair002(root); break;
+            case "rug002": Rug002(root); break;
+            case "frame002": Frame002(root); break;
             default: GD.PushWarning($"AnnexModels: unknown model {name}"); return null;
         }
         return root;
@@ -137,89 +139,182 @@ public static class AnnexModels
         Cyl(r, new Vector3(0, 0, -0.14f), 0.06f, 0.18f, wheel, new Vector3(90, 0, 0), 16);
     }
 
+    // SCP-002's furniture: upholstered in tufted skin, framed in bone, stuffed and stitched like real
+    // furniture. All of it faces -z (its front) with the floor at y = 0.
+
+    static Material Tufted(float uv = 1.6f) => Tex("tufted.png", uv, 0.55f);
+    static Material SkinPlain(float uv = 1f) => Tex("skin.png", uv, 0.6f);
+    static Material BoneM(float uv = 1f) => Tex("bone.png", uv, 0.65f);
+
+    static MeshInstance3D RBox(Node3D r, Vector3 center, Vector3 size, float radius, Material m, Vector3? rot = null, float uv = 1f) =>
+        Inst(AnnexMeshX.RoundBox(size, radius, 5, uv), m, r, center, rot);
+
+    /// <summary>A knobbly bone leg: a shaft with knuckles at both ends (femur-like).</summary>
+    static void BoneLeg(Node3D r, Vector3 bottom, float h, float thick, Material bone)
+    {
+        Cyl(r, bottom + new Vector3(0, h / 2, 0), thick * 0.75f, h, bone, null, 10, thick * 0.6f);
+        Ball(r, bottom + new Vector3(0, thick, 0), thick * 1.25f, bone, new Vector3(1.3f, 0.9f, 1.1f));
+        Ball(r, bottom + new Vector3(thick * 0.4f, h - thick * 0.6f, 0), thick * 1.1f, bone);
+        Ball(r, bottom + new Vector3(-thick * 0.4f, h - thick * 0.6f, 0), thick * 1.0f, bone);
+    }
+
     static void Sofa002(Node3D r)
     {
-        var skin = Tex("skin.png", 1f, 0.6f);
-        var bone = Tex("bone.png", 1f, 0.7f);
-        Inst(Blob(0.5f, 0.08f, 21, 24), skin, r, new Vector3(0, 0.35f, 0), null, new Vector3(1.9f, 0.45f, 0.8f));
-        Inst(Blob(0.5f, 0.1f, 22, 24), skin, r, new Vector3(0, 0.75f, 0.35f), null, new Vector3(1.9f, 0.7f, 0.3f));
-        foreach (float x in new[] { -0.9f, 0.9f }) Inst(Blob(0.25f, 0.1f, 23, 16), skin, r, new Vector3(x, 0.55f, 0), null, new Vector3(0.6f, 1.2f, 1.4f));
-        foreach (var p in new[] { new Vector3(-0.85f, 0.06f, -0.3f), new Vector3(0.85f, 0.06f, -0.3f), new Vector3(-0.85f, 0.06f, 0.3f), new Vector3(0.85f, 0.06f, 0.3f) })
-            Ball(r, p, 0.07f, bone, new Vector3(1, 0.8f, 1));
+        var tuft = Tufted(); var skin = SkinPlain(1.4f); var bone = BoneM();
+        RBox(r, new Vector3(0, 0.27f, 0.02f), new Vector3(2.0f, 0.26f, 0.86f), 0.06f, skin);          // base
+        for (int i = 0; i < 3; i++)                                                                     // seat cushions
+            RBox(r, new Vector3(-0.6f + i * 0.6f, 0.47f, -0.04f), new Vector3(0.58f, 0.17f, 0.72f), 0.07f, tuft);
+        RBox(r, new Vector3(0, 0.72f, 0.35f), new Vector3(2.0f, 0.62f, 0.18f), 0.07f, skin, new Vector3(-8, 0, 0)); // back frame
+        for (int i = 0; i < 3; i++)                                                                     // back cushions
+            RBox(r, new Vector3(-0.6f + i * 0.6f, 0.78f, 0.22f), new Vector3(0.56f, 0.42f, 0.16f), 0.07f, tuft, new Vector3(-12, 0, 0));
+        foreach (float x in new[] { -0.98f, 0.98f })                                                    // arms, with a bone cap
+        {
+            RBox(r, new Vector3(x, 0.47f, 0.02f), new Vector3(0.2f, 0.42f, 0.86f), 0.08f, tuft);
+            Cyl(r, new Vector3(x, 0.69f, 0.02f), 0.05f, 0.84f, bone, new Vector3(90, 0, 0), 10, 0.045f);
+        }
+        foreach (var p in new[] { new Vector3(-0.9f, 0, -0.34f), new Vector3(0.9f, 0, -0.34f), new Vector3(-0.9f, 0, 0.36f), new Vector3(0.9f, 0, 0.36f) })
+            BoneLeg(r, p, 0.15f, 0.035f, bone);
+        // a throw of matted hair over one arm
+        RBox(r, new Vector3(0.75f, 0.58f, -0.1f), new Vector3(0.5f, 0.05f, 0.7f), 0.02f, Tex("hair.png", 1f, 1f), new Vector3(0, 10, -12));
     }
 
     static void Armchair002(Node3D r)
     {
-        var skin = Tex("skin.png", 1f, 0.6f, 0, new Color(0.8f, 0.7f, 0.65f));
-        Inst(Blob(0.45f, 0.1f, 31, 24), skin, r, new Vector3(0, 0.35f, 0), null, new Vector3(1.0f, 0.5f, 0.9f));
-        Inst(Blob(0.45f, 0.12f, 32, 24), skin, r, new Vector3(0, 0.8f, 0.32f), null, new Vector3(1.0f, 1.0f, 0.35f));
-    }
-
-    static void Femur(Node3D r, Vector3 a, Vector3 b, float thick, Material bone)
-    {
-        var mid = (a + b) / 2;
-        var dir = b - a;
-        var mi = Inst(new CylinderMesh { TopRadius = thick * 0.7f, BottomRadius = thick * 0.7f, Height = dir.Length(), RadialSegments = 10 }, bone, r, mid);
-        mi.Basis = new Basis(new Quaternion(Vector3.Up, dir.Normalized()));
-        mi.Position = mid;
-        Ball(r, a, thick * 1.3f, bone, new Vector3(1.3f, 1, 1));
-        Ball(r, b, thick * 1.3f, bone, new Vector3(1.3f, 1, 1));
+        var tuft = Tufted(1.2f); var skin = SkinPlain(); var bone = BoneM();
+        RBox(r, new Vector3(0, 0.28f, 0.02f), new Vector3(0.95f, 0.28f, 0.85f), 0.06f, skin);
+        RBox(r, new Vector3(0, 0.48f, -0.04f), new Vector3(0.62f, 0.16f, 0.7f), 0.07f, tuft);
+        RBox(r, new Vector3(0, 0.82f, 0.36f), new Vector3(0.95f, 0.78f, 0.18f), 0.08f, tuft, new Vector3(-10, 0, 0));
+        // wings
+        foreach (float x in new[] { -0.44f, 0.44f })
+        {
+            RBox(r, new Vector3(x, 0.52f, 0.02f), new Vector3(0.16f, 0.46f, 0.84f), 0.07f, tuft);
+            RBox(r, new Vector3(x * 1.02f, 0.98f, 0.22f), new Vector3(0.12f, 0.4f, 0.3f), 0.05f, skin, new Vector3(0, x > 0 ? -15 : 15, 0));
+        }
+        foreach (var p in new[] { new Vector3(-0.4f, 0, -0.35f), new Vector3(0.4f, 0, -0.35f), new Vector3(-0.4f, 0, 0.38f), new Vector3(0.4f, 0, 0.38f) })
+            BoneLeg(r, p, 0.15f, 0.032f, bone);
     }
 
     static void Lamp002(Node3D r)
     {
-        var bone = Tex("bone.png", 1f, 0.7f);
-        Femur(r, new Vector3(0, 0.05f, 0), new Vector3(0, 1.4f, 0), 0.03f, bone);
+        var bone = BoneM();
+        // base: a flattened pelvis-like plate, three finger-bone feet
+        Inst(Blob(0.22f, 0.12f, 71, 24, 1.5f, 0.25f), bone, r, new Vector3(0, 0.05f, 0));
         for (int i = 0; i < 3; i++)
         {
             float a = i * Mathf.Tau / 3;
-            Femur(r, new Vector3(0, 0.05f, 0), new Vector3(Mathf.Cos(a) * 0.3f, 0.02f, Mathf.Sin(a) * 0.3f), 0.02f, bone);
+            var tip = new Vector3(Mathf.Cos(a) * 0.3f, 0.02f, Mathf.Sin(a) * 0.3f);
+            Inst(Tube(new List<Vector3> { new(0, 0.06f, 0), tip * 0.5f + new Vector3(0, 0.07f, 0), tip }, t => 0.022f - t * 0.008f, 8), bone, r);
         }
-        // shade of woven hair
-        Inst(Lathe(new[] { new Vector2(0.32f, 1.3f), new Vector2(0.18f, 1.62f) }), Tex("hair.png", 1f, 1f), r);
-        Ball(r, new Vector3(0, 1.42f, 0), 0.06f, Solid(new Color(1f, 0.8f, 0.5f), 0.5f, 0, 2.5f));
+        // stem: two femurs end to end with a knuckle joint
+        Cyl(r, new Vector3(0, 0.45f, 0), 0.028f, 0.8f, bone, null, 10, 0.022f);
+        Ball(r, new Vector3(0, 0.86f, 0), 0.05f, bone, new Vector3(1.2f, 1, 1.2f));
+        Cyl(r, new Vector3(0, 1.22f, 0), 0.024f, 0.7f, bone, null, 10, 0.02f);
+        // shade of woven hair, lit warm from inside
+        Inst(Lathe(new[] { new Vector2(0.3f, 1.36f), new Vector2(0.26f, 1.5f), new Vector2(0.17f, 1.66f) }), Tex("hair.png", 1f, 1f, 0, new Color(1.2f, 1.0f, 0.85f)), r);
+        Inst(Lathe(new[] { new Vector2(0.295f, 1.365f), new Vector2(0.255f, 1.5f), new Vector2(0.165f, 1.655f) }), Solid(new Color(1f, 0.65f, 0.35f), 0.9f, 0, 0.8f), r);
+        Ball(r, new Vector3(0, 1.5f, 0), 0.05f, Solid(new Color(1f, 0.82f, 0.55f), 0.5f, 0, 3f));
     }
 
     static void Table002(Node3D r)
     {
-        var bone = Tex("bone.png", 1f, 0.7f);
-        foreach (var p in new[] { new Vector3(-0.45f, 0, -0.3f), new Vector3(0.45f, 0, -0.3f), new Vector3(-0.45f, 0, 0.3f), new Vector3(0.45f, 0, 0.3f) })
-            Femur(r, p + new Vector3(0, 0.04f, 0), p + new Vector3(0, 0.62f, 0), 0.025f, bone);
-        Inst(Blob(0.5f, 0.03f, 41, 24, 1.3f, 0.08f), Tex("skin.png", 1f, 0.5f), r, new Vector3(0, 0.68f, 0), null, new Vector3(1.1f, 1, 0.8f));
+        var bone = BoneM(); var skin = Tex("skin.png", 0.8f, 0.45f, 0, new Color(0.85f, 0.7f, 0.62f));
+        foreach (var p in new[] { new Vector3(-0.42f, 0, -0.27f), new Vector3(0.42f, 0, -0.27f), new Vector3(-0.42f, 0, 0.27f), new Vector3(0.42f, 0, 0.27f) })
+            BoneLeg(r, p, 0.6f, 0.03f, bone);
+        Cyl(r, new Vector3(0, 0.25f, 0), 0.018f, 0.84f, bone, new Vector3(0, 0, 90), 8); // stretcher
+        RBox(r, new Vector3(0, 0.63f, 0), new Vector3(1.0f, 0.05f, 0.66f), 0.02f, skin);
+        // stitched edge
+        RBox(r, new Vector3(0, 0.6f, 0), new Vector3(1.04f, 0.03f, 0.7f), 0.012f, Solid(new Color(0.35f, 0.22f, 0.18f), 0.8f));
+        // on it: a cup, a jaw used as an ashtray
+        Inst(Lathe(new[] { new Vector2(0, 0), new Vector2(0.04f, 0), new Vector2(0.045f, 0.08f), new Vector2(0.04f, 0.08f), new Vector2(0, 0.01f) }), Solid(new Color(0.9f, 0.88f, 0.82f), 0.3f), r, new Vector3(0.25f, 0.655f, -0.1f));
+        Inst(Tube(new List<Vector3> { new(-0.12f, 0, -0.06f), new(-0.08f, 0, 0.04f), new(0, 0, 0.07f), new(0.08f, 0, 0.04f), new(0.12f, 0, -0.06f) }, _ => 0.014f, 8), bone, r, new Vector3(-0.2f, 0.67f, 0.05f));
+    }
+
+    /// <summary>One vertebra: body, spinous process back, two transverse processes.</summary>
+    static void Vertebra(Node3D r, Vector3 at, float s, Material bone)
+    {
+        Cyl(r, at, 0.06f * s, 0.07f * s, bone, null, 12, 0.055f * s);
+        Box(r, at + new Vector3(0, 0, 0.075f * s), new Vector3(0.03f * s, 0.04f * s, 0.09f * s), bone, new Vector3(-20, 0, 0));
+        Box(r, at + new Vector3(0, 0.005f, 0.03f * s), new Vector3(0.16f * s, 0.025f * s, 0.03f * s), bone);
     }
 
     static void Shelf002(Node3D r)
     {
-        var bone = Tex("bone.png", 1f, 0.7f);
-        // vertebrae stacked into uprights, with rib shelves
-        foreach (float x in new[] { -0.55f, 0.55f })
-            for (int i = 0; i < 12; i++)
-            {
-                float y = 0.08f + i * 0.15f;
-                Cyl(r, new Vector3(x, y, 0), 0.06f, 0.09f, bone, null, 12, 0.055f);
-                Box(r, new Vector3(x, y, 0.07f), new Vector3(0.03f, 0.05f, 0.08f), bone);
-            }
+        var bone = BoneM();
+        foreach (float x in new[] { -0.56f, 0.56f })
+            for (int i = 0; i < 20; i++) Vertebra(r, new Vector3(x, 0.05f + i * 0.095f, 0.0f), 1f, bone);
         for (int k = 0; k < 4; k++)
-            Box(r, new Vector3(0, 0.3f + k * 0.45f, 0), new Vector3(1.15f, 0.03f, 0.3f), bone);
+        {
+            float y = 0.32f + k * 0.47f;
+            RBox(r, new Vector3(0, y, 0), new Vector3(1.12f, 0.035f, 0.3f), 0.012f, bone);
+            // rib braces under each shelf
+            var path = new List<Vector3>();
+            for (int i = 0; i <= 8; i++) { float t = i / 8f; path.Add(new Vector3(-0.54f + t * 1.08f, y - 0.03f - Mathf.Sin(t * Mathf.Pi) * 0.08f, -0.14f)); }
+            Inst(Tube(path, _ => 0.012f, 6), bone, r);
+            // books bound in skin and hide, and a jar or two
+            var rnd = new System.Random(80 + k);
+            float x = -0.5f;
+            while (x < 0.45f)
+            {
+                float w = 0.04f + (float)rnd.NextDouble() * 0.05f, hgt = 0.22f + (float)rnd.NextDouble() * 0.14f;
+                var tint = new Color(0.55f + (float)rnd.NextDouble() * 0.35f, 0.38f + (float)rnd.NextDouble() * 0.2f, 0.3f + (float)rnd.NextDouble() * 0.15f);
+                if (rnd.Next(7) == 0)
+                    Inst(Lathe(new[] { new Vector2(0, 0), new Vector2(0.05f, 0), new Vector2(0.05f, 0.16f), new Vector2(0.035f, 0.18f), new Vector2(0, 0.18f) }), Solid(new Color(0.7f, 0.75f, 0.6f, 0.55f), 0.1f), r, new Vector3(x + 0.05f, y + 0.02f, 0));
+                else
+                    RBox(r, new Vector3(x + w / 2, y + 0.02f + hgt / 2, 0.01f), new Vector3(w, hgt, 0.2f), 0.008f, Tex("skin.png", 0.5f, 0.6f, 0, tint), new Vector3(0, 0, rnd.Next(5) == 0 ? 8 : 0));
+                x += w + 0.006f;
+            }
+        }
     }
 
     static void Tv002(Node3D r)
     {
-        Box(r, new Vector3(0, 0.25f, 0), new Vector3(0.7f, 0.5f, 0.5f), Solid(new Color(0.18f, 0.14f, 0.1f), 0.6f));
-        var screen = Box(r, new Vector3(0, 0.27f, -0.252f), new Vector3(0.52f, 0.38f, 0.01f), StaticMat());
+        var wood = Tex("veneer.png", 1f, 0.45f);
+        // a 1970s console set: veneer cabinet on legs, a bulging CRT, the dial panel, rabbit ears
+        RBox(r, new Vector3(0, 0.55f, 0), new Vector3(0.92f, 0.62f, 0.55f), 0.04f, wood);
+        foreach (float x in new[] { -0.4f, 0.4f })
+            Cyl(r, new Vector3(x, 0.12f, -0.18f), 0.02f, 0.25f, Solid(new Color(0.15f, 0.1f, 0.07f), 0.4f), new Vector3(-8, 0, 0), 8, 0.012f);
+        foreach (float x in new[] { -0.4f, 0.4f })
+            Cyl(r, new Vector3(x, 0.12f, 0.18f), 0.02f, 0.25f, Solid(new Color(0.15f, 0.1f, 0.07f), 0.4f), new Vector3(8, 0, 0), 8, 0.012f);
+        // bezel and screen (the screen a gentle bulge, so it catches light like glass)
+        RBox(r, new Vector3(-0.1f, 0.57f, -0.276f), new Vector3(0.6f, 0.46f, 0.03f), 0.04f, Solid(new Color(0.08f, 0.07f, 0.06f), 0.6f));
+        var screen = Inst(new SphereMesh { Radius = 1.2f, Height = 2.4f, RadialSegments = 32, Rings = 32 }, AnnexMeshX.CrtStatic(), r, new Vector3(-0.1f, 0.57f, -0.245f), null, new Vector3(0.205f, 0.165f, 0.055f));
         screen.Name = "Screen";
+        Box(r, new Vector3(-0.1f, 0.57f, -0.285f), new Vector3(0.52f, 0.38f, 0.004f), Solid(new Color(0.75f, 0.85f, 0.95f, 0.08f), 0.02f)); // glass sheen
+        // dial panel: two knobs, a channel dial, a speaker grille
+        var knob = Solid(new Color(0.75f, 0.72f, 0.65f), 0.3f, 0.5f);
+        Cyl(r, new Vector3(0.3f, 0.7f, -0.285f), 0.035f, 0.03f, knob, new Vector3(90, 0, 0), 16);
+        Cyl(r, new Vector3(0.3f, 0.58f, -0.285f), 0.028f, 0.03f, knob, new Vector3(90, 0, 0), 16);
+        for (int i = 0; i < 6; i++)
+            Box(r, new Vector3(0.3f, 0.44f - i * 0.022f, -0.278f), new Vector3(0.12f, 0.008f, 0.004f), Solid(new Color(0.05f, 0.05f, 0.05f)));
+        // rabbit ears
+        Ball(r, new Vector3(0, 0.88f, 0.05f), 0.05f, Solid(new Color(0.1f, 0.1f, 0.1f), 0.4f), new Vector3(1.4f, 0.6f, 1));
+        Cyl(r, new Vector3(-0.14f, 1.12f, 0.05f), 0.006f, 0.5f, Solid(new Color(0.8f, 0.8f, 0.82f), 0.2f, 0.9f), new Vector3(0, 0, 35), 6);
+        Cyl(r, new Vector3(0.14f, 1.12f, 0.05f), 0.006f, 0.5f, Solid(new Color(0.8f, 0.8f, 0.82f), 0.2f, 0.9f), new Vector3(0, 0, -35), 6);
+        // the screen's glow on the room
+        var glow = new OmniLight3D { Name = "Glow", Position = new Vector3(-0.1f, 0.57f, -0.6f), LightColor = new Color(0.72f, 0.8f, 1f), LightEnergy = 0.9f, OmniRange = 3.5f };
+        r.AddChild(glow);
     }
 
-    static ShaderMaterial? _static;
-    /// <summary>TV static: animated noise, emissive.</summary>
-    public static ShaderMaterial StaticMat()
+    static void Rug002(Node3D r)
     {
-        if (_static != null) return _static;
-        var sh = new Shader { Code = @"shader_type spatial; render_mode unshaded;
-float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
-void fragment(){ vec2 p = floor(UV * vec2(160.0, 120.0)); float n = h(p + floor(TIME * 24.0)); float band = 0.8 + 0.2 * sin(UV.y * 40.0 + TIME * 6.0); ALBEDO = vec3(n * band * 0.9); }" };
-        return _static = new ShaderMaterial { Shader = sh };
+        Inst(Lathe(new[] { new Vector2(0, 0.012f), new Vector2(1.3f, 0.012f), new Vector2(1.36f, 0.004f) }, 40), Tex("hair.png", 2f, 1f, 0, new Color(0.9f, 0.75f, 0.6f)), r, null, null, new Vector3(1.3f, 1, 0.9f));
+        Inst(Lathe(new[] { new Vector2(1.18f, 0.015f), new Vector2(1.25f, 0.015f) }, 40), Solid(new Color(0.3f, 0.12f, 0.08f), 0.9f), r, null, null, new Vector3(1.3f, 1, 0.9f));
     }
+
+    /// <summary>A portrait in a bone frame; the sitter's face has been left blank.</summary>
+    static void Frame002(Node3D r)
+    {
+        var bone = BoneM();
+        Box(r, new Vector3(0, 0, 0), new Vector3(0.55f, 0.7f, 0.02f), Tex("skin.png", 0.4f, 0.8f, 0, new Color(0.55f, 0.42f, 0.36f)));
+        Ball(r, new Vector3(0, 0.08f, -0.012f), 0.09f, Solid(new Color(0.78f, 0.66f, 0.58f), 0.9f), new Vector3(0.8f, 1, 0.1f));
+        Box(r, new Vector3(0, -0.15f, -0.012f), new Vector3(0.3f, 0.22f, 0.004f), Solid(new Color(0.2f, 0.12f, 0.1f), 0.9f));
+        foreach (var (p, s) in new[] { (new Vector3(0, 0.37f, -0.015f), new Vector3(0.65f, 0.05f, 0.04f)), (new Vector3(0, -0.37f, -0.015f), new Vector3(0.65f, 0.05f, 0.04f)), (new Vector3(0.3f, 0, -0.015f), new Vector3(0.05f, 0.78f, 0.04f)), (new Vector3(-0.3f, 0, -0.015f), new Vector3(0.05f, 0.78f, 0.04f)) })
+            Box(r, p, s, bone);
+        foreach (var p in new[] { new Vector3(0.3f, 0.37f, -0.03f), new Vector3(-0.3f, 0.37f, -0.03f), new Vector3(0.3f, -0.37f, -0.03f), new Vector3(-0.3f, -0.37f, -0.03f) })
+            Ball(r, p, 0.04f, bone);
+    }
+
+    public static ShaderMaterial StaticMat() => AnnexMeshX.CrtStatic();
 
     // ---------------------------------------------------------------- SCP-003
 
@@ -330,10 +425,16 @@ void fragment(){ vec2 p = floor(UV * vec2(160.0, 120.0)); float n = h(p + floor(
             Cyl(r, new Vector3(Mathf.Cos(a) * 1.35f, 1.45f, Mathf.Sin(a) * 1.35f), 0.04f, 2.4f, steel, null, 10);
         }
         // the red ice, faceted lumps
-        var ice = Tex("redice.png", 1f, 0.08f, 0.1f, new Color(1, 1, 1, 0.92f), true);
-        ice.EmissionEnabled = true; ice.Emission = new Color(0.25f, 0.0f, 0.02f);
-        Inst(Blob(0.75f, 0.25f, 61, 20, 2f, 0.8f), ice, r, new Vector3(0, 0.95f, 0));
-        Inst(Blob(0.35f, 0.3f, 62, 14), ice, r, new Vector3(0.5f, 0.6f, 0.4f));
+        var ice = AnnexMeshX.RedIce();
+        Inst(Blob(0.7f, 0.3f, 61, 10, 2.2f, 0.75f), ice, r, new Vector3(0, 0.85f, 0));      // low-poly: facets
+        Inst(Blob(0.32f, 0.35f, 62, 8), ice, r, new Vector3(0.55f, 0.55f, 0.35f));
+        foreach (var (p, s, seed) in new[] { (new Vector3(0, 1.2f, 0), 0.9f, 63), (new Vector3(-0.5f, 0.45f, -0.3f), 0.5f, 64), (new Vector3(0.4f, 0.4f, -0.5f), 0.45f, 65), (new Vector3(0.6f, 0.9f, 0.4f), 0.4f, 66) })
+        {
+            var c = AnnexMeshX.IceCluster(seed, 9, s, ice);
+            c.Position = p;
+            r.AddChild(c);
+        }
+        Inst(AnnexMeshX.Puddle(1.1f, 67), AnnexMeshX.RedIce(true), r, new Vector3(0, 0.305f, 0)); // melt pooled on the base plate
         // pipes to the ceiling
         Cyl(r, new Vector3(0.9f, 3.6f, 0), 0.1f, 1.4f, steel);
         Cyl(r, new Vector3(-0.9f, 3.6f, 0), 0.1f, 1.4f, steel);

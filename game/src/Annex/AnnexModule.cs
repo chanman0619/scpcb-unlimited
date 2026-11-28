@@ -43,6 +43,8 @@ public abstract class AnnexModule
     public virtual void Tick(float ft) { }
     /// <summary>A double-clicked item: return true when this module handled it.</summary>
     public virtual bool UseItem(ItemNode item) => false;
+    /// <summary>A left click with an item in hand (not on a clickable spot): return true when handled.</summary>
+    public virtual bool HeldClick(ItemNode held) => false;
     /// <summary>Where the label photo is taken from and what it looks at (local), for --annex-photo=NNN.</summary>
     public virtual (Vector3 eye, Vector3 at) Photo => (new Vector3(0, 0, 3), new Vector3(0, 1.4f, Depth - 2));
     /// <summary>Scripted test hook (--annex-test=NNN:arg), run once a second into the game.</summary>
@@ -95,6 +97,10 @@ public abstract class AnnexModule
         float hw = Width / 2;
         Kit.Room(-hw, 0, hw, Depth, 0, h, floor, wall, ceil, open, ceiling, skipSides: 1);
         if (h > Annex.CorrH + 0.01f) Kit.Wall(new Vector3(-hw, Annex.CorrH, 0), new Vector3(hw, Annex.CorrH, 0), h - Annex.CorrH, wall);
+        // The front wall belongs to the corridor (its white tile); give it this module's own face on
+        // the inside, with the entrance doorway, so the room's walls match all the way round.
+        Kit.Wall(new Vector3(-hw, 0, 0.21f), new Vector3(hw, 0, 0.21f), Mathf.Min(h, Annex.CorrH), wall,
+            new[] { new AnnexKit.Hole(hw - Annex.DoorHoleW / 2, Annex.DoorHoleW, 0, Annex.DoorHoleH) }, 0.21f);
     }
 
     /// <summary>An inner partition wall between two local points (floor level), with holes measured from 'from'.</summary>

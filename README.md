@@ -79,6 +79,10 @@ later). Start it with `--annex` (implies `--no173 --no106`; add `--annex-scps` t
   `tools/annex_assets/textures.py`; CB-style containment labels from `tools/annex_assets/labels.py`, which
   reuses CB's label art (header, hazard icons) and an in-game photo (`--annex-photo=NNN` + `--screenshot`).
   Both write to `game/assets/annex` (`.gdignore`d; loaded at runtime).
+- SCP-010's remote: double-click it to hold it; left-click the floor to send the tuned subject there,
+  left-click the subject for orders (follow, stay and stare, give/take/drop items, rename, attack), left-click
+  another collared person to tune to them, right-click to put it away. Each linked subject has its own
+  colour: name tag over its head and a meter row on the left above the player's.
 - Human NPCs blink (`NpcHuman.BlinkTimer`); a collared puppet holding a stare keeps SCP-173 frozen except
   while it blinks, and its blink meter shows above the player's.
 - Test hooks: `--annexlog` (state every ~second), `--annex-ft=<n>` (speed up module time),

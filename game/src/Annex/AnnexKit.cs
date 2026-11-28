@@ -214,17 +214,17 @@ public sealed class AnnexKit
     /// A box room x0..x1, z0..z1 from floor y up to y + h, walls facing inward. Hole positions are
     /// given as absolute coordinates along each wall's axis and converted here.
     /// </summary>
-    public void Room(float x0, float z0, float x1, float z1, float y, float h, Material floor, Material wall, Material ceil, Openings? open = null, bool ceiling = true, int skipSides = 0)
+    public void Room(float x0, float z0, float x1, float z1, float y, float h, Material floor, Material wall, Material ceil, Openings? open = null, bool ceiling = true, int skipSides = 0, float wallTile = 2f, float floorTile = 2f)
     {
         open ??= new Openings();
-        Slab(x0, z0, x1, z1, y, floor, true);
-        if (ceiling) Slab(x0, z0, x1, z1, y + h, ceil, false);
+        Slab(x0, z0, x1, z1, y, floor, true, floorTile);
+        if (ceiling) Slab(x0, z0, x1, z1, y + h, ceil, false, floorTile);
         // Walk the outline clockwise seen from above in Godot (x right, -z up): -z wall runs x0→x1.
         List<Hole> Conv(List<Hole> hs, float start, bool reverse) => hs.ConvertAll(hh => hh with { At = reverse ? start - (hh.At + hh.Width) : hh.At - start });
-        if ((skipSides & 1) == 0) Wall(new Vector3(x0, y, z0), new Vector3(x1, y, z0), h, wall, Conv(open.Sides[0], x0, false));  // -z (side 0)
-        if ((skipSides & 2) == 0) Wall(new Vector3(x1, y, z0), new Vector3(x1, y, z1), h, wall, Conv(open.Sides[1], z0, false));  // +x (side 1)
-        if ((skipSides & 4) == 0) Wall(new Vector3(x1, y, z1), new Vector3(x0, y, z1), h, wall, Conv(open.Sides[2], x1, true));   // +z (side 2)
-        if ((skipSides & 8) == 0) Wall(new Vector3(x0, y, z1), new Vector3(x0, y, z0), h, wall, Conv(open.Sides[3], z1, true));   // -x (side 3)
+        if ((skipSides & 1) == 0) Wall(new Vector3(x0, y, z0), new Vector3(x1, y, z0), h, wall, Conv(open.Sides[0], x0, false), 0.2f, wallTile);  // -z (side 0)
+        if ((skipSides & 2) == 0) Wall(new Vector3(x1, y, z0), new Vector3(x1, y, z1), h, wall, Conv(open.Sides[1], z0, false), 0.2f, wallTile);  // +x (side 1)
+        if ((skipSides & 4) == 0) Wall(new Vector3(x1, y, z1), new Vector3(x0, y, z1), h, wall, Conv(open.Sides[2], x1, true), 0.2f, wallTile);   // +z (side 2)
+        if ((skipSides & 8) == 0) Wall(new Vector3(x0, y, z1), new Vector3(x0, y, z0), h, wall, Conv(open.Sides[3], z1, true), 0.2f, wallTile);   // -x (side 3)
     }
 
     // ---------------------------------------------------------------- dressing

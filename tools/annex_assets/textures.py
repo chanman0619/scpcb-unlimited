@@ -202,3 +202,42 @@ save("hazard.png", colorize(stripes, (25, 25, 25), (220, 180, 20)))
 # dark grey industrial paint, for the generator and tanks
 n = noise(cells=12, seed=22)
 save("paint.png", colorize(n, (62, 68, 66), (92, 98, 96)))
+
+# ---- added 2026-11-28: furniture and wall materials for SCP-002's apartment
+
+# tufted upholstery of skin: diamond quilting with sunken buttons (tileable)
+n = noise(cells=10, seed=30)
+base = colorize(n, (168, 124, 100), (214, 170, 142))
+yy, xx = np.mgrid[0:N, 0:N] / N
+u = (xx + yy) * 4 % 1.0
+v = (xx - yy) * 4 % 1.0
+d = np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v))      # distance to the diamond seams
+shade = 0.72 + 0.28 * np.clip(d * 6, 0, 1)                       # puffed between seams
+btn = np.hypot(u - 0.0, v - 0.0)
+for cu in (0.0, 1.0):
+    for cv in (0.0, 1.0):
+        btn = np.minimum(btn, np.hypot(u - cu, v - cv))
+shade *= np.where(btn < 0.06, 0.55, 1.0)
+tuft = base * shade[..., None]
+save("tufted.png", tuft)
+
+# skin wallpaper: seamless; stitched seams run exactly along the tile's edges so tiles line up
+n = noise(cells=8, seed=31)
+wall = colorize(n, (150, 108, 90), (196, 152, 128))
+img = Image.fromarray(np.clip(wall, 0, 255).astype(np.uint8))
+d = ImageDraw.Draw(img)
+for x in (0, N - 1):
+    d.line((x, 0, x, N), fill=(95, 55, 45), width=4)
+for y in range(0, N, 14):
+    for x in (0, N):
+        d.line((x - 7, y, x + 7, y + 7), fill=(55, 28, 22), width=2)
+for y in (0, N - 1):
+    d.line((0, y, N, y), fill=(110, 70, 58), width=3)
+mottle = noise(cells=24, octaves=2, seed=32)
+a = np.asarray(img).astype(float) * (0.9 + 0.2 * mottle[..., None])
+save("skinwall.png", a)
+
+# dark wood veneer (TV cabinet)
+n = noise(cells=3, octaves=6, seed=33)
+grain = np.sin(np.linspace(0, 60, N)[:, None] * 1.0 + n * 9) * 0.5 + 0.5
+save("veneer.png", colorize(grain * 0.5 + n * 0.5, (38, 22, 14), (92, 58, 34)))

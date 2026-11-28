@@ -35,6 +35,12 @@ public sealed class Scp010 : AnnexModule
         public Cmd Mode = Cmd.Idle;
         public Vector3 Target;      // world
         public float HoldYaw, PanicTimer;
+        public string Name = "";
+        public bool Linked;
+        public Color Color = Colors.White;
+        public Label3D? Tag;
+        public Node3D? Marker;
+        public readonly List<ItemNode> Items = new();
     }
 
     readonly List<Puppet> _wearers = new();
@@ -82,7 +88,7 @@ public sealed class Scp010 : AnnexModule
 
         // the collared D-class, frozen mid-test
         var d = Human(NpcHuman.Kind.ClassD, new Vector3(-4, 0, 12), 180, "Collared D-class");
-        _wearers.Add(new Puppet { Npc = d, Collar = subjectCollar, Mode = Puppet.Cmd.Hold, HoldYaw = d.Yaw });
+        _wearers.Add(new Puppet { Npc = d, Collar = subjectCollar, Mode = Puppet.Cmd.Hold, HoldYaw = d.Yaw, Name = "D-4471" });
         FitCollar(d);
 
         ScpcbD.World.Npcs.Npc173.WatchedByOthers = PuppetsWatch;
@@ -140,6 +146,20 @@ public sealed class Scp010 : AnnexModule
     }
 
     // ---------------------------------------------------------------- the remote
+    //
+    // Double-click SCP-010-1 to hold it. While it's in your hand:
+    //   left-click the floor          -> the tuned subject walks there and stands (a marker in its colour)
+    //   left-click the tuned subject  -> its orders: follow, stay and stare, give/take/drop items, rename, attack
+    //   left-click another subject    -> tune to its collar
+    //   right-click                   -> put the remote away
+    // Every subject you've had a signal from gets its own colour: a blink meter and status on the left
+    // (above yours), and its name above its head.
+
+    static readonly Color[] Palette =
+    {
+        new(0.35f, 0.85f, 1f), new(1f, 0.45f, 0.85f), new(0.55f, 1f, 0.35f),
+        new(1f, 0.65f, 0.2f), new(0.7f, 0.55f, 1f), new(1f, 0.92f, 0.3f),
+    };
 
     ItemNode? Remote()
     {
@@ -147,51 +167,229 @@ public sealed class Scp010 : AnnexModule
         return null;
     }
 
+    bool Held => Inv.SelectedItem?.Data.TempName == "scp010remote" && !Inv.InvOpen;
+
     public override bool UseItem(ItemNode item)
     {
         if (item.Data.TempName == "scp010collar") return TryCollar();
         if (item.Data.TempName != "scp010remote") return false;
-        Inv.SelectedItem = null;
-        if (item.Data.State <= 0) { Say("The remote's screen is dead. It needs a battery."); return true; }
+        if (item.Data.State <= 0) { Inv.SelectedItem = null; Say("The remote's screen is dead. It needs a battery (drag one onto it)."); return true; }
+        Inv.SelectedItem = item; // in hand
+        Say(_tuned == null ? "SCP-010-1 in hand. Click a collared subject to tune to it." : $"SCP-010-1 in hand: click the floor to send {_tuned.Name} there, or click them for orders.", 6);
+        return true;
+    }
+
+    public override bool HeldClick(ItemNode held)
+    {
+        if (held.Data.TempName != "scp010remote") return false;
+        if (held.Data.State <= 0) { Say("The remote's screen is dead."); return true; }
+        Sfx.Play2D(Player, "SFX\\Interact\\Button.ogg");
+        var (point, who) = Aim();
+        var w = who == null ? null : _wearers.Find(x => x.Npc == who);
+        if (w != null)
+        {
+            if (w != _tuned) { _remoteCollar = w.Collar; Retune(); return true; }
+            Orders(w);
+            return true;
+        }
+        if (_tuned == null) { TuneMenu(); return true; }
+        if (point is { } p)
+        {
+            _tuned.Mode = Puppet.Cmd.Goto;
+            _tuned.Target = p;
+            PlaceMarker(_tuned, p);
+            Say($"{_tuned.Name}: moving.", 2);
+        }
+        return true;
+    }
+
+    void TuneMenu()
+    {
         var opts = new List<string>();
-        string head = $"SCP-010-1 — tuned to collar #{_remoteCollar}. Battery {item.Data.State:0}%.";
-        if (_tuned != null) { opts.AddRange(new[] { "Follow me", "Go there (where I'm looking)", "Hold and stare (where I'm looking)", "Attack" }); }
-        opts.Add("Tune to the next collar");
-        A.Ui.ShowDialog("", head + (_tuned != null ? $"\nSignal: {_tuned.Npc.Name} responds." : "\nNo response on this channel."), opts.ToArray(), pick =>
+        for (int c = 2; c <= 7; c++)
+        {
+            var w = _wearers.Find(x => x.Collar == c && x.Linked);
+            opts.Add($"Collar #{c}" + (w != null ? $"  ({w.Name})" : ""));
+        }
+        A.Ui.ShowDialog("", "SCP-010-1 — select a collar channel.", opts.ToArray(), pick =>
         {
             if (pick < 0) return;
-            string o = opts[pick];
-            if (o.StartsWith("Tune")) { _remoteCollar = _remoteCollar % 7 + 1; if (_remoteCollar == 1) _remoteCollar = 2; Retune(); Sfx.Play2D(Player, "SFX\\Interact\\Button2.ogg"); UseItem(item); return; }
-            if (_tuned == null) return;
-            Sfx.Play2D(Player, "SFX\\Interact\\Button.ogg");
-            if (o.StartsWith("Follow")) _tuned.Mode = Puppet.Cmd.Follow;
-            else if (o.StartsWith("Go")) { _tuned.Mode = Puppet.Cmd.Goto; _tuned.Target = AimPoint(); }
-            else if (o.StartsWith("Hold")) { _tuned.Mode = Puppet.Cmd.Hold; _tuned.HoldYaw = Player.YawDeg; Say($"{_tuned.Npc.Name} turns and stares, unblinking."); }
-            else if (o.StartsWith("Attack"))
-            {
-                if (_tuned.Npc.Type != NpcHuman.Kind.Guard) { Say("The D-class is unarmed."); return; }
-                var target = LookedAtHuman(_tuned.Npc);
-                if (target == null) { Say("Look at a target first. The guard raises their weapon and waits."); return; }
-                _tuned.Mode = Puppet.Cmd.Attack; _tuned.Victim = target; _tuned.ShotTimer = 20;
-                Say($"The guard turns on {target.Name}.");
-            }
+            _remoteCollar = pick + 2;
+            Sfx.Play2D(Player, "SFX\\Interact\\Button2.ogg");
+            Retune();
+            if (_tuned == null) Say($"Collar #{_remoteCollar}: no response.", 3);
         });
-        return true;
+    }
+
+    void Orders(Puppet w)
+    {
+        var opts = new List<(string text, System.Action act)>
+        {
+            ("Follow me", () => { w.Mode = Puppet.Cmd.Follow; ClearMarker(w); }),
+            ("Stay here and stare where I'm looking", () => { w.Mode = Puppet.Cmd.Hold; w.HoldYaw = Player.YawDeg; ClearMarker(w); Say($"{w.Name} turns and stares, unblinking."); }),
+            ("Give them an item...", () => GiveMenu(w)),
+        };
+        if (w.Items.Count > 0)
+        {
+            opts.Add(("Take an item from them...", () => TakeMenu(w)));
+            opts.Add(("Drop everything they carry", () => DropAll(w)));
+        }
+        opts.Add(("Rename...", () => A.Ui.Prompt($"Name for collar #{w.Collar}:", w.Name, n => { if (n.Trim() != "") Rename(w, n.Trim()); })));
+        if (w.Npc.Type == NpcHuman.Kind.Guard)
+            opts.Add(("Attack who I'm looking at", () =>
+            {
+                var target = LookedAtHuman(w.Npc);
+                if (target == null) { Say("Look at a target first."); return; }
+                w.Mode = Puppet.Cmd.Attack; w.Victim = target; w.ShotTimer = 20;
+                Say($"{w.Name} turns on {target.Name}.");
+            }));
+        opts.Add(("Tune to another collar", TuneMenu));
+        string carrying = w.Items.Count == 0 ? "nothing" : string.Join(", ", w.Items.ConvertAll(i => i.Data.Name));
+        A.Ui.ShowDialog("", $"SCP-010-1 — collar #{w.Collar}: {w.Name}\nCarrying: {carrying}.   Battery {Remote()?.Data.State ?? 0:0}%", opts.ConvertAll(o => o.text).ToArray(),
+            pick => { if (pick >= 0 && pick < opts.Count) opts[pick].act(); });
+    }
+
+    void GiveMenu(Puppet w)
+    {
+        var items = new List<ItemNode>();
+        foreach (var s in Inv.Slots) if (s != null && s.Data.TempName != "scp010remote") items.Add(s);
+        if (items.Count == 0) { Say("You have nothing to give them."); return; }
+        if (w.Npc.GlobalPosition.DistanceTo(Player.GlobalPosition) > 2.5f) { Say($"{w.Name} is too far away to hand anything to."); return; }
+        var shown = items.GetRange(0, Mathf.Min(items.Count, 8));
+        A.Ui.ShowDialog("", $"Give {w.Name}:", shown.ConvertAll(i => i.Data.Name).ToArray(), pick =>
+        {
+            if (pick < 0 || pick >= shown.Count) return;
+            var it = shown[pick];
+            if (Inv.SelectedItem == it) Inv.SelectedItem = null;
+            Inv.DropItem(it);                 // out of your slots (and off you, if worn)
+            it.Data.Picked = true; it.Visible = false;
+            w.Items.Add(it);
+            Say($"You hand {w.Name} the {it.Data.Name}. Their hand closes on it.", 4);
+        });
+    }
+
+    void TakeMenu(Puppet w)
+    {
+        if (w.Npc.GlobalPosition.DistanceTo(Player.GlobalPosition) > 2.5f) { Say($"{w.Name} is too far away. Order them to follow you first."); return; }
+        var shown = w.Items.GetRange(0, Mathf.Min(w.Items.Count, 8));
+        A.Ui.ShowDialog("", $"Take from {w.Name}:", shown.ConvertAll(i => i.Data.Name).ToArray(), pick =>
+        {
+            if (pick < 0 || pick >= shown.Count) return;
+            var it = shown[pick];
+            if (System.Array.IndexOf(Inv.Slots, null) < 0) { Say("You cannot carry any more items."); return; }
+            w.Items.Remove(it);
+            it.Data.Picked = false;
+            Inv.PickItem(it);
+        });
+    }
+
+    void DropAll(Puppet w)
+    {
+        int i = 0;
+        foreach (var it in w.Items)
+        {
+            float a = i++ * 1.3f;
+            it.GlobalPosition = w.Npc.GlobalPosition + new Vector3(Mathf.Cos(a) * 0.35f, 0.2f, Mathf.Sin(a) * 0.35f);
+            var b = ToBlitz(it.GlobalPosition);
+            it.Data.X = b.X; it.Data.Y = b.Y; it.Data.Z = b.Z;
+            it.Data.Picked = false; it.Data.Dropped = 1; it.Data.DropSpeed = 0;
+            it.Visible = true;
+            it.Wake();
+        }
+        Say($"{w.Name} opens their hands. {w.Items.Count} item{(w.Items.Count == 1 ? "" : "s")} fall to the floor.", 4);
+        w.Items.Clear();
+    }
+
+    void Rename(Puppet w, string name)
+    {
+        w.Name = name.Length > 24 ? name[..24] : name;
+        w.Npc.Name = w.Name.Replace(".", "").Replace(":", "").Replace("/", "");
+        if (w.Tag != null) w.Tag.Text = $"#{w.Collar} {w.Name}";
+        Say($"Collar #{w.Collar} is now \"{w.Name}\".", 3);
     }
 
     void Retune()
     {
         _tuned = _wearers.Find(w => w.Collar == _remoteCollar && GodotObject.IsInstanceValid(w.Npc) && !w.Npc.IsDead);
-        if (_tuned != null) { _tuned.Mode = Puppet.Cmd.Idle; Say($"Collar #{_remoteCollar}: signal acquired. {_tuned.Npc.Name} goes rigid."); }
+        if (_tuned == null) return;
+        _tuned.Mode = Puppet.Cmd.Hold; _tuned.HoldYaw = _tuned.Npc.Yaw;
+        Link(_tuned);
+        Say($"Collar #{_remoteCollar}: signal acquired. {_tuned.Name} goes rigid.");
     }
 
-    Vector3 AimPoint()
+    /// <summary>First signal from a collar: give its wearer a colour and a name tag.</summary>
+    void Link(Puppet w)
+    {
+        if (w.Linked) return;
+        w.Linked = true;
+        w.Color = Palette[(_wearers.FindAll(x => x.Linked).Count - 1) % Palette.Length];
+        w.Tag = new Label3D
+        {
+            Text = $"#{w.Collar} {w.Name}", Position = new Vector3(0, 1.55f, 0), PixelSize = 0.0015f, FontSize = 40,
+            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Modulate = w.Color, OutlineSize = 8, OutlineModulate = new Color(0, 0, 0, 0.85f),
+            NoDepthTest = false, FixedSize = false, VisibilityRangeEnd = 14,
+        };
+        w.Npc.AddChild(w.Tag);
+    }
+
+    void PlaceMarker(Puppet w, Vector3 at)
+    {
+        ClearMarker(w);
+        var m = new Node3D();
+        A.AddChild(m);
+        m.GlobalPosition = at + Vector3.Up * 0.02f;
+        AnnexMesh.Torus(m, Vector3.Zero, 0.35f, 0.03f, AnnexMesh.Solid(w.Color, 0.5f, 0, 2.5f));
+        AnnexMesh.Torus(m, Vector3.Zero, 0.15f, 0.02f, AnnexMesh.Solid(w.Color, 0.5f, 0, 2.5f));
+        w.Marker = m;
+    }
+
+    static void ClearMarker(Puppet w) { if (w.Marker != null && GodotObject.IsInstanceValid(w.Marker)) w.Marker.QueueFree(); w.Marker = null; }
+
+    /// <summary>What the crosshair is on: a floor point (map) and/or a person (NPC layer), up to 25 m.</summary>
+    (Vector3? point, NpcHuman? who) Aim()
     {
         var cam = Player.Camera;
-        var to = cam.GlobalPosition - cam.GlobalBasis.Z * 25f;
-        var hit = cam.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(cam.GlobalPosition, to, 1, new Godot.Collections.Array<Rid> { Player.GetRid() }));
-        return hit.Count > 0 ? (Vector3)hit["position"] : to;
+        var from = cam.GlobalPosition; var to = from - cam.GlobalBasis.Z * 25f;
+        var space = cam.GetWorld3D().DirectSpaceState;
+        var ex = new Godot.Collections.Array<Rid> { Player.GetRid() };
+        var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(from, to, 1 | 8, ex));
+        if (hit.Count == 0) return (null, null);
+        if (hit["collider"].AsGodotObject() is NpcHuman h) return (null, h);
+        // allow a near miss on a person standing by the line
+        var p = (Vector3)hit["position"];
+        NpcHuman? near = null; float best = 0.45f;
+        foreach (var w in _wearers)
+        {
+            if (!GodotObject.IsInstanceValid(w.Npc)) continue;
+            var c = w.Npc.GlobalPosition + Vector3.Up * 0.4f;
+            float along = (c - from).Dot(-cam.GlobalBasis.Z);
+            if (along <= 0 || along > (p - from).Length()) continue;
+            float off = (from - cam.GlobalBasis.Z * along - c).Length();
+            if (off < best) { best = off; near = w.Npc; }
+        }
+        return (p, near);
     }
+
+    Vector3 AimPoint() => Aim().point ?? Player.GlobalPosition;
+
+    /// <summary>The remote's screen while it's in your hand.</summary>
+    void RemoteHud()
+    {
+        var r = Inv.SelectedItem;
+        if (!Held || r == null) return;
+        string line = _tuned == null ? $"CH #{_remoteCollar}  — NO SIGNAL" : $"CH #{_tuned.Collar}  {_tuned.Name}  — {StatusText(_tuned)}";
+        A.Ui.RemoteScreen(line + $"\nBATT {r.Data.State:0}%   LMB floor: go   LMB subject: orders   RMB: put away", _tuned?.Color ?? new Color(0.5f, 0.9f, 0.5f));
+    }
+
+    static string StatusText(Puppet w) => w.Mode switch
+    {
+        Puppet.Cmd.Follow => "following",
+        Puppet.Cmd.Goto => "moving",
+        Puppet.Cmd.Hold => w.Npc.EyesClosed ? "staring (blink)" : "staring",
+        Puppet.Cmd.Attack => "attacking",
+        Puppet.Cmd.Panic => "PANICKING",
+        _ => "idle",
+    } + (w.Items.Count > 0 ? $", carrying {w.Items.Count}" : "");
 
     // ---------------------------------------------------------------- sneaking and collaring
 
@@ -207,7 +405,9 @@ public sealed class Scp010 : AnnexModule
             var it = FindSlot("scp010collar");
             if (it != null) Inv.RemoveItem(it);
             int free = 2; while (_wearers.Exists(w => w.Collar == free) && free < 7) free++;
-            _wearers.Add(new Puppet { Npc = h, Collar = free, Mode = Puppet.Cmd.Hold, HoldYaw = h.Yaw });
+            var pw = new Puppet { Npc = h, Collar = free, Mode = Puppet.Cmd.Hold, HoldYaw = h.Yaw, Name = h.Type == NpcHuman.Kind.Guard ? "Guard" : h.Name };
+            _wearers.Add(pw);
+            Link(pw); // you fitted it: you know its channel
             h.State = 99;
             FitCollar(h);
             if (h == _guard) _guardAlert = false;
@@ -303,8 +503,15 @@ public sealed class Scp010 : AnnexModule
             }
             else remote.Data.State = Mathf.Max(0, remote.Data.State - 0.006f * ft);
         }
-        if (_tuned != null && GodotObject.IsInstanceValid(_tuned.Npc) && !_tuned.Npc.IsDead)
-            A.Ui.NpcBlink(_tuned.Npc.Name, _tuned.Npc.EyesClosed ? 0 : _tuned.Npc.BlinkTimer / NpcHuman.BlinkFreq);
+        int row = 0;
+        foreach (var w in _wearers)
+        {
+            if (!w.Linked || !GodotObject.IsInstanceValid(w.Npc)) continue;
+            bool dead = w.Npc.IsDead;
+            A.Ui.NpcMeter(row++, $"#{w.Collar} {w.Name}" + (w == _tuned ? "  ◄" : ""), w.Color,
+                dead ? 0 : w.Npc.EyesClosed ? 0 : w.Npc.BlinkTimer / NpcHuman.BlinkFreq, dead ? "dead" : StatusText(w));
+        }
+        RemoteHud();
         foreach (var w in _wearers)
         {
             var n = w.Npc;
@@ -327,7 +534,7 @@ public sealed class Scp010 : AnnexModule
                 break;
             case Puppet.Cmd.Goto:
                 if (new Vector2(n.GlobalPosition.X - w.Target.X, n.GlobalPosition.Z - w.Target.Z).Length() > 0.8f) goal = w.Target;
-                else w.Mode = Puppet.Cmd.Hold;
+                else { w.Mode = Puppet.Cmd.Hold; w.HoldYaw = n.Yaw; ClearMarker(w); }
                 break;
             case Puppet.Cmd.Hold:
                 n.Yaw = Mathf.LerpAngle(Mathf.DegToRad(n.Yaw), Mathf.DegToRad(w.HoldYaw), 0.1f) * 180 / Mathf.Pi;
@@ -374,6 +581,19 @@ public sealed class Scp010 : AnnexModule
         var r = Item("SCP-010-1 Remote", "scp010remote", PlayerLocal + Vector3.Up); r.Data.State = 100; Inv.PickItem(r);
         _remoteCollar = _wearers[0].Collar; Retune();
         if (_tuned != null && arg == "follow") _tuned.Mode = Puppet.Cmd.Follow;
+        if (_tuned != null && arg == "give")
+        {
+            // hand the subject a first aid kit and a battery, then check, then make it drop them
+            var a1 = Item("First Aid Kit", "firstaid", PlayerLocal + Vector3.Up); Inv.PickItem(a1);
+            var a2 = Item("9V Battery", "bat", PlayerLocal + Vector3.Up); Inv.PickItem(a2);
+            _tuned.Npc.GlobalPosition = Player.GlobalPosition + Vector3.Forward * 1.2f;
+            foreach (var it in new[] { a1, a2 }) { Inv.DropItem(it); it.Data.Picked = true; it.Visible = false; _tuned.Items.Add(it); }
+            GD.Print($"give test: {_tuned.Name} carries {_tuned.Items.Count}");
+            Rename(_tuned, "Steve");
+            Inv.SelectedItem = r;
+            Orders(_tuned);
+        }
+        if (_tuned != null && arg == "goto") { Inv.SelectedItem = r; _tuned.Mode = Puppet.Cmd.Goto; _tuned.Target = W(new Vector3(-6, 0, 8)); PlaceMarker(_tuned, _tuned.Target); }
         if (arg == "drop") { Inv.RemoveItem(r); }
         if (arg == "collar") foreach (var w in _wearers) { var c = w.Npc.GetNodeOrNull<Node3D>("Collar"); foreach (var ch in w.Npc.GetChildren()) GD.Print($"  child {ch.Name} {ch.GetType().Name} {(ch is Node3D n3 ? n3.Position.ToString() + " vis " + n3.Visible : "")}");
             GD.Print($"collar test: npc {w.Npc.GlobalPosition} scale {w.Npc.Scale} collar {(c == null ? "MISSING" : c.GlobalPosition.ToString() + " vis " + c.IsVisibleInTree() + " kids " + c.GetChildCount())}"); }

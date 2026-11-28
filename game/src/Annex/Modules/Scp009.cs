@@ -28,7 +28,8 @@ public sealed class Scp009 : AnnexModule
     bool _breached, _flooded;
     readonly bool[] _fuses = new bool[2];
     bool UnitsOn => _fuses[0] && _fuses[1];
-    readonly List<(MeshInstance3D mesh, Vector3 at, float r)> _patches = new();
+    sealed class Patch { public Node3D Node = null!; public Node3D Shards = null!; public Vector3 At; public float R, Age, Melt; }
+    readonly List<Patch> _patches = new();
     float _spreadTimer;
     float _frost;            // 0..100 exposure
     bool _warned;
@@ -62,8 +63,9 @@ public sealed class Scp009 : AnnexModule
         _fuses[0] = _fuses[1] = true;
 
         // chamber
-        Kit.Light(new Vector3(0, H - 0.15f, 8), new Color(0.75f, 0.85f, 1f), 1.0f, 12);
-        Kit.Light(new Vector3(3, H - 0.15f, 14), new Color(0.75f, 0.85f, 1f), 0.9f, 10);
+        Kit.Light(new Vector3(0, H - 0.15f, 8), new Color(0.75f, 0.85f, 1f), 1.7f, 14);
+        Kit.Light(new Vector3(3, H - 0.15f, 14), new Color(0.75f, 0.85f, 1f), 1.4f, 12);
+        Kit.Light(new Vector3(-4, H - 0.15f, 12), new Color(0.75f, 0.85f, 1f), 1.2f, 10);
         Kit.Sign("NO LIQUIDS BEYOND THIS POINT", new Vector3(3.5f, 2.9f, 0.15f), 0, 0.0024f, new Color(1, 0.35f, 0.3f));
         _panel = Kit.Sign("", new Vector3(-2.5f, 1.8f, 6.62f), 0, 0.0024f, new Color(0.5f, 0.9f, 1f));
         Kit.Box(new Vector3(-2.5f, 1.4f, 6.8f), new Vector3(1.6f, 1.4f, 0.3f), AnnexKit.Mat("metal_darker.jpg"));
@@ -130,9 +132,18 @@ public sealed class Scp009 : AnnexModule
 
     void AddPatch(Vector3 at, float r)
     {
-        var m = new MeshInstance3D { Mesh = AnnexMesh.Blob(r, 0.35f, _patches.Count + 900, 16, 2f, 0.06f), MaterialOverride = _ice, Position = at + new Vector3(0, 0.02f, 0) };
-        Root.AddChild(m);
-        _patches.Add((m, at, r));
+        // a glassy red puddle, a faint frosted halo around it, and a few shards that grow out of it
+        int seed = _patches.Count * 7 + 900;
+        var n = new Node3D { Position = at + new Vector3(0, 0.006f, 0), Scale = new Vector3(0.05f, 1, 0.05f), Rotation = new Vector3(0, Rnd(0, Mathf.Tau), 0) };
+        Root.AddChild(n);
+        n.AddChild(new MeshInstance3D { Mesh = AnnexMeshX.Puddle(r, seed), MaterialOverride = AnnexMeshX.RedIce(true) });
+        var halo = new MeshInstance3D { Mesh = AnnexMeshX.Puddle(r * 1.25f, seed + 1, 24, 0.004f), Position = new Vector3(0, -0.003f, 0),
+            MaterialOverride = AnnexMesh.Solid(new Color(0.45f, 0.05f, 0.08f, 0.35f), 0.15f) };
+        n.AddChild(halo);
+        var shards = AnnexMeshX.IceCluster(seed + 2, Rand(2, 6), r * 0.45f, AnnexMeshX.RedIce());
+        shards.Scale = Vector3.One * 0.01f;
+        n.AddChild(shards);
+        _patches.Add(new Patch { Node = n, Shards = shards, At = at, R = r });
     }
 
     public override void Tick(float ft)
@@ -158,19 +169,32 @@ public sealed class Scp009 : AnnexModule
             {
                 _spreadTimer = 0;
                 var src = _patches[Rng.Next(_patches.Count)];
-                float a = Rnd(0, Mathf.Tau), d = src.r + Rnd(0.5f, 1.2f);
-                var at = src.at + new Vector3(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d);
+                float a = Rnd(0, Mathf.Tau), d = src.R + Rnd(0.4f, 1.0f);
+                var at = src.At + new Vector3(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d);
                 if (Mathf.Abs(at.X) < Width / 2 - 0.6f && at.Z > 1f && at.Z < Depth - 1.5f && !(at.X < -3.5f && at.Z < 6.5f))
                     AddPatch(at, Rnd(0.45f, 0.9f));
             }
         }
         else if (UnitsOn && _patches.Count > 0 && Rand(1, 140) == 1)
         {
-            var p = _patches[^1];
-            p.mesh.QueueFree();
-            _patches.RemoveAt(_patches.Count - 1);
+            _patches[^1].Melt = Mathf.Max(_patches[^1].Melt, 0.001f);
         }
 
+        for (int i = _patches.Count - 1; i >= 0; i--)
+        {
+            var pt = _patches[i];
+            pt.Age += ft;
+            float grow = Mathf.Clamp(pt.Age / (70 * 4f), 0, 1);
+            float g = 1 - (1 - grow) * (1 - grow);               // ease out
+            if (pt.Melt > 0)
+            {
+                pt.Melt += ft / (70 * 3f);
+                g *= Mathf.Max(0, 1 - pt.Melt);
+                if (pt.Melt >= 1) { pt.Node.QueueFree(); _patches.RemoveAt(i); continue; }
+            }
+            pt.Node.Scale = new Vector3(Mathf.Max(0.05f, g), 1, Mathf.Max(0.05f, g));
+            pt.Shards.Scale = Vector3.One * Mathf.Max(0.01f, Mathf.Clamp((pt.Age - 70 * 2f) / (70 * 3f), 0, 1)) * (pt.Melt > 0 ? g : 1);
+        }
         for (int i = 0; i < 3; i++) if (i == 0 || _fuses[i - 1]) _fans[i].RotateZ(0.25f * ft);
         if (_flooded && _valve.RotationDegrees.X < 720) _valve.RotateX(0.08f * ft);
 
@@ -179,8 +203,8 @@ public sealed class Scp009 : AnnexModule
 
         // touching red ice
         if (Player.KillTimer >= 0 && PlayerInside && pl.Y < 0.6f)
-            foreach (var (_, at, r) in _patches)
-                if (new Vector2(at.X - pl.X, at.Z - pl.Z).Length() < r + 0.15f) { Expose(8); break; }
+            foreach (var pt in _patches)
+                if (pt.Melt <= 0 && pt.Age > 70 && new Vector2(pt.At.X - pl.X, pt.At.Z - pl.Z).Length() < pt.R * 0.9f + 0.15f) { Expose(8); break; }
         if (_frost > 0)
         {
             float rate = 100f / (70 * 180);

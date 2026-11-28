@@ -185,6 +185,7 @@ public sealed class Scp002 : AnnexModule
     static readonly Vector3 Apt = new(0, -45, 6);   // local origin of the apartment set
     Node3D _aptRoot = null!;
     OmniLight3D _aptLamp = null!;
+    OmniLight3D? _tvGlow;
     Node3D? _newPiece;
 
     void BuildApartment()
@@ -192,28 +193,53 @@ public sealed class Scp002 : AnnexModule
         _aptRoot = new Node3D { Name = "Apartment", Position = Apt };
         Root.AddChild(_aptRoot);
         var k = new AnnexKit(_aptRoot);
-        var hair = AnnexMesh.Tex("hair.png", 3f, 1f);
-        var skinWall = AnnexMesh.Tex("skin.png", 2f, 0.7f, 0, new Color(0.75f, 0.6f, 0.55f));
-        var fleshCeil = AnnexMesh.Tex("flesh.png", 2f, 0.4f, 0, new Color(0.6f, 0.45f, 0.45f));
-        k.Room(-3.5f, 0, 3.5f, 11, 0, 2.7f, hair, skinWall, fleshCeil);
+        // hair carpet, stitched-skin wallpaper (tiled to the wall height so its seams line up), a
+        // flesh ceiling, bone skirting and cornice
+        const float AH = 2.7f;
+        var hair = AnnexMesh.Tex("hair.png", 1f, 1f, 0, new Color(0.85f, 0.75f, 0.65f));
+        var skinWall = AnnexMesh.Tex("skinwall.png", 1f, 0.65f);
+        var fleshCeil = AnnexMesh.Tex("flesh.png", 1f, 0.45f, 0, new Color(0.55f, 0.42f, 0.42f));
+        k.Room(-3.5f, 0, 3.5f, 11, 0, AH, hair, skinWall, fleshCeil, wallTile: AH * 0.5f, floorTile: 1.5f);
+        var boneTrim = AnnexMesh.Tex("bone.png", 3f, 0.6f);
+        foreach (var (c, sz) in new[] {
+            (new Vector3(0, 0.07f, 0.03f), new Vector3(7f, 0.14f, 0.06f)), (new Vector3(0, 0.07f, 10.97f), new Vector3(7f, 0.14f, 0.06f)),
+            (new Vector3(-3.47f, 0.07f, 5.5f), new Vector3(0.06f, 0.14f, 11f)), (new Vector3(3.47f, 0.07f, 5.5f), new Vector3(0.06f, 0.14f, 11f)),
+            (new Vector3(0, AH - 0.05f, 0.04f), new Vector3(7f, 0.1f, 0.08f)), (new Vector3(0, AH - 0.05f, 10.96f), new Vector3(7f, 0.1f, 0.08f)),
+            (new Vector3(-3.46f, AH - 0.05f, 5.5f), new Vector3(0.08f, 0.1f, 11f)), (new Vector3(3.46f, AH - 0.05f, 5.5f), new Vector3(0.08f, 0.1f, 11f)) })
+            k.Box(c, sz, boneTrim, 2f, collide: false);
         void Put(string model, Vector3 at, float yaw, float scale = 1)
         {
             var m = AnnexModels.Make(model)!;
             m.Position = at; m.RotationDegrees = new Vector3(0, yaw, 0); m.Scale = Vector3.One * scale;
             _aptRoot.AddChild(m);
         }
-        Put("sofa002", new Vector3(-2.4f, 0, 5.5f), 90);
-        Put("table002", new Vector3(-1.1f, 0, 5.5f), 90);
-        Put("lamp002", new Vector3(-2.8f, 0, 3.2f), 0);
-        Put("shelf002", new Vector3(3.2f, 0, 3.0f), -90);
-        Put("armchair002", new Vector3(2.2f, 0, 7.2f), 210);
-        Put("tv002", new Vector3(-0.3f, 0, 9.9f), 180);
-        _aptLamp = new OmniLight3D { Position = new Vector3(-2.8f, 1.5f, 3.2f), LightColor = new Color(1f, 0.75f, 0.5f), LightEnergy = 2.2f, OmniRange = 9 };
+        // (models face -z; yaw -90 turns them to face +x, 90 to face -x)
+        Put("rug002", new Vector3(-0.6f, 0, 6.2f), 0);
+        Put("sofa002", new Vector3(-2.85f, 0, 6.0f), -90);
+        Put("table002", new Vector3(-1.6f, 0, 6.0f), -90);
+        Put("lamp002", new Vector3(-2.95f, 0, 3.6f), 0);
+        Put("lamp002", new Vector3(3.0f, 0, 8.9f), 0);
+        Put("shelf002", new Vector3(3.25f, 0, 3.2f), 90);
+        Put("armchair002", new Vector3(2.1f, 0, 7.0f), 143);
+        Put("tv002", new Vector3(-0.4f, 0, 10.45f), 0, 1.1f);
+        Put("frame002", new Vector3(-3.44f, 1.65f, 8.6f), -90);
+        Put("frame002", new Vector3(3.44f, 1.65f, 5.6f), 90, 0.8f);
+        _tvGlow = _aptRoot.FindChild("Glow", true, false) as OmniLight3D;
+        _aptLamp = new OmniLight3D { Position = new Vector3(-2.95f, 1.5f, 3.6f), LightColor = new Color(1f, 0.72f, 0.45f), LightEnergy = 2.0f, OmniRange = 8, ShadowEnabled = true };
         _aptRoot.AddChild(_aptLamp);
-        _aptRoot.AddChild(new OmniLight3D { Position = new Vector3(-0.3f, 0.6f, 9.0f), LightColor = new Color(0.7f, 0.75f, 0.85f), LightEnergy = 0.8f, OmniRange = 4 });
-        // a shape in the armchair, breathing
-        var sitter = AnnexMesh.Inst(AnnexMesh.Blob(0.35f, 0.15f, 207, 20), AnnexMesh.Tex("skin.png", 1f, 0.6f, 0, new Color(0.5f, 0.4f, 0.38f)), _aptRoot, new Vector3(2.2f, 0.85f, 7.35f), null, new Vector3(0.9f, 1.5f, 0.8f));
-        sitter.Name = "Sitter";
+        _aptRoot.AddChild(new OmniLight3D { Position = new Vector3(3.0f, 1.5f, 8.9f), LightColor = new Color(1f, 0.72f, 0.45f), LightEnergy = 1.2f, OmniRange = 6 });
+        // someone in the armchair, slumped, watching the static: skin over a frame that isn't quite right
+        var sk = AnnexMesh.Tex("skin.png", 1f, 0.6f, 0, new Color(0.5f, 0.4f, 0.37f));
+        var sitter = new Node3D { Name = "Sitter", Position = new Vector3(2.08f, 0.55f, 7.08f), RotationDegrees = new Vector3(0, 143, 0) };
+        _aptRoot.AddChild(sitter);
+        AnnexMesh.Inst(AnnexMesh.Blob(0.22f, 0.12f, 207, 24), sk, sitter, new Vector3(0, 0.33f, 0.08f), new Vector3(-12, 0, 0), new Vector3(1.25f, 1.6f, 0.85f)); // torso
+        AnnexMesh.Inst(AnnexMesh.Blob(0.1f, 0.08f, 208, 18), sk, sitter, new Vector3(0.03f, 0.78f, 0.0f), new Vector3(25, 0, 12), new Vector3(0.95f, 1.15f, 1.05f)); // head, lolling
+        foreach (float x in new[] { -0.2f, 0.2f })
+        {
+            AnnexMesh.Inst(AnnexMesh.Blob(0.07f, 0.1f, 209, 12), sk, sitter, new Vector3(x, 0.58f, 0.06f)); // shoulders
+            AnnexMesh.Inst(AnnexMesh.Tube(new System.Collections.Generic.List<Vector3> { new(x, 0.56f, 0.06f), new(x * 1.35f, 0.3f, -0.02f), new(x * 1.25f, 0.16f, -0.25f) }, t => 0.045f - t * 0.015f, 8), sk, sitter); // arms on the armrests
+            AnnexMesh.Inst(AnnexMesh.Tube(new System.Collections.Generic.List<Vector3> { new(x * 0.5f, 0.05f, -0.05f), new(x * 0.55f, 0.0f, -0.38f), new(x * 0.6f, -0.45f, -0.45f) }, t => 0.06f - t * 0.02f, 8), sk, sitter); // legs
+        }
         _aptRoot.Visible = false;
     }
 
@@ -246,8 +272,9 @@ public sealed class Scp002 : AnnexModule
         int line = (int)(walk / StepT);
         if (line != _vision && line < Lines.Length) { _vision = line; A.Ui.Caption(Lines[line], 3.4f); }
         A.Ui.Tint(new Color(0.25f, 0.06f, 0.03f, 0.3f));
-        if (_aptRoot.GetNodeOrNull<Node3D>("Sitter") is { } sit) sit.Scale = new Vector3(0.9f, 1.5f + Mathf.Sin(_visionT * 0.05f) * 0.04f, 0.8f);
-        _aptLamp.LightEnergy = 1.2f + Mathf.Sin(_visionT * 0.3f) * 0.2f;
+        if (_aptRoot.GetNodeOrNull<Node3D>("Sitter") is { } sit) sit.Scale = new Vector3(1f + Mathf.Sin(_visionT * 0.05f) * 0.025f, 1f, 1f + Mathf.Sin(_visionT * 0.05f) * 0.03f);
+        _aptLamp.LightEnergy = 1.8f + Mathf.Sin(_visionT * 0.3f) * 0.2f;
+        if (_tvGlow != null) _tvGlow.LightEnergy = 0.6f + (float)Rng.NextDouble() * 0.5f;
         float aptZ = (PlayerLocal - Apt).Z;
         if (walk < StepT * (Lines.Length - 1))
         {
@@ -298,6 +325,17 @@ public sealed class Scp002 : AnnexModule
         "There's an empty space by the wall, just your size.",
         "You sit down. It's comfortable.",
     };
+
+    public override void Test(string arg)
+    {
+        // "apt" or "apt:x,z,yaw": stand in the apartment (for looking at it), no vision
+        if (!arg.StartsWith("apt")) return;
+        _aptRoot.Visible = true;
+        float x = 0.6f, z = 0.8f, yaw = 0;
+        if (arg.Length > 4) { var p = arg[4..].Split(','); x = float.Parse(p[0], System.Globalization.CultureInfo.InvariantCulture); z = float.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture); yaw = float.Parse(p[2], System.Globalization.CultureInfo.InvariantCulture); }
+        Player.Teleport(W(Apt + new Vector3(x, 0.05f, z)), Root.GlobalRotation.Y + Mathf.Pi + Mathf.DegToRad(yaw));
+        _pull = -100000;
+    }
 
     public override string Describe() => $"pull {_pull:0}";
 }

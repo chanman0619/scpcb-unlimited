@@ -279,6 +279,8 @@ public partial class Annex : Node3D
                 Interaction.EventHand = c.Node;
                 if (click && !Inventory.InvOpen) c.Act();
             }
+            else if (click && !Inventory.InvOpen && Inventory.SelectedItem is { } held)
+                foreach (var m in Modules) if (m.HeldClick(held)) break;
         }
         foreach (var m in Modules)
         {
