@@ -339,10 +339,16 @@ public partial class Inventory : Node
     };
 
     /// <summary>Runs once when an item is double-clicked; items whose use isn't ported yet say so.</summary>
+    /// <summary>SCP annex item uses (src/Annex): return true when the item was handled.</summary>
+    public static System.Func<Inventory, ItemNode, bool>? ExtraUse;
+    /// <summary>SCP-500 was swallowed (annex conditions it cures).</summary>
+    public static System.Action? On500;
+
     public void OnUsed()
     {
         if (SelectedItem == null) return;
         if (SelectedItem.Data.InvSlots > 0) { var c = SelectedItem; OpenContainer(c); return; }
+        if (ExtraUse?.Invoke(this, SelectedItem) == true) return;
         if (Usable.Contains(SelectedItem.Data.TempName)) return;
         Messages.Show($"(Using \"{SelectedItem.Data.Name}\" isn't ported yet.)", 70 * 4);
         SelectedItem = null;
@@ -700,6 +706,7 @@ public partial class Inventory : Node
             case "scp500":
                 if (CanUseItem(false, false, true))
                 {
+                    On500?.Invoke();
                     ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A500);
                     Messages.Show(p.Infect > 0 ? "You swallowed the pill. Your nausea is fading." : "You swallowed the pill.", 70 * 7);
                     p.Infect = 0;
@@ -766,6 +773,7 @@ public partial class Inventory : Node
         return SelectedItem.Data.TempName switch
         {
             "key1" => 1, "key2" => 2, "key3" => 3, "key4" => 4, "key5" => 5, "key6" => 6,
+            "scp005" => 6, // SCP-005 opens any keycard lock (annex)
             _ => -1,
         };
     }

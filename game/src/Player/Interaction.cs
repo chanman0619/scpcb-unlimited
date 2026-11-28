@@ -119,6 +119,17 @@ public partial class Interaction : Node
         if (ClosestDoor == null) return;
 
         var door = ClosestDoor;
+        if (door.Data.Code != "" && Inventory?.SelectedItem?.Data.TempName == "scp005")
+        {
+            // SCP-005 on a keypad lock: the key finds a hidden keyhole half the time
+            Inventory.SelectedItem = null;
+            if (door.Locked) { Messages.Show("The key slides in, but the lock is sealed tight.", 70 * 5); return; }
+            if (System.Random.Shared.Next(2) == 0) { Messages.Show("The key won't turn.", 70 * 5); return; }
+            Messages.Show("The key fits a keyhole you hadn't noticed. The lock clicks open.", 70 * 6);
+            PressedDoor = door;
+            door.Open = !door.Open;
+            return;
+        }
         if (door.Data.Code != "")
         {
             if (door.Buttons[ClosestButtonIndex] is { } b) OpenKeypad?.Invoke(door, b);

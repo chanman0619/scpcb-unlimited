@@ -160,6 +160,13 @@ public static class ItemTemplates
         T(@"Document SCP-427", @"paper", @"GFX\items\paper.x", @"GFX\items\INVpaper.jpg", @"GFX\items\doc427.jpg", 0.003f).Snd(0);
     }
 
+    /// <summary>Adds a template after CB's table (SCP annex items); returns the existing one if already added.</summary>
+    public static ItemTemplate Register(string name, string tempName, string obj, string inv, string img, float scale, string tex = "")
+    {
+        var old = All.Find(t => t.Name == name && t.TempName == tempName);
+        return old ?? T(name, tempName, obj, inv, img, scale, tex);
+    }
+
     static ItemTemplate T(string name, string tempName, string obj, string inv, string img, float scale,
                           string tex = "", string inv2 = "", int anim = 0, int texFlags = 9)
     {

@@ -59,6 +59,7 @@ public partial class GameRoot : Node3D
             else if (a.StartsWith("--give=")) _give = a[7..].Split(',', System.StringSplitOptions.RemoveEmptyEntries);
             else if (a == "--items") _testItems = true;
             else if (a == "--no173") _no173 = true;
+            else if (a == "--annex" || a.StartsWith("--annex=")) { _annex = a.Length > 8 ? a[8..] : ""; if (!OS.GetCmdlineUserArgs().Contains("--annex-scps")) { _no173 = true; _no106 = true; } }
             else if (a == "--no106") _no106 = true;
             else if (a == "--106now") _106now = true;
             else if (a == "--waypoints") _waypointTest = true;
@@ -156,6 +157,14 @@ public partial class GameRoot : Node3D
         }
         _player.Teleport(spawnPos, spawnYaw);
         _facility.PlayerRoom = room;
+        if (_annex != null)
+        {
+            var annex = ScpcbD.Annex.Annex.Build(_facility, _player, _inventory, _interaction, this);
+            var (apos, ayaw) = annex.SpawnPoint(_annex == "" ? null : _annex);
+            _player.Teleport(apos, ayaw);
+            _facility.PlayerRoom = null;
+            spawnPos = apos;
+        }
         if (_testItems) SpawnTestItems(spawnPos, node.Rotation.Y);
 
         // Curr173 = CreateNPC(NPCtype173, 0, -30.0, 0): starts under the map and roams in.
@@ -203,6 +212,7 @@ public partial class GameRoot : Node3D
     }
 
     string _hudBase = "";
+    static string AnnexHudLine() => ScpcbD.Annex.Annex.Current is { } ax ? "\nannex: " + ax.Describe() : "";
     Interaction _interaction = null!;
     public ScpcbD.World.Npcs.Npc173? Scp173;
     public ScpcbD.World.Npcs.Npc106? Scp106;
@@ -249,6 +259,8 @@ public partial class GameRoot : Node3D
     }
     ScpcbD.Game.Events.EventSystem _events = null!;
     bool _no173, _173near;
+    /// <summary>--annex[=NNN]: start in the SCP annex test wing (at SCP-NNN's door).</summary>
+    string? _annex;
     int _blinkAt = -1;
     bool _log173, _teslaTest;
     string? _wear;
@@ -542,7 +554,7 @@ public partial class GameRoot : Node3D
         var p = _player.GlobalPosition / Units.BlitzToMeters;
         int gx = Mathf.RoundToInt(p.X / 8f), gy = Mathf.RoundToInt(-p.Z / 8f);
         var here = _facility.PlayerRoom;
-        _hud.Text = _hudBase + $"\nroom: {here?.Template.Name ?? "-"} ({gx},{gy})   106: {(Scp106 != null ? (Scp106.State > 0 ? $"under map, {Scp106.State / 70:0}s" : (Scp106.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters).ToString("0.0")) : "-")}   173: {(Scp173 != null ? (Scp173.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters).ToString("0.0") : "-")}   button: {(_interaction.ClosestDoor != null ? "Door" + _interaction.ClosestDoor.Data.Index : "-")}   item: {_inventory.ClosestItem?.Data.Name ?? "-"}   {_atmo.Describe()}   {Engine.GetFramesPerSecond()} fps";
+        _hud.Text = _hudBase + $"\nroom: {here?.Template.Name ?? "-"} ({gx},{gy})   106: {(Scp106 != null ? (Scp106.State > 0 ? $"under map, {Scp106.State / 70:0}s" : (Scp106.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters).ToString("0.0")) : "-")}   173: {(Scp173 != null ? (Scp173.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters).ToString("0.0") : "-")}   button: {(_interaction.ClosestDoor != null ? "Door" + _interaction.ClosestDoor.Data.Index : "-")}   item: {_inventory.ClosestItem?.Data.Name ?? "-"}   {_atmo.Describe()}   {Engine.GetFramesPerSecond()} fps{AnnexHudLine()}";
 
         _frames++;
         _atmo.FogFar = _player.WearingNightVision > 0 ? 30f : 6f; // CameraFogFar = 30 with goggles on

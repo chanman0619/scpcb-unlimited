@@ -49,6 +49,8 @@ public partial class PlayerController : CharacterBody3D
     public float SuperManTimer;
     public bool IsZombie;
     public float ForceMove;
+    /// <summary>Walking speed multiplier (SCP annex effects set it each tick).</summary>
+    public float SpeedMult = 1f;
     /// <summary>Body yaw in Blitz degrees (EntityYaw(Collider)).</summary>
     public float YawDeg { get => Mathf.RadToDeg(_yaw); set => _yaw = Mathf.DegToRad(value); }
     public float PitchDeg { get => -Mathf.RadToDeg(_pitch); set => _pitch = Mathf.Clamp(Mathf.DegToRad(-value), -1.5f, 1.5f); }
@@ -288,7 +290,7 @@ public partial class PlayerController : CharacterBody3D
         float crouchTarget = Crouch ? 1f : 0f;
         CrouchState = Mathf.Abs(CrouchState - crouchTarget) < 0.001f ? crouchTarget : Units.CurveValue(crouchTarget, CrouchState, 10f);
 
-        float sprint = 1f, speed = 0.018f;
+        float sprint = 1f, speed = 0.018f * SpeedMult;
         if (SuperMan)
         {
             speed *= 3;

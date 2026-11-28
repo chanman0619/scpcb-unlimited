@@ -59,6 +59,24 @@ the child process's output, so runs look like they hang.
 The game finds the original data via `--data=<dir>`, the `SCPCB_DATA` env var, or a
 `SCP - Containment Breach v1.3.11` folder next to the project/executable.
 
+## SCP annex (new SCPs, test wing)
+
+New SCPs from `docs/scp-registry.md` are built in a separate test wing first (map integration comes
+later). Start it with `--annex` (implies `--no173 --no106`; add `--annex-scps` to keep them), or
+`--annex=NNN` to start at SCP-NNN's door, or `--annex=NNN@x,z,yaw` for a spot inside a module
+(module-local metres, yaw 0 = facing into the module).
+
+- Code: `game/src/Annex/`. `AnnexKit` builds rooms from CB textures and props (walls with door and
+  window holes, glass, lights, signs); `AnnexModule` is one SCP's module (local frame: entrance door
+  at the origin, interior toward +z); `Annex` lays out the corridor and modules and runs clickable
+  spots; `AnnexUi` has the dialog box (number keys), the text document reader, tints and fades;
+  `AnnexItems` adds item templates after CB's table (documents use tempname `adoc`).
+- Modules so far: 002, 003, 004, 005, 006, 007, 009, 010 (008 is a CB SCP: its agreed changes go into
+  the CB event, not the annex).
+- Test hooks: `--annexlog` (state every ~second), `--annex-ft=<n>` (speed up module time),
+  `--annex-test=NNN:arg` (scripted actions, e.g. `004:key7`, `003:fix`, `009:touch`, `010:follow`),
+  `--annex-doorsize` (prints CB's door frame bounds).
+
 ## What is ported
 
 - Map: CreateMap, FillRoom (doors, locks, codes, buttons, items, every random draw), the

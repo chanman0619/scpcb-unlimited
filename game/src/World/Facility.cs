@@ -28,8 +28,12 @@ public partial class Facility : Node3D
     /// <summary>UpdateRooms: keep the current room while the player is within 4 units of its
     /// centre (or far above/below it), else try its neighbours, else any room within 4 units at
     /// a similar height.</summary>
+    /// <summary>Set while the SCP annex exists: true when a Godot-space point is inside it (no CB room).</summary>
+    public static System.Func<Vector3, bool>? InAnnex;
+
     public void UpdatePlayerRoom(Vector3 godotPos)
     {
+        if (InAnnex?.Invoke(godotPos) == true) { PlayerRoom = null; return; }
         var p = new Vector3(godotPos.X, godotPos.Y, -godotPos.Z) / Units.BlitzToMeters;
         bool found = false;
         if (PlayerRoom != null)
