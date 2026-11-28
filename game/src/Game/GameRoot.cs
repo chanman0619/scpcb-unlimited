@@ -35,6 +35,18 @@ public partial class GameRoot : Node3D
             menuLayer.AddChild(new MainMenu { Name = "MainMenu" });
             return;
         }
+        // From the menu (no test arguments): CB's loading screen first, the world built behind it
+        var lsArg = OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--loadscreen="));
+        if (lsArg != null) GameSettings.Launch = true;
+        if (GameSettings.Launch && (OS.GetCmdlineUserArgs().Length == 0 || lsArg != null) && !_built)
+        {
+            _loading = true;
+            var lay = new CanvasLayer { Layer = 100 };
+            AddChild(lay);
+            lay.AddChild(_loadScreen = new LoadingScreen { Name = "Loading" });
+            CallDeferred(nameof(LoadInStages));
+            return;
+        }
         string seed = "", spawn = "start";
         foreach (var a in OS.GetCmdlineUserArgs())
         {
@@ -242,12 +254,44 @@ public partial class GameRoot : Node3D
     string? _wear;
     /// <summary>Seed of the running game, reused when restarting after death.</summary>
     public static string? LastSeed;
+    bool _loading, _built;
+    LoadingScreen? _loadScreen;
+
+    /// <summary>DrawLoading's sequence: 0 %, a few steps while the map is made, 100 %, then the game
+    /// waits for any key with everything paused.</summary>
+    async void LoadInStages()
+    {
+        var tree = GetTree();
+        async System.Threading.Tasks.Task Frames(int n) { for (int i = 0; i < n; i++) await ToSignal(tree, SceneTree.SignalName.ProcessFrame); }
+        await Frames(3);
+        _loadScreen!.Percent = 20; await Frames(2);
+        _loadScreen.Percent = 40; await Frames(2);
+        _built = true;
+        _Ready(); // generate the facility and everything in it
+        _loadScreen.Percent = 80; await Frames(2);
+        _loadScreen.Percent = 100;
+        tree.Paused = true;
+        Input.MouseMode = Input.MouseModeEnum.Visible;
+        if (OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--loadscreen=")) is { } shot)
+        {
+            await Frames(5);
+            GetViewport().GetTexture().GetImage().SavePng(shot[13..]);
+            GetTree().Quit();
+            return;
+        }
+        while (!_loadScreen.Done) await Frames(1);
+        tree.Paused = false;
+        Input.MouseMode = Input.MouseModeEnum.Captured;
+        _loadScreen.GetParent().QueueFree();
+        _loadScreen = null;
+        _loading = false;
+    }
     CbDecal? _testDecal;
     bool _intro;
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (_inMenu) return;
+        if (_inMenu || _loading) return;
         if (e is InputEventKey { Pressed: true, Keycode: Key.Escape, Echo: false } && _pause != null && _screens?.Open != true && _player.KillTimer >= 0 && !_inventory.InvOpen && Scp294Ui.Instance?.Open != true)
         {
             _pause.Toggle();
@@ -492,6 +536,7 @@ public partial class GameRoot : Node3D
             }
             return;
         }
+        if (_loading) return;
         if (!GetTree().Paused) _playTime += delta;
         UpdatePermadeath();
         var p = _player.GlobalPosition / Units.BlitzToMeters;
