@@ -17,7 +17,7 @@ public partial class EventSystem
         if (rn is "pocketdimension" or "gatea" or "dimension1499" or "173") return false;
         if (rn == "exit1" && PB.Y + 0.3f > 1040 * RS) return false;
         if (rn == "room860" && Find("room860")?.State == 1) return false;
-        if (!canSpawnIn049Chamber && rn == "room049" && PB.Y + 0.3f <= -2848 * RS) return false;
+        if (!canSpawnIn049Chamber && ScpcbD.Core.Difficulty.Aggressive == 0 && rn == "room049" && PB.Y + 0.3f <= -2848 * RS) return false;
         return true;
     }
 

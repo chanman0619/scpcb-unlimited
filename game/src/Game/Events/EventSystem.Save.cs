@@ -10,6 +10,9 @@ public partial class EventSystem
     /// instead of stopping the game.</summary>
     public bool Loaded;
 
+    /// <summary>GiveAchievement inside a condition (true, so the condition reads like CB's nesting).</summary>
+    static bool Award(int id) { ScpcbD.Core.Achievements.Give(id); return true; }
+
     public List<SaveData.EventSave> ExportEvents() =>
         _events.Select(e => new SaveData.EventSave { Name = e.Name, Room = e.Room.Index, State = e.State, State2 = e.State2, State3 = e.State3, Str = e.Str }).ToList();
 

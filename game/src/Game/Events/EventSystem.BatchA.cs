@@ -77,7 +77,7 @@ public partial class EventSystem
         p.Pose(-90, YawTo(b, PB));
         if (e.State == 0)
         {
-            if (b.DistanceTo(PB) < 3.0f && InView(p.Holder.GlobalPosition)) e.State = 1;
+            if (b.DistanceTo(PB) < 3.0f && InView(p.Holder.GlobalPosition)) { e.State = 1; ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A1048); }
         }
         else if (e.State == 1) { p.Animate2(1, 205, 0.5f, false); if (p.Frame >= 205) e.State = 2; }
         else if (e.State == 2)

@@ -59,12 +59,12 @@ public partial class Npc008 : NpcBasic
                     {
                         Animate(323, 344, 0.2f);
                         CurrSpeed = 0;
-                        if (PathTimer < 70 * 5) PathTimer += Rnd(1, 2);
+                        if (PathTimer < 70 * 5) PathTimer += Rnd(1, 2 + 2 * ScpcbD.Core.Difficulty.Aggressive);
                         else { PathStatus = FindPath(PB); PathTimer = 0; }
                     }
                     if (B.DistanceTo(PB) > HideDistance)
                     {
-                        if (State3 < 70 * 15) State3 += 1;
+                        if (State3 < 70 * (15 + 10 * ScpcbD.Core.Difficulty.Aggressive)) State3 += 1;
                         else { State3 = 70 * 6 * 60; State = 4; }
                     }
                 }
@@ -81,7 +81,7 @@ public partial class Npc008 : NpcBasic
                     {
                         Sfx.Play2D(this, $"SFX\\Character\\D9341\\Damage{Rand(6, 9)}.ogg");
                         Player.Injuries += Rnd(0.4f, 1.0f);
-                        Player.Infect += 1;
+                        Player.Infect += 1 + ScpcbD.Core.Difficulty.Aggressive;
                         Player.DeathMsg = "Subject D-9341. Cause of death: multiple lacerations and severe blunt force trauma caused by [DATA EXPUNGED], who was infected with SCP-008. Said subject was located by Nine-Tailed Fox and terminated.";
                     }
                 }
@@ -96,7 +96,7 @@ public partial class Npc008 : NpcBasic
                 _breath?.Stop();
                 DropSpeed = 0;
                 PlaceAt(new Vector3(0, 500, 0));
-                if (PlayerReachable() && Rand(1, 50) == 1)
+                if (PlayerReachable() && Rand(1, 50 - 20 * ScpcbD.Core.Difficulty.Aggressive) == 1)
                 {
                     var me = B; var pl = PB;
                     foreach (var w in Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).All)

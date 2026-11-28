@@ -33,6 +33,9 @@ public partial class EndingScreen : Control
         if (!GetTree().Paused) WorldState.LightFlash = Mathf.Max(WorldState.LightFlash - 1f / 70f, 0); // main loop decay
         if (WorldState.SelectedEnding == "" || Player.KillTimer >= -360) { QueueRedraw(); return; }
         float before = WorldState.EndingTimer;
+        // DrawEnding: recontaining SCP-055, never using the console, and Keter
+        ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A055); ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.Console);
+        if (ScpcbD.Core.Difficulty.Level == 2) ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.Keter);
         if (WorldState.EndingTimer == 0) WorldState.EndingTimer = -0.1f;
         WorldState.EndingTimer -= 1;
         float t = WorldState.EndingTimer;

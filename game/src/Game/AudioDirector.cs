@@ -55,7 +55,7 @@ public partial class AudioDirector : Node3D
 
     public override void _Ready()
     {
-        _music = new AudioStreamPlayer { Name = "Music" };
+        _music = new AudioStreamPlayer { Name = "Music", Bus = "Music" };
         AddChild(_music);
         _ambientSpot = new Node3D { Name = "AmbientSpot" };
         AddChild(_ambientSpot);

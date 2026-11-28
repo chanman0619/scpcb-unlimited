@@ -108,6 +108,7 @@ public partial class EventSystem
                 Facility.SpawnItem(itt.Name, itt.TempName, pp.X, pp.Y, pp.Z);
                 Sfx.Play2D(this, $"SFX\\SCP\\1162\\Exchange{Rand(0, 4)}.ogg");
                 e.State3 = 0;
+                ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A1162);
                 break;
             }
         }
@@ -121,6 +122,7 @@ public partial class EventSystem
                 if (!IsItemGoodFor1162(itt) || Rand(1, 6) != 1) continue;
                 Facility.SpawnItem(itt.Name, itt.TempName, pp.X, pp.Y, pp.Z);
                 e.State3 = 0;
+                ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A1162);
                 BodyHorror("You feel a sudden overwhelming pain in your chest.");
                 break;
             }
@@ -148,6 +150,7 @@ public partial class EventSystem
                 case 5: Facility.SpawnItem("Old Badge", "badge", pp.X, pp.Y, pp.Z); break;
             }
             e.State3 = 0;
+            ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A1162);
         }
         return false;
     }

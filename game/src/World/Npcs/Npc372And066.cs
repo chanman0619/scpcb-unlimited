@@ -41,6 +41,7 @@ public partial class Npc372 : NpcBasic
         Animate(32, 113, 0.4f);
         if (InView(B + new Vector3(0, ObjYOffset, 0)))
         {
+            ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A372);
             if (Rand(1, 30) == 1 && Visible(ToB(Player.Camera.GlobalPosition), B)) Sfx.Play3D(this, $"SFX\\SCP\\372\\Rustle{Rand(0, 2)}.ogg", 8, 0.3f);
             // dart sideways, out of sight
             float angle = WrapAngle(Player.YawDeg - YawTo(PB, B));
@@ -66,7 +67,6 @@ public partial class Npc372 : NpcBasic
 public partial class Npc066 : NpcBasic
 {
     AudioStreamPlayer3D? _roll;
-    public static float DeafTimer;
 
     public override void _Ready()
     {
@@ -164,8 +164,10 @@ public partial class Npc066 : NpcBasic
         {
             case 1:
                 // Beethoven's Ninth, deafeningly
-                Sfx.Play3D(this, "SFX\\SCP\\066\\Beethoven.ogg", 20);
-                DeafTimer = 70 * 45;
+                // (CB deafens for 45 s, 60 on Keter; here it lasts until SCP-500 or SCP-427 cures it.)
+                // The Ninth itself is heard over the silence it leaves.
+                if (Sfx.Play3D(this, "SFX\\SCP\\066\\Beethoven.ogg", 20) is { } ninth && !Player.Deaf) ninth.Bus = "Music";
+                Player.Deaf = true;
                 Player.CameraShake = 10;
                 break;
             case 2: State3 = Rand(700, 1400); break;

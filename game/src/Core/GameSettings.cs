@@ -19,7 +19,20 @@ public static class GameSettings
     public static string LaunchLoad = "";
     public static int LaunchDifficulty; // 0 Safe, 1 Euclid, 2 Keter
 
-    static GameSettings() => Load();
+    static GameSettings() { SetupBuses(); Load(); }
+
+    /// <summary>Buses: "Out" (the speakers) fed by "Master" (every sound effect, the default bus every
+    /// player uses) and "Music". SCP-066's deafness mutes "Master" only, so music still plays.</summary>
+    static void SetupBuses()
+    {
+        if (AudioServer.GetBusIndex("Out") >= 0) return;
+        AudioServer.SetBusName(0, "Out");
+        AudioServer.AddBus(1); AudioServer.SetBusName(1, "Master"); AudioServer.SetBusSend(1, "Out");
+        AudioServer.AddBus(2); AudioServer.SetBusName(2, "Music"); AudioServer.SetBusSend(2, "Out");
+    }
+
+    /// <summary>DeafPlayer: sound effects silenced (SCP-066's Ninth).</summary>
+    public static void SetDeaf(bool deaf) => AudioServer.SetBusMute(AudioServer.GetBusIndex("Master"), deaf);
 
     public static void Load()
     {
@@ -45,6 +58,6 @@ public static class GameSettings
         Apply();
     }
 
-    /// <summary>Sound volume on the master bus (the music player scales itself by MusicVolume).</summary>
-    public static void Apply() => AudioServer.SetBusVolumeDb(0, Mathf.LinearToDb(Mathf.Max(SoundVolume, 0.0001f)));
+    /// <summary>Sound volume on the effects bus (the music player scales itself by MusicVolume).</summary>
+    public static void Apply() => AudioServer.SetBusVolumeDb(AudioServer.GetBusIndex("Master"), Mathf.LinearToDb(Mathf.Max(SoundVolume, 0.0001f)));
 }

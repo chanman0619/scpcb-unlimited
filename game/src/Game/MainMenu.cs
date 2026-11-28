@@ -34,6 +34,7 @@ public partial class MainMenu : Control
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Stop;
         Input.MouseMode = Input.MouseModeEnum.Visible;
+        GameSettings.SetDeaf(false);
         Texture2D? Img(string p) => TextureCache.LoadImageAny(GamePaths.Resolve(p)) is { } i ? ImageTexture.CreateFromImage(i) : null;
         _back = Img(@"GFX\menu\back.jpg");
         _173 = Img(@"GFX\menu\173back.jpg");

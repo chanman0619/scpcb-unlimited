@@ -124,7 +124,7 @@ public partial class EventSystem
                 if (e.State == 1) e.State = 2;
                 else if (e.State == 2)
                 {
-                    if (PB.DistanceTo(ai) < 3.0f)
+                    if (PB.DistanceTo(ai) < 3.0f && Award(ScpcbD.Core.Achievements.A079))
                     {
                         e.State = 3;
                         e.State2 = 1;

@@ -15,6 +15,8 @@ namespace ScpcbD.Game;
 public partial class KeypadUi : Control
 {
     public PlayerController Player = null!;
+    /// <summary>CB's AccessCode (Maynard's office): entering it is an achievement, as is "7816".</summary>
+    public static string AccessCode = "";
     public Inventory Inv = null!;
 
     DoorNode? _door;
@@ -146,6 +148,8 @@ public partial class KeypadUi : Control
                     case 8:
                         if (_input == _door.Data.Code)
                         {
+                            if (_door.Data.Code == AccessCode) ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.Maynard);
+                            else if (_door.Data.Code == "7816") ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.Harp);
                             Sfx.Play2D(this, "SFX\\Interact\\ScannerUse1.ogg");
                             var d = _door;
                             d.Locked = false;

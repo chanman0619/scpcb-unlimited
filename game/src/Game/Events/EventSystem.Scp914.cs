@@ -50,7 +50,7 @@ public partial class EventSystem
     {
         var r = e.Room;
         if (PlayerRoom != r) { _914Grab = -1; return false; }
-        if (Facility.DoorFor(r.RoomDoors[2]) is { Open: true }) e.State2 = 1;
+        if (Facility.DoorFor(r.RoomDoors[2]) is { Open: true }) { e.State2 = 1; ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A914); }
         if (e.State2 == 1 && Audio != null) Audio.EventMusic = 22;
 
         bool down = Input.IsMouseButtonPressed(MouseButton.Left) && Input.MouseMode == Input.MouseModeEnum.Captured;
@@ -295,13 +295,14 @@ public partial class EventSystem
                 if (destroy) { Destroy914(item, at, 0, 0.07f); break; }
                 if (setting == "1:1") { Swap914(item, "Playing Card", "misc", at); break; }
                 if (setting == "very fine") { bool omni = OmniRoll(); Swap914(item, omni ? "Key Card Omni" : "Mastercard", omni ? "key6" : "misc", at); break; }
-                // fine, Normal difficulty odds
+                // fine: the odds by otherFactors (EASY always upgrades 1, 2 and 4)
+                int of = ScpcbD.Core.Difficulty.Other;
                 switch (d.Template.Name)
                 {
-                    case "Level 1 Key Card": if (Rand(5) == 1) Swap914(item, "Mastercard", "misc", at); else Swap914(item, "Level 2 Key Card", "key2", at); break;
-                    case "Level 2 Key Card": if (Rand(4) == 1) Swap914(item, "Mastercard", "misc", at); else Swap914(item, "Level 3 Key Card", "key3", at); break;
-                    case "Level 3 Key Card": if (Rand(15) == 1) Swap914(item, "Level 4 Key Card", "key4", at); else Swap914(item, "Playing Card", "misc", at); break;
-                    case "Level 4 Key Card": if (Rand(4) == 1) Swap914(item, "Mastercard", "misc", at); else Swap914(item, "Level 5 Key Card", "key5", at); break;
+                    case "Level 1 Key Card": if (of != 0 && Rand(of == 1 ? 5 : 4) == 1) Swap914(item, "Mastercard", "misc", at); else Swap914(item, "Level 2 Key Card", "key2", at); break;
+                    case "Level 2 Key Card": if (of != 0 && Rand(of == 1 ? 4 : 3) == 1) Swap914(item, "Mastercard", "misc", at); else Swap914(item, "Level 3 Key Card", "key3", at); break;
+                    case "Level 3 Key Card": if (Rand(of switch { 0 => 10, 1 => 15, _ => 20 }) == 1) Swap914(item, "Level 4 Key Card", "key4", at); else Swap914(item, "Playing Card", "misc", at); break;
+                    case "Level 4 Key Card": if (of != 0 && Rand(of == 1 ? 4 : 3) == 1) Swap914(item, "Mastercard", "misc", at); else Swap914(item, "Level 5 Key Card", "key5", at); break;
                     case "Level 5 Key Card": { bool omni = OmniRoll(); Swap914(item, omni ? "Key Card Omni" : "Mastercard", omni ? "key6" : "misc", at); break; }
                     default: RemoveWorldItem(item); break;
                 }
@@ -431,6 +432,6 @@ public partial class EventSystem
         }
     }
 
-    /// <summary>The Key Card Omni roll (Normal difficulty, no achievements tracked yet).</summary>
-    bool OmniRoll() => Rand(0, (37 - 1) * 4 - (0 - 1) * 3) == 0;
+    /// <summary>The Key Card Omni roll: Rand(0, (MAXACHIEVEMENTS-1)*(3|4|5) - (achieved-1)*3) = 0.</summary>
+    bool OmniRoll() => Rand(0, (37 - 1) * (3 + ScpcbD.Core.Difficulty.Other) - (ScpcbD.Core.Achievements.Count - 1) * 3) == 0;
 }

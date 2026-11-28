@@ -338,7 +338,7 @@ public partial class EventSystem : Node3D
             }
             else if (e.State == 3) e.State = 2;
         }
-        else if (e.State == 2) e.State = Rand(-1, 1) > 0 ? 0 : 3;
+        else if (e.State == 2) e.State = Rand(-1, 1 + 2 * ScpcbD.Core.Difficulty.Aggressive) > 0 ? 0 : 3;
         return false;
     }
 
@@ -628,7 +628,7 @@ public partial class EventSystem : Node3D
     bool ButtGhost(EventInstance e)
     {
         if (PlayerRoom != e.Room || PB.DistanceTo(Obj(e, 0)) >= 1.8f) return false;
-        if (e.State == 0) { _buttGhost = Sfx.Play3D(RoomAnchor(e), "SFX\\SCP\\Joke\\789J.ogg"); e.State = 1; return false; }
+        if (e.State == 0) { ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A789); _buttGhost = Sfx.Play3D(RoomAnchor(e), "SFX\\SCP\\Joke\\789J.ogg"); e.State = 1; return false; }
         return _buttGhost == null || !IsInstanceValid(_buttGhost) || !_buttGhost.Playing;
     }
 
@@ -827,6 +827,7 @@ public partial class EventSystem : Node3D
             Sfx.Play2D(this, "SFX\\Character\\Guard\\096ServerRoom1.ogg");
             _serverVoiceUntil = Time.GetTicksMsec() + 20000;
             n[0] = SpawnHuman(NpcHuman.Kind.Guard, Obj(e, 7));
+            ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A096);
             e.State = 1;
             return false;
         }
@@ -1000,6 +1001,7 @@ public partial class EventSystem : Node3D
 
     void LeavePd(EventInstance e, RoomInstance to, Vector3 at, float state106)
     {
+        ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.PD);
         e.State = 0; e.State2 = 0;
         Player.BlinkTimer = -10;
         PutPlayer(at.X, 0.4f + 0.3f, at.Z);
@@ -1288,6 +1290,18 @@ public partial class EventSystem : Node3D
                     }
                 }
                 else t.Light.Visible = false;
+                // SCP-106 walking through the gate sets it off and is driven away for 10-13 minutes
+                if (Scp106 is { } s106 && s106.State < -10 && e.State == 0)
+                    for (int i = 0; i <= 2; i++)
+                        if (Dist2D(s106.B, r.Objects[i]) < 300 * RS && Player.KillTimer >= 0)
+                        {
+                            PlayTesla(t, "SFX\\Room\\Tesla\\WindUp.ogg");
+                            t.Light.Visible = false;
+                            e.State = 1;
+                            s106.State = 70 * 60 * Rand(10, 13);
+                            ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.Tesla);
+                            break;
+                        }
             }
             else
             {

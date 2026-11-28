@@ -242,6 +242,9 @@ public partial class PlayerController : CharacterBody3D
         const float fps = 1f; // FPSfactor at 70 ticks/s
         Drinks.Tick(this);
         ScpEffects.Tick(this);
+        // DeafPlayer: SCP-427's locket heals it
+        if (Deaf && Scp427Using) { Deaf = false; Messages.Show("Your hearing returns.", 70 * 5); }
+        ScpcbD.Core.GameSettings.SetDeaf(Deaf);
         if (Bloodloss > 0) CameraZoom = Mathf.Max(CameraZoom, (Mathf.Sin(Mathf.DegToRad(Time.GetTicksMsec() / 20f)) + 1) * Bloodloss * 0.2f);
         // CameraZoom(Camera, zoom): Blitz zoom divides the view's half-width tangent
         float zoom = Mathf.Min(1 + CameraZoom / 400f, 1.1f);
@@ -394,7 +397,7 @@ public partial class PlayerController : CharacterBody3D
             else dark = Mathf.Max(dark, Mathf.Abs(Mathf.Sin(Mathf.DegToRad(BlinkTimer * 18f))));
             if (BlinkTimer <= -20)
             {
-                BlinkFreq = Rnd(455, 665); // NORMAL difficulty
+                BlinkFreq = ScpcbD.Core.Difficulty.Other switch { ScpcbD.Core.Difficulty.Easy => Rnd(490, 700), ScpcbD.Core.Difficulty.Hard => Rnd(420, 630), _ => Rnd(455, 665) };
                 BlinkTimer = BlinkFreq;
             }
             BlinkTimer -= fps;
@@ -416,6 +419,8 @@ public partial class PlayerController : CharacterBody3D
 
     /// <summary>CurrStepSFX: 0 the floor's own steps, 1 the pocket dimension, 2 the forest.</summary>
     public int CurrStepSFX;
+    /// <summary>DeafPlayer (SCP-066's Ninth): sound effects silenced until SCP-500 or SCP-427 cures it.</summary>
+    public bool Deaf;
 
     void Footstep(float sprint)
     {

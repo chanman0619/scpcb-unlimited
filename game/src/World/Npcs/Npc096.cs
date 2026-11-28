@@ -50,6 +50,7 @@ public partial class Npc096 : CharacterBody3D
 
     public override void _Ready()
     {
+        Speed *= ScpcbD.Core.Difficulty.SpeedMult; // NPCSpeedChange
         AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = 0.26f * K } });
         CollisionLayer = 8; CollisionMask = 1 | DoorNode.DoorLayer | 4; // map, doors, the player (CB HIT_PLAYER vs HIT_PLAYER)
         FloorMaxAngle = Mathf.DegToRad(60);
@@ -135,6 +136,7 @@ public partial class Npc096 : CharacterBody3D
             case 0:
                 if (dist < 8)
                 {
+                    ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A096);
                     Voice("SFX\\Music\\096.ogg", 8, dist);
                     if (State3 == -1)
                     {
@@ -269,6 +271,7 @@ public partial class Npc096 : CharacterBody3D
             case 5:
                 if (dist < 16)
                 {
+                    if (dist < 4) ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A096);
                     Voice("SFX\\Music\\096.ogg", 14, dist);
                     if (Frame >= 422)
                     {

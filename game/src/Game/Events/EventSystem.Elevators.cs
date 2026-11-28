@@ -185,6 +185,7 @@ public partial class EventSystem
         e.State2 = Elevator(e, e.State2, 0, 1, 0, 1);
         e.State3 = Elevator(e, e.State3, 2, 3, 2, 3);
         if (PB.Y + 0.3f >= -4600 * RS) { e.State = 0; Park(); return false; }
+        ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A939);
 
         if (Audio != null) Audio.EventMusic = 7;
         if (n == null)

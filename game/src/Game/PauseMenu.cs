@@ -15,7 +15,8 @@ public partial class PauseMenu : Control
     public System.Action? OnQuit;
     Texture2D? _bg;
     Font? _font;
-    bool _options, _clicked, _held;
+    bool _options, _achv, _clicked, _held;
+    int _achvPage;
     int _dragging = -1;
     Vector2 _mouse;
     float S => GetViewportRect().Size.Y / 1024f;
@@ -34,7 +35,7 @@ public partial class PauseMenu : Control
     public void Toggle()
     {
         Open = !Open;
-        _options = false;
+        _options = false; _achv = false;
         GetTree().Paused = Open;
         MouseFilter = Open ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
         Input.MouseMode = Open ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
@@ -78,6 +79,36 @@ public partial class PauseMenu : Control
         return value;
     }
 
+    /// <summary>The achievements grid: four to a row, three rows a page, the locked image until unlocked,
+    /// name and description under the mouse.</summary>
+    void DrawAchievements(float x, float y, float w)
+    {
+        float icon = 80 * S, gap = (w - 4 * icon) / 3;
+        int pages = (ScpcbD.Core.Achievements.Max + 11) / 12;
+        string? tip = null, tipDesc = null;
+        for (int k = 0; k < 12; k++)
+        {
+            int id = _achvPage * 12 + k;
+            if (id >= ScpcbD.Core.Achievements.Max) break;
+            var r = new Rect2(x + (k % 4) * (icon + gap), y + (k / 4) * (icon + 20 * S), icon, icon);
+            DrawRect(r, Colors.Black);
+            bool on = ScpcbD.Core.Achievements.Unlocked[id];
+            if ((on ? AchievementPopups.Icon(id) : AchievementPopups.Locked) is { } t) DrawTextureRect(t, r, false);
+            DrawRect(r, new Color(0.2f, 0.2f, 0.2f), false, 2);
+            if (r.HasPoint(_mouse)) { var info = ScpcbD.Core.Achievements.Info(id); tip = info.name; tipDesc = info.desc; }
+        }
+        Txt(new Vector2(x + w / 2, y + 330 * S), $"{ScpcbD.Core.Achievements.Count}/{ScpcbD.Core.Achievements.Max} unlocked   page {_achvPage + 1}/{pages}", true, 16);
+        if (_achvPage > 0 && Button(new Rect2(x, y + 310 * S, 50 * S, 40 * S), "<")) _achvPage--;
+        if (_achvPage < pages - 1 && Button(new Rect2(x + w - 50 * S, y + 310 * S, 50 * S, 40 * S), ">")) _achvPage++;
+        if (tip != null)
+        {
+            var box = new Rect2(_mouse + new Vector2(16, 16), new Vector2(380 * S, 70 * S));
+            DrawRect(box, new Color(0, 0, 0, 0.9f)); DrawRect(box, Colors.White, false, 1);
+            Txt(box.Position + new Vector2(8, 4), tip, false, 18);
+            Txt(box.Position + new Vector2(8, 34 * S), tipDesc ?? "", false, 14);
+        }
+    }
+
     public override void _Draw()
     {
         if (!Open) return;
@@ -87,8 +118,13 @@ public partial class PauseMenu : Control
         var at = screen / 2 - size / 2;
         if (_bg != null) DrawTextureRect(_bg, new Rect2(at, size), false);
         float x = at.X + 132 * S, y = at.Y + 122 * S, w = 430 * S, h = 60 * S;
-        Txt(new Vector2(at.X + size.X / 2, at.Y + 70 * S), _options ? "OPTIONS" : "PAUSED", true, 40);
-        if (_options)
+        Txt(new Vector2(at.X + size.X / 2, at.Y + 70 * S), _options ? "OPTIONS" : _achv ? "ACHIEVEMENTS" : "PAUSED", true, 40);
+        if (_achv)
+        {
+            DrawAchievements(x, y, w);
+            if (Button(new Rect2(x, y + 400 * S, w, h), "BACK")) _achv = false;
+        }
+        else if (_options)
         {
             Txt(new Vector2(x, y), "Mouse sensitivity:");
             GameSettings.MouseSensitivity = 0.25f + 1.75f * Slider(0, new Vector2(x + 240 * S, y), 180 * S, (GameSettings.MouseSensitivity - 0.25f) / 1.75f);
@@ -106,15 +142,16 @@ public partial class PauseMenu : Control
         else
         {
             if (Button(new Rect2(x, y, w, h), "RESUME")) { _clicked = false; Toggle(); return; }
-            if (Button(new Rect2(x, y + 80 * S, w, h), "OPTIONS")) _options = true;
-            if (Button(new Rect2(x, y + 160 * S, w, h), "QUIT TO MENU"))
+            if (Button(new Rect2(x, y + 75 * S, w, h), "ACHIEVEMENTS")) { _achv = true; _achvPage = 0; }
+            if (Button(new Rect2(x, y + 150 * S, w, h), "OPTIONS")) _options = true;
+            if (Button(new Rect2(x, y + 225 * S, w, h), "QUIT TO MENU"))
             {
                 OnQuit?.Invoke();
                 GameSettings.Launch = false;
                 GetTree().Paused = false;
                 GetTree().ReloadCurrentScene();
             }
-            if (Button(new Rect2(x, y + 240 * S, w, h), "QUIT GAME")) { OnQuit?.Invoke(); GetTree().Quit(); }
+            if (Button(new Rect2(x, y + 300 * S, w, h), "QUIT GAME")) { OnQuit?.Invoke(); GetTree().Quit(); }
         }
         _clicked = false;
     }

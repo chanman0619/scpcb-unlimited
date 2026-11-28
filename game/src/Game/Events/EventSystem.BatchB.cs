@@ -45,6 +45,7 @@ public partial class EventSystem
         var ui = Scp294Ui.Instance;
         if (ui == null || ui.Open) return;
         var o0 = Obj(e, 0);
+        if (PB.DistanceTo(o0) < 1.5f) ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A294);
         if (PB.DistanceTo(o0) >= 1.5f || !InView(Units.FromBlitz(o0.X, o0.Y, o0.Z))) { ClickedThisTick(); return; }
         if (Interaction != null) Interaction.EventHand = RoomAnchor(e);
         if (!ClickedThisTick()) return;

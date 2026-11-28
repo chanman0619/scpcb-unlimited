@@ -52,7 +52,7 @@ public partial class EventSystem
         {
             Show205(6);
             _205[6]?.SetFrame(526);
-            if (Facility.DoorFor(r.RoomDoors[1]) is { Open: true }) e.State = 1;
+            if (Facility.DoorFor(r.RoomDoors[1]) is { Open: true }) { e.State = 1; ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A205); }
             return false;
         }
         if (Audio != null) Audio.EventMusic = 16;

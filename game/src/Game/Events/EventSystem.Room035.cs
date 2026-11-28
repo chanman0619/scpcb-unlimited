@@ -83,7 +83,7 @@ public partial class EventSystem
             if (n == null || !IsInstanceValid(n)) return false;
             if (e.State == 1)
             {
-                if (PB.DistanceTo(Obj(e, 3)) < 1.2f && InView(n.GlobalPosition + new Vector3(0, 0.5f * K, 0)))
+                if (PB.DistanceTo(Obj(e, 3)) < 1.2f && InView(n.GlobalPosition + new Vector3(0, 0.5f * K, 0)) && Award(ScpcbD.Core.Achievements.A035))
                 {
                     Sfx.Play2D(this, @"SFX\SCP\035\GetUp.ogg");
                     e.State = 1.5f;

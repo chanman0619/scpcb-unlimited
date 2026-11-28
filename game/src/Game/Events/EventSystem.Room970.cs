@@ -51,6 +51,7 @@ public partial class EventSystem
             bool looped = false;
             if (local.X > 730 || local.X < -730)
             {
+                ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A970);
                 bool forward = local.X > 730;
                 for (int i = 1; i <= 2; i++)
                 {

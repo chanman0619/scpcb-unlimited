@@ -45,7 +45,7 @@ public partial class Npc049 : CharacterBody3D
         AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = 0.2f * K } });
         CollisionLayer = 8; CollisionMask = 1 | DoorNode.DoorLayer | 4; // map, doors, the player (CB HIT_PLAYER vs HIT_PLAYER)
         FloorMaxAngle = Mathf.DegToRad(60);
-        Speed = 1.5f / 100f; // NPCs.ini speed / 100
+        Speed = 1.5f / 100f * ScpcbD.Core.Difficulty.SpeedMult; // NPCs.ini speed / 100, NPCSpeedChange
         var path = GamePaths.Resolve("GFX\\npcs\\scp-049.b3d");
         _obj = ModelBuilder.Instantiate(path) ?? new Node3D();
         _obj.Scale = Vector3.One * 1.2f * K; // NPCs.ini scale
@@ -148,7 +148,7 @@ public partial class Npc049 : CharacterBody3D
 
         if (Idle > 0.1f)
         {
-            if (Facility.PlayerRoom?.Template.Name != "room049") Idle = Mathf.Max(Idle - fps, 0.1f);
+            if (Facility.PlayerRoom?.Template.Name != "room049") Idle = Mathf.Max(Idle - (1 + ScpcbD.Core.Difficulty.Aggressive) * fps, 0.1f);
             DropSpeed = 0;
             _hum.Stop(); StopVoice();
             PlaceAt(new Vector3(0, -500, 0));
@@ -182,6 +182,7 @@ public partial class Npc049 : CharacterBody3D
                     int sees = SeesPlayer();
                     if (sees == 1 || State2 > 0)
                     {
+                        ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A049);
                         if (PrevState <= 1 && !VoicePlaying) { Say($"SFX\\SCP\\049\\Spotted{Rand(1, 7)}.ogg"); PrevState = 2; }
                         PathStatus = 0; PathTimer = 0; PathLocation = 0;
                         if (sees == 1) State2 = 70 * 2;
@@ -201,7 +202,7 @@ public partial class Npc049 : CharacterBody3D
                     else
                     {
                         PathTimer += fps;
-                        if (PathTimer > 70 * 5) Replan(me, pl);
+                        if (PathTimer > 70 * (5 - 2 * ScpcbD.Core.Difficulty.Aggressive)) Replan(me, pl);
                         Animate(269, 345, 0.2f);
                     }
                     Step(prev);
@@ -211,7 +212,7 @@ public partial class Npc049 : CharacterBody3D
                     _hum.Stop();
                     if (PlayerReachable(true))
                     {
-                        if (Rand(1, 3) == 1) TeleportCloser();
+                        if (Rand(1, 3 - ScpcbD.Core.Difficulty.Other) == 1) TeleportCloser();
                         else Idle = 60 * 70;
                     }
                 }

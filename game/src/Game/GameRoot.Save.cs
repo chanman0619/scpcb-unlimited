@@ -64,6 +64,7 @@ public partial class GameRoot
         s.Statics = SaveData.Snap(null, typeof(WorldState), true);
         foreach (var kv in SaveData.Snap(null, typeof(Drinks), true)) s.Statics["Drinks." + kv.Key] = kv.Value;
         s.Statics["RemoteDoorOn"] = DoorNode.RemoteDoorOn.ToString();
+        s.Statics["Achievements"] = Achievements.Serialize();
         if (Scp173 != null) { s.N173 = SaveData.Snap(Scp173, Scp173.GetType(), false, NpcSkip); s.N173["pos"] = Vec(Scp173.GlobalPosition); }
         if (Scp106 != null) { s.N106 = SaveData.Snap(Scp106, Scp106.GetType(), false, NpcSkip); s.N106["pos"] = Vec(Scp106.GlobalPosition); }
 
@@ -103,6 +104,7 @@ public partial class GameRoot
         SaveData.Apply(null, typeof(WorldState), true, s.Statics);
         SaveData.Apply(null, typeof(Drinks), true, s.Statics.Where(kv => kv.Key.StartsWith("Drinks.")).ToDictionary(kv => kv.Key[7..], kv => kv.Value));
         if (s.Statics.TryGetValue("RemoteDoorOn", out var rdo)) DoorNode.RemoteDoorOn = bool.Parse(rdo);
+        if (s.Statics.TryGetValue("Achievements", out var ach)) Achievements.Deserialize(ach);
         if (Scp173 != null && s.N173.Count > 0) { SaveData.Apply(Scp173, Scp173.GetType(), false, s.N173); Scp173.GlobalPosition = Vec(s.N173["pos"]); Scp173.Velocity = Vector3.Zero; }
         if (Scp106 != null && s.N106.Count > 0) { SaveData.Apply(Scp106, Scp106.GetType(), false, s.N106); Scp106.GlobalPosition = Vec(s.N106["pos"]); }
 

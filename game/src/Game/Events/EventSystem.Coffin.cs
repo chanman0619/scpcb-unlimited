@@ -54,6 +54,7 @@ public partial class EventSystem
         CoffinDistance = PC.DistanceTo(o1);
         if (CoffinDistance < 1.5f)
         {
+            ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A895);
             if (!WorldState.Contained106 && e.Name == "coffin106" && e.State2 == 0 && Scp106 is { } s && s.State > 0)
             {
                 // SCP-106 comes up beside the coffin

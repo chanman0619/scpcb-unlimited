@@ -55,7 +55,7 @@ public partial class NpcMtf : CharacterBody3D
         AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = 0.2f * K } });
         CollisionLayer = 8; CollisionMask = 1 | DoorNode.DoorLayer | 4; // map, doors, the player (CB HIT_PLAYER vs HIT_PLAYER)
         FloorMaxAngle = Mathf.DegToRad(60);
-        Speed = 2.0f / 100f;
+        Speed = 2.0f / 100f * ScpcbD.Core.Difficulty.SpeedMult; // NPCSpeedChange
         var path = GamePaths.Resolve("GFX\\npcs\\MTF2.b3d");
         _obj = ModelBuilder.Instantiate(path) ?? new Node3D();
         AddChild(_obj);
@@ -452,7 +452,7 @@ public partial class NpcMtf : CharacterBody3D
             LastDist = 1;
             var pl = PB;
             Spot(1, pl, 70 * 15 * seen, null);
-            Reload = 200;
+            Reload = 200 - 100 * ScpcbD.Core.Difficulty.Aggressive;
         }
     }
 
@@ -480,7 +480,7 @@ public partial class NpcMtf : CharacterBody3D
                         PrevState = 1;
                         o.LastSeen = 70 * Rnd(30, 40); o.LastDist = 1;
                         o.State = 1; o.EnemyX = pl.X; o.EnemyY = pl.Y; o.EnemyZ = pl.Z;
-                        o.State2 = State2; o.PathTimer = 0; o.PathStatus = 0; o.Reload = 200; o.PrevState = 0;
+                        o.State2 = State2; o.PathTimer = 0; o.PathStatus = 0; o.Reload = 200 - 100 * ScpcbD.Core.Difficulty.Aggressive; o.PrevState = 0;
                     }
                 if (PrevState == 1) { SetFrame(423); PrevState = 2; }
                 else if (PrevState == 2)
@@ -540,7 +540,7 @@ public partial class NpcMtf : CharacterBody3D
             if (Leader == null)
             {
                 PlayMtfSound($"SFX\\Character\\MTF\\Targetlost{Rand(1, 3)}.ogg");
-                if (WorldState.MtfCameraCheckTimer == 0 && Rand(1, 15) == 1)
+                if (WorldState.MtfCameraCheckTimer == 0 && Rand(1, 15 - 7 * ScpcbD.Core.Difficulty.Aggressive) == 1)
                 {
                     Announcements.Play("SFX\\Character\\MTF\\AnnouncCameraCheck.ogg");
                     WorldState.MtfCameraCheckTimer = 1;

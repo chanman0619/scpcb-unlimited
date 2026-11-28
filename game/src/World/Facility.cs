@@ -84,7 +84,7 @@ public partial class Facility : Node3D
         gen.FillRoom = Filler.Fill;
         gen.TemplateLightCount = rt => GetRMesh(rt)?.TemplateLightCount() ?? 0;
         Layout = gen.Generate(seed, mapSize);
-        Init = GameInit.Run(gen, Layout, intro);
+        Init = GameInit.Run(gen, Layout, intro, ScpcbD.Core.Difficulty.Aggressive);
         MapFound = new bool[Layout.Width + 2, Layout.Height + 2];
         ItemFactory = gen.Items;
         long genMs = sw.ElapsedMilliseconds;

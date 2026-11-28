@@ -228,6 +228,7 @@ public partial class EventSystem
             if (Inventory != null)
                 for (int i = 0; i < Inventory.Slots.Length; i++)
                     if (Inventory.Slots[i] is { } it && it.Data.Template.Name == "Leaflet") { Inventory.RemoveItem(it); break; }
+                ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A1123);
             _officer?.QueueFree(); _officer = null;
             return true;
         }

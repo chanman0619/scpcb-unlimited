@@ -67,6 +67,7 @@ public partial class EventSystem
         {
             if (d0 != null && d0.GlobalPosition.DistanceTo(Player.GlobalPosition) / K < 2.5f && DoorNode.RemoteDoorOn)
             {
+                ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A012);
                 Sfx.Play2D(this, "SFX\\Horror\\Horror7.ogg");
                 Sfx.Play3D(d0, "SFX\\Interact\\LeverFlip.ogg");
                 e.State = 1;

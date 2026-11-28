@@ -90,6 +90,7 @@ public partial class GameRoot : Node3D
         ProcessMode = ProcessModeEnum.Always;
 
         WorldState.Reset();
+        Achievements.Reset();
         AudioDirector.ForcedMusic = -1;
         if (OS.GetCmdlineUserArgs().Contains("--contained106")) WorldState.Contained106 = true;
         bool intro = load?.Intro ?? (OS.GetCmdlineUserArgs().Contains("--intro") || (GameSettings.Launch && GameSettings.IntroEnabled));
@@ -118,8 +119,10 @@ public partial class GameRoot : Node3D
         hud.AddChild(new Scp294Ui { Name = "Scp294Ui", Player = _player, Facility = _facility });
         hud.AddChild(new BlurFx { Name = "Blur" });
         hud.AddChild(_screens = new ScreenViewer { Name = "Screens", Player = _player, Interaction = _interaction, Facility = _facility, OnSelect = ScreenSelected });
+        hud.AddChild(new AchievementPopups { Name = "Achievements" });
         hud.AddChild(_pause = new PauseMenu { Name = "PauseMenu", OnQuit = OnQuit });
         hud.MoveChild(hud.GetNode("Blur"), 0);
+        KeypadUi.AccessCode = _facility.Filler.AccessCode.ToString();
         _keypad = new KeypadUi { Name = "KeypadUi", Player = _player, Inv = _inventory };
         hud.AddChild(_keypad);
         _interaction.OpenKeypad = (d, b) => _keypad.Open(d, b);

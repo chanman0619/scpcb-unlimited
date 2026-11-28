@@ -237,7 +237,7 @@ public partial class EventSystem
             _scp1048.TryGetValue(e, out var m);
             if (e.State3 == 0)
             {
-                if (Rand(2) == 1 && r.Objects.TryGetValue(0, out var o))
+                if (Rand(2) == 1 && Award(ScpcbD.Core.Achievements.A1048) && r.Objects.TryGetValue(0, out var o))
                 {
                     m = MakeProp("GFX\\npcs\\scp-1048.b3d", new Vector3(o.X, o.Y, o.Z), 0.05f);
                     m?.SetFrame(267);
@@ -349,6 +349,7 @@ public partial class EventSystem
     {
         var r = e.Room;
         if (PlayerRoom != r) return false;
+        ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A008);
         _lids.TryGetValue(r, out var lid);
         _alarmLight.TryGetValue(r, out var light);
         var c0 = Obj(e, 0);

@@ -103,6 +103,7 @@ public partial class Npc966 : NpcBasic
                 if (State3 < 900)
                 {
                     Drinks.BlurTimer = (Mathf.Sin(Mathf.DegToRad(Time.GetTicksMsec() / 50f)) + 1) * 200 / Mathf.Max(dist, 0.01f);
+                    if (Player.WearingNightVision > 0) ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A966);
                     if (Player.Wearing714 == 0 && Player.WearingGasMask < 3 && Player.WearingHazmat < 3 && dist < 16)
                     {
                         Player.BlinkEffect = Mathf.Max(Player.BlinkEffect, 1.5f);

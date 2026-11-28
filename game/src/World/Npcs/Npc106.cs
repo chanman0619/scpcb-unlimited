@@ -48,6 +48,7 @@ public partial class Npc106 : Node3D
 
     public override void _Ready()
     {
+        Speed *= ScpcbD.Core.Difficulty.SpeedMult; // NPCSpeedChange
         var path = GamePaths.Resolve("GFX\\npcs\\106_2.b3d");
         _obj = ModelBuilder.Instantiate(path) ?? new Node3D();
         _obj.Scale = Vector3.One * (0.25f / 2.2f) * K; // NPCs.ini scale / 2.2
@@ -166,6 +167,7 @@ public partial class Npc106 : Node3D
                 if (visible)
                 {
                     if (room != "gatea") PathTimer = 0;
+                    if (InView(GlobalPosition + Vector3.Up)) ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A106);
                     if (InView(GlobalPosition + Vector3.Up) && Time.GetTicksMsec() - _lastSeen > 60000)
                     {
                         Sfx.Play2D(this, "SFX\\Horror\\Horror6.ogg");
@@ -268,7 +270,7 @@ public partial class Npc106 : Node3D
                     Sfx.Play3D(this, "SFX\\SCP\\106\\Laugh.ogg");
                     Sfx.Play3D(this, $"SFX\\SCP\\106\\WallDecay{Rand(0, 2) + 1}.ogg");
                     PathTimer = 0;
-                    Reload = 70 * 10f / (1 + 1); // otherFactors NORMAL
+                    Reload = 70 * 10f / (ScpcbD.Core.Difficulty.Other + 1);
                 }
             }
             Reload = Mathf.Max(0, Reload - fps);
@@ -280,7 +282,7 @@ public partial class Npc106 : Node3D
             CurrSpeed = 0;
             B += new Vector3(0, ((pl.Y - 30) - me.Y) / 200f, 0);
             Frame = 110;
-            if (Facility.PlayerRoom is { } pr && !pr.Template.DisableDecals && pr.Template.Name != "gatea") State -= fps;
+            if (Facility.PlayerRoom is { } pr && !pr.Template.DisableDecals && pr.Template.Name != "gatea") State -= fps * (1 + ScpcbD.Core.Difficulty.Aggressive);
         }
 
         // obj follows the collider (0.15 lower), turned to its yaw; the eyes sit at its head.

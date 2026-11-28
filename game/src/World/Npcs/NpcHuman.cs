@@ -209,7 +209,11 @@ public partial class NpcHuman : CharacterBody3D
                     }
                     if (Player.KillTimer < 0) { State = 0; break; }
                     bool hunt = State == 11;
-                    bool sees = hunt ? dist < 11 && Visible(me, pl) : dist < 11;
+                    // ShootAccuracy 0.4 (+0.5 aggressive); at Gate B they see 21 units and aim by how slow you are
+                    bool gateB = !hunt && Facility.PlayerRoom?.Template.Name == "exit1";
+                    float accuracy = 0.4f + 0.5f * ScpcbD.Core.Difficulty.Aggressive, detect = 11;
+                    if (gateB) { detect = 21; accuracy = Rand(1, 8 - ScpcbD.Core.Difficulty.Aggressive * 4) < 2 ? 0.03f : 0; accuracy += 0.5f - Player.CurrSpeed * 20; }
+                    bool sees = hunt ? dist < 11 && Visible(me, pl) : dist < detect;
                     if (sees)
                     {
                         _yaw = CurveAngle(YawTo(me, pl), _yaw, 10);
@@ -223,7 +227,7 @@ public partial class NpcHuman : CharacterBody3D
                                     ? "Subject D-9341. Cause of death: Gunshot wound to the head. The surveillance tapes confirm that the subject was terminated by Agent Ulgrin shortly after the site lockdown was initiated."
                                     : room == "exit1" && !hunt ? "\"Agent G. to control. Eliminated a Class D escapee in Gate B's courtyard.\"" : "";
                                 Sfx.Play3D(this, "SFX\\General\\Gunshot.ogg", 35);
-                                Player.Shot(hunt ? 1.0f : 0.4f, insta, msg);
+                                Player.Shot(hunt ? 1.0f : accuracy, insta, msg);
                                 Reload = 7;
                             }
                             else CurrSpeed = Speed;

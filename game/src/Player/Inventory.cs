@@ -239,6 +239,14 @@ public partial class Inventory : Node
         }
 
         PlayPickSound(item);
+        switch (item.Data.TempName)
+        {
+            case "scp148": ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A148); break;
+            case "scp513": ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A513); break;
+            case "scp860": ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A860); break;
+            case "key6": ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.Omni); break;
+            case "nav" or "navigator" when item.Data.Template.Name == "S-NAV Navigator Ultimate": ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.SNav); break;
+        }
         item.Data.Picked = true;
         item.Data.Dropped = -1;
         item.Data.Template.Found = true;
@@ -451,7 +459,7 @@ public partial class Inventory : Node
                 {
                     PlayPickSound(it);
                     if (p.Wearing1499 > 0) { p.Wearing1499 = 0; Toggle1499?.Invoke(0); }
-                    else { p.Wearing1499 = tn == "scp1499" ? 1 : 2; Toggle1499?.Invoke(p.Wearing1499); }
+                    else { p.Wearing1499 = tn == "scp1499" ? 1 : 2; Toggle1499?.Invoke(p.Wearing1499); ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A1499); }
                     it.Data.State = 0;
                     SelectedItem = null;
                 }
@@ -553,7 +561,7 @@ public partial class Inventory : Node
 
             case "scp714":
                 if (p.Wearing714 == 1) { Messages.Show("You removed the ring.", 70 * 5); p.Wearing714 = 0; }
-                else { Messages.Show("You put on the ring.", 70 * 5); p.Wearing714 = 1; }
+                else { Messages.Show("You put on the ring.", 70 * 5); p.Wearing714 = 1; ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A714); }
                 SelectedItem = null;
                 break;
             case "ring":
@@ -563,10 +571,11 @@ public partial class Inventory : Node
                 break;
             case "scp427":
                 if (p.Scp427Using) { Messages.Show("You closed the locket.", 70 * 5); p.Scp427Using = false; }
-                else { Messages.Show("You opened the locket.", 70 * 5); p.Scp427Using = true; }
+                else { Messages.Show("You opened the locket.", 70 * 5); p.Scp427Using = true; ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A427); }
                 SelectedItem = null;
                 break;
             case "scp1025":
+                ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A1025);
                 // one of six pages, chosen the first time the book is read
                 if (it.Data.Template.ImgPath == "")
                 {
@@ -644,6 +653,7 @@ public partial class Inventory : Node
                         Messages.Show("\"MAN DATS SUM GOOD ASS SHIT\"", 70 * 5);
                         p.Injuries = Mathf.Max(p.Injuries - 0.5f, 0);
                         Drinks.BlurTimer = 500;
+                        ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A420);
                         Sfx.Play2D(p, @"SFX\Music\420J.ogg");
                     }
                     RemoveItem(it);
@@ -690,8 +700,10 @@ public partial class Inventory : Node
             case "scp500":
                 if (CanUseItem(false, false, true))
                 {
+                    ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A500);
                     Messages.Show(p.Infect > 0 ? "You swallowed the pill. Your nausea is fading." : "You swallowed the pill.", 70 * 7);
                     p.Infect = 0;
+                    if (p.Deaf) { p.Deaf = false; Messages.Show("You swallowed the pill. Your hearing returns.", 70 * 7); }
                     p.Stamina = 100;
                     if (p.StaminaEffect > 1f) { p.StaminaEffect = 1f; p.StaminaEffectTimer = 0; }
                     RemoveItem(it);

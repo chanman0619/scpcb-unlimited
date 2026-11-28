@@ -90,11 +90,11 @@ public partial class EventSystem
                 e.State3 += 1 + Player.CurrSpeed;
                 if (e.State3 % 500 < 10 && before % 500 > 490)
                 {
-                    if (e.State3 > 3000 && Rnd(0, 10000) < e.State3)
+                    if (e.State3 > 3000 - 500 * ScpcbD.Core.Difficulty.Aggressive && Rnd(0, 10000 + 500 * ScpcbD.Core.Difficulty.Aggressive) < e.State3)
                     {
                         _860.State = 2;
                         _860.PlaceAt(new Vector3(0, -110, 0));
-                        e.State3 -= Rnd(1000, 2000);
+                        e.State3 -= Rnd(1000, 2000 - 500 * ScpcbD.Core.Difficulty.Aggressive);
                     }
                     else
                     {

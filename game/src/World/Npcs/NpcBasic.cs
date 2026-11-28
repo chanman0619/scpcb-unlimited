@@ -163,10 +163,10 @@ public abstract partial class NpcBasic : CharacterBody3D
             float x = Mathf.Abs(w.B.X - me.X), z = Mathf.Abs(w.B.Z - me.Z);
             if (x >= 10 || x <= 1 || z >= 10 || z <= 1) continue;
             float d = pl.DistanceTo(w.B);
-            if (d <= 16) continue;
+            if (d <= 16 - 8 * ScpcbD.Core.Difficulty.Aggressive) continue;
             if (best == null || d < bestDist) { best = w; bestDist = d; }
         }
-        if (best != null && best.B.Y <= 7 && best.B.Y >= -10)
+        if (best != null && (ScpcbD.Core.Difficulty.Aggressive == 1 || (best.B.Y <= 7 && best.B.Y >= -10)))
         {
             PlaceAt(best.B + new Vector3(0, 0.15f, 0));
             PathStatus = 0; PathTimer = 0; PathLocation = 0;

@@ -59,6 +59,7 @@ public partial class Npc173 : CharacterBody3D
 
     public override void _Ready()
     {
+        Speed *= ScpcbD.Core.Difficulty.SpeedMult; // NPCSpeedChange
         // EntityRadius 0.23, 0.32 (ellipsoid) -> capsule
         AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = 0.23f * K, Height = 0.64f * K } });
         CollisionLayer = 8; // NPCs
@@ -312,10 +313,10 @@ public partial class Npc173 : CharacterBody3D
             float zt = Mathf.Abs(w.Z - me.Z);
             if (zt >= 10 || zt <= 1) continue;
             float d = pl.DistanceTo(w);
-            if (d <= 16) continue; // 16 - 8 * aggressiveNPCs
+            if (d <= 16 - 8 * ScpcbD.Core.Difficulty.Aggressive) continue;
             if (best == null || d < bestDist) { bestDist = d; best = w; }
         }
-        if (best is { } b && b.Y <= 7 && b.Y >= -10) SetBlitzPos(b + new Vector3(0, 0.15f, 0));
+        if (best is { } b && (ScpcbD.Core.Difficulty.Aggressive == 1 || (b.Y <= 7 && b.Y >= -10))) SetBlitzPos(b + new Vector3(0, 0.15f, 0));
     }
 
     void TryOpenDoors(Vector3 me)
