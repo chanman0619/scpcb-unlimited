@@ -1,0 +1,184 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Reflection;
+using Godot;
+using ScpcbD.Sim.Map;
+
+namespace ScpcbD.Game;
+
+/// <summary>
+/// SaveGame's NPC block for the port's NPC classes. Every NPC in the world (SCP-173 and SCP-106 are
+/// saved separately) is written with its class, position, its public value fields and properties
+/// (State, timers, Frame, Yaw, enums such as a human's Kind), and its owners: every EventSystem field
+/// that refers to it (a field, an array slot, a list, or a per-event table entry), found by reflection.
+/// Loading frees the NPCs the fresh map made, clears those fields, rebuilds the saved NPCs and puts
+/// each back into its owners, so the events carry on with their own NPCs (CB's e\room\NPC[] links).
+/// </summary>
+public static class NpcSaves
+{
+    public sealed class NpcSave
+    {
+        public string Type = "", Name = "";
+        public float[] Pos = new float[3];
+        public bool Visible = true;
+        public Dictionary<string, string> Fields = new(), Props = new();
+        public List<string> Owners = new();
+    }
+
+    const BindingFlags Inst = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+    static readonly HashSet<string> Skip = new() { "Npc173", "Npc106", "NpcApache", "NpcDummy" };
+
+    static bool IsNpcType(Type t) => t.Namespace == "ScpcbD.World.Npcs" && typeof(Node3D).IsAssignableFrom(t) && !Skip.Contains(t.Name);
+
+    public static IEnumerable<Node3D> All(Node root) =>
+        root.FindChildren("*", "", true, false).OfType<Node3D>().Where(n => IsNpcType(n.GetType()) && !n.IsQueuedForDeletion());
+
+    static string Key(EventInstance e) => $"{e.Name}@{e.Room.Index}";
+
+    // ---------------------------------------------------------------- owners
+
+    /// <summary>Each NPC-holding field of the event system: (owner path, npc).</summary>
+    static IEnumerable<(string path, Node3D npc)> Owned(object events)
+    {
+        foreach (var f in events.GetType().GetFields(Inst | BindingFlags.Static))
+        {
+            var v = f.GetValue(f.IsStatic ? null : events);
+            switch (v)
+            {
+                case Node3D n when IsNpcType(n.GetType()):
+                    yield return ($"{f.Name}", n); break;
+                case Array a when a.GetType().GetElementType() is { } et && typeof(Node3D).IsAssignableFrom(et):
+                    for (int i = 0; i < a.Length; i++) if (a.GetValue(i) is Node3D an && IsNpcType(an.GetType())) yield return ($"{f.Name}[{i}]", an);
+                    break;
+                case IList l when v.GetType().IsGenericType && typeof(Node3D).IsAssignableFrom(v.GetType().GetGenericArguments()[0]):
+                    foreach (var o in l) if (o is Node3D ln && IsNpcType(ln.GetType())) yield return ($"{f.Name}+", ln);
+                    break;
+                case IDictionary d when v.GetType().IsGenericType && v.GetType().GetGenericArguments()[0] == typeof(EventInstance):
+                    foreach (DictionaryEntry kv in d)
+                    {
+                        var k = Key((EventInstance)kv.Key);
+                        if (kv.Value is Node3D dn && IsNpcType(dn.GetType())) yield return ($"{f.Name}{{{k}}}", dn);
+                        else if (kv.Value is Array da)
+                            for (int i = 0; i < da.Length; i++) if (da.GetValue(i) is Node3D dan && IsNpcType(dan.GetType())) yield return ($"{f.Name}{{{k}}}[{i}]#{da.Length}", dan);
+                    }
+                    break;
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- snapshot helpers
+
+    static bool Plain(Type t) => t == typeof(float) || t == typeof(int) || t == typeof(bool) || t == typeof(string) || t == typeof(double) || t.IsEnum;
+    static string Str(object? v) => v switch { null => "", Enum en => Convert.ToInt32(en).ToString(CultureInfo.InvariantCulture), _ => Convert.ToString(v, CultureInfo.InvariantCulture) ?? "" };
+    static object Parse(string s, Type t) => t.IsEnum ? Enum.ToObject(t, int.Parse(s, CultureInfo.InvariantCulture)) : Convert.ChangeType(s, t, CultureInfo.InvariantCulture);
+
+    static IEnumerable<FieldInfo> ValueFields(Type t) => t.GetFields(BindingFlags.Instance | BindingFlags.Public).Where(f => !f.IsInitOnly && Plain(f.FieldType));
+    static IEnumerable<PropertyInfo> ValueProps(Type t) => t.GetProperties(BindingFlags.Instance | BindingFlags.Public)
+        .Where(p => p.DeclaringType?.Namespace?.StartsWith("ScpcbD") == true && p.CanRead && p.CanWrite && p.SetMethod!.IsPublic && p.GetIndexParameters().Length == 0 && Plain(p.PropertyType));
+
+    // ---------------------------------------------------------------- save / load
+
+    public static List<NpcSave> Save(Node root, object events)
+    {
+        var owners = Owned(events).GroupBy(x => x.npc).ToDictionary(g => g.Key, g => g.Select(x => x.path).ToList());
+        var list = new List<NpcSave>();
+        foreach (var n in All(root))
+        {
+            var t = n.GetType();
+            var s = new NpcSave { Type = t.FullName!, Name = n.Name, Pos = new[] { n.GlobalPosition.X, n.GlobalPosition.Y, n.GlobalPosition.Z }, Visible = n.Visible };
+            foreach (var f in ValueFields(t)) s.Fields[f.Name] = Str(f.GetValue(n));
+            foreach (var p in ValueProps(t)) { try { s.Props[p.Name] = Str(p.GetValue(n)); } catch (Exception) { } }
+            if (owners.TryGetValue(n, out var o)) s.Owners = o;
+            // a class's own static handle on it (Npc5131.Current)
+            foreach (var sf in t.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
+                if (ReferenceEquals(sf.GetValue(null), n)) s.Owners.Add("static:" + sf.Name);
+            list.Add(s);
+        }
+        return list;
+    }
+
+    public static void Load(Node root, object events, List<NpcSave> saved)
+    {
+        // the fresh map's NPCs go, and every event's hold on them
+        foreach (var n in All(root).ToList()) { n.GetParent()?.RemoveChild(n); n.QueueFree(); }
+        foreach (var f in events.GetType().GetFields(Inst | BindingFlags.Static))
+        {
+            var v = f.GetValue(f.IsStatic ? null : events);
+            if (f.FieldType.IsAssignableTo(typeof(Node3D)) && v is Node3D n && IsNpcType(n.GetType()) && !f.IsInitOnly) f.SetValue(f.IsStatic ? null : events, null);
+            else if (v is Array a && a.GetType().GetElementType() is { } et && typeof(Node3D).IsAssignableFrom(et)) Array.Clear(a);
+            else if (v is IList l && v.GetType().IsGenericType && typeof(Node3D).IsAssignableFrom(v.GetType().GetGenericArguments()[0])) l.Clear();
+            else if (v is IDictionary d && v.GetType().IsGenericType && v.GetType().GetGenericArguments()[0] == typeof(EventInstance))
+            {
+                var vt = v.GetType().GetGenericArguments()[1];
+                if (typeof(Node3D).IsAssignableFrom(vt) || (vt.IsArray && typeof(Node3D).IsAssignableFrom(vt.GetElementType()))) d.Clear();
+            }
+        }
+        var evByKey = ((IEnumerable<EventInstance>)events.GetType().GetField("_events", Inst)!.GetValue(events)!).ToDictionary(Key);
+        var parent = ((Node)events).GetParent();
+        foreach (var s in saved)
+        {
+            var t = typeof(NpcSaves).Assembly.GetType(s.Type);
+            if (t == null || Activator.CreateInstance(t) is not Node3D n) continue;
+            // the links SpawnHuman/SpawnNpc give them, by name
+            foreach (var name in new[] { "Player", "Facility", "Scp173", "Scp106", "Scp096" })
+            {
+                var src = events.GetType().GetField(name, Inst)?.GetValue(events) ?? events.GetType().GetProperty(name, Inst)?.GetValue(events);
+                if (src == null) continue;
+                if (t.GetField(name, BindingFlags.Instance | BindingFlags.Public) is { } tf && tf.FieldType.IsInstanceOfType(src)) tf.SetValue(n, src);
+                else if (t.GetProperty(name, BindingFlags.Instance | BindingFlags.Public) is { CanWrite: true } tp && tp.PropertyType.IsInstanceOfType(src)) tp.SetValue(n, src);
+            }
+            n.Name = s.Name;
+            n.ProcessMode = Node.ProcessModeEnum.Pausable;
+            ApplyFields(n, t, s); // before _Ready: a human's Kind picks its model
+            parent.AddChild(n);
+            ApplyFields(n, t, s);
+            foreach (var p in ValueProps(t)) if (s.Props.TryGetValue(p.Name, out var pv)) { try { p.SetValue(n, Parse(pv, p.PropertyType)); } catch (Exception) { } }
+            n.GlobalPosition = new Vector3(s.Pos[0], s.Pos[1], s.Pos[2]);
+            if (n is CharacterBody3D cb) cb.Velocity = Vector3.Zero;
+            n.Visible = s.Visible;
+            if (s.Fields.TryGetValue("Frame", out var fr))
+                (t.GetMethod("SetFrame", Inst, new[] { typeof(float) }) ?? t.GetMethod("SetFrameExt", Inst, new[] { typeof(float) }))?.Invoke(n, new object[] { float.Parse(fr, CultureInfo.InvariantCulture) });
+            foreach (var o in s.Owners) Attach(events, evByKey, o, n);
+        }
+    }
+
+    static void ApplyFields(Node3D n, Type t, NpcSave s)
+    {
+        foreach (var f in ValueFields(t))
+            if (s.Fields.TryGetValue(f.Name, out var v)) { try { f.SetValue(n, Parse(v, f.FieldType)); } catch (Exception) { } }
+    }
+
+    /// <summary>Put an NPC back at an owner path: "field", "field[i]", "field+", "field{event@room}", "field{event@room}[i]".</summary>
+    static void Attach(object events, Dictionary<string, EventInstance> evByKey, string path, Node3D n)
+    {
+        if (path.StartsWith("static:")) { n.GetType().GetField(path[7..], BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(null, n); return; }
+        int len = 4;
+        if (path.IndexOf('#') is var hash and >= 0) { len = int.Parse(path[(hash + 1)..], CultureInfo.InvariantCulture); path = path[..hash]; }
+        int brace = path.IndexOf('{'), bracket = path.IndexOf('[');
+        string name = path[..(brace >= 0 ? brace : bracket >= 0 ? bracket : path.EndsWith('+') ? path.Length - 1 : path.Length)];
+        var f = events.GetType().GetField(name, Inst | BindingFlags.Static);
+        if (f == null) return;
+        object? target = f.IsStatic ? null : events;
+        var v = f.GetValue(target);
+        int Slot(string p) { int b = p.LastIndexOf('['); return int.Parse(p[(b + 1)..^1], CultureInfo.InvariantCulture); }
+        if (brace >= 0)
+        {
+            int close = path.IndexOf('}');
+            if (v is not IDictionary d || !evByKey.TryGetValue(path[(brace + 1)..close], out var e)) return;
+            var vt = v.GetType().GetGenericArguments()[1];
+            if (vt.IsArray)
+            {
+                if (d[e] is not Array arr) { arr = Array.CreateInstance(vt.GetElementType()!, Math.Max(len, Slot(path) + 1)); d[e] = arr; }
+                int i = Slot(path);
+                if (i < arr.Length && vt.GetElementType()!.IsInstanceOfType(n)) arr.SetValue(n, i);
+            }
+            else if (vt.IsInstanceOfType(n)) d[e] = n;
+        }
+        else if (bracket >= 0) { if (v is Array a && Slot(path) < a.Length && a.GetType().GetElementType()!.IsInstanceOfType(n)) a.SetValue(n, Slot(path)); }
+        else if (path.EndsWith('+')) { if (v is IList l) l.Add(n); }
+        else if (f.FieldType.IsInstanceOfType(n) && !f.IsInitOnly) f.SetValue(target, n);
+    }
+}

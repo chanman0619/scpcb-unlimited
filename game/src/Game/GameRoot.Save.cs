@@ -84,6 +84,7 @@ public partial class GameRoot
         foreach (var dn in _facility.Doors)
             s.Doors.Add(new SaveData.DoorSave { Open = dn.Open, Locked = dn.Locked, AutoClose = dn.AutoClose, Timer = dn.Timer, TimerState = dn.TimerState });
         s.Events = _events.ExportEvents();
+        s.Npcs = NpcSaves.Save(this, _events);
         s.MapW = _facility.MapFound.GetLength(0); s.MapH = _facility.MapFound.GetLength(1);
         var sb = new System.Text.StringBuilder();
         foreach (var f in _facility.MapFound) sb.Append(f ? '1' : '0');
@@ -143,6 +144,7 @@ public partial class GameRoot
             else if (!ds.Open && (dn.Open || dn.OpenState > 0)) dn.SnapClosed();
         }
         _events.ImportEvents(s.Events);
+        NpcSaves.Load(this, _events, s.Npcs);
         if (s.MapW == _facility.MapFound.GetLength(0) && s.MapH == _facility.MapFound.GetLength(1) && s.MapFound.Length == s.MapW * s.MapH)
             for (int x = 0, k = 0; x < s.MapW; x++)
                 for (int z = 0; z < s.MapH; z++, k++) _facility.MapFound[x, z] = s.MapFound[k] == '1';
@@ -152,7 +154,7 @@ public partial class GameRoot
     string SaveTestSummary() =>
         $"pos {(_player.GlobalPosition / Units.BlitzToMeters).ToString("0.0")} yaw {_player.YawDeg:0} inv [{string.Join(",", _inventory.Slots.Where(x => x != null).Select(x => x!.Data.Name))}] " +
         $"injuries {_player.Injuries:0.0} blood {_player.Bloodloss:0} blur {Drinks.BlurTimer:0} mtf {WorldState.MtfTimer:0} open doors {_facility.Doors.Count(d => d.Open)} " +
-        $"items {_facility.Items.Count} events {_events.ExportEvents().Count} 173 {(Scp173 != null ? (Scp173.GlobalPosition / Units.BlitzToMeters).ToString("0.0") : "-")} 106 state {Scp106?.State:0} found {_facility.MapFound.Cast<bool>().Count(b => b)}";
+        $"items {_facility.Items.Count} events {_events.ExportEvents().Count} 173 {(Scp173 != null ? (Scp173.GlobalPosition / Units.BlitzToMeters).ToString("0.0") : "-")} 106 state {Scp106?.State:0} found {_facility.MapFound.Cast<bool>().Count(b => b)} npcs [{string.Join(",", NpcSaves.Save(this, _events).GroupBy(n => n.Type.Split('.').Last()).Select(g => $"{g.Key}:{g.Count()}/{g.Count(x => x.Owners.Count > 0)}owned"))}]";
 
     /// <summary>Keter (SAVEONQUIT + permadeath): dying deletes the save.</summary>
     void UpdatePermadeath()

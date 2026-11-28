@@ -30,6 +30,7 @@ public sealed class SaveData
     public int Selected = -1;
     public List<DoorSave> Doors = new();
     public List<EventSave> Events = new();
+    public List<NpcSaves.NpcSave> Npcs = new();
     public int MapW, MapH;
     public string MapFound = "";
 
