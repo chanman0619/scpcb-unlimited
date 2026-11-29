@@ -40,9 +40,9 @@ public sealed class AnnexKit
             AlbedoTexture = t,
             AlbedoColor = tint ?? Colors.White,
             TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
-            Roughness = 0.9f,
             CullMode = BaseMaterial3D.CullModeEnum.Disabled,
         };
+        AnnexMesh.MatteShading(m); // like CB's room meshes: diffuse only
         Mats[key] = m;
         return m;
     }
@@ -51,7 +51,9 @@ public sealed class AnnexKit
     {
         string key = "flat" + c.ToHtml() + unshaded + emission;
         if (Mats.TryGetValue(key, out var m)) return m;
-        m = new StandardMaterial3D { AlbedoColor = c, Roughness = 0.8f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+        m = new StandardMaterial3D { AlbedoColor = c, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+        AnnexMesh.MatteShading(m);
+        if (!unshaded && emission <= 0 && c.A >= 1) AnnexMesh.Detail(m, c, false);
         if (unshaded) m.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
         if (c.A < 1) m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
         if (emission > 0) { m.EmissionEnabled = true; m.Emission = c; m.EmissionEnergyMultiplier = emission; }
@@ -278,8 +280,9 @@ public sealed class AnnexKit
         var mat = new StandardMaterial3D
         {
             AlbedoTexture = TextureCache.Load(ScpcbD.Annex.AnnexMesh.AssetPath($"label{number}.png")),
-            Roughness = 0.6f, TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
+            TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
         };
+        AnnexMesh.MatteShading(mat);
         var mi = new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(size, size) }, MaterialOverride = mat, Position = pos, Rotation = new Vector3(0, Mathf.DegToRad(yawDeg), 0) };
         Root.AddChild(mi);
         return mi;
@@ -296,8 +299,9 @@ public sealed class AnnexKit
         var n = new Node3D { Position = pos, Rotation = new Vector3(0, Mathf.DegToRad(yawDeg), 0), Name = "Plate" };
         (parent ?? Root).AddChild(n);
         n.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(width + 0.02f, h + 0.02f, 0.012f) }, Position = new Vector3(0, 0, -0.006f), MaterialOverride = Flat(new Color(0.12f, 0.12f, 0.13f)) });
-        var face = new StandardMaterial3D { AlbedoTexture = tex, Roughness = style == ScpcbD.Annex.AnnexPlates.Style.Steel ? 0.35f : 0.55f, Metallic = style == ScpcbD.Annex.AnnexPlates.Style.Steel ? 0.6f : 0.15f, TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic };
-        n.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(width, h) }, Position = new Vector3(0, 0, 0.001f), MaterialOverride = face });
+        var face = new StandardMaterial3D { AlbedoTexture = tex, TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic };
+        AnnexMesh.MatteShading(face);
+        n.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(width, h) }, Position = new Vector3(0, 0, 0.004f), MaterialOverride = face });
         return n;
     }
 
@@ -307,8 +311,8 @@ public sealed class AnnexKit
         var n = new Node3D { Position = pos, Rotation = new Vector3(0, Mathf.DegToRad(yawDeg), 0), Name = "Readout" };
         Root.AddChild(n);
         n.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(width + 0.08f, height + 0.08f, 0.05f) }, Position = new Vector3(0, 0, -0.025f), MaterialOverride = Flat(new Color(0.16f, 0.16f, 0.17f)) });
-        n.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(width, height) }, Position = new Vector3(0, 0, 0.002f), MaterialOverride = Flat(new Color(0.02f, 0.035f, 0.025f), true) });
-        var l = new Label3D { Position = new Vector3(0, 0, 0.006f), PixelSize = height / 140f, FontSize = fontSize, Modulate = color, Shaded = false, OutlineSize = 0, AlphaCut = Label3D.AlphaCutMode.Discard };
+        n.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(width, height) }, Position = new Vector3(0, 0, 0.006f), MaterialOverride = Flat(new Color(0.02f, 0.035f, 0.025f), true) });
+        var l = new Label3D { Position = new Vector3(0, 0, 0.011f), PixelSize = height / 140f, FontSize = fontSize, Modulate = color, Shaded = false, OutlineSize = 0, AlphaCut = Label3D.AlphaCutMode.Discard };
         if (ScpcbD.Annex.AnnexPlates.Digital is { } f) l.Font = f;
         n.AddChild(l);
         return l;

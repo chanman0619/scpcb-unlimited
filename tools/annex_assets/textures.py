@@ -293,3 +293,71 @@ save("lawn.png", lawn)
 g = noise(cells=48, octaves=3, seed=1106)
 pebbles = (rng.random((N, N)) > 0.6) * 0.25
 save("gravel.png", colorize(np.clip(g * 0.75 + pebbles, 0, 1), (96, 88, 78), (196, 186, 168)))
+
+
+# --- neutral surface detail for the annex's equipment (2026-11-29) ---------------------------
+# CB's props are matte photo textures full of grime; these greyscale sheets are multiplied by a
+# material's tint so plain-coloured parts read as painted metal or worn plastic, not clay.
+
+def specks(seed, count, rmax, lo, hi):
+    r = np.random.default_rng(seed)
+    img = Image.new("L", (N, N), 128)
+    d = ImageDraw.Draw(img)
+    for _ in range(count):
+        x, y, rad = r.integers(0, N), r.integers(0, N), r.uniform(0.6, rmax)
+        v = int(r.uniform(lo, hi))
+        for ox in (-N, 0, N):
+            for oy in (-N, 0, N):
+                d.ellipse((x + ox - rad, y + oy - rad, x + ox + rad, y + oy + rad), fill=v)
+    return (np.asarray(img, float) - 128) / 128
+
+
+def scratches(seed, count, length, horizontal_bias=0.0):
+    r = np.random.default_rng(seed)
+    img = Image.new("L", (N, N), 0)
+    d = ImageDraw.Draw(img)
+    for _ in range(count):
+        x, y = r.uniform(0, N), r.uniform(0, N)
+        a = r.uniform(-math.pi, math.pi) * (1 - horizontal_bias)
+        ln = r.uniform(0.3, 1) * length
+        x2, y2 = x + math.cos(a) * ln, y + math.sin(a) * ln
+        v = int(r.uniform(60, 200))
+        for ox in (-N, 0, N):
+            for oy in (-N, 0, N):
+                d.line((x + ox, y + oy, x2 + ox, y2 + oy), fill=v, width=1)
+    return np.asarray(img.filter(ImageFilter.GaussianBlur(0.4)), float) / 255
+
+
+def drips(seed, count):
+    r = np.random.default_rng(seed)
+    a = np.zeros((N, N))
+    for _ in range(count):
+        x, y0, ln = r.integers(0, N), r.integers(0, N), r.integers(N // 8, N // 2)
+        w = r.integers(2, 7)
+        for k in range(ln):
+            fade = 1 - k / ln
+            for dx in range(-w, w + 1):
+                a[(y0 + k) % N, (x + dx) % N] = max(a[(y0 + k) % N, (x + dx) % N], fade * (1 - abs(dx) / (w + 1)))
+    return np.asarray(Image.fromarray((a * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(2)), float) / 255
+
+
+# grime: painted surfaces, plastic housings (mean ~0.86)
+g = noise(cells=4, octaves=6, seed=701) * 0.6 + noise(cells=32, octaves=3, seed=702) * 0.4
+g = 0.80 + (g - 0.5) * 0.22
+g -= drips(703, 40) * 0.12
+g += specks(704, 900, 1.6, 40, 216) * 0.07
+g -= np.clip(noise(cells=6, octaves=4, seed=705) - 0.62, 0, 1) * 0.4   # stains
+g += scratches(706, 60, 30) * 0.05
+save("grime.png", np.repeat((np.clip(g, 0, 1) * 255)[..., None], 3, axis=2))
+
+# scuffed metal: bare or worn steel (mean ~0.8, more contrast, brushed grain)
+grain = np.asarray(Image.fromarray((np.random.default_rng(711).random((N, N)) * 255).astype(np.uint8)).filter(ImageFilter.BoxBlur(0)).resize((N, N)), float) / 255
+grain = np.asarray(Image.fromarray((grain * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur((6, 0)) if False else ImageFilter.BLUR), float) / 255
+brushed = np.repeat(np.random.default_rng(712).random((N, 1)), N, axis=1) * 0.5 + grain * 0.5
+m = noise(cells=4, octaves=6, seed=713) * 0.7 + brushed * 0.3
+m = 0.74 + (m - 0.5) * 0.35
+m -= np.clip(noise(cells=5, octaves=5, seed=714) - 0.58, 0, 1) * 0.45   # oily patches
+m += scratches(715, 110, 50, 0.6) * 0.09
+m += specks(716, 1200, 1.3, 30, 226) * 0.06
+m -= drips(717, 25) * 0.1
+save("scuffed.png", np.repeat((np.clip(m, 0, 1) * 255)[..., None], 3, axis=2))

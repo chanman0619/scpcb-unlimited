@@ -66,7 +66,7 @@ public sealed class Scp009 : AnnexModule
         Kit.Light(new Vector3(0, H - 0.15f, 8), new Color(0.75f, 0.85f, 1f), 1.7f, 14);
         Kit.Light(new Vector3(3, H - 0.15f, 14), new Color(0.75f, 0.85f, 1f), 1.4f, 12);
         Kit.Light(new Vector3(-4, H - 0.15f, 12), new Color(0.75f, 0.85f, 1f), 1.2f, 10);
-        Kit.Plate("WARNING\nNO LIQUIDS\nBEYOND THIS POINT", new Vector3(3.6f, 1.6f, 0.225f), 0, 0.7f, AnnexPlates.Style.Danger);
+        Kit.Plate("WARNING\nNO LIQUIDS\nBEYOND THIS POINT", new Vector3(3.6f, 1.6f, 0.229f), 0, 0.7f, AnnexPlates.Style.Danger);
         Kit.Box(new Vector3(-2.5f, 1.25f, 6.8f), new Vector3(1.6f, 2.5f, 0.3f), AnnexMesh.Tex("paint.png", 1f, 0.5f, 0.6f, new Color(0.8f, 0.85f, 0.9f)));
         _panel = Kit.Readout(new Vector3(-2.5f, 1.65f, 6.645f), 180, 1.2f, 0.6f, new Color(0.5f, 0.9f, 1f), 48);
         Kit.Plate("CRYO STATUS", new Vector3(-2.5f, 2.2f, 6.645f), 180, 0.6f, AnnexPlates.Style.Steel);
@@ -76,7 +76,7 @@ public sealed class Scp009 : AnnexModule
         _tankNode = Model("tank009", Tank, 0, false);
         Kit.Collider(Tank + new Vector3(0, 1.5f, 0), new Vector3(2.7f, 3f, 2.7f));
         Kit.LabelPlate("009", new Vector3(-5.6f, 1.75f, 6.015f), 180);
-        Kit.LabelPlate("009", new Vector3(1.6f, 1.75f, 0.225f), 0, 0.8f);
+        Kit.LabelPlate("009", new Vector3(1.6f, 1.75f, 0.229f), 0, 0.8f);
         // three cooling units on the back wall
         for (int i = 0; i < 3; i++)
         {

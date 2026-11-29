@@ -158,7 +158,7 @@ public partial class Annex : Node3D
         // entrance door and its sign. The rest of the module is the module's own Build, which
         // should leave its side walls open at z = 0 (they meet the corridor wall).
         m.Entrance = m.Door(new Vector3(0, 0, 0), 0, m.EntranceKey, m.EntranceCode, front: AnnexKit.Mat("whitewall.jpg"));
-        m.Kit.Plate($"SCP-{m.Number}", new Vector3(0, 2.92f, -0.225f), 180, 0.62f, AnnexPlates.Style.Black);
+        m.Kit.Plate($"SCP-{m.Number}", new Vector3(0, 2.92f, -AnnexModule.PocketT - 0.003f), 180, 0.62f, AnnexPlates.Style.Black);
     }
 
     /// <summary>Where the player starts: the corridor's start, facing down it (or at a module's door).</summary>
@@ -273,6 +273,8 @@ public partial class Annex : Node3D
             var nm = dname[12..];
             Ui.ShowDocument(nm, AnnexItems.DocText.TryGetValue(nm, out var dt) ? dt : "(no such document)");
         }
+        ShotsTick();
+        if (_frame == 45 && Args.Contains("--annex-zfight")) ZFightReport();
         if (_frame == 30 && Args.Contains("--annex-opendoors"))
             foreach (var d in Facility.Doors) if (_bounds.HasPoint(d.GlobalPosition - Origin)) { d.Locked = false; d.Open = true; }
         if (_frame == 60)

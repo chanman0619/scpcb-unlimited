@@ -38,7 +38,7 @@ public sealed class Scp007 : AnnexModule
             new AnnexKit.Hole(1.5f, 6f, 1.0f, 2.4f, true),
             new AnnexKit.Hole(10.5f - Annex.DoorHoleW / 2, Annex.DoorHoleW, 0, Annex.DoorHoleH));
         Door(new Vector3(3.5f, 0, Win), 0, keycard: 2);
-        Kit.Plate("SCP-007\nRESIDENT", new Vector3(3.5f, 2.85f, Win - 0.225f), 180, 0.55f, AnnexPlates.Style.Black);
+        Kit.Plate("SCP-007\nRESIDENT", new Vector3(3.5f, 2.85f, Win - 0.229f), 180, 0.55f, AnnexPlates.Style.Black);
         Kit.Light(new Vector3(0, H - 0.15f, 2.5f), new Color(1f, 0.97f, 0.9f), 0.9f, 9);
         // supply closet on the corridor's left end, keypad with the overheard code
         Partition(new Vector3(-hw, 0, 4.7f), new Vector3(-4.5f, 0, 4.7f), H, wall);

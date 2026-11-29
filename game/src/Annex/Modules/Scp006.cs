@@ -27,8 +27,8 @@ public sealed class Scp006 : AnnexModule
         Kit.Light(new Vector3(0, H - 0.15f, 5), new Color(1f, 0.9f, 0.75f), 1.0f, 9);
         Kit.Plate("O5", new Vector3(0, 2.35f, 9.985f), 180, 0.5f, AnnexPlates.Style.Steel);
         Kit.LabelPlate("006", new Vector3(-3.2f, 1.75f, 9.89f), 180, 0.8f);
-        Kit.LabelPlate("006", new Vector3(1.6f, 1.75f, -0.225f), 180, 0.8f);
-        Kit.Plate("LEVEL 5 ONLY", new Vector3(-1.6f, 1.6f, -0.225f), 180, 0.55f, AnnexPlates.Style.Danger);
+        Kit.LabelPlate("006", new Vector3(1.6f, 1.75f, -0.229f), 180, 0.8f);
+        Kit.Plate("LEVEL 5 ONLY", new Vector3(-1.6f, 1.6f, -0.229f), 180, 0.55f, AnnexPlates.Style.Danger);
         // desk dressing: monitor, keyboard, a cold mug, files
         Kit.Prop("GFX\\map\\Props\\monitor.x", new Vector3(0.9f, 0.84f, 7.2f), 180, 1f, false);
         Kit.Prop("GFX\\map\\Props\\keyboard.x", new Vector3(0.9f, 0.84f, 6.8f), 180, 1f, false);

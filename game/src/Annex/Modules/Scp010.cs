@@ -81,7 +81,7 @@ public sealed class Scp010 : AnnexModule
         Model("locker010", new Vector3(-8.6f, 0, 2.5f), -90, true);
         Kit.Plate("SCP-010\nCOLLARS", new Vector3(-8.98f, 2.25f, 2.5f), 90, 0.5f, AnnexPlates.Style.Black);
         Kit.LabelPlate("010", new Vector3(-7.6f, 1.75f, Booth - 0.015f), 180);
-        Kit.LabelPlate("010", new Vector3(1.6f, 1.75f, 0.225f), 0, 0.8f);
+        Kit.LabelPlate("010", new Vector3(1.6f, 1.75f, 0.229f), 0, 0.8f);
         Click(new Vector3(-7.75f, 1.0f, 2.5f), 1.8f, Locker);
         int subjectCollar = Rand(2, 7);
         Doc("SCP-010 Test Log", TestLog(subjectCollar), new Vector3(-6.4f, 0.84f, Booth - 0.92f));

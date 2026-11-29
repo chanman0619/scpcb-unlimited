@@ -138,7 +138,7 @@ public static class AnnexModels
         var wheel = Solid(new Color(0.45f, 0.08f, 0.06f), 0.5f, 0.4f);
         Torus(r, new Vector3(0, 0, -0.22f), 0.35f, 0.025f, wheel, new Vector3(90, 0, 0));
         for (int i = 0; i < 4; i++)
-            Box(r, new Vector3(0, 0, -0.22f), new Vector3(0.7f, 0.035f, 0.035f), wheel, new Vector3(0, 0, i * 45));
+            Box(r, new Vector3(0, 0, -0.22f - i * 0.005f), new Vector3(0.7f, 0.035f, 0.035f), wheel, new Vector3(0, 0, i * 45)); // staggered: crossed spokes never share a face
         Cyl(r, new Vector3(0, 0, -0.14f), 0.06f, 0.18f, wheel, new Vector3(90, 0, 0), 16);
     }
 
@@ -336,7 +336,7 @@ public static class AnnexModels
         var chip = Solid(new Color(0.16f, 0.14f, 0.1f), 0.4f);
         for (int i = 0; i < 18; i++)
         {
-            var p = new Vector3((float)rnd.NextDouble() * 2.2f - 1.1f, 0.36f, (float)rnd.NextDouble() * 1.4f - 0.7f);
+            var p = new Vector3((float)rnd.NextDouble() * 2.2f - 1.1f, 0.36f + i * 0.003f, (float)rnd.NextDouble() * 1.4f - 0.7f);
             float s = 0.06f + (float)rnd.NextDouble() * 0.12f;
             Box(r, p, new Vector3(s, 0.05f, s * (0.6f + (float)rnd.NextDouble())), chip, new Vector3(0, rnd.Next(0, 4) * 90, 0));
         }
@@ -354,19 +354,59 @@ public static class AnnexModels
         return r;
     }
 
+    /// <summary>
+    /// Generator 003-IX: a skid-mounted diesel set dressed in CB's own art: panelled steel housing
+    /// (metalpanels), a control cabinet front (controlpanel), louvred engine bay doors (misc),
+    /// a muffler and exhaust stack to the ceiling and a coolant line into the wall (Pipes).
+    /// Faces -z; front face at z = -1.0, footprint 3.2 x 2.0, housing top at 2.0.
+    /// </summary>
     static void Generator003(Node3D r)
     {
-        var paint = Tex("paint.png", 1f, 0.6f, 0.5f);
-        Box(r, new Vector3(0, 1.0f, 0), new Vector3(3.2f, 2.0f, 2.0f), paint);
-        Box(r, new Vector3(0, 0.08f, 0), new Vector3(3.5f, 0.16f, 2.3f), Tex("hazard.png", 2f, 0.8f));
-        for (int i = 0; i < 6; i++) Box(r, new Vector3(-1.2f + i * 0.48f, 1.4f, -1.01f), new Vector3(0.3f, 0.6f, 0.02f), Solid(new Color(0.08f, 0.08f, 0.08f)));
-        Cyl(r, new Vector3(1.2f, 2.6f, 0.5f), 0.18f, 1.4f, Tex("rust.png", 1f, 0.8f, 0.5f));
-        Cyl(r, new Vector3(-1.7f, 1.0f, 0.4f), 0.12f, 0.9f, Tex("rust.png", 1f, 0.8f, 0.5f), new Vector3(0, 0, 90));
+        var panels = AnnexPanel.Cb("metalpanels.jpg", new Color(0.78f, 0.8f, 0.74f));
+        var dark = AnnexPanel.Cb("dirtymetal.jpg", new Color(0.55f, 0.55f, 0.55f));
+        var control = AnnexPanel.Cb("controlpanel.jpg");
+        var misc = AnnexPanel.Cb("misc.jpg");
+        var pipe = AnnexPanel.Cb("Pipes.jpg");
+        var pipeCap = AnnexPanel.Cb("Pipes.jpg");
+        var side = new AnnexPanel.Face(panels, 1.0f);
+
+        // skid: a dark steel frame under everything, hazard-striped along its front edge
+        AnnexPanel.Box(r, new Vector3(0, 0.07f, 0), new Vector3(3.4f, 0.14f, 2.2f), new AnnexPanel.Face(dark, 1.2f));
+        AnnexPanel.Box(r, new Vector3(0, 0.07f, -1.104f), new Vector3(3.3f, 0.08f, 0.006f), new AnnexPanel.Face(Tex("hazard.png"), 0.4f));
+        // the housing: left a control cabinet, right the engine bay behind two rows of louvred doors
+        AnnexPanel.Box(r, new Vector3(-0.9f, 1.07f, 0), new Vector3(1.4f, 1.86f, 2.0f), side,
+            front: new AnnexPanel.Face(control, Region: new Rect2(0.02f, 0.02f, 0.46f, 0.96f)));
+        AnnexPanel.Box(r, new Vector3(0.7f, 1.07f, 0), new Vector3(1.8f, 1.86f, 2.0f), side,
+            front: new AnnexPanel.Face(panels, 1.0f));
+        foreach (float y in new[] { 0.45f, 0.98f })
+            AnnexPanel.Box(r, new Vector3(0.7f, y, -1.012f), new Vector3(1.7f, 0.5f, 0.024f), new AnnexPanel.Face(dark, 1f),
+                front: new AnnexPanel.Face(misc, Region: new Rect2(0.0f, 0.75f, 1.0f, 0.25f)));
+        // seam strip between the cabinet and the engine bay, and corner angle-iron
+        var iron = Solid(new Color(0.2f, 0.2f, 0.21f), 0.5f, 0.5f);
+        Box(r, new Vector3(-0.2f, 1.07f, -1.01f), new Vector3(0.05f, 1.86f, 0.02f), iron);
+        foreach (float x in new[] { -1.6f, 1.6f }) foreach (float z in new[] { -1.0f, 1.0f })
+                Box(r, new Vector3(x, 1.07f, z), new Vector3(0.07f, 1.88f, 0.07f), iron);
+        // gauge plate on the engine bay: three dials with bezels, faces and needles
+        AnnexPanel.Box(r, new Vector3(0.7f, 1.4f, -1.012f), new Vector3(1.2f, 0.3f, 0.024f), new AnnexPanel.Face(dark, 0.6f));
+        var bezel = Solid(new Color(0.55f, 0.56f, 0.58f), 0.4f, 0.7f);
         for (int i = 0; i < 3; i++)
         {
-            Cyl(r, new Vector3(-0.6f + i * 0.5f, 1.65f, -1.02f), 0.12f, 0.03f, Solid(new Color(0.9f, 0.9f, 0.85f)), new Vector3(90, 0, 0));
-            Box(r, new Vector3(-0.6f + i * 0.5f, 1.68f, -1.04f), new Vector3(0.015f, 0.09f, 0.005f), Solid(new Color(0.8f, 0.1f, 0.1f)), new Vector3(0, 0, -40 + i * 30));
+            var c = new Vector3(0.3f + i * 0.4f, 1.4f, -1.028f);
+            Cyl(r, c, 0.1f, 0.008f, Solid(new Color(0.88f, 0.87f, 0.8f)), new Vector3(90, 0, 0), 24);
+            Torus(r, c + new Vector3(0, 0, -0.006f), 0.1f, 0.012f, bezel, new Vector3(90, 0, 0));
+            Box(r, c + new Vector3(0, 0.03f, -0.008f), new Vector3(0.008f, 0.07f, 0.003f), Solid(new Color(0.7f, 0.08f, 0.06f)), new Vector3(0, 0, -50 + i * 40));
         }
+        // top: air filter drum, muffler on brackets, exhaust stack up to the ceiling
+        AnnexPanel.Pipe(r, new Vector3(-1.0f, 2.22f, 0.3f), 0.3f, 0.44f, AnnexPanel.Cb("Pipes_NoRust2.jpg", new Color(0.6f, 0.62f, 0.6f)), dark);
+        foreach (float x in new[] { 0.2f, 1.0f })
+            Box(r, new Vector3(x, 2.09f, 0.45f), new Vector3(0.08f, 0.18f, 0.5f), iron);
+        AnnexPanel.Pipe(r, new Vector3(0.6f, 2.4f, 0.45f), 0.22f, 1.3f, pipe, dark, new Vector3(0, 0, 90));
+        AnnexPanel.Pipe(r, new Vector3(1.15f, 3.42f, 0.45f), 0.11f, 2.16f, pipe, null);
+        Torus(r, new Vector3(1.15f, 4.47f, 0.45f), 0.15f, 0.025f, iron);                  // ceiling flange
+        // coolant line out of the left side into the wall, flanged at both ends
+        AnnexPanel.Pipe(r, new Vector3(-2.29f, 1.0f, 0.4f), 0.12f, 1.38f, pipe, null, new Vector3(0, 0, 90));
+        foreach (float x in new[] { -1.64f, -2.95f })
+            Cyl(r, new Vector3(x, 1.0f, 0.4f), 0.17f, 0.04f, iron, new Vector3(0, 0, 90), 16);
     }
 
     // ---------------------------------------------------------------- SCP-004
@@ -383,13 +423,13 @@ public static class AnnexModels
             Box(r, new Vector3(0, y, -0.05f), new Vector3(2.2f, 0.09f, 0.02f), iron);
             Box(r, new Vector3(-1.05f, y, -0.06f), new Vector3(0.22f, 0.14f, 0.03f), iron);
         }
-        Box(r, new Vector3(-0.55f, 1.3f, -0.05f), new Vector3(0.09f, 2.4f, 0.02f), iron, new Vector3(0, 0, 22));
-        Box(r, new Vector3(0.55f, 1.3f, -0.05f), new Vector3(0.09f, 2.4f, 0.02f), iron, new Vector3(0, 0, -22));
+        Box(r, new Vector3(-0.55f, 1.3f, -0.047f), new Vector3(0.09f, 2.4f, 0.014f), iron, new Vector3(0, 0, 22)); // braces sit under the straps
+        Box(r, new Vector3(0.55f, 1.3f, -0.047f), new Vector3(0.09f, 2.4f, 0.014f), iron, new Vector3(0, 0, -22));
         // frame
         var frame = Tex("planks.png", 0.5f, 0.95f, 0, new Color(0.7f, 0.65f, 0.6f));
         Box(r, new Vector3(-1.18f, 1.4f, 0.02f), new Vector3(0.18f, 2.8f, 0.24f), frame);
         Box(r, new Vector3(1.18f, 1.4f, 0.02f), new Vector3(0.18f, 2.8f, 0.24f), frame);
-        Box(r, new Vector3(0, 2.86f, 0.02f), new Vector3(2.54f, 0.18f, 0.24f), frame);
+        Box(r, new Vector3(0, 2.86f, 0.02f), new Vector3(2.5f, 0.18f, 0.22f), frame);
         // the lock plate with a dozen keyholes
         Box(r, new Vector3(0.12f, 1.25f, -0.06f), new Vector3(0.34f, 0.5f, 0.02f), iron);
         for (int i = 0; i < 12; i++)
@@ -408,7 +448,7 @@ public static class AnnexModels
         var wood = Tex("planks.png", 0.5f, 0.5f, 0, new Color(0.55f, 0.35f, 0.25f));
         Box(r, new Vector3(0, 0.5f, 0), new Vector3(1.0f, 1.0f, 0.7f), wood);
         Box(r, new Vector3(0, 1.005f, 0), new Vector3(0.9f, 0.01f, 0.6f), Solid(new Color(0.35f, 0.05f, 0.08f), 0.9f)); // velvet
-        Box(r, new Vector3(0, 1.22f, 0), new Vector3(0.92f, 0.44f, 0.62f), Glass);
+        Box(r, new Vector3(0, 1.224f, 0), new Vector3(0.92f, 0.424f, 0.62f), Glass); // clear of the velvet and the lid
         foreach (var x in new[] { -0.46f, 0.46f }) foreach (var z in new[] { -0.31f, 0.31f })
                 Box(r, new Vector3(x, 1.22f, z), new Vector3(0.02f, 0.44f, 0.02f), Tex("brass.png", 1f, 0.3f, 0.8f));
         Box(r, new Vector3(0, 1.45f, 0), new Vector3(0.94f, 0.02f, 0.64f), Tex("brass.png", 1f, 0.3f, 0.8f));
@@ -445,20 +485,27 @@ public static class AnnexModels
 
     static void Cooler009(Node3D r)
     {
-        var body = Tex("paint.png", 1f, 0.5f, 0.6f, new Color(0.75f, 0.85f, 0.95f));
-        Box(r, new Vector3(0, 1.2f, 0), new Vector3(2.4f, 2.4f, 1.2f), body);
+        // a refrigeration unit: panelled steel cabinet (front z = -0.60), louvred intake along the
+        // bottom, a fan shroud with the fan (named "Fan", spun by the module) behind a grille
+        var panel = new AnnexPanel.Face(AnnexPanel.Cb("metalpanels.jpg", new Color(0.66f, 0.74f, 0.82f)), 1.2f);
+        AnnexPanel.Box(r, new Vector3(0, 1.2f, 0), new Vector3(2.4f, 2.4f, 1.2f), panel);
+        AnnexPanel.Box(r, new Vector3(0, 0.33f, -0.612f), new Vector3(2.2f, 0.46f, 0.024f), new AnnexPanel.Face(AnnexPanel.Cb("dirtymetal.jpg"), 1f),
+            front: new AnnexPanel.Face(AnnexPanel.Cb("misc.jpg"), Region: new Rect2(0.0f, 0.75f, 1.0f, 0.25f)));
+        AnnexPanel.Box(r, new Vector3(0, 0.07f, 0), new Vector3(2.46f, 0.14f, 1.26f), new AnnexPanel.Face(AnnexPanel.Cb("dirtymetal.jpg", new Color(0.5f, 0.5f, 0.5f)), 1f));
         Cyl(r, new Vector3(0, 1.4f, -0.61f), 0.7f, 0.02f, Solid(new Color(0.15f, 0.15f, 0.15f), 0.6f, 0.5f), new Vector3(90, 0, 0), 32);
-        for (int i = 0; i < 5; i++) Box(r, new Vector3(0, 1.4f, -0.63f), new Vector3(1.3f, 0.04f, 0.01f), Solid(new Color(0.5f, 0.5f, 0.5f), 0.4f, 0.8f), new Vector3(0, 0, i * 36));
-        var fan = Box(r, new Vector3(0, 1.4f, -0.6f), new Vector3(1.2f, 0.12f, 0.005f), Solid(new Color(0.3f, 0.3f, 0.32f), 0.4f, 0.7f));
+        Torus(r, new Vector3(0, 1.4f, -0.625f), 0.7f, 0.025f, Solid(new Color(0.3f, 0.31f, 0.33f), 0.5f, 0.5f), new Vector3(90, 0, 0));
+        // body front -0.60, dark shroud to -0.62, fan blades -0.628, grille bars from -0.64 (each 3 mm further out)
+        for (int i = 0; i < 5; i++) Box(r, new Vector3(0, 1.4f, -0.64f - i * 0.005f), new Vector3(1.3f, 0.04f, 0.01f), Solid(new Color(0.5f, 0.5f, 0.5f), 0.4f, 0.8f), new Vector3(0, 0, i * 36));
+        var fan = Box(r, new Vector3(0, 1.4f, -0.628f), new Vector3(1.2f, 0.12f, 0.005f), Solid(new Color(0.3f, 0.3f, 0.32f), 0.4f, 0.7f));
         fan.Name = "Fan";
-        Cyl(r, new Vector3(0.8f, 2.7f, 0), 0.08f, 0.8f, Solid(new Color(0.5f, 0.52f, 0.55f), 0.4f, 0.85f));
+        AnnexPanel.Pipe(r, new Vector3(0.8f, 2.8f, 0), 0.08f, 0.8f, AnnexPanel.Cb("Pipes.jpg"), null);
     }
 
     static void Valve(Node3D r, Color c)
     {
         var m = Solid(c, 0.5f, 0.4f);
         Torus(r, Vector3.Zero, 0.3f, 0.03f, m, new Vector3(0, 0, 90));
-        for (int i = 0; i < 3; i++) Box(r, Vector3.Zero, new Vector3(0.04f, 0.6f, 0.04f), m, new Vector3(i * 60, 0, 0));
+        for (int i = 0; i < 3; i++) Box(r, Vector3.Zero, new Vector3(0.04f + i * 0.008f, 0.6f, 0.04f + i * 0.008f), m, new Vector3(i * 60, 0, 0));
         Cyl(r, new Vector3(0.12f, 0, 0), 0.06f, 0.24f, Solid(new Color(0.4f, 0.4f, 0.42f), 0.4f, 0.8f), new Vector3(0, 0, 90));
     }
 

@@ -14,7 +14,11 @@ public static class AnnexMesh
 
     public static string AssetPath(string file) => ProjectSettings.GlobalizePath("res://assets/annex/" + file);
 
-    /// <summary>A material from an annex texture; uvScale repeats it.</summary>
+    /// <summary>
+    /// A material from an annex texture; uvScale repeats it. Opaque annex materials are matte like
+    /// CB's props (roughness 1, no specular highlight); rough/metal are only kept for translucent
+    /// ones (glass, liquids), where the sheen is what sells them.
+    /// </summary>
     public static StandardMaterial3D Tex(string file, float uvScale = 1f, float rough = 0.85f, float metal = 0f, Color? tint = null, bool alpha = false)
     {
         string key = $"{file}|{uvScale}|{rough}|{metal}|{tint}|{alpha}";
@@ -24,22 +28,54 @@ public static class AnnexMesh
             AlbedoTexture = ScpcbD.World.TextureCache.Load(AssetPath(file)),
             AlbedoColor = tint ?? Colors.White,
             Uv1Scale = new Vector3(uvScale, uvScale, 1),
-            Roughness = rough, Metallic = metal,
             CullMode = BaseMaterial3D.CullModeEnum.Disabled,
             TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
         };
-        if (alpha) m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
+        if (alpha) { m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; m.Roughness = rough; m.Metallic = metal; }
+        else MatteShading(m);
         Mats[key] = m;
         return m;
     }
 
+    /// <summary>CB's look: diffuse only (CB props have no shininess), no metallic reflections.</summary>
+    public static void MatteShading(BaseMaterial3D m)
+    {
+        m.Roughness = 1f;
+        m.Metallic = 0f;
+        m.SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled;
+    }
+
+    /// <summary>
+    /// Gives a plain-coloured material surface detail: a greyscale grime sheet (paint, plastic) or a
+    /// scuffed-metal one, projected in the model's own space so every part gets the same density,
+    /// tinted to the colour (brightened by the sheet's mean so the colour stays as specified).
+    /// </summary>
+    public static void Detail(StandardMaterial3D m, Color c, bool metal, float perMetre = 1.6f)
+    {
+        m.AlbedoTexture = ScpcbD.World.TextureCache.Load(AssetPath(metal ? "scuffed.png" : "grime.png"));
+        float k = metal ? 1.3f : 1.22f;
+        m.AlbedoColor = new Color(c.R * k, c.G * k, c.B * k, c.A);
+        m.Uv1Triplanar = true;
+        m.Uv1Scale = new Vector3(perMetre, perMetre, perMetre);
+        m.TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic;
+    }
+
+    /// <summary>
+    /// A plain colour. Opaque ones become matte with grime (metal >= 0.3: scuffed steel) so nothing
+    /// looks like clay; translucent ones keep their sheen; emissive ones glow and stay clean.
+    /// </summary>
     public static StandardMaterial3D Solid(Color c, float rough = 0.7f, float metal = 0f, float emit = 0f)
     {
         string key = $"solid{c.ToHtml()}|{rough}|{metal}|{emit}";
         if (Mats.TryGetValue(key, out var m)) return m;
-        m = new StandardMaterial3D { AlbedoColor = c, Roughness = rough, Metallic = metal, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
-        if (c.A < 1) m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
-        if (emit > 0) { m.EmissionEnabled = true; m.Emission = c; m.EmissionEnergyMultiplier = emit; }
+        m = new StandardMaterial3D { AlbedoColor = c, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
+        if (c.A < 1) { m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; m.Roughness = rough; m.Metallic = metal; }
+        else
+        {
+            MatteShading(m);
+            if (emit > 0) { m.EmissionEnabled = true; m.Emission = c; m.EmissionEnergyMultiplier = emit; }
+            else Detail(m, c, metal >= 0.3f);
+        }
         Mats[key] = m;
         return m;
     }

@@ -64,11 +64,11 @@ public sealed class Scp011 : AnnexModule
 
         // paths: one from the door to the memorial, a ring round it, side paths to the benches
         var path = Tex("gravel.png", 1f, 0.95f);
-        Kit.Box(new Vector3(0, 0.01f, 5f), new Vector3(2.4f, 0.02f, 9.6f), path, 2, false);
-        Cyl(Root, Base + new Vector3(0, 0.012f, 0), 5.3f, 0.02f, path, null, 64);
+        Kit.Box(new Vector3(0, 0.004f, 5f), new Vector3(2.4f, 0.008f, 9.6f), path, 2, false);
+        Cyl(Root, Base + new Vector3(0, 0.0085f, 0), 5.3f, 0.017f, path, null, 64); // tops 9 mm apart: path, plaza, lawn
         Cyl(Root, Base + new Vector3(0, 0.016f, 0), 3.15f, 0.02f, grass, null, 64);
-        Kit.Box(new Vector3(-6.5f, 0.011f, 13f), new Vector3(5.2f, 0.02f, 2f), path, 2, false);
-        Kit.Box(new Vector3(6.5f, 0.011f, 13f), new Vector3(5.2f, 0.02f, 2f), path, 2, false);
+        Kit.Box(new Vector3(-6.5f, 0.004f, 13f), new Vector3(5.2f, 0.008f, 2f), path, 2, false);
+        Kit.Box(new Vector3(6.5f, 0.004f, 13f), new Vector3(5.2f, 0.008f, 2f), path, 2, false);
 
         // trees and shrubs (CB's forest trees), benches, lamp posts, a low iron railing
         foreach (var (x, z, s, y) in new[] { (-7.5f, 4.5f, 1f, 20f), (7.6f, 5.5f, 0.9f, 140f), (-7.8f, 19.5f, 1.1f, 260f), (7.4f, 19.8f, 1f, 70f), (-3.5f, 20.5f, 0.85f, 200f), (3.8f, 20.6f, 0.8f, 10f) })
@@ -139,7 +139,7 @@ public sealed class Scp011 : AnnexModule
         {
             Box(n, new Vector3(x, 0.22f, -0.16f), new Vector3(0.05f, 0.44f, 0.05f), iron);
             Box(n, new Vector3(x, 0.45f, 0.26f), new Vector3(0.05f, 0.9f, 0.05f), iron, new Vector3(-8, 0, 0));
-            Box(n, new Vector3(x, 0.62f, 0.02f), new Vector3(0.05f, 0.04f, 0.5f), iron);
+            Box(n, new Vector3(x, 0.62f, 0.02f), new Vector3(0.044f, 0.04f, 0.5f), iron);
         }
         Kit.Collider(at + new Vector3(0, 0.25f, 0), new Vector3(yaw % 180 == 0 ? 1.8f : 0.6f, 0.5f, yaw % 180 == 0 ? 0.6f : 1.8f));
     }
@@ -181,7 +181,8 @@ public sealed class Scp011 : AnnexModule
         var path = GamePaths.Resolve("GFX\\npcs\\classd.b3d");
         var body = ModelBuilder.Instantiate(path) ?? new Node3D();
         if (ModelBuilder.GetData(path) is { } md && ModelAnimator.For(body, md) is { } anim) anim.SetFrame(215);
-        var stone = new StandardMaterial3D { AlbedoTexture = TextureCache.Load(AssetPath("granite.png")), AlbedoColor = new Color(0.92f, 0.92f, 0.9f), Roughness = 0.8f, Uv1Scale = new Vector3(3, 3, 1) };
+        var stone = new StandardMaterial3D { AlbedoTexture = TextureCache.Load(AssetPath("granite.png")), AlbedoColor = new Color(0.92f, 0.92f, 0.9f), Uv1Scale = new Vector3(3, 3, 1) };
+        MatteShading(stone);
         void Paint(Node n)
         {
             if (n is MeshInstance3D mi) { mi.MaterialOverride = stone; for (int i = 0; i < (mi.Mesh?.GetSurfaceCount() ?? 0); i++) mi.SetSurfaceOverrideMaterial(i, stone); }
@@ -214,7 +215,7 @@ public sealed class Scp011 : AnnexModule
         _statue.AddChild(_musket);
         Cyl(_musket, new Vector3(0, -0.15f, 0), 0.014f, 1.05f, stone, null, 10);           // barrel (pointing up along +y)
         Box(_musket, new Vector3(0, -0.85f, 0.02f), new Vector3(0.05f, 0.55f, 0.08f), stone); // stock
-        Box(_musket, new Vector3(0, -1.1f, 0.04f), new Vector3(0.05f, 0.14f, 0.12f), stone); // butt
+        Box(_musket, new Vector3(0, -1.1f, 0.045f), new Vector3(0.056f, 0.14f, 0.12f), stone); // butt
         Cyl(_musket, new Vector3(0, 0.5f, 0), 0.006f, 0.32f, stone, null, 6, 0.002f);      // bayonet
         _muzzle = new Node3D { Position = new Vector3(0, 0.36f, 0) };
         _musket.AddChild(_muzzle);

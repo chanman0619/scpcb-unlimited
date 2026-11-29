@@ -116,7 +116,7 @@ public abstract class AnnexModule
         void Strip(Vector3 c, Vector3 s) => Kit.Box(c, s, skirt, 2f, false);
         Strip(new Vector3(-hw + 0.02f, 0.06f, Depth / 2), new Vector3(0.04f, 0.12f, Depth));
         Strip(new Vector3(hw - 0.02f, 0.06f, Depth / 2), new Vector3(0.04f, 0.12f, Depth));
-        Strip(new Vector3(0, 0.06f, Depth - 0.02f), new Vector3(Width, 0.12f, 0.04f));
+        Strip(new Vector3(0, 0.06f, Depth - 0.02f), new Vector3(Width - 0.08f, 0.12f, 0.04f));
         Strip(new Vector3((-hw - 2.3f) / 2, 0.06f, 0.24f), new Vector3(hw - 2.3f, 0.12f, 0.04f));
         Strip(new Vector3((hw + 2.3f) / 2, 0.06f, 0.24f), new Vector3(hw - 2.3f, 0.12f, 0.04f));
         var vent = AnnexEquip.Make("vent");
@@ -137,6 +137,8 @@ public abstract class AnnexModule
     /// <summary>A CB door at a local position; yaw is local (0 = frame along x, passage along z).</summary>
     /// <summary>The module's main wall material (set by <see cref="Shell"/>); door surrounds use it.</summary>
     public Material? WallMat;
+    /// <summary>Depth of a door's thick wall section on each side of the door line.</summary>
+    public const float PocketT = 0.225f;
 
     /// <summary>
     /// A CB door at a local position; yaw is local (0 = frame along x, passage along z). CB's door
@@ -155,19 +157,21 @@ public abstract class AnnexModule
             {
                 float reach = s < 0 ? (pocketL >= 0 ? pocketL : pocket) : (pocketR >= 0 ? pocketR : pocket);
                 if (reach <= half) continue;
-                float len = reach - half;
+                // the section stands PocketT proud of both wall faces (walls are 0.2-0.21 m), and
+                // its inner ends sit 5 mm inside the doorway's reveals, so no face is coplanar
+                float inner = half - 0.005f, len = reach - inner;
                 foreach (int side in new[] { -1, 1 })
                 {
                     var mat = (side < 0 ? front : back) ?? WallMat ?? AnnexKit.Mat("whitewall.jpg");
-                    var c = local + basis * new Vector3(s * (half + len / 2), hgt / 2, side * 0.105f);
-                    Kit.Box(c, new Vector3(len, hgt, 0.21f), mat, 2f, true, null, yawDeg);
+                    var c = local + basis * new Vector3(s * (inner + len / 2), hgt / 2, side * PocketT / 2);
+                    Kit.Box(c, new Vector3(len, hgt, PocketT), mat, 2f, true, null, yawDeg);
                 }
             }
             // lintel strip over the opening, so the frame sits in the thick section
             foreach (int side in new[] { -1, 1 })
             {
                 var mat = (side < 0 ? front : back) ?? WallMat ?? AnnexKit.Mat("whitewall.jpg");
-                Kit.Box(local + basis * new Vector3(0, hgt - 0.065f, side * 0.105f), new Vector3(Annex.DoorHoleW + 0.02f, 0.13f, 0.21f), mat, 2f, true, null, yawDeg);
+                Kit.Box(local + basis * new Vector3(0, hgt - 0.0675f, side * PocketT / 2), new Vector3(Annex.DoorHoleW, 0.135f, PocketT), mat, 2f, true, null, yawDeg); // underside 5 mm below the hole's soffit
             }
         }
         var b = ToBlitz(W(local));

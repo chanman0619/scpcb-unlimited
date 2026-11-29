@@ -60,7 +60,7 @@ public sealed class Scp003 : AnnexModule
         // cell / generator room divider
         Partition(new Vector3(3, 0, 6), new Vector3(3, 0, Depth), H, wall);
         Kit.Plate("CAUTION\nKEEP CELL ABOVE 35°C", new Vector3(-4.5f, 2.95f, 5.98f), 180, 1.0f, AnnexPlates.Style.Caution);
-        Kit.Plate("GENERATOR\n003-IX", new Vector3(6, 2.85f, 5.775f), 180, 0.6f, AnnexPlates.Style.Black);
+        Kit.Plate("GENERATOR\n003-IX", new Vector3(6, 2.85f, 5.771f), 180, 0.6f, AnnexPlates.Style.Black);
         _readout = Kit.Readout(new Vector3(-0.2f, 1.75f, 5.96f), 180, 1.1f, 0.4f, new Color(0.4f, 1f, 0.4f));
         Kit.Light(new Vector3(0, H - 0.2f, 3), new Color(1, 0.95f, 0.85f), 1.0f, 12);
 
@@ -97,7 +97,7 @@ public sealed class Scp003 : AnnexModule
 
         // generator room: the generator, three breakers and the lever
         Place("generator003", new Vector3(6, 0, 16.2f), 0, true);
-        _genLabel = Kit.Readout(new Vector3(6.6f, 1.75f, 15.17f), 180, 0.7f, 0.22f, new Color(1, 0.3f, 0.2f));
+        _genLabel = Kit.Readout(new Vector3(6.7f, 1.78f, 15.17f), 180, 0.7f, 0.22f, new Color(1, 0.3f, 0.2f));
         _genLabel.Text = "RUNNING";
         _genLabel.Modulate = new Color(0.4f, 1, 0.4f);
         Kit.Light(new Vector3(6, H - 0.2f, 11), new Color(0.9f, 0.95f, 1f), 0.9f, 9);

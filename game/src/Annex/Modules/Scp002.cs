@@ -48,8 +48,8 @@ public sealed class Scp002 : AnnexModule
             new AnnexKit.Hole(hw * 2 - 4.4f, Annex.DoorHoleW, 0, Annex.DoorHoleH)); // door at x ~ 6
         _chamberDoor = Door(new Vector3(hw - 4.4f + Annex.DoorHoleW / 2, 0, CorrZ), 0, keycard: 3);
         Kit.Plate("OBSERVATION", new Vector3(-2.5f, 2.95f, CorrZ - 0.02f), 180, 1.1f, AnnexPlates.Style.Black);
-        Kit.Plate("CAUTION\nNO PERSONNEL MAY\nENTER ALONE", new Vector3(6.9f, 1.55f, CorrZ - 0.225f), 180, 0.62f, AnnexPlates.Style.Caution);
-        Kit.Plate("SCP-002\nCHAMBER", new Vector3(5.35f, 2.85f, CorrZ - 0.225f), 180, 0.55f, AnnexPlates.Style.Black);
+        Kit.Plate("CAUTION\nNO PERSONNEL MAY\nENTER ALONE", new Vector3(6.9f, 1.55f, CorrZ - 0.229f), 180, 0.62f, AnnexPlates.Style.Caution);
+        Kit.Plate("SCP-002\nCHAMBER", new Vector3(5.35f, 2.85f, CorrZ - 0.229f), 180, 0.55f, AnnexPlates.Style.Black);
         // corridor lights + a console under the window
         _lights.Add(Kit.Light(new Vector3(-4, H - 0.2f, 2.5f), new Color(0.9f, 0.95f, 1f), 1.0f, 9));
         _lights.Add(Kit.Light(new Vector3(4, H - 0.2f, 2.5f), new Color(0.9f, 0.95f, 1f), 1.0f, 9));
