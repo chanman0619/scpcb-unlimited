@@ -40,6 +40,7 @@ public sealed class Scp003 : AnnexModule
     OmniLight3D _cellLight = null!, _burst = null!;
     float _burstT;
     readonly MeshInstance3D[] _breakerMesh = new MeshInstance3D[3];
+    readonly Node3D[] _breakerLever = new Node3D[3];
     Node3D _lever = null!;
     float _whisperCd;
 
@@ -59,9 +60,9 @@ public sealed class Scp003 : AnnexModule
         Door(new Vector3(6, 0, 6), 0);
         // cell / generator room divider
         Partition(new Vector3(3, 0, 6), new Vector3(3, 0, Depth), H, wall);
-        Kit.Plate("CAUTION\nKEEP CELL ABOVE 35°C", new Vector3(-4.5f, 2.95f, 5.98f), 180, 1.0f, AnnexPlates.Style.Caution);
-        Kit.Plate("GENERATOR\n003-IX", new Vector3(6, 2.85f, 5.771f), 180, 0.6f, AnnexPlates.Style.Black);
-        _readout = Kit.Readout(new Vector3(-0.2f, 1.75f, 5.96f), 180, 1.1f, 0.4f, new Color(0.4f, 1f, 0.4f));
+        Kit.Plate("CAUTION\nKEEP CELL ABOVE 35°C", new Vector3(-4.5f, 2.95f, 5.866f), 180, 1.0f, AnnexPlates.Style.Caution);
+        Kit.Plate("GENERATOR\n003-IX", new Vector3(6, 2.85f, 5.866f), 180, 0.6f, AnnexPlates.Style.Black);
+        _readout = Kit.Readout(new Vector3(-0.2f, 1.75f, 5.868f), 180, 1.1f, 0.4f, new Color(0.4f, 1f, 0.4f));
         Kit.Light(new Vector3(0, H - 0.2f, 3), new Color(1, 0.95f, 0.85f), 1.0f, 12);
 
         // the cell: heat lamps, tablet, the mass
@@ -71,8 +72,7 @@ public sealed class Scp003 : AnnexModule
         Kit.Box(new Vector3(-3, 0.91f, 14), new Vector3(1.7f, 0.04f, 1.1f), AnnexKit.Mat("metal3.jpg"), collide: false);
         Place("tablet003", new Vector3(-3, 0.9f, 14.1f), 180, true);
         Place("board003", new Vector3(-5.6f, 0, 17.6f), 20, true);
-        Kit.LabelPlate("003", new Vector3(-8.35f, 1.75f, 5.985f), 180);
-        Kit.LabelPlate("003", new Vector3(-8.985f, 1.75f, 9f), 90, 0.8f);
+        Kit.LabelPlate("003", new Vector3(-8.35f, 1.75f, 5.866f), 180);
         // the growth stages (hidden until reached): tendrils rising from the floor and the mass
         for (int s = 1; s <= 4; s++)
         {
@@ -102,20 +102,23 @@ public sealed class Scp003 : AnnexModule
         _genLabel.Modulate = new Color(0.4f, 1, 0.4f);
         Kit.Light(new Vector3(6, H - 0.2f, 11), new Color(0.9f, 0.95f, 1f), 0.9f, 9);
         Kit.Plate("RESTART PROCEDURE\n1. BREAKERS B - A - C\n2. MAIN LEVER", new Vector3(8.985f, 2.45f, 11), -90, 0.9f, AnnexPlates.Style.White);
+        // breakers A-C: CB levers on steel plates, each with a status lamp set into the wall above
         string[] names = { "A", "B", "C" };
         for (int i = 0; i < 3; i++)
         {
             int idx = i;
-            var at = new Vector3(8.8f, 1.5f, 9.5f + i * 1.2f);
-            Model("breakerbox", at + new Vector3(0.12f, 0, 0), 90);
-            _breakerMesh[i] = Kit.Sphere(at + new Vector3(-0.1f, 0.1f, 0), 0.07f, AnnexKit.Flat(new Color(0.6f, 0.1f, 0.1f), true), false);
-            Kit.Plate(names[i], at + new Vector3(-0.09f, 0.48f, 0), -90, 0.14f, AnnexPlates.Style.Steel);
-            Click(at + new Vector3(-0.1f, 0, 0), 1.6f, () => Breaker(idx));
+            float z = 9.5f + i * 1.2f;
+            Kit.Box(new Vector3(8.95f, 1.45f, z), new Vector3(0.06f, 0.55f, 0.4f), AnnexPanel.Cb("dirtymetal.jpg", new Color(0.6f, 0.6f, 0.6f)), collide: false);
+            Kit.Prop("GFX\\map\\leverbase.x", new Vector3(8.9f, 1.45f, z), -90, LeverScale, false);
+            _breakerLever[i] = Kit.Prop("GFX\\map\\leverhandle.x", new Vector3(8.9f, 1.45f, z), -90, LeverScale, false) ?? new Node3D();
+            _breakerMesh[i] = Kit.Sphere(new Vector3(8.975f, 1.86f, z), 0.04f, AnnexKit.Flat(new Color(0.6f, 0.1f, 0.1f), true), false);
+            Kit.Plate(names[i], new Vector3(8.985f, 2.03f, z), -90, 0.14f, AnnexPlates.Style.Steel);
+            Click(_breakerLever[i], 2.0f, () => Breaker(idx));
         }
         // CB's lever (leverbase.x / leverhandle.x), on a plate
         Kit.Box(new Vector3(8.95f, 1.2f, 13.6f), new Vector3(0.06f, 0.6f, 0.45f), AnnexMesh.Tex("hazard.png", 1f, 0.7f), collide: false);
-        Kit.Prop("GFX\\map\\leverbase.x", new Vector3(8.9f, 1.2f, 13.6f), -90, 1f, false);
-        _lever = Kit.Prop("GFX\\map\\leverhandle.x", new Vector3(8.9f, 1.2f, 13.6f), -90, 1f, false) ?? new Node3D();
+        Kit.Prop("GFX\\map\\leverbase.x", new Vector3(8.9f, 1.2f, 13.6f), -90, LeverScale, false);
+        _lever = Kit.Prop("GFX\\map\\leverhandle.x", new Vector3(8.9f, 1.2f, 13.6f), -90, LeverScale, false) ?? new Node3D();
         Kit.Plate("MAIN", new Vector3(8.92f, 1.6f, 13.6f), -90, 0.22f, AnnexPlates.Style.Steel);
         Click(new Vector3(8.7f, 1.2f, 13.6f), 1.6f, Lever);
         Doc("Document SCP-003", DocText, new Vector3(7.5f, 0.05f, 8.5f));
@@ -149,6 +152,7 @@ public sealed class Scp003 : AnnexModule
         Sfx.Play2D(Player, "SFX\\Interact\\LeverFlip.ogg");
         if (_breakers[i]) return;
         _breakers[i] = true;
+        SetLever(_breakerLever[i], true);
         _breakerMesh[i].MaterialOverride = AnnexKit.Flat(new Color(0.2f, 0.9f, 0.2f), true);
         if (_seqPos >= 0 && _seqPos < 3 && _order[_seqPos] == i) _seqPos++;
         else _seqPos = -99; // wrong order: the lever will trip
@@ -175,10 +179,15 @@ public sealed class Scp003 : AnnexModule
         }
     }
 
+    /// <summary>CB scales its levers with ScaleEntity 0.04 (not RoomScale like other props).</summary>
+    const float LeverScale = 0.04f / ScpcbD.Formats.RMesh.RoomScale;
+
+    static void SetLever(Node3D handle, bool down) => handle.Rotation = new Vector3(down ? Mathf.DegToRad(-70) : 0, handle.Rotation.Y, 0);
+
     void ResetBreakers()
     {
         _seqPos = 0;
-        for (int i = 0; i < 3; i++) { _breakers[i] = false; _breakerMesh[i].MaterialOverride = AnnexKit.Flat(new Color(0.6f, 0.1f, 0.1f), true); }
+        for (int i = 0; i < 3; i++) { _breakers[i] = false; SetLever(_breakerLever[i], false); _breakerMesh[i].MaterialOverride = AnnexKit.Flat(new Color(0.6f, 0.1f, 0.1f), true); }
     }
 
     void SetStage(int s)

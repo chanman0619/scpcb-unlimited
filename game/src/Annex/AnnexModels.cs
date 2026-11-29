@@ -524,7 +524,7 @@ public static class AnnexModels
             var lid = Box(r, p + new Vector3(open ? -0.17f : 0, 0, open ? -0.15f : -0.025f), new Vector3(0.3f, 0.4f, 0.01f), Solid(new Color(0.45f, 0.47f, 0.5f), 0.4f, 0.7f), open ? new Vector3(0, 70, 0) : null);
             var lbl = new Label3D { Text = $"#{i + 1}", Position = p + new Vector3(0.08f, 0.14f, open ? -0.03f : -0.035f), PixelSize = 0.0018f, FontSize = 48, Modulate = new Color(0.95f, 0.9f, 0.2f), Rotation = new Vector3(0, Mathf.Pi, 0) };
             r.AddChild(lbl);
-            if (open && i != 0) { var c = new Node3D { Position = p + new Vector3(0, -0.08f, 0.0f) }; Collar010(c, false); r.AddChild(c); }
+            if (open && i != 0) { var c = new Node3D { Name = $"Collar{i + 1}", Position = p + new Vector3(0, -0.08f, -0.02f) }; Collar010(c, false); r.AddChild(c); }
         }
     }
 }

@@ -97,8 +97,7 @@ public sealed class Scp011 : AnnexModule
         Doc("Maintenance Brief #011-1", BriefText, new Vector3(-7.35f, 0.8f, 1.75f));
         Doc("Caretaker's Note", NoteText, new Vector3(-2.3f, 0.47f, 3.2f));
         Model("locker", new Vector3(-9.6f, 0, 3.4f), 90, true);
-        Kit.LabelPlate("011", new Vector3(-2.9f, 1.75f, 0.235f), 0, 0.8f);
-        Kit.Plate("MEMORIAL PARK\nSTAFF RECREATION", new Vector3(2.9f, 2.0f, 0.235f), 0, 0.9f, AnnexPlates.Style.White);
+        Kit.Plate("MEMORIAL PARK\nSTAFF RECREATION", new Vector3(2.9f, 2.0f, 0.264f), 0, 0.9f, AnnexPlates.Style.White);
         Kit.Plate("PLEASE DO NOT FEED\nTHE BIRDS", new Vector3(8.6f, 1.6f, 9.2f), 180, 0.55f, AnnexPlates.Style.Caution);
 
         Click(_statue.GetNode<Node3D>("Head"), 4.2f, Talk, () => !_rampage);

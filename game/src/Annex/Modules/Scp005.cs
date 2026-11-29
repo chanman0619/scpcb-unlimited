@@ -36,13 +36,13 @@ public sealed class Scp005 : AnnexModule
         Partition(new Vector3(-hw, 0, 8), new Vector3(-1, 0, 8), H, wall, new AnnexKit.Hole(3f - Annex.DoorHoleW / 2, Annex.DoorHoleW, 0, Annex.DoorHoleH));
         Partition(new Vector3(-1, 0, 8), new Vector3(-1, 0, 14), H, wall);
         Door(new Vector3(-4, 0, 8), 0, keycard: 3);
-        Kit.Plate("SAFE-CLASS STORAGE\nLEVEL 3", new Vector3(-4, 2.92f, 7.771f), 180, 0.7f, AnnexPlates.Style.Black);
+        Kit.Plate("SAFE-CLASS STORAGE\nLEVEL 3", new Vector3(-4, 2.92f, 7.866f), 180, 0.7f, AnnexPlates.Style.Black);
         // right side: a keypad closet and a sealed (lockdown) closet
         Partition(new Vector3(2, 0, 8), new Vector3(hw, 0, 8), H, wall,
             new AnnexKit.Hole(1.5f - Annex.DoorHoleW / 2, Annex.DoorHoleW, 0, Annex.DoorHoleH));
         Partition(new Vector3(2, 0, 8), new Vector3(2, 0, 14), H, wall);
         Door(new Vector3(3.5f, 0, 8), 0, code: "7291");
-        Kit.Plate("STORE ROOM", new Vector3(3.5f, 2.92f, 7.771f), 180, 0.6f, AnnexPlates.Style.Black);
+        Kit.Plate("STORE ROOM", new Vector3(3.5f, 2.92f, 7.866f), 180, 0.6f, AnnexPlates.Style.Black);
         Door(new Vector3(hw - 0.05f, 0, 1.6f), 90, locked: true, pocket: 0); // set against the wall: nothing behind it
         Kit.Plate("SEALED\nLOCKDOWN", new Vector3(hw - 0.03f, 2.85f, 1.6f), -90, 0.5f, AnnexPlates.Style.Danger);
         Kit.Light(new Vector3(0, H - 0.15f, 4), new Color(1f, 0.97f, 0.9f), 1.1f, 10);
@@ -53,8 +53,7 @@ public sealed class Scp005 : AnnexModule
         Model("case005", new Vector3(-4, 0, 12.5f), 0, true);
         _keyModel = Model("key005", new Vector3(-4, 1.03f, 12.5f), 30, false, 2.2f);
         _keyModel.RotationDegrees = new Vector3(0, 30, 0);
-        Kit.LabelPlate("005", new Vector3(-6.45f, 1.75f, 7.771f), 180, 0.75f);
-        Kit.LabelPlate("005", new Vector3(-6.88f, 1.75f, 11.5f), 90, 0.75f);
+        Kit.LabelPlate("005", new Vector3(-6.45f, 1.75f, 7.866f), 180, 0.75f);
         Click(new Vector3(-4, 1.2f, 12.1f), 1.8f, TakeKey, () => !_taken);
         Kit.Plate("SCP-005", new Vector3(-4, 0.78f, 12.145f), 180, 0.26f, AnnexPlates.Style.Steel);
         // office: desk with the document and the sign-out clipboard, a vending machine

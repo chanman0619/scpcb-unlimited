@@ -49,7 +49,6 @@ public sealed class Scp004 : AnnexModule
         Model("barndoor004", DoorAt + new Vector3(0, 0, -0.05f), 0, true);
         Kit.Plate("SCP-004-1\nDO NOT OPEN WITHOUT O5 APPROVAL", DoorAt + new Vector3(0, 3.35f, 0.13f), 180, 1.4f, AnnexPlates.Style.Danger);
         Kit.LabelPlate("004", DoorAt + new Vector3(2.0f, 1.75f, 0.13f), 180);
-        Kit.LabelPlate("004", new Vector3(-1.6f, 1.75f, 0.229f), 0, 0.8f);
         // hazard markings on the floor in front of it
         Kit.Box(DoorAt + new Vector3(0, 0.005f, -1.2f), new Vector3(3f, 0.01f, 2.2f), AnnexMesh.Tex("hazard.png", 3f, 0.8f), collide: false);
         Click(DoorAt + new Vector3(0.12f, 1.25f, -0.2f), 2.2f, UseDoor);

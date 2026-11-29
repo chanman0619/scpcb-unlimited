@@ -130,7 +130,7 @@ public partial class Annex : Node3D
             var m = Modules[i];
             open.Door(i % 2 == 0 ? 2 : 0, m.Root.Position.X, DoorHoleW, DoorHoleH);
         }
-        _kit.Room(-6, -CorrW / 2, _corrLen, CorrW / 2, 0, CorrH, floor, wall, ceil, open);
+        _kit.Room(-6, -CorrW / 2, _corrLen, CorrW / 2, 0, CorrH, floor, wall, ceil, open, reveals: false); // the modules' front walls line the doorways
         for (float x = -2; x < _corrLen; x += 8) _kit.Light(new Vector3(x, CorrH - 0.15f, 0), new Color(1f, 0.97f, 0.9f), 1.1f, 9f);
         _kit.Plate("SCP ANNEX\nTEST WING", new Vector3(-5.98f, 2.55f, 0), 90, 1.4f, AnnexPlates.Style.Hazard);
         _kit.Plate(string.Join("\n", Modules.Select((m, i) => $"SCP-{m.Number}  {(i % 2 == 0 ? "RIGHT" : "LEFT")}")), new Vector3(-5.98f, 1.35f, 0), 90, 0.9f, AnnexPlates.Style.White);
@@ -157,8 +157,11 @@ public partial class Annex : Node3D
         // The corridor wall is the module's front wall (z = 0, doorway cut there); this adds the
         // entrance door and its sign. The rest of the module is the module's own Build, which
         // should leave its side walls open at z = 0 (they meet the corridor wall).
-        m.Entrance = m.Door(new Vector3(0, 0, 0), 0, m.EntranceKey, m.EntranceCode, front: AnnexKit.Mat("whitewall.jpg"));
-        m.Kit.Plate($"SCP-{m.Number}", new Vector3(0, 2.92f, -AnnexModule.PocketT - 0.003f), 180, 0.62f, AnnexPlates.Style.Black);
+        // The door stands in the middle of the WallT-thick front wall (corridor face z = 0, the
+        // module's own face z = WallT). Every SCP's classification poster hangs outside its door.
+        m.Entrance = m.Door(new Vector3(0, 0, AnnexModule.WallT / 2), 0, m.EntranceKey, m.EntranceCode);
+        m.Kit.Plate($"SCP-{m.Number}", new Vector3(0, 2.92f, -0.004f), 180, 0.62f, AnnexPlates.Style.Black);
+        m.Kit.LabelPlate(m.Number, new Vector3(1.75f, 1.6f, -0.004f), 180, 0.8f);
     }
 
     /// <summary>Where the player starts: the corridor's start, facing down it (or at a module's door).</summary>
@@ -287,6 +290,11 @@ public partial class Annex : Node3D
         if (Log && _frame % 70 == 0)
             GD.Print($"annex t={_frame / 70}s: {Describe()} | kill {Player.KillTimer:0} msg \"{Messages.Text}\" death \"{Player.DeathMsg}\" pos {Modules.Find(m => m.PlayerInside)?.PlayerLocal.ToString("0.0") ?? "-"} g {(Player.GlobalPosition - Origin).ToString("0.0")}");
         bool click = ClickedThisTick();
+        if (_frame % 35 == 0 && Args.Contains("--annex-pickdebug"))
+        {
+            var pc = PickClickable();
+            GD.Print($"pickdebug: click={(pc == null ? "-" : pc.Owner.Number + "@" + pc.Owner.L(pc.Node.GlobalPosition).ToString("0.00"))} door={Interaction.ClosestDoor != null} item={Inventory.ClosestItem?.Data.Name ?? "-"} kill={Player.KillTimer} dialog={Ui.DialogOpen} cam={Player.Camera.GlobalPosition.ToString("0.00")}");
+        }
         if (Player.KillTimer >= 0 && !Ui.DialogOpen && Interaction.ClosestDoor == null)
         {
             var c = PickClickable();

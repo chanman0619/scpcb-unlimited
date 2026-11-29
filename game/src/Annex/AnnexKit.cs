@@ -148,7 +148,7 @@ public sealed class AnnexKit
     /// x/-z view). Holes are cut as rectangles; glass holes get a pane. Thickness only affects the
     /// collider and the inner reveal.
     /// </summary>
-    public void Wall(Vector3 a, Vector3 b, float h, Material mat, IList<Hole>? holes = null, float thick = 0.2f, float tile = 2f, bool twoSided = false)
+    public void Wall(Vector3 a, Vector3 b, float h, Material mat, IList<Hole>? holes = null, float thick = 0.2f, float tile = 2f, bool twoSided = false, bool reveals = true)
     {
         var dir = b - a; dir.Y = 0;
         float len = dir.Length();
@@ -186,6 +186,7 @@ public sealed class AnnexKit
                 Collider((p0 + p1) / 2 + up * ((hole.Bottom + hole.Top) / 2) + outN * (thick / 2), new Vector3(s1 - s0, hole.Top - hole.Bottom, 0.05f), yaw);
             }
             // reveals (the wall's thickness inside the hole)
+            if (!reveals) { cur = s1; continue; }
             var q0 = a + dir * s0; var q1 = a + dir * s1;
             Quad(q0 + up * hole.Bottom, q0 + up * hole.Bottom + outN * thick, q0 + up * hole.Top + outN * thick, q0 + up * hole.Top, mat, tile);
             Quad(q1 + up * hole.Bottom + outN * thick, q1 + up * hole.Bottom, q1 + up * hole.Top, q1 + up * hole.Top + outN * thick, mat, tile);
@@ -218,17 +219,17 @@ public sealed class AnnexKit
     /// A box room x0..x1, z0..z1 from floor y up to y + h, walls facing inward. Hole positions are
     /// given as absolute coordinates along each wall's axis and converted here.
     /// </summary>
-    public void Room(float x0, float z0, float x1, float z1, float y, float h, Material floor, Material wall, Material ceil, Openings? open = null, bool ceiling = true, int skipSides = 0, float wallTile = 2f, float floorTile = 2f)
+    public void Room(float x0, float z0, float x1, float z1, float y, float h, Material floor, Material wall, Material ceil, Openings? open = null, bool ceiling = true, int skipSides = 0, float wallTile = 2f, float floorTile = 2f, bool reveals = true)
     {
         open ??= new Openings();
         Slab(x0, z0, x1, z1, y, floor, true, floorTile);
         if (ceiling) Slab(x0, z0, x1, z1, y + h, ceil, false, floorTile);
         // Walk the outline clockwise seen from above in Godot (x right, -z up): -z wall runs x0→x1.
         List<Hole> Conv(List<Hole> hs, float start, bool reverse) => hs.ConvertAll(hh => hh with { At = reverse ? start - (hh.At + hh.Width) : hh.At - start });
-        if ((skipSides & 1) == 0) Wall(new Vector3(x0, y, z0), new Vector3(x1, y, z0), h, wall, Conv(open.Sides[0], x0, false), 0.2f, wallTile);  // -z (side 0)
-        if ((skipSides & 2) == 0) Wall(new Vector3(x1, y, z0), new Vector3(x1, y, z1), h, wall, Conv(open.Sides[1], z0, false), 0.2f, wallTile);  // +x (side 1)
-        if ((skipSides & 4) == 0) Wall(new Vector3(x1, y, z1), new Vector3(x0, y, z1), h, wall, Conv(open.Sides[2], x1, true), 0.2f, wallTile);   // +z (side 2)
-        if ((skipSides & 8) == 0) Wall(new Vector3(x0, y, z1), new Vector3(x0, y, z0), h, wall, Conv(open.Sides[3], z1, true), 0.2f, wallTile);   // -x (side 3)
+        if ((skipSides & 1) == 0) Wall(new Vector3(x0, y, z0), new Vector3(x1, y, z0), h, wall, Conv(open.Sides[0], x0, false), 0.2f, wallTile, false, reveals);  // -z (side 0)
+        if ((skipSides & 2) == 0) Wall(new Vector3(x1, y, z0), new Vector3(x1, y, z1), h, wall, Conv(open.Sides[1], z0, false), 0.2f, wallTile, false, reveals);  // +x (side 1)
+        if ((skipSides & 4) == 0) Wall(new Vector3(x1, y, z1), new Vector3(x0, y, z1), h, wall, Conv(open.Sides[2], x1, true), 0.2f, wallTile, false, reveals);   // +z (side 2)
+        if ((skipSides & 8) == 0) Wall(new Vector3(x0, y, z1), new Vector3(x0, y, z0), h, wall, Conv(open.Sides[3], z1, true), 0.2f, wallTile, false, reveals);   // -x (side 3)
     }
 
     // ---------------------------------------------------------------- dressing

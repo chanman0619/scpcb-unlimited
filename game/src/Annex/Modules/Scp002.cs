@@ -47,9 +47,9 @@ public sealed class Scp002 : AnnexModule
             new AnnexKit.Hole(3f, 7f, 1.1f, 2.6f, true),          // observation window (x -6 .. 1)
             new AnnexKit.Hole(hw * 2 - 4.4f, Annex.DoorHoleW, 0, Annex.DoorHoleH)); // door at x ~ 6
         _chamberDoor = Door(new Vector3(hw - 4.4f + Annex.DoorHoleW / 2, 0, CorrZ), 0, keycard: 3);
-        Kit.Plate("OBSERVATION", new Vector3(-2.5f, 2.95f, CorrZ - 0.02f), 180, 1.1f, AnnexPlates.Style.Black);
-        Kit.Plate("CAUTION\nNO PERSONNEL MAY\nENTER ALONE", new Vector3(6.9f, 1.55f, CorrZ - 0.229f), 180, 0.62f, AnnexPlates.Style.Caution);
-        Kit.Plate("SCP-002\nCHAMBER", new Vector3(5.35f, 2.85f, CorrZ - 0.229f), 180, 0.55f, AnnexPlates.Style.Black);
+        Kit.Plate("OBSERVATION", new Vector3(-2.5f, 2.95f, CorrZ - 0.134f), 180, 1.1f, AnnexPlates.Style.Black);
+        Kit.Plate("CAUTION\nNO PERSONNEL MAY\nENTER ALONE", new Vector3(6.9f, 1.55f, CorrZ - 0.134f), 180, 0.62f, AnnexPlates.Style.Caution);
+        Kit.Plate("SCP-002\nCHAMBER", new Vector3(5.35f, 2.85f, CorrZ - 0.134f), 180, 0.55f, AnnexPlates.Style.Black);
         // corridor lights + a console under the window
         _lights.Add(Kit.Light(new Vector3(-4, H - 0.2f, 2.5f), new Color(0.9f, 0.95f, 1f), 1.0f, 9));
         _lights.Add(Kit.Light(new Vector3(4, H - 0.2f, 2.5f), new Color(0.9f, 0.95f, 1f), 1.0f, 9));
@@ -89,8 +89,7 @@ public sealed class Scp002 : AnnexModule
         hatch.Position = Hatch;
         Root.AddChild(hatch);
         // label plates, CB style: by the observation window and inside the chamber door
-        Kit.LabelPlate("002", new Vector3(-7.4f, 1.75f, CorrZ - 0.015f), 180);
-        Kit.LabelPlate("002", new Vector3(8.3f, 1.75f, CorrZ + 0.015f), 0, 0.75f);
+        Kit.LabelPlate("002", new Vector3(-7.4f, 1.75f, CorrZ - 0.134f), 180);
         BuildApartment();
         // chamber lights and the strobe array
         _lights.Add(Kit.Light(new Vector3(-5, H - 0.3f, 11), new Color(1f, 0.92f, 0.85f), 1.6f, 14));
