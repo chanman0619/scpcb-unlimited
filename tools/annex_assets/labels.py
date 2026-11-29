@@ -40,6 +40,7 @@ SCPS = [
     ("007", "EUCLID", "sentient"),
     ("009", "EUCLID", "biohazard"),
     ("010", "SAFE", "cognitohazard"),
+    ("011", "SAFE", "sentient"),
 ]
 
 HEADER_BOX = (0, 0, 512, 124)

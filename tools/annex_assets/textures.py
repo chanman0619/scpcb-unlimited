@@ -277,3 +277,19 @@ for ring in (90, 150, 230):
             d.line((*pts[i], *pts[i + 1]), fill=(255, 255, 255, 140), width=1)
 img.save(OUT / "glasscrack.png")
 print("wrote glasscrack.png")
+
+# SCP-011: the grey granite of the statue and its plinth
+g = noise(cells=24, octaves=4, seed=1104)
+speck = (rng.random((N, N)) > 0.93) * 0.35
+save("granite.png", colorize(np.clip(g * 0.7 + speck, 0, 1), (88, 88, 92), (182, 180, 178)))
+
+# SCP-011's park: a lawn (fine blades over patchy green) and a gravel path
+n = noise(cells=8, octaves=5, seed=1105)
+blades = rng.random((N, N))
+img = Image.fromarray((blades * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.6))
+b = np.asarray(img) / 255.0
+lawn = colorize(np.clip(n * 0.55 + b * 0.45, 0, 1), (34, 62, 22), (104, 150, 58))
+save("lawn.png", lawn)
+g = noise(cells=48, octaves=3, seed=1106)
+pebbles = (rng.random((N, N)) > 0.6) * 0.25
+save("gravel.png", colorize(np.clip(g * 0.75 + pebbles, 0, 1), (96, 88, 78), (196, 186, 168)))

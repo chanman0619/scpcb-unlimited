@@ -247,7 +247,7 @@ public partial class GameRoot : Node3D
     int _nearObj = -1;
 
     /// <summary>MoveToPocketDimension (NPCs.bb).</summary>
-    void MoveToPocketDimension()
+    public void MoveToPocketDimension()
     {
         var pd = _facility.FindRoom("pocketdimension");
         if (pd == null) return;

@@ -36,7 +36,7 @@ public partial class Annex : Node3D
     public static List<AnnexModule> CreateAll() => new()
     {
         new Scp002(), new Scp003(), new Scp004(), new Scp005(), new Scp006(),
-        new Scp007(), new Scp009(), new Scp010(),
+        new Scp007(), new Scp009(), new Scp010(), new Scp011(),
     };
 
     public static Annex Build(Facility f, PlayerController p, Inventory inv, Interaction inter, Node parent)
