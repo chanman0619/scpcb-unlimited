@@ -197,7 +197,7 @@ public static partial class Population
     {
         if (!_skins.TryGetValue(kind, out var list))
         {
-            var dir = ProjectSettings.GlobalizePath("res://assets/annex/npc");
+            var dir = ScpcbD.Core.GamePaths.Res("res://assets/annex/npc");
             list = System.IO.Directory.Exists(dir) ? System.IO.Directory.GetFiles(dir, kind + "_*.jpg").Select(System.IO.Path.GetFileName).OrderBy(x => x).ToArray()! : System.Array.Empty<string>();
             _skins[kind] = list;
         }

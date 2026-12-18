@@ -12,7 +12,7 @@ public static class AnnexMesh
 {
     static readonly Dictionary<string, StandardMaterial3D> Mats = new();
 
-    public static string AssetPath(string file) => ProjectSettings.GlobalizePath("res://assets/annex/" + file);
+    public static string AssetPath(string file) => ScpcbD.Core.GamePaths.Res("res://assets/annex/" + file);
 
     /// <summary>
     /// A material from an annex texture; uvScale repeats it. Opaque annex materials are matte like

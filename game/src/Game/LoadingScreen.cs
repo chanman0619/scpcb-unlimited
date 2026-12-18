@@ -64,7 +64,7 @@ public partial class LoadingScreen : Control
     {
         var list = new List<Entry>();
         // CB's screens, then one for each annex SCP (user 2026-12-13), drawn the same way
-        var annexDir = ProjectSettings.GlobalizePath("res://assets/loadingscreens");
+        var annexDir = ScpcbD.Core.GamePaths.Res("res://assets/loadingscreens");
         foreach (var (path, dir) in new[] { (GamePaths.Resolve(@"Loadingscreens\loadingscreens.ini"), (string?)null), (System.IO.Path.Combine(annexDir, "annex.ini"), annexDir) })
             if (System.IO.File.Exists(path))
             foreach (var s in ScpcbD.Formats.IniFile.Load(path).Sections)

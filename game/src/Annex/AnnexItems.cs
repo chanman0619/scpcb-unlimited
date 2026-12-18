@@ -36,7 +36,7 @@ Sequence 6-6-6-5: [the rest of the page is torn away]";
         const float S = AnnexModels.ItemScale;
         // a Level 0 keycard (not in CB): CB's card model with tools/annex_assets/keycard0.py's grey art;
         // the elevator janitor carries one (user request 2026-12-09). Absolute paths pass GamePaths.Resolve.
-        string items = Godot.ProjectSettings.GlobalizePath("res://assets/annex/items/");
+        string items = ScpcbD.Core.GamePaths.Res("res://assets/annex/items/");
         ItemTemplates.Register("Level 0 Key Card", "key0", @"GFX\items\keycard.x", items + "INVkey0.png", "", 0.0004f, items + "keycard0.jpg");
         // SCP-022's storeroom: a keycard that sat 183 s in the morgue comes back eaten through (opens nothing)
         ItemTemplates.Register("Corroded Key Card", "misc", @"GFX\items\keycard.x", items + "INVkeyrust.png", "", 0.0004f, items + "keycardrust.jpg");

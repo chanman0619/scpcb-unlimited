@@ -17,6 +17,15 @@ public static class GamePaths
 
     public static string DataRoot => _root ??= Locate();
 
+    /// <summary>A project file (res://...) as a real path on disk, for code that reads it with System.IO. In the
+    /// editor that's the project folder; in an exported build res:// is packed into the .pck, so the installer ships
+    /// game/assets loose as "assets" next to the executable and this points there.</summary>
+    public static string Res(string resPath)
+    {
+        if (OS.HasFeature("editor") || !resPath.StartsWith("res://")) return ProjectSettings.GlobalizePath(resPath);
+        return Path.Combine(Path.GetDirectoryName(OS.GetExecutablePath())!, resPath["res://".Length..]);
+    }
+
     static string Locate()
     {
         foreach (var arg in ScpcbD.Core.CmdArgs.All)

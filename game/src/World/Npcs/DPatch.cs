@@ -77,7 +77,7 @@ void fragment() {
     static ImageTexture? Tag(string number)
     {
         if (_tags.TryGetValue(number, out var t)) return t;
-        _glyphs ??= Image.LoadFromFile(ProjectSettings.GlobalizePath("res://assets/annex/dpatch_glyphs.png"));
+        _glyphs ??= Image.LoadFromFile(ScpcbD.Core.GamePaths.Res("res://assets/annex/dpatch_glyphs.png"));
         if (_glyphs == null || _glyphs.IsEmpty()) return null;
         _glyphs.Convert(Image.Format.Rgba8);
         string text = "D-" + number;

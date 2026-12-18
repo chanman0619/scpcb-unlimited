@@ -42,7 +42,7 @@ public partial class MainMenu : Control
         _back = Img(@"GFX\menu\back.jpg");
         _173 = Img(@"GFX\menu\173back.jpg");
         _text = TextureCache.LoadMasked(GamePaths.Resolve(@"GFX\menu\scptext.jpg"), 0, 0, 0);
-        _unlimited = TextureCache.Load(ProjectSettings.GlobalizePath("res://assets/menu/unlimited.png"), false);   // the title (user 2026-12-18): tools/annex_assets/unlimited_logo.py
+        _unlimited = TextureCache.Load(ScpcbD.Core.GamePaths.Res("res://assets/menu/unlimited.png"), false);   // the title (user 2026-12-18): tools/annex_assets/unlimited_logo.py
         _white = Img(@"GFX\menu\menuwhite.jpg");
         _black = Img(@"GFX\menu\menublack.jpg");
         var fontPath = GamePaths.Resolve(@"GFX\font\cour\Courier New.ttf");

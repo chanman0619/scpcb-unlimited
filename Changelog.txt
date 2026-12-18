@@ -245,6 +245,8 @@ Save files from v0.7 are compatible with this version.
 - SCP-017, SCP-019, SCP-023, SCP-027, SCP-053, SCP-070, SCP-075 and SCP-098 can now be made to breach on demand (Chaos, SCP-090's disasters).
 - Added achievements for beating the game on Safe, Euclid and Chaos (Keter already had one).
 - Added New Game+. Once a game is beaten, NEW GAME+ appears on the main menu. It starts that run again in a new facility on the next difficulty up (Chaos stays Chaos), keeping your inventory and achievements. Beaten runs are marked in LOAD GAME.
+- The game now comes as a Windows installer that sets up everything it needs, including the original game's data, and adds a desktop shortcut.
+- The debug overlay, noclip and the debug view keys are no longer in the released game.
 
 BugFixes:
 - Fixed SCP-092 discs falling out of their lockers onto the floor: they now lie inside the locker.

@@ -15,6 +15,9 @@ namespace ScpcbD.World;
 /// </summary>
 public partial class ZoneMaps : Node3D
 {
+    /// <summary>The released game's export templates have no block compressor (it's an editor module): there the
+    /// zone-map images stay uncompressed.</summary>
+    static readonly bool _canCompress = OS.HasFeature("editor");
     public Facility Facility = null!;
     public ScpcbD.Player.PlayerController Player = null!;
     public ScpcbD.Player.Interaction? Interaction;
@@ -121,7 +124,7 @@ public partial class ZoneMaps : Node3D
                 {
                     img.GenerateMipmaps();
                     // two faces a stand: block-compressed (a quarter of the memory), if this build can
-                    img.Compress(Image.CompressMode.S3Tc, Image.CompressSource.Srgb);
+                    if (_canCompress) img.Compress(Image.CompressMode.S3Tc, Image.CompressSource.Srgb);
                     return img;
                 });
             }

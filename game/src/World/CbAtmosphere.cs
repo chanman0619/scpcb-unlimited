@@ -140,7 +140,7 @@ public partial class CbAtmosphere : WorldEnvironment
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e is not InputEventKey { Pressed: true, Echo: false } k) return;
+        if (e is not InputEventKey { Pressed: true, Echo: false } k || !OS.IsDebugBuild()) return;   // dev keys: not in the released game
         if (k.Keycode == Key.F2) SetDebugView(_debugView + 1);
         else if (k.Keycode == Key.F3) { _fogEnabled = !_fogEnabled; Apply(); }
     }

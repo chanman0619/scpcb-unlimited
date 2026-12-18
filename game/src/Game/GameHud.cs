@@ -232,7 +232,7 @@ public partial class GameHud : CanvasLayer
         Texture2D? Debuff(string name)
         {
             if (_debuffTex.TryGetValue(name, out var t)) return t;
-            var path = ProjectSettings.GlobalizePath($"res://assets/hud/debuff_{name}.png");
+            var path = ScpcbD.Core.GamePaths.Res($"res://assets/hud/debuff_{name}.png");
             return _debuffTex[name] = System.IO.File.Exists(path) && Image.LoadFromFile(path) is { } img ? ImageTexture.CreateFromImage(img) : null;
         }
 

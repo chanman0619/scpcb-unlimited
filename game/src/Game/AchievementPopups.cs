@@ -27,7 +27,7 @@ public partial class AchievementPopups : Control
         {
             var img = Achievements.Info(id).image;
             Icons[id] = t = img == "" ? null
-                : img.StartsWith("annex:") ? TextureCache.Load(ProjectSettings.GlobalizePath($"res://assets/annex/{img[6..]}.png"), false)
+                : img.StartsWith("annex:") ? TextureCache.Load(ScpcbD.Core.GamePaths.Res($"res://assets/annex/{img[6..]}.png"), false)
                 : TextureCache.Load(GamePaths.Resolve($"GFX\\menu\\achievements\\{img}.jpg"), false);
         }
         return t;

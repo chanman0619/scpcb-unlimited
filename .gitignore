@@ -17,3 +17,6 @@ tools/annex_assets/photos/old/
 # Piper TTS voice model (download it to regenerate voices; not ours to redistribute)
 *.onnx
 *.onnx.json
+
+# Exported game and installer output
+/build/

@@ -299,7 +299,7 @@ public partial class PlayerController : CharacterBody3D
             // CB limits pitch to +-70 degrees
             _pitch = Mathf.Clamp(_pitch - mm.Relative.Y * sens * (InvertMouse ^ ScpcbD.Core.GameSettings.InvertMouse ? -1 : 1), Mathf.DegToRad(-70), Mathf.DegToRad(70));
         }
-        else if (e.IsActionPressed("noclip"))
+        else if (e.IsActionPressed("noclip") && OS.IsDebugBuild())   // a dev key: not in the released game
         {
             Noclip = !Noclip;
             _collider.Disabled = Noclip;

@@ -28,7 +28,7 @@ public partial class CreditsScreen : Control
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         ProcessMode = ProcessModeEnum.Always;
         MouseFilter = MouseFilterEnum.Stop;
-        var path = ProjectSettings.GlobalizePath("res://assets/credits.txt");
+        var path = ScpcbD.Core.GamePaths.Res("res://assets/credits.txt");
         if (!System.IO.File.Exists(path)) path = GamePaths.Resolve("Credits.txt");
         foreach (var l in System.IO.File.ReadAllText(path).Replace("\r", "").Split('\n')) _lines.Add(l.Replace("\t", "    "));
         if (_lines.Count > 0) _lines.RemoveAt(0);   // "Delete First CreditsLine"
@@ -40,7 +40,7 @@ public partial class CreditsScreen : Control
         if (img.LoadPngFromBuffer(bytes) == Error.Ok) _back = ImageTexture.CreateFromImage(img);
         _font = LoadFont("GFX\\font\\cour\\Courier New.ttf");
         _fontBold = LoadFont("GFX\\font\\courbd\\Courier New.ttf") ?? _font;
-        _unlimited = ScpcbD.World.TextureCache.Load(ProjectSettings.GlobalizePath("res://assets/menu/unlimited.png"), false);
+        _unlimited = ScpcbD.World.TextureCache.Load(ScpcbD.Core.GamePaths.Res("res://assets/menu/unlimited.png"), false);
         AudioDirector.ForcedMusic = 24;   // "Credits": CB's end theme, at once (no fade-out of what was playing)
         AudioDirector.SnapMusic = true;
         GameSettings.MuteEffects = true; GameSettings.SetDeaf(true);   // and nothing else (user 2026-12-18: "cut all other game sounds"): the effects bus off, music on its own bus

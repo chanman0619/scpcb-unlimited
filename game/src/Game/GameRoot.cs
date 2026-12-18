@@ -386,7 +386,7 @@ public partial class GameRoot : Node3D
         if (_wear == "nv") _player.WearingNightVision = 1;
 
         var layer = new CanvasLayer();
-        _hud = new Label { Position = new Vector2(8, 8), Visible = !ScpcbD.Core.CmdArgs.All.Contains("--nohud") };   // --nohud: clean screenshots
+        _hud = new Label { Position = new Vector2(8, 8), Visible = !ScpcbD.Core.CmdArgs.All.Contains("--nohud") && (OS.IsDebugBuild() || ScpcbD.Core.CmdArgs.All.Contains("--debughud")) };   // --nohud: clean screenshots; the released game has no debug overlay
         _hud.AddThemeColorOverride("font_outline_color", Colors.Black);
         _hud.AddThemeConstantOverride("outline_size", 4);
         layer.AddChild(_hud);
@@ -991,7 +991,7 @@ public partial class GameRoot : Node3D
         if (arg == null || _frames != 20) return;
         var spec = arg[12..].Split(':');
         int start = spec.Length > 1 ? int.Parse(spec[1]) : 0;
-        var dir = ProjectSettings.GlobalizePath("res://assets/annex/npc");
+        var dir = ScpcbD.Core.GamePaths.Res("res://assets/annex/npc");
         var files = System.IO.Directory.GetFiles(dir, spec[0] + "*.jpg").Select(System.IO.Path.GetFileName).OrderBy(x => x).Skip(start).Take(6).ToList();
         var fwd = -_player.Camera.GlobalBasis.Z; fwd.Y = 0; fwd = fwd.Normalized();
         var side = fwd.Cross(Vector3.Up);

@@ -311,7 +311,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     /// </summary>
     public void Reskin(string file)
     {
-        var tex = TextureCache.Load(ProjectSettings.GlobalizePath("res://assets/annex/npc/" + file));
+        var tex = TextureCache.Load(ScpcbD.Core.GamePaths.Res("res://assets/annex/npc/" + file));
         if (tex == null || _obj == null) return;
         Skin = file;
         string body = Type switch { Kind.Guard => "guard_diffuse.jpg", Kind.Clerk => "clerk_d1.jpg", _ => "classd1.jpg" };

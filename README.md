@@ -11,22 +11,51 @@
 
 ## Install
 
+### Installer (recommended)
+
+1. **Download** `SCPCB-Unlimited-Setup-0.8.exe` from the [Releases](https://github.com/chanman0619/scpcb-unlimited/releases) page.
+2. **Run it.** It installs everything the game needs:
+   - the game
+   - its .NET runtime
+   - the original SCP - Containment Breach data
+
+   There is nothing else to download and no admin rights are needed.
+3. **Play** from the desktop shortcut. Your saves and settings are kept in `%APPDATA%\Godot\app_userdata\SCPCB-D`, so they survive reinstalls.
+
+To uninstall, use *Apps & features* in Windows, or the uninstaller in the Start menu.
+
+### Build from source
+
 1. **Get the original game.** SCP - Containment Breach v1.3.11 is free from [scpcbgame.com](https://www.scpcbgame.com/).
-   Unlimited loads the original models, textures and sounds from it.
-2. **Put it next to the project.** Put the `SCP - Containment Breach v1.3.11` folder in the repository root,
-   next to `game/`. Alternatively, set the `SCPCB_DATA` environment variable to wherever it is.
-3. **Install the tools:**
-   - [Godot 4.7.2 .NET (mono)](https://godotengine.org/download/windows/)
+   Put its `SCP - Containment Breach v1.3.11` folder in the repository root, next to `game/`.
+   Alternatively, set the `SCPCB_DATA` environment variable to wherever it is.
+2. **Install the tools:**
+   - [Godot 4.7.2 .NET](https://godotengine.org/download/windows/)
    - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
-4. **Build and run:**
+3. **Build and run:**
    ```powershell
-   git clone <this repository>
-   cd <repository>/game
+   git clone https://github.com/chanman0619/scpcb-unlimited.git
+   cd scpcb-unlimited/game
    dotnet build
    Godot_v4.7.2-stable_mono_win64.exe --path .
    ```
-   For a desktop shortcut, point it at the Godot exe with the arguments `--path "<repository>\game"`.
-   Use `game/assets/icon.ico` as its icon.
+4. **To build the installer yourself,** you also need Godot's 4.7.2 .NET export templates and [Inno Setup 6](https://jrsoftware.org/isinfo.php). Then run `installer/build-installer.ps1`. The installer lands in `build/installer/`.
+
+## System requirements
+
+Targets 60 fps at 1080p with no issues. These are estimates: the game was measured at a steady 60 fps on a
+Ryzen 9 7950X + RTX 4080, using about 4.5 GB of RAM at its busiest (every SCP loose, full NPC population). The
+heaviest load is on the CPU: a large facility, about 80 NPCs with their own AI, and many SCP rooms ticking at once.
+
+| | Minimum | Recommended |
+|---|---|---|
+| OS | Windows 10 64-bit | Windows 10/11 64-bit |
+| CPU | 6 cores, e.g. Ryzen 5 3600 / Core i5-9600K | 8 cores, e.g. Ryzen 7 5800X / Core i7-10700K or newer |
+| RAM | 8 GB | 16 GB |
+| GPU | Vulkan 1.2, 4 GB VRAM, e.g. GTX 1060 6 GB / RX 580 | 8 GB VRAM, e.g. RTX 2070 / RX 6700 XT or newer |
+| Storage | 1 GB free (HDD) | 1 GB free on an SSD (shorter load times) |
+
+New games take about 10 to 15 seconds to load on the test machine. Allow longer on slower CPUs and hard drives.
 
 ## Major features
 
