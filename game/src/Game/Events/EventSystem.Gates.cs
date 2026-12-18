@@ -281,7 +281,8 @@ public partial class EventSystem
     bool Exit1(EventInstance e)
     {
         if (PlayerRoom != e.Room) return false;
-        if (GateDoor(e, Facility.DoorFor(e.Room.RoomDoors[4])))
+        // the gate's big door is its own lock; the elevator always runs once the player can reach it (user 2026-12-18)
+        GateDoor(e, Facility.DoorFor(e.Room.RoomDoors[4]));
         {
             if (Hunting096 && e.Room.Objects.TryGetValue(8, out var el)) e.State2 = Elevator096(e.State2, Facility.DoorFor(e.Room.RoomDoors[0]), el);
             else e.State2 = Elevator(e, e.State2, 0, 1, 8, 9);
@@ -295,7 +296,8 @@ public partial class EventSystem
     {
         var r = e.Room;
         if (PlayerRoom != r) return false;
-        if (!GateDoor(e, Facility.DoorFor(r.RoomDoors[1]))) return false;
+        // the gate's big door is its own lock; the elevator always runs once the player can reach it (user 2026-12-18)
+        GateDoor(e, Facility.DoorFor(r.RoomDoors[1]));
         var gatea = Facility.FindRoom("gatea");
         if (gatea == null || !r.Objects.TryGetValue(0, out var c0) || !gatea.Objects.TryGetValue(100, out var c1)) return false;
         var d0 = Facility.DoorFor(r.RoomDoors[0]);
