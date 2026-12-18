@@ -249,6 +249,7 @@ Save files from v0.7 are compatible with this version.
 - The debug overlay, noclip and the debug view keys are no longer in the released game.
 
 BugFixes:
+- The installed game no longer picks up settings and keybinds from a development copy on the same PC: it starts on the defaults.
 - Gate elevators no longer stay dead until the gate is unlocked: they always work if you can reach them.
 - Fixed SCP-092 discs falling out of their lockers onto the floor: they now lie inside the locker.
 - Fixed door-plate photos ignoring each room's own framing: they were all taken at the default field of view.

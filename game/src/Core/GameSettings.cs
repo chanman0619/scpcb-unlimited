@@ -8,7 +8,9 @@ namespace ScpcbD.Core;
 /// </summary>
 public static class GameSettings
 {
-    const string File = "user://settings.cfg";
+    /// <summary>The released game keeps its own settings file, so it starts on the defaults below even on a PC that
+    /// also runs the development copy (user 2026-12-18). Saves are shared.</summary>
+    static readonly string File = OS.HasFeature("editor") ? "user://settings.cfg" : "user://settings_release.cfg";
     public static float MouseSensitivity = 1f, MusicVolume = 0.5f, SoundVolume = 1f, MasterVolume = 1f;
     /// <summary>Silence everything while the game's window isn't focused (AUDIO page).</summary>
     public static bool MuteUnfocused;
