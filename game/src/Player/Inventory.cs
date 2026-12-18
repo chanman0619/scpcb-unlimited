@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using ScpcbD.Core;
 using ScpcbD.Sim.Items;
@@ -19,6 +20,49 @@ public partial class Inventory : Node
     public List<ItemNode> WorldItems = null!;
 
     public readonly ItemNode?[] Slots = new ItemNode?[MaxItemAmount];
+
+    /// <summary>
+    /// The inventory screen's SORT button (user 2026-12-12: "puts items of the same type next to each
+    /// other"): items grouped by kind (keycards, documents, batteries, radios, navigators, medical, weapons,
+    /// SCP items, then the rest by template), alike items side by side, empty slots last. Nothing is lost
+    /// or changed but the order; what's selected or worn stays so.
+    /// </summary>
+    public void SortSlots() => SortSlots(Slots);
+    /// <summary>The same sort on an open wallet's pockets (user 2026-12-13); written back when it closes.</summary>
+    public void SortOther() { if (OtherOpen != null) SortSlots(OtherSlots); }
+
+    static void SortSlots(ItemNode?[] slots)
+    {
+        var items = new System.Collections.Generic.List<ItemNode>();
+        foreach (var s in slots) if (s != null) items.Add(s);
+        int Rank(string t) => t switch
+        {
+            _ when t.StartsWith("key") || t == "smartwallet" => 0,
+            "paper" or "oldpaper" or "ticket" or "badge" or "clipboard" or "wallet" or "medbag" => 1,
+            "bandolier" => 6,
+            "bat" or "18vbat" or "killbat" or "coarsebat" => 2,
+            _ when t.Contains("radio") => 3,
+            _ when t.StartsWith("nav") => 4,
+            "firstaid" or "finefirstaid" or "veryfinefirstaid" or "firstaid2" or "syringe" or "finesyringe" or "veryfinesyringe" or "eyedrops" or "fineeyedrops" or "supereyedrops" or "pill" => 5,
+            "p90" or "p90mag" or "knife" or "scp034" => 6,
+            "vest" or "finevest" or "veryfinevest" or "hazmatsuit" or "hazmatsuit2" or "hazmatsuit3" or "gasmask" or "supergasmask" or "gasmask3" or "nvgoggles" or "supernv" or "finenvgoggles" => 7,
+            _ when t.StartsWith("scp") => 8,
+            _ => 9,
+        };
+        // stable: keep the current order inside each kind
+        var sorted = new System.Collections.Generic.List<(ItemNode it, int idx)>();
+        for (int i = 0; i < items.Count; i++) sorted.Add((items[i], i));
+        sorted.Sort((a, b) =>
+        {
+            string ta = a.it.Data.TempName, tb = b.it.Data.TempName;
+            int c = Rank(ta).CompareTo(Rank(tb));
+            if (c == 0) c = string.CompareOrdinal(ta, tb);
+            if (c == 0) c = string.CompareOrdinal(a.it.Data.Name, b.it.Data.Name);
+            return c != 0 ? c : a.idx.CompareTo(b.idx);
+        });
+        System.Array.Clear(slots);
+        for (int i = 0; i < sorted.Count; i++) slots[i] = sorted[i].it;
+    }
     public ItemNode? SelectedItem;
     public bool InvOpen { get; private set; }
     public ItemNode? ClosestItem { get; private set; }
@@ -29,17 +73,37 @@ public partial class Inventory : Node
     {
         ProcessMode = ProcessModeEnum.Always;
         // MovePlayer: a heavy (fine) vest anywhere in the inventory caps stamina at 60.
-        Player.StaminaCap = () => System.Array.Exists(Slots, s => s?.Data.TempName == "finevest") ? 60f : 100f;
+        Player.StaminaCap = () => System.Array.Exists(Slots, s => s?.Data.TempName == "finevest") ? 60f : float.MaxValue;
     }
 
     // ---------------------------------------------------------------- UpdateItems: ClosestItem
 
     public override void _PhysicsProcess(double delta)
     {
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.Inventory");
         long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        if (Engine.GetPhysicsFrames() % 35 == 0) CheckTrifoldCards();
+        if (Player.EarsCovered && SelectedItem != null) SelectedItem = null;   // both hands over the ears
         PhysicsBody(delta);
         if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("Inventory", __t);
     }
+
+    /// <summary>"Lotta Money in this Shit" (user 2026-12-16): a Trifold Wallet carried with all 15 pockets holding
+    /// keycards (any level, Omni included). Checked twice a second, also while the inventory is open.</summary>
+    void CheckTrifoldCards()
+    {
+        if (ScpcbD.Core.Achievements.Unlocked[ScpcbD.Core.Achievements.LottaMoney]) return;
+        foreach (var w in Slots)
+        {
+            if (w == null || w.Data.Name != "Trifold Wallet") continue;
+            if (w == OtherOpen) SyncContainer();
+            int cards = 0;
+            foreach (var d in Contents(w.Data)) if (IsCard(d) || d.TempName == "keyomni") cards++;
+            if (cards >= 15) { ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.LottaMoney); return; }
+        }
+    }
+
+    readonly Godot.Collections.Array<Rid> _seeExclude = new();
 
     void PhysicsBody(double delta)
 {
@@ -59,21 +123,69 @@ public partial class Inventory : Node
             // (aimed a little above the item: its origin lies on the surface it rests on, where CB's
             // collider sphere sits a radius higher, so a paper on a desk isn't hidden by the desk)
             var target = it.GlobalPosition + new Vector3(0, 0.03f * k, 0);
-            var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(cam.GlobalPosition, target, ItemNode.MapMask));
+            var hit = space.IntersectRay(ScpcbD.Core.Ray.Q(cam.GlobalPosition, target, ItemNode.MapMask));
+            // open shelving (AnnexKit.Volume) is solid to walk into but not to look through
+            if (hit.Count > 0 && hit["collider"].As<GodotObject>() is Node hn && hn.HasMeta(ScpcbD.Annex.AnnexKit.SeeThroughMeta))
+            {
+                _seeExclude.Clear(); _seeExclude.Add((Rid)hit["rid"]);
+                hit = space.IntersectRay(ScpcbD.Core.Ray.Q(cam.GlobalPosition, target, ItemNode.MapMask, _seeExclude));
+            }
             if (hit.Count > 0 && ((Vector3)hit["position"]).DistanceTo(target) > 0.25f * k) continue; // collision hulls stand proud of the visible desks
             best = dist;
             ClosestItem = it;
         }
+        // a body with something on it (dead or knocked out) can be searched
+        ClosestBody = null;
+        if (ClosestItem != null) return;
+        float bb = 1.5f;
+        void Consider(ScpcbD.World.Npcs.ILootable h)
+        {
+            if (!IsInstanceValid(h.Body) || !h.CanLoot) return; // any body can be searched, even an empty one
+            var at = h.Body.GlobalPosition;
+            float dist = cam.GlobalPosition.DistanceTo(at) / k;
+            if (dist >= bb || !cam.IsPositionInFrustum(at)) return;
+            var aim = at + Vector3.Up * 0.25f;
+            if (space.IntersectRay(ScpcbD.Core.Ray.Q(cam.GlobalPosition, aim, ItemNode.MapMask)).Count > 0) return; // not through walls
+            bb = dist; ClosestBody = h;
+        }
+        foreach (var h in ScpcbD.World.Npcs.NpcHuman.All) Consider(h);
+        foreach (var m in ScpcbD.World.Npcs.NpcMtf.All) Consider(m);
+    }
+
+    /// <summary>A searchable body under the hand icon (see LootBody).</summary>
+    public ScpcbD.World.Npcs.ILootable? ClosestBody;
+
+    /// <summary>Searching a body: everything in its pack goes into your slots; what doesn't fit falls beside it.</summary>
+    public void LootBody(ScpcbD.World.Npcs.ILootable h)
+    {
+        var got = new List<string>(); var left = new List<ItemNode>();
+        foreach (var it in h.LootPack.ToArray())
+        {
+            h.LootPack.Remove(it);
+            if (System.Array.IndexOf(Slots, null) < 0) { left.Add(it); continue; }
+            it.GlobalPosition = h.Body.GlobalPosition;
+            it.Data.Picked = false;
+            PickItem(it);
+            if (it.Data.Picked) got.Add(it.Data.Name); else left.Add(it);
+        }
+        if (left.Count > 0) { h.LootPack.AddRange(left); h.SpillItems(left); }
+        if (h is ScpcbD.World.Npcs.NpcHuman nh) nh.PackChanged(); else if (h is ScpcbD.World.Npcs.NpcMtf nm) nm.PackChanged();
+        string msg = got.Count > 0 ? "You search the body and take: " + string.Join(", ", got) + "." : "You search the body but find nothing.";
+        if (left.Count > 0) msg += $" You can't carry {(left.Count == 1 ? "the rest" : "everything")}; it falls beside the body.";
+        Messages.Show(msg, 70 * 5);
     }
 
     public override void _UnhandledInput(InputEvent e)
     {
         if (e.IsActionPressed("inventory") && (InvOpen || !GetTree().Paused)) { ToggleInventory(); GetViewport().SetInputAsHandled(); return; }
-        if (InvOpen || GetTree().Paused) return;
+        if (InvOpen || GetTree().Paused || Player.EarsCovered) return;
         if (e is InputEventMouseButton { Pressed: true } mb && Input.MouseMode == Input.MouseModeEnum.Captured)
         {
             if (mb.ButtonIndex == MouseButton.Left && ClosestItem != null) PickItem(ClosestItem); // MouseHit1
+            else if (mb.ButtonIndex == MouseButton.Left && ClosestBody != null) LootBody(ClosestBody);
             else if (mb.ButtonIndex == MouseButton.Right && SelectedItem != null) SelectedItem = null; // MouseHit2
+            // an empty hand: talk to the Class-D in front of you (the player's group, user 2026-12-14)
+            else if (mb.ButtonIndex == MouseButton.Right && (ScpcbD.World.Npcs.NpcHuman.TryTalk(Player) || ScpcbD.World.Npcs.Npc066.TryPluck(Player))) GetViewport().SetInputAsHandled();
         }
     }
 
@@ -130,16 +242,86 @@ public partial class Inventory : Node
         OtherSlots = System.Array.Empty<ItemNode?>();
     }
 
-    /// <summary>Dragging an item onto a clipboard or wallet in the inventory (DrawGUI's combine).</summary>
-    bool StoreIn(ItemNode sel, ItemNode box)
+    /// <summary>Whether an item may go in a clipboard or wallet: null = not a storable item at all.</summary>
+    /// <summary>Two wallets made into one (SCP-914 on fine or very fine, or Ariel): what was in either goes into
+    /// <paramref name="into"/>'s pockets; anything past its room is set down at <paramref name="spillAt"/> (blitz units).</summary>
+    public static void MergeContents(ItemInstance into, IEnumerable<ItemInstance> from, List<ItemNode> world, Vector3 spillAt)
     {
+        int k = 0;
+        foreach (var inst in from.ToList())
+        {
+            while (k < into.InvSlots && into.SecondInv[k] != null) k++;
+            if (k < into.InvSlots) { into.SecondInv[k] = inst; into.State = 1; continue; }
+            var n = world.FirstOrDefault(w => w.Data == inst);
+            if (n == null) continue;
+            n.Data.Picked = false; n.Visible = true;
+            n.Data.X = spillAt.X; n.Data.Y = spillAt.Y; n.Data.Z = spillAt.Z;
+            n.SyncFromData(); n.Wake();
+        }
+    }
+
+    /// <summary>What a container holds.</summary>
+    public static IEnumerable<ItemInstance> Contents(ItemInstance box)
+    {
+        for (int i = 0; i < box.InvSlots && i < box.SecondInv.Length; i++) if (box.SecondInv[i] is { } d) yield return d;
+    }
+
+    /// <summary>A keycard proper (key0..key6).</summary>
+    public static bool IsCard(ItemInstance d) => d.TempName.Length == 4 && d.TempName.StartsWith("key") && char.IsDigit(d.TempName[3]);
+    public static int CardLevel(ItemInstance d) => d.TempName[3] - '0';
+    /// <summary>Holds items the player can open (the Smart Wallet holds its one card shut: user 2026-12-14).</summary>
+    public static bool IsBox(ItemInstance d) => d.InvSlots > 0 && d.TempName != "smartwallet";
+    /// <summary>The card a Smart Wallet reads, if any.</summary>
+    public static ItemInstance? SmartCard(ItemInstance w) => w.TempName == "smartwallet" && w.SecondInv[0] is { } c && IsCard(c) ? c : null;
+    /// <summary>How an item's name reads in the inventory (a Smart Wallet shows its clearance).</summary>
+    public static string ShownName(ItemInstance d) => d.TempName == "smartwallet"
+        ? (SmartCard(d) is { } c ? $"{d.Name} (Level {(CardLevel(c) == 6 ? "Omni" : CardLevel(c).ToString())})" : $"{d.Name} (no card)") : d.Name;
+
+    public static bool IsMedkit(ItemNode n) => n.Data.TempName is "firstaid" or "finefirstaid" or "veryfinefirstaid" or "firstaid2";
+    /// <summary>What the medical bag takes: first aid kits, SCP-500 pills and the SCP-006 vial (user 2026-12-17).</summary>
+    /// <summary>First aid kits and the medical SCPs (user 2026-12-17: "medical scps like scp-005 and scp-006").</summary>
+    public static bool MedBagFits(ItemNode n) => IsMedkit(n) || n.Data.TempName is "scp500" or "scp500death" or "scp005" or "scp006" or "scp427";
+    public const string MedBagOnly = "Only first aid kits and medical SCPs (SCP-005, SCP-006, SCP-427, SCP-500) fit in the medical bag.";
+
+    /// <summary>Everything to hand: the inventory's slots and whatever its bandoliers hold (reloading draws on both).</summary>
+    public System.Collections.Generic.List<ItemNode> SlotsAndPouches()
+    {
+        var all = new System.Collections.Generic.List<ItemNode>();
+        foreach (var s in Slots)
+        {
+            if (s == null) continue;
+            all.Add(s);
+            if (s.Data.TempName == ScpcbD.World.Guns.Bandolier)
+                foreach (var d in Contents(s.Data)) if (NodeFor(d) is { } n) all.Add(n);
+        }
+        return all;
+    }
+
+    public static bool? FitsContainer(ItemNode sel, ItemNode box)
+    {
+        // the bandolier takes ammunition and nothing else (user 2026-12-17)
+        if (box.Data.TempName == ScpcbD.World.Guns.Bandolier) return ScpcbD.World.Guns.IsAmmo(sel.Data.TempName);
+        // the medical bag takes first aid kits and nothing else (user 2026-12-14)
+        if (box.Data.TempName == "medbag") return MedBagFits(sel);
         string b = sel.Data.TempName, b2 = sel.Data.Template.Name;
         bool card = b2 is "Playing Card" or "Mastercard";
         bool clip = box.Data.TempName == "clipboard";
-        if (b is not ("paper" or "key1" or "key2" or "key3" or "key4" or "key5" or "key6" or "misc" or "oldpaper" or "badge" or "ticket" or "25ct" or "coin" or "key" or "scp860")) return false;
-        bool fits = clip ? (b is not ("misc" or "25ct" or "coin" or "key" or "scp860" or "scp714")) || card
-                         : (b is not ("misc" or "paper" or "oldpaper")) || card;
-        if (!fits) { Messages.Show("You cannot combine these two items.", 70 * 5); return true; }
+        if (b is not ("paper" or "key0" or "key1" or "key2" or "key3" or "key4" or "key5" or "key6" or "misc" or "oldpaper" or "badge" or "ticket" or "25ct" or "coin" or "key" or "scp860")) return null;
+        return clip ? (b is not ("misc" or "25ct" or "coin" or "key" or "scp860" or "scp714")) || card
+                    : (b is not ("misc" or "paper" or "oldpaper")) || card;
+    }
+
+    /// <summary>An item now held in the open container (or taken out of it).</summary>
+    public void Remember(ItemNode n) => _stored[n.Data] = n;
+    public void Forget(ItemNode n) => _stored.Remove(n.Data);
+
+    /// <summary>Dragging an item onto a clipboard or wallet in the inventory (DrawGUI's combine).</summary>
+    bool StoreIn(ItemNode sel, ItemNode box)
+    {
+        string b = sel.Data.TempName;
+        bool clip = box.Data.TempName == "clipboard", bag = box.Data.TempName == "medbag", band = box.Data.TempName == ScpcbD.World.Guns.Bandolier;
+        if (FitsContainer(sel, box) is not { } fits) return false;
+        if (!fits) { Messages.Show(bag ? MedBagOnly : band ? "Only ammunition fits in the bandolier." : "You cannot combine these two items.", 70 * 5); return true; }
         for (int c = 0; c < box.Data.InvSlots; c++)
         {
             if (box.Data.SecondInv[c] != null) continue;
@@ -148,16 +330,26 @@ public partial class Inventory : Node
             box.Data.State = 1;
             box.Data.UseInvImg2 = false;
             for (int i = 0; i < Slots.Length; i++) if (Slots[i] == sel) { Slots[i] = null; PlayPickSound(sel); }
-            Messages.Show(clip
+            Messages.Show(bag ? $"You put the {sel.Data.Template.Name} into the medical bag." : band ? $"You slide the {sel.Data.Template.Name} into a pouch of the bandolier." : clip
                 ? (b is "paper" or "oldpaper" ? "This document was added to the clipboard." : b == "badge" ? $"{sel.Data.Template.Name} was added to the clipboard." : $"The {sel.Data.Template.Name} was added to the clipboard.")
                 : $"You put {sel.Data.Template.Name} into the wallet.", 70 * 5);
             return true;
         }
-        Messages.Show(clip ? "The paperclip is not strong enough to hold any more items." : "The wallet is full.", 70 * 5);
+        Messages.Show(bag ? "The medical bag is full." : band ? "Every pouch of the bandolier is full." : clip ? "The paperclip is not strong enough to hold any more items." : $"The {box.Data.Template.Name.ToLowerInvariant()} is full.", 70 * 5);
         return true;
     }
 
     /// <summary>An item taken out of the open container and dropped in the world.</summary>
+    /// <summary>The open wallet's EMPTY button: everything in it dropped on the floor. False when it held nothing.</summary>
+    public bool EmptyOther()
+    {
+        if (OtherOpen == null) return false;
+        var items = new List<ItemNode>();
+        foreach (var it in OtherSlots) if (it != null) items.Add(it);
+        foreach (var it in items) DropFromContainer(it);
+        return items.Count > 0;
+    }
+
     public void DropFromContainer(ItemNode item)
     {
         for (int i = 0; i < OtherSlots.Length; i++) if (OtherSlots[i] == item) OtherSlots[i] = null;
@@ -166,9 +358,46 @@ public partial class Inventory : Node
         DropItem(item);
     }
 
+    // ---------------------------------------------------------------- exchange (SCP-030's three boxes)
+
+    /// <summary>An exchange open beside the inventory: someone else's boxes (SCP-030 has three). Items in them stay
+    /// hidden item nodes, like a clipboard's; whoever opened it gets OnClose when the inventory closes.</summary>
+    public ItemNode?[]? TradeSlots { get; private set; }
+    public string TradeTitle { get; private set; } = "";
+    System.Action? _onTradeClose;
+
+    public void OpenTrade(ItemNode?[] slots, string title, System.Action onClose)
+    {
+        if (OtherOpen != null) CloseContainer();
+        TradeSlots = slots; TradeTitle = title; _onTradeClose = onClose;
+        InvOpen = true;
+        SelectedItem = null;
+        GetTree().Paused = true;
+        Input.MouseMode = Input.MouseModeEnum.Visible;
+        Input.WarpMouse(GetViewport().GetVisibleRect().Size / 2);
+    }
+
+    public void EndTrade()
+    {
+        if (TradeSlots == null) return;
+        var cb = _onTradeClose;
+        TradeSlots = null; _onTradeClose = null;
+        cb?.Invoke();
+    }
+
     public void ToggleInventory()
     {
+        // a wallet opened during an exchange closes back to the exchange
+        if (OtherOpen != null && TradeSlots != null) { CloseContainer(); InvOpen = true; SelectedItem = null; return; }
         if (OtherOpen != null) { CloseContainer(); InvOpen = true; }
+        if (InvOpen && TradeSlots != null)
+        {
+            InvOpen = false; SelectedItem = null;
+            GetTree().Paused = false;
+            Input.MouseMode = Input.MouseModeEnum.Captured;
+            EndTrade();
+            return;
+        }
         InvOpen = !InvOpen;
         SelectedItem = null;
         GetTree().Paused = InvOpen;
@@ -179,6 +408,7 @@ public partial class Inventory : Node
     /// <summary>Close after a double-click "use" (the selected item stays selected).</summary>
     public void CloseForUse()
     {
+        EndTrade();
         InvOpen = false;
         GetTree().Paused = false;
         Input.MouseMode = Input.MouseModeEnum.Captured;
@@ -203,6 +433,7 @@ public partial class Inventory : Node
     public void PickItem(ItemNode item)
     {
         int free = System.Array.IndexOf(Slots, null);
+        if (free < 0 && IntoWallet(item)) return;
         if (free < 0) { Messages.Show("You cannot carry any more items.", 70 * 5); return; }
 
         switch (item.Data.TempName)
@@ -254,10 +485,49 @@ public partial class Inventory : Node
         item.Visible = false;
     }
 
+    /// <summary>Pockets full: a keycard picked up goes straight into a carried wallet with room (user 2026-12-13).</summary>
+    bool IntoWallet(ItemNode item)
+    {
+        if (!item.Data.TempName.StartsWith("key") || item.Data.TempName.Length != 4) return false;   // key0..key6
+        foreach (var w in Slots)
+        {
+            if (w == null || w.Data.TempName != "wallet" || w.Data.SecondInv == null) continue;
+            for (int c = 0; c < w.Data.InvSlots; c++)
+            {
+                if (w.Data.SecondInv[c] != null) continue;
+                w.Data.SecondInv[c] = item.Data;
+                _stored[item.Data] = item;
+                w.Data.State = 1;
+                w.Data.UseInvImg2 = false;
+                PlayPickSound(item);
+                if (item.Data.TempName == "key6") ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.Omni);
+                item.Data.Picked = true;
+                item.Data.Dropped = -1;
+                item.Data.Template.Found = true;
+                item.Visible = false;
+                Messages.Show($"You put {item.Data.Template.Name} into the wallet.", 70 * 5);
+                return true;
+            }
+        }
+        return false;
+    }
+
     // ---------------------------------------------------------------- DropItem
+
+    /// <summary>Every item the player drops (SCP-038 watches for one landing on its roots). CB's it\Dropped flag lasts a
+    /// single tick and room970's event clears it every frame, so it can't be read once the item has fallen.</summary>
+    public static event System.Action<ItemNode>? Dropped;
+    /// <summary>A new game's annex starts with no listeners: the last game's modules (freed) stayed subscribed, and the
+    /// first drop in a second game threw inside them, leaving the item stuck to the cursor (user 2026-12-13).</summary>
+    public static void ClearDropped() => Dropped = null;
 
     public void DropItem(ItemNode item)
     {
+        // each listener on its own: one failing must never stop the item leaving the hand
+        if (Dropped != null)
+            foreach (var d in Dropped.GetInvocationList())
+                try { ((System.Action<ItemNode>)d)(item); }
+                catch (System.Exception ex) { GD.PushError($"Inventory.Dropped listener {d.Method.DeclaringType?.Name}: {ex.Message}"); }
         PlayPickSound(item);
         var cam = Player.Camera;
         // PositionEntity at camera, RotateEntity(pitch, yaw+Rnd(-20,20)), MoveEntity(0,-0.1,0.1),
@@ -309,8 +579,8 @@ public partial class Inventory : Node
         if (SelectedItem == null || InvOpen) return SelectedView.None;
         switch (SelectedItem.Data.TempName)
         {
-            case "key1": case "key2": case "key3": case "key4": case "key5": case "key6":
-            case "keyomni": case "scp860": case "hand": case "hand2": case "25ct":
+            case "key0": case "key1": case "key2": case "key3": case "key4": case "key5": case "key6":
+            case "keyomni": case "scp860": case "hand": case "hand2": case "25ct": case "coin": case "smartwallet":
                 return SelectedView.CenterInvImage;
             case "paper": case "ticket": case "badge": case "oldpaper": case "scp1025":
                 return SelectedItem.Data.Template.ImgPath != "" ? SelectedView.Document : SelectedView.None;
@@ -328,14 +598,14 @@ public partial class Inventory : Node
 
     static readonly System.Collections.Generic.HashSet<string> Usable = new()
     {
-        "key1", "key2", "key3", "key4", "key5", "key6", "keyomni", "scp860", "hand", "hand2", "25ct",
+        "key0", "key1", "key2", "key3", "key4", "key5", "key6", "smartwallet", "keyomni", "scp860", "hand", "hand2", "25ct",
         "paper", "ticket", "badge", "oldpaper", "vest", "finevest", "hazmatsuit", "hazmatsuit2", "hazmatsuit3",
         "firstaid", "finefirstaid", "firstaid2", "veryfinefirstaid", "nav", "gasmask", "supergasmask", "gasmask3",
         "nvgoggles", "supernv", "finenvgoggles", "eyedrops", "fineeyedrops", "supereyedrops", "scp500",
         "radio", "18vradio", "fineradio", "veryfineradio",
         "cup", "scp513", "scp1499", "super1499",
         "scp714", "ring", "scp427", "scp1025", "syringe", "finesyringe", "veryfinesyringe",
-        "cigarette", "420", "420s", "pill", "scp500death",
+        "cigarette", "420", "420s", "pill", "scp500death", "key", "coin",
     };
 
     /// <summary>Runs once when an item is double-clicked; items whose use isn't ported yet say so.</summary>
@@ -349,8 +619,22 @@ public partial class Inventory : Node
     public void OnUsed()
     {
         if (SelectedItem == null) return;
-        if (SelectedItem.Data.InvSlots > 0) { var c = SelectedItem; OpenContainer(c); return; }
+        { var sel = SelectedItem; if (PlayerGate.Stop("item", () => { SelectedItem = sel; OnUsed(); })) { SelectedItem = null; return; } }   // SCP-078
+        // the annex first: a room may take any item (044's open breech swallows a wallet, a P90 or a magazine as well)
         if (ExtraUse?.Invoke(this, SelectedItem) == true) return;
+        if (SelectedItem == null) return;
+        if (SelectedItem.Data.TempName == "smartwallet")
+        {
+            if (SmartCard(SelectedItem.Data) == null) { Messages.Show("The smart wallet has no keycard to read. Combine a keycard with it.", 70 * 5); SelectedItem = null; }
+            return;   // held like a keycard, for the next reader
+        }
+        if (IsBox(SelectedItem.Data)) { var c = SelectedItem; OpenContainer(c); return; }
+        if (ScpcbD.World.Guns.IsGun(SelectedItem.Data.TempName)) return; // held in both hands: see PlayerGun
+        if (ScpcbD.World.Guns.IsMag(SelectedItem.Data.TempName))
+        {
+            Messages.Show($"A P90 magazine, {SelectedItem.Data.State:0} rounds. Hold a P90 and press R to load it.", 70 * 4);
+            SelectedItem = null; return;
+        }
         if (Usable.Contains(SelectedItem.Data.TempName)) return;
         Messages.Show($"(Using \"{SelectedItem.Data.Name}\" isn't ported yet.)", 70 * 4);
         SelectedItem = null;
@@ -375,7 +659,8 @@ public partial class Inventory : Node
     public void Combine(ItemNode sel, ItemNode target)
     {
         if (ExtraCombine?.Invoke(this, sel, target) == true) return;
-        if (target.Data.TempName is "clipboard" or "wallet" && target.Data.InvSlots > 0 && StoreIn(sel, target)) return;
+        if (target.Data.TempName is "clipboard" or "wallet" or "medbag" or "bandolier" && target.Data.InvSlots > 0 && StoreIn(sel, target)) return;
+        if (target.Data.TempName == "smartwallet") { LoadSmart(sel, target); return; }
         string msg = "You cannot combine these two items.";
         string tn = target.Data.TempName, name = target.Data.Template.Name;
         void Swap(float state, string m) { PlayPickSound(sel); RemoveItem(sel); target.Data.State = state; msg = m; }
@@ -410,6 +695,29 @@ public partial class Inventory : Node
         Messages.Show(msg, 70 * 5);
     }
 
+    /// <summary>A keycard combined with the Smart Wallet becomes its clearance; the card it read before comes back
+    /// out into the new card's pocket (user 2026-12-14).</summary>
+    void LoadSmart(ItemNode sel, ItemNode w)
+    {
+        if (!IsCard(sel.Data)) { Messages.Show("The smart wallet only reads keycards.", 70 * 5); return; }
+        int slot = System.Array.IndexOf(Slots, sel);
+        var old = w.Data.SecondInv[0];
+        w.Data.SecondInv[0] = sel.Data;
+        _stored[sel.Data] = sel;
+        if (slot >= 0) Slots[slot] = null;
+        sel.Data.Picked = true; sel.Visible = false;
+        if (old != null && NodeFor(old) is { } on)
+        {
+            _stored.Remove(old);
+            if (slot >= 0) PutInSlot(on, slot);
+            else { int f = System.Array.IndexOf(Slots, null); if (f >= 0) PutInSlot(on, f); else DropItem(on); }
+        }
+        PlayPickSound(sel);
+        int lv = CardLevel(sel.Data);
+        Messages.Show($"The smart wallet copies the {sel.Data.Template.Name}" + (old != null ? $" and gives back the {old.Template.Name}." : ".")
+            + $" Clearance: {(lv == 6 ? "Omni" : "Level " + lv)}.", 70 * 5);
+    }
+
     /// <summary>Inventory(i) = it : it\Picked = True (an item created straight into a slot).</summary>
     public void PutInSlot(ItemNode item, int i)
     {
@@ -421,6 +729,12 @@ public partial class Inventory : Node
     public void RemoveItem(ItemNode item)
     {
         for (int i = 0; i < Slots.Length; i++) if (Slots[i] == item) Slots[i] = null;
+        // used up out of a container (a first aid kit taken from the medical bag): gone from its pocket too
+        foreach (var c in Slots)
+            if (c != null && c.Data.InvSlots > 0)
+                for (int k = 0; k < c.Data.SecondInv.Length; k++) if (c.Data.SecondInv[k] == item.Data) c.Data.SecondInv[k] = null;
+        for (int k = 0; k < OtherSlots.Length; k++) if (OtherSlots[k] == item) OtherSlots[k] = null;
+        _stored.Remove(item.Data);
         if (SelectedItem == item) SelectedItem = null;
         WorldItems.Remove(item);
         item.QueueFree();
@@ -633,6 +947,21 @@ public partial class Inventory : Node
                 }
                 else SelectedItem = null;
                 break;
+            case "key":
+                // SCP-1162's Lost Key (CB Case "key"): a memory, once
+                if (it.Data.State == 0)
+                {
+                    Sfx.Play2D(Player, $"SFX\\SCP\\1162\\NostalgiaCancer{Rng.Next(6, 11)}.ogg");
+                    Messages.Show("\"Isn't this the key to that old shack? The one where I... No, it can't be.\"", 70 * 10);
+                }
+                it.Data.State = 1;
+                SelectedItem = null;
+                break;
+            case "coin":
+                // SCP-1162's coin (CB Case "coin"): a memory the first time, then it's just held up to look at
+                if (it.Data.State == 0) Sfx.Play2D(Player, $"SFX\\SCP\\1162\\NostalgiaCancer{Rng.Next(1, 6)}.ogg");
+                it.Data.State = 1;
+                break;
             case "cigarette":
                 if (CanUseItem(false, false, true))
                 {
@@ -714,17 +1043,18 @@ public partial class Inventory : Node
                 {
                     On500?.Invoke();
                     ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A500);
-                    Messages.Show(p.Infect > 0 ? "You swallowed the pill. Your nausea is fading." : "You swallowed the pill.", 70 * 7);
-                    p.Infect = 0;
-                    if (p.Deaf) { p.Deaf = false; Messages.Show("You swallowed the pill. Your hearing returns.", 70 * 7); }
-                    p.Stamina = 100;
-                    if (p.StaminaEffect > 1f) { p.StaminaEffect = 1f; p.StaminaEffectTimer = 0; }
+                    bool hurt = p.Injuries > 0.1f || p.Bloodloss > 1 || p.Infect > 0 || p.Deaf;
+                    // a cure-all (user 2026-12-12): every wound and every affliction, the annex's included
+                    ScpcbD.Annex.AnnexEffects.CureAll(p);
+                    Messages.Show(hurt ? "You swallowed the pill. The pain drains out of you; every wound closes and the sickness lifts." : "You swallowed the pill.", 70 * 7);
                     RemoveItem(it);
                 }
                 else SelectedItem = null;
                 break;
 
             case "nav":
+                // the Ultimate has no battery at all (user 2026-12-14: it never runs out), however it was made
+                if (it.Data.Template.Name == "S-NAV Navigator Ultimate") { it.Data.State = 101; break; }
                 if (it.Data.State <= 100) it.Data.State = Mathf.Max(0, it.Data.State - 0.005f);
                 break;
         }
@@ -773,13 +1103,16 @@ public partial class Inventory : Node
         RemoveItem(it);
     }
     /// <summary>Keycard level of the selected item for UseDoor: 1-6, -1 for anything else, 0 for none.</summary>
-    public int SelectedKeyLevel()
+    public int SelectedKeyLevel() => SelectedItem == null ? 0 : KeyLevelOf(SelectedItem);
+    /// <summary>Keycard level of any item (1-6, -1 for non-cards): SCP-005 and an Omni-set smart wallet count as 6.</summary>
+    public int KeyLevelOf(ItemNode item)
     {
-        if (SelectedItem == null) return 0;
+        var SelectedItem = item;
         return SelectedItem.Data.TempName switch
         {
-            "key1" => 1, "key2" => 2, "key3" => 3, "key4" => 4, "key5" => 5, "key6" => 6,
+            "key0" => 0, "key1" => 1, "key2" => 2, "key3" => 3, "key4" => 4, "key5" => 5, "key6" => 6,
             "scp005" => 6, // SCP-005 opens any keycard lock (annex)
+            "smartwallet" => SmartCard(SelectedItem.Data) is { } c ? CardLevel(c) : -1,
             _ => -1,
         };
     }

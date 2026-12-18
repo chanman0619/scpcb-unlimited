@@ -19,7 +19,7 @@ public static class GamePaths
 
     static string Locate()
     {
-        foreach (var arg in OS.GetCmdlineUserArgs())
+        foreach (var arg in ScpcbD.Core.CmdArgs.All)
             if (arg.StartsWith("--data=")) return Check(arg[7..]);
 
         var env = System.Environment.GetEnvironmentVariable("SCPCB_DATA");

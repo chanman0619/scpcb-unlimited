@@ -105,12 +105,14 @@ public partial class EventSystem
                 p.Animate2(2, 647, 1, false);
                 if (prev <= 400 && p.Frame > 400) Sfx.Play2D(this, @"SFX\SCP\1048A\Shriek.ogg");
                 float volume = Mathf.Max(1 - Mathf.Abs(prev - 600) / 100f, 0);
+                if (Player.EarsCovered) volume *= 0.15f;
                 Drinks.BlurTimer = volume * 1000;
                 Player.CameraShake = volume * 10;
                 p.Pose(-90, YawTo(b, PB));
                 if (prev > 646)
                 {
-                    if (PlayerRoom == e.Room)
+                    if (PlayerRoom == e.Room && Player.EarsCovered) { e.State3 = 70 * 30; Messages.Show("The shriek dies away. You kept it out.", 70 * 3); }
+                    else if (PlayerRoom == e.Room)
                     {
                         e.State = 3;
                         Sfx.Play2D(this, @"SFX\SCP\1048A\Growth.ogg");
@@ -140,7 +142,7 @@ public partial class EventSystem
                     }, 70 * 5);
                 if (e.State2 > 70 * 15)
                 {
-                    Player.Kill("A dead body covered in ears was found in [REDACTED]. Subject was presumably attacked by an instance of SCP-1048-A and suffocated to death by the ears. Body was sent for autopsy.");
+                    Player.KillAs(DeathKind.Choke, null, "A dead body covered in ears was found in [REDACTED]. Subject was presumably attacked by an instance of SCP-1048-A and suffocated to death by the ears. Body was sent for autopsy.");
                     e.State = 4;
                     return true;
                 }

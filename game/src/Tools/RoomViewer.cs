@@ -49,7 +49,7 @@ public partial class RoomViewer : Node3D
         AddChild(layer);
 
         string start = "start";
-        foreach (var arg in OS.GetCmdlineUserArgs())
+        foreach (var arg in ScpcbD.Core.CmdArgs.All)
         {
             if (arg.StartsWith("--room=")) start = arg[7..].ToLowerInvariant();
             else if (arg.StartsWith("--screenshot=")) _screenshotPath = arg[13..];
@@ -77,6 +77,7 @@ public partial class RoomViewer : Node3D
 
     public override void _PhysicsProcess(double delta)
     {
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.RoomViewer");
         if (_anim != null && _animate) _anim.SetFrame((_anim.Frame + 0.5f) % Mathf.Max(1, _anim.FrameCount));
     }
 

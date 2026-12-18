@@ -1,3 +1,4 @@
+using ScpcbD.Player;
 using Godot;
 using ScpcbD.Core;
 
@@ -122,10 +123,10 @@ public partial class Npc1499 : NpcBasic
     void Slash(float dist)
     {
         if (dist > 0.85f || DeltaYawToPlayer() > 60) return;
-        Player.Injuries += Rnd(0.75f, 1.5f);
+        Player.HurtBy(DeathKind.Zombie, GlobalPosition).Injuries += Rnd(0.75f, 1.5f);
         Sfx.Play3D(this, $"SFX\\General\\Slash{Rand(1, 2)}.ogg", 10);
         if (Player.Injuries <= 10) return;
-        Player.Kill(InDimension(Facility)
+        Player.KillAs(DeathKind.Zombie, GlobalPosition, InDimension(Facility)
             ? "All personnel situated within Evacuation Shelter LC-2 during the breach have been administered Class-B amnestics due to Incident 1499-E. The Class D subject involved in the event died shortly after being shot by Agent [REDACTED]."
             : "An unidentified male and a deceased Class D subject were discovered in [REDACTED] by the Nine-Tailed Fox. The man was described as highly agitated and seemed to only speak Russian. He's been taken into a temporary holding area at [REDACTED] while waiting for a translator to arrive.");
     }

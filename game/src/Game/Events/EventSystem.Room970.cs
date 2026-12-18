@@ -28,9 +28,30 @@ public partial class EventSystem
         return new Vector3(r.X + w.X, w.Y, r.Z + w.Z);
     }
 
+    static readonly bool Log970 = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--970walk") >= 0;
+    int _970test;
+    static readonly float Test970Start = System.Array.Find(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--970start=")) is { } s970 ? float.Parse(s970[11..], System.Globalization.CultureInfo.InvariantCulture) : 0.3f;
+    static readonly bool Test970Back = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--970back") >= 0;
+
     bool Room2Storage(EventInstance e)
     {
         var r = e.Room;
+        if (Log970)
+        {
+            // --970walk: stand in the corridor facing +x with the loop doors open and walk; logs each loop
+            if (_970test == 60)
+            {
+                var d0 = Facility.DoorFor(r.RoomDoors[0])!.GlobalPosition; var d5 = Facility.DoorFor(r.RoomDoors[5])!.GlobalPosition;
+                var dir = (d5 - d0) with { Y = 0 };
+                var st = d0.Lerp(d5, Test970Start);
+                Player.Teleport(st with { Y = Player.GlobalPosition.Y - 0.65f }, Mathf.Atan2(-dir.X, -dir.Z) + (Test970Back ? Mathf.Pi : 0));
+                for (int i = 1; i <= 4; i++) if (Facility.DoorFor(r.RoomDoors[i]) is { } od) od.Open = true;
+            }
+            _970test++;
+            Player.ForceMove = _970test > 90 ? 1 : 0;
+            if (_970test == 61) GD.Print($"970 test: placed at local x {ToLocal(r, PB).X:0}");
+            if (_970test % 35 == 0) GD.Print($"970 t={_970test}: local x {ToLocal(r, PB).X:0} y {Player.GlobalPosition.Y:0.000} doors {string.Join(",", Enumerable.Range(0, 6).Select(i => Facility.DoorFor(r.RoomDoors[i]) is { } dd ? $"{(dd.Open ? "O" : "c")}{dd.OpenState:0}" : "-"))}");
+        }
         if (PlayerRoom == r)
         {
             var d = new DoorNode?[6];
@@ -58,10 +79,18 @@ public partial class EventSystem
                     var (to, from) = forward ? (d[i], d[i + 2]) : (d[i + 2], d[i]);
                     if (to == null || from == null || d[0] == null) continue;
                     to.CopyPanelsFrom(from);
-                    from.ParkPanelsAt(d[0]!);
+                    // CB parked these halves on door 0 (hidden inside it); here that left two sets of
+                    // panels on the end door and an empty doorway. Shut them where they are instead:
+                    // what was ahead before the wrap is the closed end door, so the view doesn't change
+                    from.SnapClosed();
                 }
+                // seamless (user report 2026-12-09): shift the player by exactly one loop length along
+                // the corridor and change nothing else (CB's PositionEntity kept the height; our
+                // Teleport takes feet and reset velocity and pitch, so each loop lifted you 0.65 m)
+                var here = ToWorld(r, local.X, local.Y, local.Z);
                 var np = ToWorld(r, local.X + (forward ? -1024 : 1024), local.Y, local.Z);
-                Player.Teleport(Units.FromBlitz(np.X, PB.Y, np.Z), Player.Rotation.Y);
+                Player.GlobalPosition += new Vector3((np.X - here.X) * K, 0, -(np.Z - here.Z) * K);
+                if (Log970) GD.Print($"970 loop {(forward ? "fwd" : "back")} #{e.State + 1}: local x {local.X:0} -> {local.X + (forward ? -1024 : 1024):0}, player y {Player.GlobalPosition.Y:0.000}, vel {Player.Velocity.Length():0.00}");
                 looped = true;
             }
             if (looped)

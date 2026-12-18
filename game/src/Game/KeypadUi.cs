@@ -30,7 +30,20 @@ public partial class KeypadUi : Control
 
     const float HudW = 317, HudH = 462;
 
-    public bool IsOpen => _door != null;
+    public bool IsOpen => _active;
+    bool _active;
+    string _code = "";
+    System.Action? _onOk;
+
+    /// <summary>The global keypad screen, for code locks that aren't doors (an annex cabinet): same model, same screen.</summary>
+    public static KeypadUi? Instance;
+
+    /// <summary>Opens the keypad for a code lock on something other than a door; <paramref name="ok"/> runs on the right code.</summary>
+    public void OpenCode(string code, Node3D button, System.Action ok)
+    {
+        _door = null; _code = code; _onOk = ok;
+        Begin(button);
+    }
     /// <summary>Test aid: outline the click cells.</summary>
     public static bool DebugCells;
 
@@ -69,7 +82,13 @@ public partial class KeypadUi : Control
 
     public void Open(DoorNode door, Node3D button)
     {
-        _door = door; _button = button;
+        _door = door; _code = door.Data.Code; _onOk = null;
+        Begin(button);
+    }
+
+    void Begin(Node3D button)
+    {
+        _active = true; _button = button;
         _input = ""; _msg = ""; _msgTimer = 0;
         Inv.SelectedItem = null;
         var cam = Player.Camera;
@@ -84,7 +103,7 @@ public partial class KeypadUi : Control
 
     void Close()
     {
-        _door = null; _button = null;
+        _active = false; _door = null; _button = null; _onOk = null;
         Player.Camera.Transform = _savedCam;
         GetTree().Paused = false;
         Input.MouseMode = Input.MouseModeEnum.Captured;
@@ -107,7 +126,7 @@ public partial class KeypadUi : Control
     {
         var screen = GetViewportRect().Size;
         if (Size != screen) { Position = Vector2.Zero; Size = screen; }
-        if (_door == null) return;
+        if (!_active) return;
         if (_msg != "")
         {
             _msgTimer -= (float)delta * 70f; // FPSfactor2: real time
@@ -126,7 +145,7 @@ public partial class KeypadUi : Control
 
     public override void _GuiInput(InputEvent e)
     {
-        if (_door == null || e is not InputEventMouseButton mb) return;
+        if (!_active || e is not InputEventMouseButton mb) return;
         AcceptEvent();
         if (mb.ButtonIndex == MouseButton.Right && mb.Pressed) { Close(); QueueRedraw(); return; }
         if (mb.ButtonIndex != MouseButton.Left || mb.Pressed || _msg != "") return; // MouseUp1
@@ -146,15 +165,15 @@ public partial class KeypadUi : Control
                     case 4: _input += "0"; break;
                     case 5: case 6: case 7: _input += key - 1; break;
                     case 8:
-                        if (_input == _door.Data.Code)
+                        if (_input == _code)
                         {
-                            if (_door.Data.Code == AccessCode) ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.Maynard);
-                            else if (_door.Data.Code == "7816") ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.Harp);
+                            if (_code == AccessCode) ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.Maynard);
+                            else if (_code == "7816") ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.Harp);
                             Sfx.Play2D(this, "SFX\\Interact\\ScannerUse1.ogg");
-                            var d = _door;
-                            d.Locked = false;
+                            var d = _door; var ok = _onOk;
                             Close();
-                            d.Use(Inv);
+                            if (d != null) { d.Locked = false; d.Use(Inv); }
+                            ok?.Invoke();
                         }
                         else
                         {
@@ -175,7 +194,7 @@ public partial class KeypadUi : Control
 
     public override void _Draw()
     {
-        if (_door == null || _button == null) return;
+        if (!_active || _button == null) return;
         var (o, s) = Layout();
         float cx = GetViewportRect().Size.X / 2;
         if (DebugCells)

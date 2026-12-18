@@ -1,3 +1,4 @@
+using ScpcbD.Player;
 using System.Collections.Generic;
 using Godot;
 using ScpcbD.World;
@@ -14,11 +15,13 @@ namespace ScpcbD.Annex;
 /// </summary>
 public sealed class Scp002 : AnnexModule
 {
+    public override int EntranceKey => 3; // lore: no personnel below Level 3
     public override string Number => "002";
     public override string Title => "The Living Room";
     public override string Zone => "HCZ";
     public override float Width => 18f;
     public override float Depth => 22f;
+    public override Aabb? Realm => new Aabb(new Vector3(-4.5f, -46f, 5f), new Vector3(9f, 8f, 13f));   // measured with --annex-realms (2026-12-11)
 
     const float CorrZ = 5f;          // observation corridor depth
     const float H = 6f;
@@ -48,11 +51,11 @@ public sealed class Scp002 : AnnexModule
             new AnnexKit.Hole(hw * 2 - 4.4f, Annex.DoorHoleW, 0, Annex.DoorHoleH)); // door at x ~ 6
         _chamberDoor = Door(new Vector3(hw - 4.4f + Annex.DoorHoleW / 2, 0, CorrZ), 0, keycard: 3);
         Kit.Plate("OBSERVATION", new Vector3(-2.5f, 2.95f, CorrZ - 0.134f), 180, 1.1f, AnnexPlates.Style.Black);
-        Kit.Plate("CAUTION\nNO PERSONNEL MAY\nENTER ALONE", new Vector3(6.9f, 1.55f, CorrZ - 0.134f), 180, 0.62f, AnnexPlates.Style.Caution);
-        Kit.Plate("SCP-002\nCHAMBER", new Vector3(5.35f, 2.85f, CorrZ - 0.134f), 180, 0.55f, AnnexPlates.Style.Black);
+        Kit.Plate("CAUTION\nNO PERSONNEL MAY\nENTER ALONE", new Vector3(7.25f, 1.55f, CorrZ - 0.134f), 180, 1.0f, AnnexPlates.Style.Caution);
+        Kit.Plate("SCP-002\nCHAMBER", new Vector3(5.35f, 2.9f, CorrZ - 0.134f), 180, 1.0f, AnnexPlates.Style.Black);
         // corridor lights + a console under the window
-        _lights.Add(Kit.Light(new Vector3(-4, H - 0.2f, 2.5f), new Color(0.9f, 0.95f, 1f), 1.0f, 9));
-        _lights.Add(Kit.Light(new Vector3(4, H - 0.2f, 2.5f), new Color(0.9f, 0.95f, 1f), 1.0f, 9));
+        _lights.Add(Kit.Light(new Vector3(-4, H - 0.15f, 2.5f), new Color(0.9f, 0.95f, 1f), 1.0f, 9));
+        _lights.Add(Kit.Light(new Vector3(4, H - 0.15f, 2.5f), new Color(0.9f, 0.95f, 1f), 1.0f, 9));
         Model("console", new Vector3(-4.4f, 0, CorrZ - 0.5f), 0, true);
         Model("console", new Vector3(-1.9f, 0, CorrZ - 0.5f), 0, true);
         Doc("Document SCP-002", DocText, new Vector3(-2.2f, 0.84f, CorrZ - 0.92f));
@@ -92,10 +95,10 @@ public sealed class Scp002 : AnnexModule
         Kit.LabelPlate("002", new Vector3(-7.4f, 1.75f, CorrZ - 0.134f), 180);
         BuildApartment();
         // chamber lights and the strobe array
-        _lights.Add(Kit.Light(new Vector3(-5, H - 0.3f, 11), new Color(1f, 0.92f, 0.85f), 1.6f, 14));
-        _lights.Add(Kit.Light(new Vector3(5, H - 0.3f, 11), new Color(1f, 0.92f, 0.85f), 1.6f, 14));
-        _lights.Add(Kit.Light(new Vector3(0, H - 0.3f, 16), new Color(1f, 0.8f, 0.75f), 1.3f, 10));
-        _strobe = Kit.Light(new Vector3(0, H - 0.4f, 13), new Color(0.75f, 0.6f, 1f), 0f, 18);
+        _lights.Add(Kit.Light(new Vector3(-5, H - 0.15f, 11), new Color(1f, 0.92f, 0.85f), 1.6f, 14));
+        _lights.Add(Kit.Light(new Vector3(5, H - 0.15f, 11), new Color(1f, 0.92f, 0.85f), 1.6f, 14));
+        _lights.Add(Kit.Light(new Vector3(0, H - 0.15f, 16), new Color(1f, 0.8f, 0.75f), 1.3f, 10));
+        _strobe = Kit.Light(new Vector3(0, H - 0.15f, 13), new Color(0.75f, 0.6f, 1f), 0f, 18);
         _murmur = Loop("SFX\\Radio\\static.ogg", Hatch, 6f, -14);
         AnnexEffects.CuredAll += () => _pull = 0;
     }
@@ -304,7 +307,7 @@ public sealed class Scp002 : AnnexModule
         {
             _vision = -1; _pull = 0;
             Player.ForceMove = 0;
-            Player.Kill("Subject D-9341 is listed as missing following unsupervised exposure to SCP-002. " +
+            Player.KillAs(DeathKind.Vanish, null, "Subject D-9341 is listed as missing following unsupervised exposure to SCP-002. " +
                         $"A new item of furniture was catalogued inside SCP-002: {Pieces[_piece].text}.");
         }
     }
@@ -336,6 +339,8 @@ public sealed class Scp002 : AnnexModule
         Player.Teleport(W(Apt + new Vector3(x, 0.05f, z)), Root.GlobalRotation.Y + Mathf.Pi + Mathf.DegToRad(yaw));
         _pull = -100000;
     }
+
+    public override string[] Afflictions => new[] { "_pull" };   // kept by a save
 
     public override string Describe() => $"pull {_pull:0}";
 }

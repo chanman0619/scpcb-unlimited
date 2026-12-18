@@ -64,6 +64,7 @@ public partial class Interaction : Node
 
     public override void _PhysicsProcess(double delta)
     {
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.Interaction");
         long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         PhysicsBody(delta);
         if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("Interaction", __t);
@@ -81,23 +82,30 @@ public partial class Interaction : Node
         var from = Player.Camera.GlobalPosition;
         var space = Player.GetWorld3D().DirectSpaceState;
 
-        foreach (var door in Facility.Doors)
+        // button positions cached (user 2026-12-13 playtest: reading ~1,400 GlobalPositions through the engine every tick
+        // was ~1 ms of each physics step); buttons sit on door frames, which never move
+        if (_btnPos == null || _btnPos.Length != Facility.Doors.Count * 2)
         {
-            if (door.Moving) continue;
+            _btnPos = new Vector3[Facility.Doors.Count * 2];
+            for (int d = 0; d < Facility.Doors.Count; d++)
+                for (int i = 0; i < 2; i++) _btnPos[d * 2 + i] = Facility.Doors[d].ButtonPicks[i]?.GlobalPosition ?? new Vector3(float.MaxValue, 0, float.MaxValue);
+        }
+        for (int di = 0; di < Facility.Doors.Count; di++)
+        {
+            var door = Facility.Doors[di];
             for (int i = 0; i < 2; i++)
             {
+                var bp = _btnPos[di * 2 + i];
+                if (Mathf.Abs(pp.X - bp.X) >= k || Mathf.Abs(pp.Z - bp.Z) >= k) continue;
                 var pick = door.ButtonPicks[i];
-                if (pick == null) continue;
-                var bp = pick.GlobalPosition;
+                if (pick == null || door.Moving) continue;
+                bp = pick.GlobalPosition;
                 float dx = (pp.X - bp.X) / k, dz = (pp.Z - bp.Z) / k;
                 if (Mathf.Abs(dx) >= 1f || Mathf.Abs(dz) >= 1f) continue;
                 float dist = Mathf.Sqrt(dx * dx + dz * dz);
                 if (dist >= 0.7f || dist >= best) continue;
 
-                var q = PhysicsRayQueryParameters3D.Create(from, from + (bp - from).Normalized() * 0.6f * k,
-                    1 | DoorNode.ButtonLayer | DoorNode.DoorLayer, new Godot.Collections.Array<Rid> { Player.GetRid() });
-                var hit = space.IntersectRay(q);
-                if (hit.Count == 0 || hit["collider"].AsGodotObject() != pick.GetParent()) continue;
+                if (!CanPick(space, from, pick, Player.GetRid(), door.Data.ButtonYaw[i])) continue;
 
                 best = dist;
                 ClosestDoor = door;
@@ -106,11 +114,85 @@ public partial class Interaction : Node
         }
     }
 
+    /// <summary>CB's EntityPick(pivot pointed at the button, 0.6): the pick ray must reach this button within 0.6
+    /// units. Walls block it, except within a quarter unit of the button: HCZ's heavy-door buttons sit right
+    /// where the narrow tunnel rooms meet the door wall, and the ray from anywhere the player can stand grazes
+    /// that corner (user report 2026-12-12: no hand on some HCZ door buttons; --buttonsweep found 36 on one map).</summary>
+    Vector3[]? _btnPos;
+
+    public static bool CanPick(PhysicsDirectSpaceState3D space, Vector3 from, CollisionShape3D pick, Rid exclude, float? buttonYawDeg = null)
+    {
+        float k = Units.BlitzToMeters;
+        var bp = pick.GlobalPosition;
+        var dir = (bp - from).Normalized();
+        var ex = new Godot.Collections.Array<Rid> { exclude };
+        var hit = space.IntersectRay(ScpcbD.Core.Ray.Q(from, from + dir * 0.6f * k, DoorNode.ButtonLayer | DoorNode.DoorLayer, ex));
+        if (hit.Count == 0 || hit["collider"].AsGodotObject() != pick.GetParent()) return false;
+        // not from behind the wall it's mounted on (user 2026-12-13: readers through a wall). Refused only when two
+        // signs agree: a wall face found right behind the button, and that wall lying behind its yaw (the facing CB
+        // gave it). On a map the two agree for ~1260 of 1364 buttons; the rest have a frame or ledge in the way or a
+        // yaw that's off, and are left as they were rather than made unpressable.
+        if (!NoMountCheck && BehindMount(space, bp, from, exclude, (pick.GetParent() as Node3D)?.GlobalBasis))
+        {
+            if (buttonYawDeg is not { } yd) return false;
+            var front = new Vector3(Mathf.Sin(Mathf.DegToRad(yd)), 0, Mathf.Cos(Mathf.DegToRad(yd)));
+            if (MountBack(bp).Dot(front) < -0.7f) return false;
+        }
+        var at = (Vector3)hit["position"];
+        float clearTo = Mathf.Max(0, from.DistanceTo(at) - 0.25f * k);
+        return clearTo <= 0 || space.IntersectRay(ScpcbD.Core.Ray.Q(from, from + dir * clearTo, 1u, ex)).Count == 0;
+    }
+
+    static readonly System.Collections.Generic.Dictionary<Vector3I, Vector3> _mounts = new();
+    /// <summary>Debug: the cached into-the-wall direction for a mount at p (zero if none found).</summary>
+    public static Vector3 MountBack(Vector3 p) => _mounts.TryGetValue(new Vector3I(Mathf.RoundToInt(p.X * 50), Mathf.RoundToInt(p.Y * 50), Mathf.RoundToInt(p.Z * 50)), out var b) ? b : new Vector3(9, 9, 9);
+
+    /// <summary>A wall-mounted button / reader / switch at p: finds the wall it's fixed to (the nearest wall within
+    /// 0.2 m, horizontally, with open air on the other side) and says whether the eye is on the far side of that wall
+    /// (user 2026-12-13: readers on the other side of a wall could be used through it - the pick allows walls within
+    /// a few tenths of the button, for the HCZ corner cases, and a thin wall is thinner than that). Cached by position.</summary>
+    static readonly bool NoMountCheck = System.Linq.Enumerable.Contains(ScpcbD.Core.CmdArgs.All, "--nomountcheck");   // debug: the old pick, for comparing
+    public static bool BehindMount(PhysicsDirectSpaceState3D space, Vector3 p, Vector3 eye, Rid exclude, Basis? axes = null)
+    {
+        if (NoMountCheck) return false;
+        var key = new Vector3I(Mathf.RoundToInt(p.X * 50), Mathf.RoundToInt(p.Y * 50), Mathf.RoundToInt(p.Z * 50));
+        if (!_mounts.TryGetValue(key, out var back))
+        {
+            back = Vector3.Zero;
+            var ex = new Godot.Collections.Array<Rid> { exclude };
+            // the wall it's fixed to is right behind it (door buttons sit 5 cm off it): probe its own axes if known,
+            // else eight ways round, only 10 cm out - farther, and a side wall or door frame gets taken for it
+            const float Reach = 0.1f;
+            float bestD = Reach;
+            var dirs = new System.Collections.Generic.List<Vector3>();
+            if (axes is { } b)
+                foreach (var ax in new[] { b.Z, -b.Z, b.X, -b.X }) { var hz = ax with { Y = 0 }; if (hz.LengthSquared() > 1e-4f) dirs.Add(hz.Normalized()); }
+            else for (int i = 0; i < 8; i++) { float a = i * Mathf.Tau / 8; dirs.Add(new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a))); }
+            foreach (var d in dirs)
+            {
+                var h = space.IntersectRay(ScpcbD.Core.Ray.Q(p, p + d * Reach, 1u, ex));
+                // only a face turned toward the button counts: a button set into a thick wall otherwise "finds" the back
+                // of the wall's own front face, on the side the player stands
+                if (h.Count == 0 || ((Vector3)h["normal"]).Dot(d) > -0.3f) continue;
+                float dist = p.DistanceTo((Vector3)h["position"]);
+                if (dist >= bestD) continue;
+                var o = space.IntersectRay(ScpcbD.Core.Ray.Q(p, p - d * Reach, 1u, ex));
+                if (o.Count > 0 && ((Vector3)o["normal"]).Dot(-d) < -0.3f) continue;   // walls both sides: a gap, no telling
+                bestD = dist;
+                back = d;   // into the wall
+            }
+            if (back != Vector3.Zero) back = back.Normalized();
+            _mounts[key] = back;
+        }
+        return back != Vector3.Zero && (eye - p).Dot(back) > 0.02f;
+    }
+
     public override void _Process(double delta) => _wasCaptured = Input.MouseMode == Input.MouseModeEnum.Captured;
 
     public override void _UnhandledInput(InputEvent e)
     {
         if (e is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured) { _mouseDy += mm.Relative.Y * 0.1f; _mouseDx += mm.Relative.X * 0.1f; }
+        if (Player.EarsCovered && e is InputEventMouseButton) return;   // no hands free
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } && _wasCaptured && ClosestLever != null) { Grabbed = ClosestLever; return; }
         if (e is not InputEventMouseButton { ButtonIndex: MouseButton.Left } mb) return;
         if (mb.Pressed) { _armed = _wasCaptured; return; }
@@ -119,6 +201,13 @@ public partial class Interaction : Node
         if (ClosestDoor == null) return;
 
         var door = ClosestDoor;
+        // a scrambled reader or keypad (SCP-033): the panel shows garbage and the door stays as it is
+        if ((door.Data.Code != "" || door.Data.KeyCard != 0) && Electronics.Jammed(door))
+        {
+            Sfx.Play3D(door.Buttons[ClosestButtonIndex]!, "SFX\\Interact\\Button2.ogg");
+            Messages.Show(door.Data.Code != "" ? "The keypad's display is full of a symbol you can't read. None of the keys respond." : "The reader's light flickers through colours it shouldn't have and it won't take the card. Something you're near is scrambling it.", 70 * 4);
+            return;
+        }
         if (door.Data.Code != "" && Inventory?.SelectedItem?.Data.TempName == "scp005")
         {
             // SCP-005 on a keypad lock: the key finds a hidden keyhole half the time

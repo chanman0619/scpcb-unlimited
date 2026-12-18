@@ -4,6 +4,7 @@ config_version=5
 [application]
 
 config/name="SCPCB-D"
+config/icon="res://assets/icon.png"
 config/description="SCP - Containment Breach rebuilt in Godot 4, aiming at a containment room for every SCP."
 run/main_scene="res://scenes/Game.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
@@ -74,6 +75,8 @@ debug_view={
 [physics]
 
 common/physics_ticks_per_second=70
+common/max_physics_steps_per_frame=4
+3d/physics_engine="Jolt Physics"
 
 [rendering]
 

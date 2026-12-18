@@ -5,7 +5,7 @@ namespace ScpcbD.Annex;
 
 /// <summary>
 /// Inventory icons for annex items, rendered once from the item's own model in an off-screen
-/// viewport (CB's INV*.jpg look: the object on a dark grey card, lit from the top left).
+/// viewport (CB's INV*.jpg look: the object on black, lit from the top left; user 2026-12-12: the grey card read as whitish).
 /// </summary>
 public static class AnnexIcons
 {
@@ -18,7 +18,7 @@ public static class AnnexIcons
         var m = AnnexModels.Make(model);
         if (tree == null || m == null) return null;
         var vp = new SubViewport { Size = new Vector2I(64, 64), OwnWorld3D = true, TransparentBg = false, RenderTargetUpdateMode = SubViewport.UpdateMode.Once, Msaa3D = Viewport.Msaa.Msaa4X };
-        var env = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(0.16f, 0.16f, 0.16f), AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(0.55f, 0.55f, 0.55f) };
+        var env = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = Colors.Black, AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(0.55f, 0.55f, 0.55f) };
         vp.AddChild(new WorldEnvironment { Environment = env });
         vp.AddChild(m);
         // frame the model from its bounds

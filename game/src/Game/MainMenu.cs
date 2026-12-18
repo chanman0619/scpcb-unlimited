@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using ScpcbD.Core;
 using ScpcbD.World;
@@ -13,7 +14,7 @@ namespace ScpcbD.Game;
 /// </summary>
 public partial class MainMenu : Control
 {
-    Texture2D? _back, _173, _text, _white, _black;
+    Texture2D? _back, _173, _text, _white, _black, _unlimited;
     Font? _font, _fontBig;
     int _tab; // 0 main, 1 new game, 2 load game, 3 options
     float _blinkTimer0 = 5000, _blinkDur0 = 300, _blinkTimer1 = 750, _blinkDur1 = 20;
@@ -31,14 +32,17 @@ public partial class MainMenu : Control
 
     public override void _Ready()
     {
+        if (GameRoot.QuitClock.IsRunning) { GD.Print($"quitmenu: menu ready at {GameRoot.QuitClock.ElapsedMilliseconds} ms"); GameRoot.QuitClock.Stop(); if (System.Linq.Enumerable.Any(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--quitmenu-at="))) GetTree().CreateTimer(1).Timeout += () => GetTree().Quit(); }
+        TextureCache.StartPrefetch();   // decode last run's game textures in the background while the menu is up
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Stop;
         Input.MouseMode = Input.MouseModeEnum.Visible;
-        GameSettings.SetDeaf(false);
+        GameSettings.MuteEffects = false; GameSettings.SetDeaf(false); GameSettings.Ears(false, 1);
         Texture2D? Img(string p) => TextureCache.LoadImageAny(GamePaths.Resolve(p)) is { } i ? ImageTexture.CreateFromImage(i) : null;
         _back = Img(@"GFX\menu\back.jpg");
         _173 = Img(@"GFX\menu\173back.jpg");
         _text = TextureCache.LoadMasked(GamePaths.Resolve(@"GFX\menu\scptext.jpg"), 0, 0, 0);
+        _unlimited = TextureCache.Load(ProjectSettings.GlobalizePath("res://assets/menu/unlimited.png"), false);   // the title (user 2026-12-18): tools/annex_assets/unlimited_logo.py
         _white = Img(@"GFX\menu\menuwhite.jpg");
         _black = Img(@"GFX\menu\menublack.jpg");
         var fontPath = GamePaths.Resolve(@"GFX\font\cour\Courier New.ttf");
@@ -47,9 +51,24 @@ public partial class MainMenu : Control
         _name = MakeEdit(GameSettings.LaunchName, 15);
         _seed = MakeEdit(RandomSeed(), 15);
         _difficulty = GameSettings.LaunchDifficulty;
-        if (System.Linq.Enumerable.FirstOrDefault(OS.GetCmdlineUserArgs(), a => a.StartsWith("--menutab=")) is { } t) _tab = int.Parse(t[10..]);
-        Sfx.Play2D(this, @"SFX\Music\Menu.ogg");
+        if (System.Linq.Enumerable.FirstOrDefault(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--menudiff=")) is { } md) _difficulty = int.Parse(md[11..]);   // screenshot test
+        if (System.Linq.Enumerable.FirstOrDefault(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--menutab=")) is { } t) _tab = int.Parse(t[10..]);
+        if (System.Linq.Enumerable.FirstOrDefault(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--optpage=")) is { } op) _optPage = int.Parse(op[10..]);
+        if (System.Linq.Enumerable.Contains(ScpcbD.Core.CmdArgs.All, "--menucontrols")) _optPage = 1;
+        // the menu theme loops (CB's LoopSound), at the music volume; it was a one-shot sound, so it stopped
+        // after one play (user report 2026-12-09)
+        var abs = GamePaths.Resolve(@"SFX\Music\Menu.ogg");
+        if (System.IO.File.Exists(abs))
+        {
+            var ms = AudioStreamOggVorbis.LoadFromFile(abs);
+            ms.Loop = true;
+            _menuMusic = new AudioStreamPlayer { Stream = ms, Bus = "Music", VolumeDb = Mathf.LinearToDb(Mathf.Max(GameSettings.MusicVolume, 0.0001f)) };
+            AddChild(_menuMusic);
+            _menuMusic.Play();
+        }
     }
+
+    AudioStreamPlayer? _menuMusic;
 
     LineEdit MakeEdit(string text, int max)
     {
@@ -67,9 +86,12 @@ public partial class MainMenu : Control
     static string RandomSeed()
     {
         string[] named = { "NIL", "NO", "d9341", "5CP_I73", "DONTBLINK", "CRUNCH", "die", "HTAED", "rustledjim", "larry", "JORGE", "dirtymetal", "whatpumpkin" };
-        if (Rand(1, 15) <= named.Length) return named[Rand(0, named.Length - 1)];
+        if (Rand(1, 8) == 1) return named[Rand(0, named.Length - 1)];
+        // 12-15 letters and digits: CB's seed number layers each character one bit up, so short
+        // seeds only reach 16,384 maps; this length reaches all 2,097,152 a typed seed can
         var sb = new System.Text.StringBuilder();
-        for (int i = 0; i < Rand(4, 8); i++) sb.Append(Rand(1, 3) == 1 ? (char)('0' + Rand(0, 9)) : (char)Rand(97, 122));
+        int len = Rand(12, 15);
+        for (int i = 0; i < len; i++) sb.Append(Rand(1, 3) == 1 ? (char)('0' + Rand(0, 9)) : (char)Rand(97, 122));
         return sb.ToString();
     }
 
@@ -92,8 +114,12 @@ public partial class MainMenu : Control
             if (!le.GetGlobalRect().HasPoint(_mouse)) le.ReleaseFocus();
     }
 
+    int _shotFrames;
     public override void _Process(double delta)
     {
+        // --menushot=PATH: the menu as it stands a second in, saved, then quit (tests)
+        if (++_shotFrames == 90 && System.Linq.Enumerable.FirstOrDefault(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--menushot=")) is { } ms)
+        { GetViewport().GetTexture().GetImage().SavePng(ms[11..]); GetTree().Quit(); }
         float fps = (float)delta * 70f;
         _blinkTimer1 -= fps;
         if (_blinkTimer1 < 0)
@@ -143,6 +169,44 @@ public partial class MainMenu : Control
         return false;
     }
 
+    bool _advanced = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--menuadvanced") >= 0;
+
+    /// <summary>A label and a number with - and + buttons (0..PopMax).</summary>
+    int Stepper(Vector2 p, string label, int value)
+    {
+        Text(p + new Vector2(0, 4 * S), label + ":");
+        var minus = new Rect2(p + new Vector2(190 * S, 0), new Vector2(30 * S, 28 * S));
+        var plus = new Rect2(p + new Vector2(280 * S, 0), new Vector2(30 * S, 28 * S));
+        if (Button(minus, "-", false)) { value--; StartRepeat(label + "-"); }
+        Text(p + new Vector2(250 * S, 14 * S), value.ToString(), false, true);
+        if (Button(plus, "+", false)) { value++; StartRepeat(label + "+"); }
+        // held down: it keeps going, faster the longer it's held, until the button's let go (user 2026-12-11)
+        value += Repeat(label + "-", minus) * -1 + Repeat(label + "+", plus);
+        return Mathf.Clamp(value, 0, GameSettings.PopMax);
+    }
+
+    string? _repeatKey;
+    ulong _repeatStart, _repeatLast;
+    double _repeatAcc;
+    void StartRepeat(string key) { _repeatKey = key; _repeatStart = _repeatLast = Time.GetTicksMsec(); _repeatAcc = 0; }
+
+    /// <summary>Steps to add this frame for a held stepper button: none for the first 0.35 s, then 8 a second
+    /// rising to 40 a second over the next two seconds. Stops when the mouse is let go or leaves the button.</summary>
+    int Repeat(string key, Rect2 r)
+    {
+        if (_repeatKey != key) return 0;
+        if (!_held || !r.HasPoint(_mouse)) { _repeatKey = null; return 0; }
+        ulong now = Time.GetTicksMsec();
+        double dt = (now - _repeatLast) / 1000.0, held = (now - _repeatStart) / 1000.0;
+        _repeatLast = now;
+        if (held < 0.35) return 0;
+        double rate = 8 + 32 * Mathf.Clamp((float)(held - 0.35) / 2f, 0, 1);
+        _repeatAcc += dt * rate;
+        int n = (int)_repeatAcc;
+        _repeatAcc -= n;
+        return n;
+    }
+
     bool Tick(Vector2 p, bool on)
     {
         var r = new Rect2(p, new Vector2(20, 20) * S);
@@ -168,6 +232,8 @@ public partial class MainMenu : Control
         var screen = GetViewportRect().Size;
         DrawRect(new Rect2(Vector2.Zero, screen), Colors.Black);
         if (_back != null) DrawTextureRect(_back, new Rect2(Vector2.Zero, _back.GetSize() * S), false);
+        // "UNLIMITED" in the same stencil beside back.jpg's "CONTAINMENT BREACH" (back.jpg pixels, scaled with it)
+        if (_back != null && _unlimited != null) DrawTextureRect(_unlimited, new Rect2(new Vector2(728, 196) * S, _unlimited.GetSize() * S), false);
         if (_173 != null && (Time.GetTicksMsec() % (ulong)Mathf.Max(_blinkTimer0, 1)) >= (ulong)Rand(0, (int)_blinkDur0))
             DrawTextureRect(_173, new Rect2(screen - _173.GetSize() * S, _173.GetSize() * S), false);
         if (_blinkTimer1 < _blinkDur1) Text(new Vector2(_strX + Rand(-5, 5), _strY + Rand(-5, 5)) * S, _str, false, true, new Color(0.2f, 0.2f, 0.2f));
@@ -177,12 +243,16 @@ public partial class MainMenu : Control
         float x = 159 * S, y = 286 * S, w = 400 * S, h = 70 * S;
         if (_tab == 0)
         {
-            string[] labels = { "NEW GAME", "LOAD GAME", "OPTIONS", "QUIT" };
-            for (int i = 0; i < 4; i++)
-                if (Button(new Rect2(x, (286 + 100 * i) * S, w, h), labels[i]))
+            // NEW GAME+ appears once a run has been beaten (user 2026-12-18); tab 4
+            _hasBeaten ??= SaveData.List().Any(s => s.data.Cleared);
+            var items = new System.Collections.Generic.List<(string label, int tab)> { ("NEW GAME", 1) };
+            if (_hasBeaten == true) items.Add(("NEW GAME+", 4));
+            items.AddRange(new[] { ("LOAD GAME", 2), ("OPTIONS", 3), ("QUIT", -1) });
+            for (int i = 0; i < items.Count; i++)
+                if (Button(new Rect2(x, (286 + 100 * i) * S, w, h), items[i].label))
                 {
-                    if (i == 3) GetTree().Quit();
-                    else _tab = i + 1;
+                    if (items[i].tab < 0) ScpcbD.Core.FastExit.Quit(GetTree());
+                    else _tab = items[i].tab;
                     _saves = null;
                     if (_tab == 1) _seed.Text = RandomSeed();
                 }
@@ -193,15 +263,16 @@ public partial class MainMenu : Control
         if (Button(new Rect2(x + w + 20 * S, y, 580 * S - w - 20 * S, h), "BACK", false))
         {
             if (_tab == 3) GameSettings.Save();
+            _waitBind = null;
             _tab = 0; _clicked = false; return;
         }
-        Text(new Vector2(x + w / 2, y + h / 2), _tab switch { 1 => "NEW GAME", 2 => "LOAD GAME", _ => "OPTIONS" }, true, true);
+        Text(new Vector2(x + w / 2, y + h / 2), _tab switch { 1 => "NEW GAME", 2 => "LOAD GAME", 4 => "NEW GAME+", _ => "OPTIONS" }, true, true);
         x = 160 * S; y += h + 20 * S; w = 580 * S;
         switch (_tab)
         {
             case 1:
             {
-                h = 330 * S;
+                h = 370 * S;
                 Frame(new Rect2(x, y, w, h));
                 Text(new Vector2(x + 20 * S, y + 20 * S), "Name:");
                 Place(_name, new Rect2(x + 150 * S, y + 15 * S, 200 * S, 30 * S));
@@ -210,15 +281,35 @@ public partial class MainMenu : Control
                 Text(new Vector2(x + 20 * S, y + 110 * S), "Enable intro sequence:");
                 GameSettings.IntroEnabled = Tick(new Vector2(x + 340 * S, y + 110 * S), GameSettings.IntroEnabled);
                 Text(new Vector2(x + 20 * S, y + 150 * S), "Difficulty:");
-                (string name, Color c)[] diffs = { ("Safe", new Color(0, 1, 0)), ("Euclid", new Color(1, 1, 0)), ("Keter", new Color(1, 0, 0)) };
-                for (int i = 0; i < 3; i++)
+                (string name, Color c)[] diffs = { ("Safe", new Color(0, 1, 0)), ("Euclid", new Color(1, 1, 0)), ("Keter", new Color(1, 0, 0)), ("Chaos", new Color(0.75f, 0.2f, 1f)) };
+                for (int i = 0; i < 4; i++)
                 {
                     if (Tick(new Vector2(x + 20 * S, y + (180 + 30 * i) * S), _difficulty == i)) _difficulty = i;
                     Text(new Vector2(x + 60 * S, y + (180 + 30 * i) * S), diffs[i].name, false, false, diffs[i].c);
                 }
-                string[] rule = { "Save anywhere (F5).", "Save at monitors (F5).", "Saves on quit only;", };
+                string sk = KeyBinds.Name(KeyBinds.Get("quick_save"));
+                string[] rule = { $"Save anywhere ({sk}).", $"Save at monitors ({sk}).", "Saves on quit only;", "No saves: one run." };
                 Text(new Vector2(x + 200 * S, y + 180 * S + 30 * S * _difficulty), rule[_difficulty], false, false, new Color(0.6f, 0.6f, 0.6f));
-                if (_difficulty == 2) Text(new Vector2(x + 200 * S, y + 270 * S), "death deletes it.", false, false, new Color(0.6f, 0.6f, 0.6f));
+                if (_difficulty == 2) Text(new Vector2(x + 200 * S, y + 264 * S), "death deletes it.", false, false, new Color(0.6f, 0.6f, 0.6f));
+                if (_difficulty == 3)
+                {
+                    Text(new Vector2(x + 200 * S, y + 300 * S), "Every hostile SCP breaks", false, false, new Color(0.6f, 0.6f, 0.6f));
+                    Text(new Vector2(x + 200 * S, y + 324 * S), "out; quitting ends it.", false, false, new Color(0.6f, 0.6f, 0.6f));
+                }
+                // advanced: the population the map starts with
+                if (Button(new Rect2(x, y + h + 20 * S, 200 * S, 70 * S), _advanced ? "ADVANCED  <" : "ADVANCED  >", false)) _advanced = !_advanced;
+                if (_advanced)
+                {
+                    var ar = new Rect2(x + w + 20 * S, y, 360 * S, 230 * S);
+                    Frame(ar);
+                    Text(new Vector2(ar.Position.X + 20 * S, ar.Position.Y + 20 * S), "Population:");
+                    GameSettings.PopClassD = Stepper(new Vector2(ar.Position.X + 20 * S, ar.Position.Y + 65 * S), "Class-D", GameSettings.PopClassD);
+                    GameSettings.PopGuards = Stepper(new Vector2(ar.Position.X + 20 * S, ar.Position.Y + 105 * S), "Guards", GameSettings.PopGuards);
+                    GameSettings.PopScientists = Stepper(new Vector2(ar.Position.X + 20 * S, ar.Position.Y + 145 * S), "Scientists", GameSettings.PopScientists);
+                    if (Button(new Rect2(ar.Position.X + 20 * S, ar.Position.Y + 182 * S, 140 * S, 34 * S), "DEFAULTS", false))
+                    { GameSettings.PopClassD = 8; GameSettings.PopGuards = 6; GameSettings.PopScientists = 8; }
+                    Text(new Vector2(ar.Position.X + 190 * S, ar.Position.Y + 190 * S), $"{GameSettings.PopClassD + GameSettings.PopGuards + GameSettings.PopScientists} people", false, false, new Color(0.6f, 0.6f, 0.6f));
+                }
                 if (Button(new Rect2(x + 420 * S, y + h + 20 * S, 160 * S, 70 * S), "START", false))
                 {
                     GameSettings.LaunchName = _name.Text == "" ? "untitled" : _name.Text;
@@ -235,36 +326,138 @@ public partial class MainMenu : Control
             case 2:
                 LoadTab(x, y, w);
                 break;
-            default:
-            {
-                h = 300 * S;
-                Frame(new Rect2(x, y, w, h));
-                Text(new Vector2(x + 20 * S, y + 30 * S), "Mouse sensitivity:");
-                GameSettings.MouseSensitivity = 0.25f + 1.75f * Slider(0, new Vector2(x + 310 * S, y + 30 * S), 200 * S, (GameSettings.MouseSensitivity - 0.25f) / 1.75f);
-                Text(new Vector2(x + 20 * S, y + 80 * S), "Invert mouse Y-axis:");
-                GameSettings.InvertMouse = Tick(new Vector2(x + 310 * S, y + 80 * S), GameSettings.InvertMouse);
-                Text(new Vector2(x + 20 * S, y + 130 * S), "Music volume:");
-                GameSettings.MusicVolume = Slider(1, new Vector2(x + 310 * S, y + 130 * S), 200 * S, GameSettings.MusicVolume);
-                Text(new Vector2(x + 20 * S, y + 180 * S), "Sound volume:");
-                GameSettings.SoundVolume = Slider(2, new Vector2(x + 310 * S, y + 180 * S), 200 * S, GameSettings.SoundVolume);
-                GameSettings.Apply();
+            case 4:
+                LoadTab(x, y, w, true);
                 break;
-            }
+            default:
+                OptionsTab(x, y, w);
+                break;
         }
         _clicked = false;
+    }
+
+    int _optPage;          // 0 general, 1 controls
+    string? _waitBind;     // the action waiting for its new key
+
+    /// <summary>OPTIONS: GENERAL (mouse, audio) and CONTROLS (the key bindings, click one then press a key).
+    /// Each row's control sits in one column, centred on its label (user report 2026-12-09: "the options
+    /// menu looks offset" - the tick box overlapped its label and the rows didn't line up).</summary>
+    void OptionsTab(float x, float y, float w)
+    {
+        string[] pages = { "GENERAL", "CONTROLS", "VIDEO", "AUDIO" };
+        for (int i = 0; i < pages.Length; i++)
+        {
+            var tr = new Rect2(x + i * 150 * S, y, 140 * S, 40 * S);
+            if (Button(tr, pages[i], false)) { _optPage = i; _waitBind = null; }
+            if (_optPage == i) DrawRect(new Rect2(tr.Position.X + 8 * S, tr.End.Y - 7 * S, tr.Size.X - 16 * S, 3 * S), Colors.White);
+        }
+        y += 55 * S;
+        float h = _optPage == 0 ? 130 * S : _optPage == 2 ? 430 * S : _optPage == 3 ? 345 * S : 510 * S;
+        Frame(new Rect2(x, y, w, h));
+        float col = x + 330 * S, row = 50 * S;
+        // a row's label, top-aligned so its centre is cy
+        void Label(float cy, string t) => Text(new Vector2(x + 25 * S, cy - 12 * S), t);
+        if (_optPage == 0)
+        {
+            float cy = y + 40 * S;
+            Label(cy, "Mouse sensitivity:");
+            GameSettings.MouseSensitivity = 0.25f + 1.75f * Slider(0, new Vector2(col, cy - 10 * S), 200 * S, (GameSettings.MouseSensitivity - 0.25f) / 1.75f);
+            cy += row; Label(cy, "Invert mouse Y-axis:");
+            GameSettings.InvertMouse = Tick(new Vector2(col, cy - 10 * S), GameSettings.InvertMouse);
+            return;
+        }
+        if (_optPage == 3)
+        {
+            // AUDIO (user 2026-12-18: "put sound settings in the options menu")
+            float cy = y + 40 * S;
+            float Vol(int id, float c, float v) { Text(new Vector2(col + 150 * S, c - 12 * S), $"{Mathf.RoundToInt(v * 100)}%"); return Slider(id, new Vector2(col, c - 10 * S), 140 * S, v); }
+            Label(cy, "Master volume:");
+            GameSettings.MasterVolume = Vol(20, cy, GameSettings.MasterVolume);
+            cy += row; Label(cy, "Music volume:");
+            GameSettings.MusicVolume = Vol(1, cy, GameSettings.MusicVolume);
+            if (_menuMusic != null) _menuMusic.VolumeDb = Mathf.LinearToDb(Mathf.Max(GameSettings.MusicVolume, 0.0001f));
+            cy += row; Label(cy, "Sound effects:");
+            GameSettings.SoundVolume = Vol(2, cy, GameSettings.SoundVolume);
+            cy += row; Label(cy, "Mute in background:");
+            GameSettings.MuteUnfocused = Tick(new Vector2(col, cy - 10 * S), GameSettings.MuteUnfocused);
+            GameSettings.Apply();
+            cy += row - 6 * S;
+            var grey = new Color(0.6f, 0.6f, 0.6f);
+            Text(new Vector2(x + 25 * S, cy - 12 * S), "Hold " + ScpcbD.Core.KeyBinds.Name(ScpcbD.Core.KeyBinds.Get("cover_ears")) + " in game to cover your ears:", false, false, grey);
+            Text(new Vector2(x + 25 * S, cy + 10 * S), "silence, and safety from SCPs that", false, false, grey);
+            Text(new Vector2(x + 25 * S, cy + 32 * S), "work through sound (key: CONTROLS).", false, false, grey);
+            return;
+        }
+        if (_optPage == 2)
+        {
+            float vy = y + 40 * S;
+            VideoRows(ref vy, row, Label, (cy, label) => Button(new Rect2(col, cy - 16 * S, 200 * S, 32 * S), label, false),
+                (id, cy, v, t) => { Text(new Vector2(col + 165 * S, cy - 12 * S), t); return Slider(id, new Vector2(col, cy - 10 * S), 150 * S, v); }, (cy, on) => Tick(new Vector2(col, cy - 10 * S), on));
+            return;
+        }
+        float ky = y + 30 * S;
+        foreach (var b in KeyBinds.All)
+        {
+            Label(ky, b.Label + ":");
+            bool wait = _waitBind == b.Action;
+            if (Button(new Rect2(col, ky - 16 * S, 200 * S, 32 * S), wait ? "Press key/button..." : KeyBinds.Name(KeyBinds.Get(b.Action)), false))
+                _waitBind = wait ? null : b.Action;
+            ky += 40 * S;
+        }
+        if (Button(new Rect2(x + 25 * S, ky, 160 * S, 34 * S), "DEFAULTS", false)) { KeyBinds.ResetDefaults(); _waitBind = null; }
+        Text(new Vector2(x + 200 * S, ky + 6 * S), "Esc cancels. Mouse 3/4/5 can be bound.", false, false, new Color(0.6f, 0.6f, 0.6f));
+    }
+
+    /// <summary>The VIDEO page's rows (shared with the pause menu): a click on a value steps it to the next one.</summary>
+    public static void VideoRows(ref float cy, float row, System.Action<float, string> label, System.Func<float, string, bool> cycle,
+        System.Func<int, float, float, string, float> slider, System.Func<float, bool, bool> tick)
+    {
+        bool changed = false;
+        label(cy, "Display mode:");
+        if (cycle(cy, GameSettings.DisplayModeNames[GameSettings.DisplayMode])) { GameSettings.DisplayMode = (GameSettings.DisplayMode + 1) % 3; changed = true; }
+        cy += row; label(cy, "Window size:");
+        var res = GameSettings.Resolutions[System.Math.Min(GameSettings.ResolutionIndex, GameSettings.MaxResolutionIndex())];
+        if (cycle(cy, GameSettings.DisplayMode == 0 ? $"{res.X} x {res.Y}" : "(screen)") && GameSettings.DisplayMode == 0)
+        { GameSettings.ResolutionIndex = (GameSettings.ResolutionIndex + 1) % (GameSettings.MaxResolutionIndex() + 1); changed = true; }
+        cy += row; label(cy, "VSync:");
+        bool vs = tick(cy, GameSettings.VSync); if (vs != GameSettings.VSync) { GameSettings.VSync = vs; changed = true; }
+        cy += row; label(cy, "Frame limit:");
+        int cap = GameSettings.FpsCaps[GameSettings.FpsCapIndex];
+        if (cycle(cy, cap == 0 ? "None" : cap + " fps")) { GameSettings.FpsCapIndex = (GameSettings.FpsCapIndex + 1) % GameSettings.FpsCaps.Length; changed = true; }
+        cy += row; label(cy, "Anti-aliasing:");
+        if (cycle(cy, GameSettings.AntiAliasNames[GameSettings.AntiAlias])) { GameSettings.AntiAlias = (GameSettings.AntiAlias + 1) % GameSettings.AntiAliasNames.Length; changed = true; }
+        cy += row; label(cy, "Brightness:");
+        GameSettings.Brightness = 0.5f + slider(10, cy, GameSettings.Brightness - 0.5f, $"{GameSettings.Brightness * 100:0}%");
+        if (CbAtmosphere.Instance is { } atmo) GameSettings.ApplyBrightness(atmo.Environment);
+        cy += row; label(cy, "Field of view:");
+        GameSettings.Fov = Mathf.Round(60f + 40f * slider(11, cy, (GameSettings.Fov - 60f) / 40f, $"{GameSettings.Fov:0}"));
+        cy += row; label(cy, "HUD size:");
+        GameSettings.HudScale = Mathf.Round((0.5f + 1.5f * slider(12, cy, (GameSettings.HudScale - 0.5f) / 1.5f, $"{GameSettings.HudScale * 100:0}%")) * 20f) / 20f;
+        if (changed) GameSettings.ApplyVideo();
+    }
+
+    public override void _Input(InputEvent e)
+    {
+        if (_waitBind == null || !KeyBinds.Capture(_waitBind, e)) return;
+        _waitBind = null;
+        GetViewport().SetInputAsHandled();
+        QueueRedraw();
     }
 
     List<(string path, SaveData data)>? _saves;
     int _loadPage;
 
     /// <summary>LOAD GAME: the saves, newest first, five to a page, each with LOAD and DELETE.</summary>
-    void LoadTab(float x, float y, float w)
+    bool? _hasBeaten;
+
+    /// <summary>ngPlus: the NEW GAME+ tab - only beaten runs, each with the difficulty it would start on.</summary>
+    void LoadTab(float x, float y, float w, bool ngPlus = false)
     {
-        _saves ??= SaveData.List();
+        _saves ??= ngPlus ? SaveData.List().Where(s => s.data.Cleared).ToList() : SaveData.List();
         float h = 430 * S;
         Frame(new Rect2(x, y, w, h));
-        if (_saves.Count == 0) { Text(new Vector2(x + w / 2, y + h / 2), "No saved games.", false, true); return; }
-        string[] diff = { "Safe", "Euclid", "Keter" };
+        if (_saves.Count == 0) { Text(new Vector2(x + w / 2, y + h / 2), ngPlus ? "No beaten runs yet." : "No saved games.", false, true); return; }
+        string[] diff = ScpcbD.Core.Difficulty.Names;
         int pages = (_saves.Count + 4) / 5;
         _loadPage = Mathf.Clamp(_loadPage, 0, pages - 1);
         for (int i = 0; i < 5; i++)
@@ -275,8 +468,30 @@ public partial class MainMenu : Control
             float ry = y + (20 + 80 * i) * S;
             Frame(new Rect2(x + 20 * S, ry, w - 40 * S, 70 * S));
             Text(new Vector2(x + 30 * S, ry + 6 * S), sd.Name);
-            Text(new Vector2(x + 30 * S, ry + 36 * S), $"{sd.Date}  {diff[Mathf.Clamp(sd.Difficulty, 0, 2)]}  seed {sd.Seed}", false, false, new Color(0.7f, 0.7f, 0.7f));
-            if (Button(new Rect2(x + w - 240 * S, ry + 6 * S, 100 * S, 28 * S), "LOAD", false))
+            {
+                // the total time played, by the buttons (user 2026-12-14)
+                string pt = SaveData.FormatPlayTime(sd.PlayTime);
+                int psz = (int)(19 * S) + 4;
+                float pw = _font!.GetStringSize(pt, HorizontalAlignment.Left, -1, psz).X;
+                float nw = _font.GetStringSize(sd.Name, HorizontalAlignment.Left, -1, psz).X;
+                float px = x + w - 250 * S - pw;
+                if (px > x + 30 * S + nw + 12 * S) Text(new Vector2(px, ry + 6 * S), pt, false, false, new Color(0.7f, 0.7f, 0.7f));
+            }
+            Text(new Vector2(x + 30 * S, ry + 36 * S), $"{(sd.Date.Length == 19 ? sd.Date[..16] : sd.Date)}  {diff[Mathf.Clamp(sd.Difficulty, 0, 3)]}{(sd.NewGamePlus > 0 ? $" NG+{sd.NewGamePlus}" : "")}{(ngPlus ? " -> " + diff[Mathf.Min(sd.Difficulty + 1, 3)] : sd.Cleared ? "  BEATEN" : "")}  seed {sd.Seed}", false, false, new Color(0.7f, 0.7f, 0.7f));
+            // a beaten run: NEW GAME+ - a fresh facility one difficulty up (Chaos stays Chaos), the inventory carried over
+            if (sd.Cleared && Button(new Rect2(x + w - 240 * S, ry + 6 * S, 100 * S, 28 * S), ngPlus ? "START" : "NG+", false))
+            {
+                GameSettings.LaunchName = sd.Name;
+                GameSettings.LaunchSeed = "";
+                GameSettings.LaunchDifficulty = Mathf.Min(sd.Difficulty + 1, 3);
+                GameSettings.LaunchNgPlus = path;
+                GameSettings.LaunchLoad = "";
+                GameSettings.Launch = true;
+                GameRoot.LastSeed = null;
+                GetTree().ReloadCurrentScene();
+                return;
+            }
+            if (!sd.Cleared && Button(new Rect2(x + w - 240 * S, ry + 6 * S, 100 * S, 28 * S), "LOAD", false))
             {
                 GameSettings.LaunchLoad = path;
                 GameSettings.Launch = true;
@@ -287,7 +502,7 @@ public partial class MainMenu : Control
             if (Button(new Rect2(x + w - 130 * S, ry + 6 * S, 100 * S, 28 * S), "DELETE", false))
             {
                 DirAccess.RemoveAbsolute(path);
-                _saves = null;
+                _saves = null; _hasBeaten = null;
                 return;
             }
         }

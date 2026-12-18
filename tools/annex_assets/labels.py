@@ -28,6 +28,33 @@ ICON = {
     "biohazard": "label008.jpg", "cognitohazard": "label012.jpg", "sentient": "label079.jpg",
     "violent": "label173.jpg", "memetic": "label1123.png", "spacetime": "label914.jpg",
 }
+
+def explosive(ic):
+    """No CB label has an explosive pictogram (SCP-044): drawn fresh in the sign's colour (sampled from the class-tinted
+    stock icon's corner) - a black-edged warning triangle, a starburst and an EXPLOSIVE HAZARD caption."""
+    import math
+    ic = ic.convert("RGB")
+    w, h = ic.size
+    bg = ic.getpixel((10, 10))
+    out = Image.new("RGB", (w, h), bg)
+    d = ImageDraw.Draw(out)
+    top, base = (w / 2, 14), h * 0.80
+    tri = [top, (8, base), (w - 8, base)]
+    d.polygon(tri, fill=(15, 15, 15))
+    k = 17
+    d.polygon([(w / 2, 14 + k * 2.1), (8 + k * 1.8, base - k), (w - 8 - k * 1.8, base - k)], fill=bg)
+    cx, cy, pts = w / 2, h * 0.53, []
+    for i in range(24):
+        r = 48 if i % 2 == 0 else 21
+        a = i * math.pi / 12 - math.pi / 2
+        pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    d.polygon(pts, fill=(15, 15, 15))
+    f = ImageFont.truetype(FONT, 25)
+    t = "EXPLOSIVE HAZARD"
+    tw = d.textlength(t, font=f)
+    d.text(((w - tw) / 2, h * 0.845), t, font=f, fill=(15, 15, 15))
+    return out
+
 CLASS_HUE = {"SAFE": 120, "EUCLID": 55, "KETER": 0}
 
 # (number, class, icon)
@@ -41,6 +68,83 @@ SCPS = [
     ("009", "EUCLID", "biohazard"),
     ("010", "SAFE", "cognitohazard"),
     ("011", "SAFE", "sentient"),
+    ("013", "SAFE", "cognitohazard"),
+    ("014", "SAFE", "sentient"),
+    ("015", "EUCLID", "biohazard"),
+    ("016", "KETER", "biohazard"),
+    ("017", "KETER", "sentient"),
+    ("018", "KETER", "spacetime"),
+    ("019", "KETER", "sentient"),
+    ("020", "KETER", "biohazard"),
+    ("021", "SAFE", "biohazard"),
+    ("022", "EUCLID", "spacetime"),
+    ("023", "EUCLID", "cognitohazard"),
+    ("024", "EUCLID", "spacetime"),
+    ("025", "SAFE", "cognitohazard"),
+    ("026", "EUCLID", "spacetime"),
+    ("027", "EUCLID", "biohazard"),
+    ("028", "SAFE", "cognitohazard"),
+    ("030", "SAFE", "sentient"),
+    ("031", "EUCLID", "cognitohazard"),
+    ("032", "KETER", "sentient"),
+    ("033", "EUCLID", "memetic"),
+    ("034", "EUCLID", "violent"),
+    ("037", "KETER", "spacetime"),
+    ("038", "SAFE", "biohazard"),
+    ("039", "EUCLID", "violent"),
+    ("040", "EUCLID", "biohazard"),
+    ("041", "SAFE", "cognitohazard"),
+    ("042", "SAFE", "sentient"),
+    ("043", "SAFE", "cognitohazard"),
+    ("044", "SAFE", "explosive"),
+    ("046", "EUCLID", "biohazard"),
+    ("047", "KETER", "biohazard"),
+    ("048", "SAFE", "memetic"),
+    ("051", "SAFE", "memetic"),
+    ("052", "EUCLID", "spacetime"),
+    ("053", "EUCLID", "violent"),
+    ("054", "SAFE", "sentient"),
+    ("055", "KETER", "cognitohazard"),
+    ("056", "EUCLID", "sentient"),
+    ("057", "KETER", "violent"),
+    ("058", "KETER", "violent"),
+    ("059", "KETER", "biohazard"),
+    ("060", "KETER", "violent"),
+    ("061", "SAFE", "memetic"),
+    ("062", "EUCLID", "spacetime"),
+    ("063", "SAFE", "violent"),
+    ("064", "SAFE", "spacetime"),
+    ("065", "EUCLID", "biohazard"),
+    ("067", "SAFE", "cognitohazard"),
+    ("068", "SAFE", "violent"),
+    ("069", "EUCLID", "sentient"),
+    ("070", "SAFE", "violent"),
+    ("072", "SAFE", "violent"),
+    ("073", "EUCLID", "sentient"),
+    ("074", "EUCLID", "biohazard"),
+    ("075", "EUCLID", "violent"),
+    ("076", "KETER", "violent"),
+    ("077", "EUCLID", "cognitohazard"),
+    ("078", "EUCLID", "memetic"),
+    ("080", "EUCLID", "sentient"),
+    ("081", "EUCLID", "biohazard"),
+    ("082", "EUCLID", "violent"),
+    ("084", "EUCLID", "spacetime"),
+    ("085", "SAFE", "sentient"),
+    ("086", "SAFE", "sentient"),
+    ("087", "EUCLID", "cognitohazard"),
+    ("088", "SAFE", "biohazard"),
+    ("090", "KETER", "spacetime"),
+    ("091", "SAFE", "cognitohazard"),
+    ("092", "SAFE", "memetic"),
+    ("093", "EUCLID", "spacetime"),
+    ("094", "KETER", "spacetime"),
+    ("095", "SAFE", "spacetime"),
+    ("096", "EUCLID", "violent"),
+    ("097", "EUCLID", "violent"),
+    ("098", "SAFE", "violent"),
+    ("099", "SAFE", "cognitohazard"),
+    ("105", "SAFE", "sentient"),
 ]
 
 HEADER_BOX = (0, 0, 512, 124)
@@ -109,10 +213,12 @@ def make(num, cls, icon):
     d.text((22, 130), f"SCP-{num}", font=f1, fill=(18, 18, 18))
     d.text((22, 190), f"OBJECT CLASS: {cls}", font=f1, fill=(18, 18, 18))
     # hazard icon, recoloured to the class
-    src = ICON[icon]
+    src = ICON["violent" if icon == "explosive" else icon]
     ic = load(src).crop(ICON_BOX)
     if hue_of(src) != CLASS_HUE[cls]:
         ic = recolor(ic, CLASS_HUE[cls])
+    if icon == "explosive":
+        ic = explosive(ic)
     out.paste(ic, ICON_BOX[:2])
     # the photo
     ph = photo(num)

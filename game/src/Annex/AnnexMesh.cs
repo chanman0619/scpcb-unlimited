@@ -88,12 +88,97 @@ public static class AnnexMesh
 
     public static MeshInstance3D Inst(Mesh mesh, Material mat, Node3D parent, Vector3? pos = null, Vector3? rotDeg = null, Vector3? scale = null)
     {
+        using var __lp = ScpcbD.Core.LoadProf.T("Mesh.Inst");
         var mi = new MeshInstance3D { Mesh = mesh, MaterialOverride = mat };
         if (pos is { } p) mi.Position = p;
         if (rotDeg is { } r) mi.RotationDegrees = r;
         if (scale is { } s) mi.Scale = s;
         parent.AddChild(mi);
         return mi;
+    }
+
+    /// <summary>An organic lump: a UV sphere whose surface is pushed in and out by seeded smooth noise
+    /// (bump = how lumpy, 0.15 is a soft sac). Spherical UVs, so a tiling texture wraps it.</summary>
+    public static MeshInstance3D Blob(Node3D parent, Vector3 center, float r, Material mat, Vector3? scale = null, int seed = 0, float bump = 0.15f, int rings = 14, int seg = 20)
+    {
+        var rng = new System.Random(seed * 7919 + 17);
+        var lobes = new (Vector3 d, float k, float w)[6];
+        for (int i = 0; i < lobes.Length; i++)
+            lobes[i] = (new Vector3((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f).Normalized(),
+                ((float)rng.NextDouble() * 2 - 0.6f) * bump, 2f + (float)rng.NextDouble() * 4f);
+        float ph = (float)rng.NextDouble() * 10;
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        var sc = scale ?? Vector3.One;
+        var verts = new Vector3[(rings + 1) * (seg + 1)];
+        for (int i = 0; i <= rings; i++)
+            for (int j = 0; j <= seg; j++)
+            {
+                float th = Mathf.Pi * i / rings, phi = Mathf.Tau * (j % seg) / seg;
+                var n = new Vector3(Mathf.Sin(th) * Mathf.Cos(phi), Mathf.Cos(th), Mathf.Sin(th) * Mathf.Sin(phi));
+                float k = 1 + Mathf.Sin(n.X * 7 + ph) * Mathf.Sin(n.Y * 6 + ph * 0.7f) * Mathf.Sin(n.Z * 8 + ph * 1.3f) * bump * 0.35f;
+                foreach (var (d, kk, w) in lobes) k += kk * Mathf.Pow(Mathf.Max(0, n.Dot(d)), w);
+                verts[i * (seg + 1) + j] = n * r * k * sc;
+            }
+        for (int i = 0; i < rings; i++)
+            for (int j = 0; j < seg; j++)
+            {
+                int a = i * (seg + 1) + j, b = a + 1, c = a + seg + 1, d2 = c + 1;
+                void V(int idx, int ii, int jj) { st.SetUV(new Vector2((float)jj / seg * 2, (float)ii / rings)); st.AddVertex(verts[idx]); }
+                V(a, i, j); V(b, i, j + 1); V(c, i + 1, j);
+                V(b, i, j + 1); V(d2, i + 1, j + 1); V(c, i + 1, j);
+            }
+        st.GenerateNormals();
+        st.GenerateTangents();
+        return Inst(AnnexMesh.Keep(st), mat, parent, center);
+    }
+
+    /// <summary>A tube along a smooth path through the given points (Catmull-Rom), radius varying
+    /// along it (radius(t), t 0..1). For tendrils, roots, hoses. UV v runs along the tube.</summary>
+    /// <param name="smooth">share the ring vertices so the normals are averaged: a smooth round surface instead of facets</param>
+    public static MeshInstance3D Tube(Node3D parent, System.Collections.Generic.IList<Vector3> pts, System.Func<float, float> radius, Material mat, int steps = 24, int seg = 10, bool smooth = false)
+    {
+        Vector3 P(float t)
+        {
+            float f = t * (pts.Count - 1);
+            int i = Mathf.Clamp((int)f, 0, pts.Count - 2);
+            float u = f - i;
+            var p0 = pts[Mathf.Max(i - 1, 0)]; var p1 = pts[i]; var p2 = pts[i + 1]; var p3 = pts[Mathf.Min(i + 2, pts.Count - 1)];
+            return 0.5f * (2 * p1 + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (-p0 + 3 * p1 - 3 * p2 + p3) * u * u * u);
+        }
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        var rings = new Vector3[steps + 1, seg + 1];
+        var prevN = Vector3.Zero;
+        float len = 0; var last = P(0);
+        var vs = new float[steps + 1];
+        for (int k = 0; k <= steps; k++)
+        {
+            float t = (float)k / steps;
+            var c = P(t);
+            len += c.DistanceTo(last); last = c; vs[k] = len;
+            var tan = (P(Mathf.Min(1, t + 0.01f)) - P(Mathf.Max(0, t - 0.01f))).Normalized();
+            var n = prevN == Vector3.Zero ? (Mathf.Abs(tan.Y) < 0.9f ? Vector3.Up : Vector3.Right).Cross(tan).Normalized() : (prevN - tan * prevN.Dot(tan)).Normalized();
+            prevN = n;
+            var bn = tan.Cross(n);
+            float rr = radius(t);
+            for (int j = 0; j <= seg; j++)
+            {
+                float a = Mathf.Tau * j / seg;
+                rings[k, j] = c + (n * Mathf.Cos(a) + bn * Mathf.Sin(a)) * rr;
+            }
+        }
+        for (int k = 0; k < steps; k++)
+            for (int j = 0; j < seg; j++)
+            {
+                void V(int kk, int jj) { st.SetUV(new Vector2((float)jj / seg, vs[kk] * 2)); st.AddVertex(rings[kk, jj]); }
+                V(k, j); V(k + 1, j); V(k, j + 1);
+                V(k, j + 1); V(k + 1, j); V(k + 1, j + 1);
+            }
+        if (smooth) st.Index();
+        st.GenerateNormals();
+        st.GenerateTangents();
+        return Inst(AnnexMesh.Keep(st), mat, parent);
     }
 
     public static MeshInstance3D Box(Node3D parent, Vector3 center, Vector3 size, Material mat, Vector3? rotDeg = null) =>
@@ -105,12 +190,48 @@ public static class AnnexMesh
     public static MeshInstance3D Torus(Node3D parent, Vector3 center, float r, float thick, Material mat, Vector3? rotDeg = null) =>
         Inst(new TorusMesh { InnerRadius = r - thick, OuterRadius = r + thick, Rings = 32, RingSegments = 12 }, mat, parent, center, rotDeg);
 
+    /// <summary>A foliage ball kept clear of the near-concentric overlaps that z-fight (--annex-zfight): a centre closer
+    /// than 0.4 x the smaller radius to an earlier ball's is pushed out to that distance.</summary>
+    public static MeshInstance3D Leaf(Node3D parent, System.Collections.Generic.List<(Vector3 c, float r)> placed, Vector3 center, float r, Material mat)
+    {
+        foreach (var (c, pr) in placed)
+        {
+            float min = 0.4f * Mathf.Min(r, pr);
+            var d = center - c;
+            if (d.Length() < min) center = c + (d.LengthSquared() < 1e-6f ? Vector3.Up : d.Normalized()) * min;
+        }
+        placed.Add((center, r));
+        return Ball(parent, center, r, mat);
+    }
+
     public static MeshInstance3D Ball(Node3D parent, Vector3 center, float r, Material mat, Vector3? scale = null) =>
         Inst(new SphereMesh { Radius = r, Height = r * 2, RadialSegments = 20, Rings = 10 }, mat, parent, center, null, scale);
 
+    /// <summary>A finer sphere (40 x 20) for large stretched shapes on an organic model, where 20 x 10 shows its facets.</summary>
+    public static MeshInstance3D BallHi(Node3D parent, Vector3 center, float r, Material mat, Vector3? scale = null) =>
+        Inst(new SphereMesh { Radius = r, Height = r * 2, RadialSegments = 40, Rings = 20 }, mat, parent, center, null, scale);
+
     /// <summary>Surface of revolution around y from (radius, height) points.</summary>
-    public static ArrayMesh Lathe(IList<Vector2> profile, int seg = 28, float uvV = 1f)
+    /// <param name="smooth">resample the profile as a Catmull-Rom curve (4 points per span) and share vertices so
+    /// the normals are averaged: an organic, rounded surface instead of a faceted one (SCP-042's horse)</param>
+    public static ArrayMesh Lathe(IList<Vector2> profile, int seg = 28, float uvV = 1f, bool smooth = false)
     {
+        if (smooth && profile.Count > 2)
+        {
+            var res = new List<Vector2>();
+            for (int i = 0; i < profile.Count - 1; i++)
+            {
+                var p0 = profile[Mathf.Max(i - 1, 0)]; var p1 = profile[i]; var p2 = profile[i + 1]; var p3 = profile[Mathf.Min(i + 2, profile.Count - 1)];
+                for (int k = 0; k < 4; k++)
+                {
+                    float u = k / 4f;
+                    var q = 0.5f * (2 * p1 + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (-p0 + 3 * p1 - 3 * p2 + p3) * u * u * u);
+                    res.Add(new Vector2(Mathf.Max(q.X, 0.001f), q.Y));
+                }
+            }
+            res.Add(profile[^1]);
+            profile = res;
+        }
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
         int n = profile.Count;
@@ -124,8 +245,9 @@ public static class AnnexMesh
                 V(i, s, a0); V(i + 1, s, a0); V(i + 1, s + 1, a1);
                 V(i, s, a0); V(i + 1, s + 1, a1); V(i, s + 1, a1);
             }
+        if (smooth) st.Index();
         st.GenerateNormals();
-        return st.Commit();
+        return AnnexMesh.Keep(st);
     }
 
     /// <summary>A tube through path points with a radius function of t (0..1).</summary>
@@ -160,7 +282,7 @@ public static class AnnexMesh
                 V(i, s); V(i + 1, s + 1); V(i, s + 1);
             }
         st.GenerateNormals();
-        return st.Commit();
+        return AnnexMesh.Keep(st);
     }
 
     /// <summary>A noise-displaced sphere (organic lumps); squash scales y.</summary>
@@ -187,7 +309,7 @@ public static class AnnexMesh
                 V(i, s); V(i + 1, s + 1); V(i, s + 1);
             }
         st.GenerateNormals();
-        return st.Commit();
+        return AnnexMesh.Keep(st);
     }
 
     /// <summary>A wandering path from 'from' upward/outward (tendrils, cables).</summary>
@@ -214,10 +336,310 @@ public static class AnnexMesh
         {
             var mi = (MeshInstance3D)n;
             if (mi.Mesh == null || mi.MaterialOverride == Glass) continue;
-            var shape = mi.Mesh.CreateTrimeshShape();
             var t = Transform3D.Identity;
             for (Node? c = mi; c != null && c != model; c = c.GetParent()) if (c is Node3D n3) t = n3.Transform * t;
-            body.AddChild(new CollisionShape3D { Shape = shape, Transform = t });
+            if (mi.Mesh is BoxMesh bm && BoxShapeFor(bm, t) is { } box) { body.AddChild(box); continue; }
+            // a small detailed part (a book, a knob, a vertebra) collides as its box: physics cooked every rounded edge of
+            // every book as a trimesh, ~58,000 faces a bookcase, ~1 s of the first physics step (load time 2026-12-15).
+            // Big parts (basins, frames, doors) keep their exact trimesh.
+            if (mi.Mesh is not BoxMesh && TriCount(mi.Mesh) > 24 && OrientedBox(mi.Mesh.GetAabb(), t, 0.6f) is { } small) { body.AddChild(small); continue; }
+            body.AddChild(new CollisionShape3D { Shape = TrimeshFor(mi.Mesh), Transform = t });
+        }
+    }
+
+    /// <summary>A plain box part as a BoxShape3D (load time: Godot's CreateTrimeshShape reads the mesh back from the GPU,
+    /// ~0.3 ms a box, ~1700 boxes a game). Null when the part's transform is sheared or mirrored (then a trimesh as before).</summary>
+    static CollisionShape3D? BoxShapeFor(BoxMesh bm, Transform3D t)
+    {
+        if (bm.SubdivideWidth != 0 || bm.SubdivideHeight != 0 || bm.SubdivideDepth != 0) return null;
+        var b = t.Basis;
+        if (b.Determinant() <= 0) return null;
+        Vector3 x = b.Column0, y = b.Column1, z = b.Column2;
+        float lx = x.Length(), ly = y.Length(), lz = z.Length();
+        if (lx < 1e-6f || ly < 1e-6f || lz < 1e-6f) return null;
+        if (Mathf.Abs(x.Dot(y)) > 1e-3f * lx * ly || Mathf.Abs(y.Dot(z)) > 1e-3f * ly * lz || Mathf.Abs(x.Dot(z)) > 1e-3f * lx * lz) return null;
+        return new CollisionShape3D { Shape = new BoxShape3D { Size = bm.Size * new Vector3(lx, ly, lz) }, Transform = new Transform3D(new Basis(x / lx, y / ly, z / lz), t.Origin) };
+    }
+
+    /// <summary>Triangles in a mesh, from its CPU copy; primitive meshes count as detailed; -1 when unknown.</summary>
+    static int TriCount(Mesh mesh)
+    {
+        if (mesh is PrimitiveMesh) return 1000;
+        if (mesh.GetSurfaceCount() != 1 || !Cpu.TryGetValue(mesh, out var arr)) return -1;
+        var ix = arr[(int)Mesh.ArrayType.Index];
+        return ix.VariantType == Variant.Type.PackedInt32Array ? ix.AsInt32Array().Length / 3 : arr[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length / 3;
+    }
+
+    /// <summary>A part's local AABB as an oriented BoxShape3D under transform t, when its largest side (scaled) is under
+    /// maxSide; null for bigger parts or sheared/mirrored transforms.</summary>
+    static CollisionShape3D? OrientedBox(Aabb ab, Transform3D t, float maxSide)
+    {
+        var b = t.Basis;
+        if (b.Determinant() <= 0) return null;
+        Vector3 x = b.Column0, y = b.Column1, z = b.Column2;
+        float lx = x.Length(), ly = y.Length(), lz = z.Length();
+        if (lx < 1e-6f || ly < 1e-6f || lz < 1e-6f) return null;
+        if (Mathf.Abs(x.Dot(y)) > 1e-3f * lx * ly || Mathf.Abs(y.Dot(z)) > 1e-3f * ly * lz || Mathf.Abs(x.Dot(z)) > 1e-3f * lx * lz) return null;
+        var size = ab.Size * new Vector3(lx, ly, lz);
+        if (Mathf.Max(size.X, Mathf.Max(size.Y, size.Z)) >= maxSide) return null;
+        size = new Vector3(Mathf.Max(size.X, 0.01f), Mathf.Max(size.Y, 0.01f), Mathf.Max(size.Z, 0.01f));
+        return new CollisionShape3D { Shape = new BoxShape3D { Size = size }, Transform = new Transform3D(new Basis(x / lx, y / ly, z / lz), t * ab.GetCenter()) };
+    }
+
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Mesh, Shape3D> TrimeshCache = new();
+
+    /// <summary>A mesh's trimesh collision shape, built from the CPU copy <see cref="Keep"/> holds when there is one (no GPU
+    /// readback: ~0.7 ms a mesh before) and shared by every instance of the same mesh.</summary>
+    static Shape3D TrimeshFor(Mesh mesh)
+    {
+        if (TrimeshCache.TryGetValue(mesh, out var cached)) return cached;
+        Shape3D shape;
+        if (mesh.GetSurfaceCount() == 1 && Cpu.TryGetValue(mesh, out var arr) && arr[(int)Mesh.ArrayType.Vertex].VariantType == Variant.Type.PackedVector3Array)
+        {
+            var v = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+            var ix = arr[(int)Mesh.ArrayType.Index].VariantType == Variant.Type.PackedInt32Array ? arr[(int)Mesh.ArrayType.Index].AsInt32Array() : null;
+            Vector3[] faces;
+            if (ix != null) { faces = new Vector3[ix.Length]; for (int i = 0; i < ix.Length; i++) faces[i] = v[ix[i]]; }
+            else faces = v;
+            shape = Interned(faces) ?? Intern(new ConcavePolygonShape3D { Data = faces }, faces);
+        }
+        else
+        {
+            shape = mesh.CreateTrimeshShape();
+            if (shape is ConcavePolygonShape3D cp) { var f = cp.Data; shape = Interned(f) ?? Intern(cp, f); }
+        }
+        TrimeshCache.AddOrUpdate(mesh, shape);
+        return shape;
+    }
+
+    /// <summary>Trimesh shapes by their faces (perf 2026-12-16): every copy of a prop made its own mesh, so six office
+    /// chairs were six trimeshes for the physics engine to cook in its first step. Same faces, same shape now.</summary>
+    static readonly Dictionary<(ulong, int), List<(Vector3[] faces, ConcavePolygonShape3D shape)>> ByFaces = new();
+
+    static ulong FaceHash(Vector3[] f)
+    {
+        ulong h = 1469598103934665603UL;
+        foreach (var v in f)
+        {
+            h = (h ^ (uint)BitConverter.SingleToInt32Bits(v.X)) * 1099511628211UL;
+            h = (h ^ (uint)BitConverter.SingleToInt32Bits(v.Y)) * 1099511628211UL;
+            h = (h ^ (uint)BitConverter.SingleToInt32Bits(v.Z)) * 1099511628211UL;
+        }
+        return h;
+    }
+
+    static ConcavePolygonShape3D? Interned(Vector3[] faces)
+    {
+        if (!ByFaces.TryGetValue((FaceHash(faces), faces.Length), out var list)) return null;
+        foreach (var (f, sh) in list) if (f.AsSpan().SequenceEqual(faces)) return sh;
+        return null;
+    }
+
+    static ConcavePolygonShape3D Intern(ConcavePolygonShape3D shape, Vector3[] faces)
+    {
+        var key = (FaceHash(faces), faces.Length);
+        if (!ByFaces.TryGetValue(key, out var list)) ByFaces[key] = list = new();
+        list.Add((faces, shape));
+        return shape;
+    }
+
+    /// <summary>Merges the static MeshInstance3Ds under <paramref name="root"/> (whose position <paramref name="where"/>
+    /// accepts) into one mesh per material, shadow setting and <paramref name="cell"/>-metre grid cell, so a room built
+    /// from thousands of box faces draws in a few dozen calls (user 2026-12-11: frame drop in SCP-026's dream).
+    /// Subtrees <paramref name="skip"/> marks, figures, skeletons, items and bodies are left alone. Returns the count merged.</summary>
+    static readonly bool BakeLog = System.Environment.GetEnvironmentVariable("BAKELOG") == "1";
+    static readonly BoxMesh UnitBox = new() { Size = Vector3.One };
+
+    /// <summary>The CPU copy of each mesh built here, for <see cref="Bake"/>: reading a mesh's arrays back with
+    /// SurfaceGetArrays fetches them from the GPU (~0.16 ms a mesh; SCP-026 alone has ~29,000).</summary>
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Mesh, Godot.Collections.Array> Cpu = new();
+
+    /// <summary>SurfaceTool.Commit(), keeping the arrays.</summary>
+    public static ArrayMesh Keep(SurfaceTool st)
+    {
+        var arr = st.CommitToArrays();
+        var m = new ArrayMesh();
+        m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
+        Cpu.AddOrUpdate(m, arr);
+        return m;
+    }
+
+    public static int Bake(Node3D root, Func<Vector3, bool> where, Func<Node, bool>? skip = null, float cell = 8f)
+    {
+        using var __lp = ScpcbD.Core.LoadProf.T("Mesh.Bake");
+        // merged straight into arrays (user 2026-12-12: load times; SurfaceTool.AppendFrom over SCP-026's thousands of boxes took
+        // ~11 s), each source mesh's arrays fetched once however many instances share it
+        var groups = new Dictionary<(Material, GeometryInstance3D.ShadowCastingSetting, int, int, int, int), BakeGroup>();
+        var arrCache = new Dictionary<(Mesh, int), SrcData>();
+        var cylCache = new Dictionary<(float, float, float, int, int, bool, bool), SrcData>();   // identical cylinders share arrays
+        var kinds = new Dictionary<string, int>();
+        long tArr = 0, tApp = 0;
+        var done = new List<MeshInstance3D>();
+        var inv = root.GlobalTransform.AffineInverse();
+        void Walk(Node n)
+        {
+            foreach (var c in n.GetChildren())
+            {
+                if (skip?.Invoke(c) == true || c is Skeleton3D || c is ScpcbD.World.ItemNode || c is PhysicsBody3D && c is not StaticBody3D
+                    || c is AnnexFigure || c is ScpcbD.World.Npcs.NpcHuman) continue;
+                if (c is MeshInstance3D mi && mi.Mesh != null && mi.Skin == null && mi.Skeleton.IsEmpty && mi.Visible
+                    && mi.GetChildCount() == 0 && where(mi.GlobalPosition))
+                {
+                    var t = inv * mi.GlobalTransform;
+                    var mid = t * mi.Mesh.GetAabb().GetCenter();
+                    var key3 = ((int)Mathf.Floor(mid.X / cell), (int)Mathf.Floor(mid.Y / cell), (int)Mathf.Floor(mid.Z / cell));
+                    var mesh = mi.Mesh;
+                    int surfs = mesh.GetSurfaceCount();
+                    var mats = new Material?[surfs];
+                    bool ok = true;
+                    for (int sIdx = 0; sIdx < surfs; sIdx++)
+                        if (mesh is ArrayMesh am && am.SurfaceGetPrimitiveType(sIdx) != Mesh.PrimitiveType.Triangles || (mats[sIdx] = mi.GetActiveMaterial(sIdx)) == null) ok = false;
+                    if (!ok) { Walk(c); continue; }
+                    var shadow = mi.CastShadow;
+                    for (int sIdx = 0; sIdx < surfs; sIdx++)
+                    {
+                        // meshes of different vertex layouts (tangents or not, colours or not) are kept apart: merged,
+                        // SurfaceTool lost whole pieces (user 2026-12-11: SCP-026's desks and wood trim went missing)
+                        long ta0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                        // a plain box is the unit box scaled: one set of arrays for all of them (UVs, normals and tangents
+                        // of Godot's BoxMesh don't depend on its size)
+                        Mesh src = mesh; var ts = t;
+                        if (src is BoxMesh bm && bm.SubdivideWidth == 0 && bm.SubdivideHeight == 0 && bm.SubdivideDepth == 0 && !bm.FlipFaces && !bm.AddUV2)
+                        { src = UnitBox; ts = t * new Transform3D(Basis.FromScale(bm.Size), Vector3.Zero); }
+                        // each source's arrays fetched and turned into C# arrays once (load time 2026-12-15: re-marshalled per
+                        // instance before); primitive meshes regenerate theirs on the CPU (SurfaceGetArrays reads them back from the GPU)
+                        if (!arrCache.TryGetValue((src, sIdx), out var sd))
+                        {
+                            if (BakeLog) { string kk = Cpu.TryGetValue(src, out _) ? "cpu" : src.GetType().Name; kinds[kk] = kinds.GetValueOrDefault(kk) + 1; }
+                            if (sIdx == 0 && src is CylinderMesh cm && !cm.AddUV2)
+                            {
+                                var ck = (cm.TopRadius, cm.BottomRadius, cm.Height, cm.RadialSegments, cm.Rings, cm.CapTop, cm.CapBottom);
+                                if (!cylCache.TryGetValue(ck, out sd)) cylCache[ck] = sd = new SrcData(cm.GetMeshArrays());
+                            }
+                            else sd = new SrcData(sIdx == 0 && Cpu.TryGetValue(src, out var kept) ? kept : sIdx == 0 && src is PrimitiveMesh pm ? pm.GetMeshArrays() : src.SurfaceGetArrays(sIdx));
+                            arrCache[(src, sIdx)] = sd;
+                        }
+                        var key = (mats[sIdx]!, shadow, key3.Item1, key3.Item2, key3.Item3, sd.Fmt);
+                        if (!groups.TryGetValue(key, out var bg)) groups[key] = bg = new BakeGroup(sd.Fmt);
+                        tArr += System.Diagnostics.Stopwatch.GetTimestamp() - ta0; long tb0 = System.Diagnostics.Stopwatch.GetTimestamp(); bg.Append(src, sIdx, sd, ts); tApp += System.Diagnostics.Stopwatch.GetTimestamp() - tb0;
+                    }
+                    done.Add(mi);
+                    continue;
+                }
+                Walk(c);
+            }
+        }
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        Walk(root);
+        long tWalk = sw.ElapsedMilliseconds;
+        for (int k = done.Count - 1; k >= 0; k--) { var mi = done[k]; mi.GetParent()?.RemoveChild(mi); mi.QueueFree(); }   // last first: cheaper removals
+        long tFree = sw.ElapsedMilliseconds;
+        var holder = new Node3D { Name = "Baked" };
+        root.AddChild(holder);
+        foreach (var (key, bg) in groups)
+        {
+            var m = new MeshInstance3D { Mesh = bg.Commit(), MaterialOverride = key.Item1, CastShadow = key.Item2 };
+            if (BakeLog) GD.Print($"bake group {(key.Item1 as BaseMaterial3D)?.AlbedoTexture?.ResourcePath ?? key.Item1.GetType().Name} cell ({key.Item3},{key.Item4},{key.Item5}) fmt {key.Item6}: surfaces {m.Mesh.GetSurfaceCount()} aabb {m.Mesh.GetAabb()}");
+            holder.AddChild(m);
+        }
+        if (BakeLog) GD.Print($"bake: arrays {tArr * 1000 / System.Diagnostics.Stopwatch.Frequency} ms ({arrCache.Count} meshes), append {tApp * 1000 / System.Diagnostics.Stopwatch.Frequency} ms, walk {tWalk} ms, free {tFree - tWalk} ms, commit {sw.ElapsedMilliseconds - tFree} ms, {groups.Count} groups ({BakeGroup.Verts} verts, AddSurface {BakeGroup.AddTicks * 1000 / System.Diagnostics.Stopwatch.Frequency} ms); sources " + string.Join(", ", System.Linq.Enumerable.Select(kinds, k => $"{k.Key} {k.Value}")));
+        return done.Count;
+    }
+
+    /// <summary>A bake source's surface arrays as C# arrays, and its layout bits (which channels it has).</summary>
+    sealed class SrcData
+    {
+        public readonly int Fmt;
+        public readonly Vector3[] V;
+        public readonly Vector3[]? N;
+        public readonly float[]? T;
+        public readonly Color[]? C;
+        public readonly Vector2[]? UV, UV2;
+        public readonly int[]? I;
+        public SrcData(Godot.Collections.Array arr)
+        {
+            int count = arr.Count;
+            Variant At(Mesh.ArrayType a) => (int)a < count ? arr[(int)a] : default;
+            for (int ai = 1; ai < (int)Mesh.ArrayType.Max && ai < count; ai++) if (arr[ai].VariantType != Variant.Type.Nil) Fmt |= 1 << ai;
+            V = At(Mesh.ArrayType.Vertex).AsVector3Array();
+            bool Has(Mesh.ArrayType a) => (Fmt & (1 << (int)a)) != 0;
+            if (Has(Mesh.ArrayType.Normal)) N = At(Mesh.ArrayType.Normal).AsVector3Array();
+            if (Has(Mesh.ArrayType.Tangent)) T = At(Mesh.ArrayType.Tangent).AsFloat32Array();
+            if (Has(Mesh.ArrayType.Color)) C = At(Mesh.ArrayType.Color).AsColorArray();
+            if (Has(Mesh.ArrayType.TexUV)) UV = At(Mesh.ArrayType.TexUV).AsVector2Array();
+            if (Has(Mesh.ArrayType.TexUV2)) UV2 = At(Mesh.ArrayType.TexUV2).AsVector2Array();
+            if (Has(Mesh.ArrayType.Index)) I = At(Mesh.ArrayType.Index).AsInt32Array();
+        }
+    }
+
+    /// <summary>One merged mesh of <see cref="Bake"/>: vertex data concatenated in C#, transformed on the way in. Layouts this
+    /// doesn't handle (custom channels, bones) go through a SurfaceTool as before.</summary>
+    sealed class BakeGroup
+    {
+        const int Plain = (1 << (int)Mesh.ArrayType.Normal) | (1 << (int)Mesh.ArrayType.Tangent) | (1 << (int)Mesh.ArrayType.Color)
+            | (1 << (int)Mesh.ArrayType.TexUV) | (1 << (int)Mesh.ArrayType.TexUV2) | (1 << (int)Mesh.ArrayType.Index);
+        readonly int _fmt;
+        readonly SurfaceTool? _st;
+        readonly List<Vector3> _v = new(), _n = new();
+        readonly List<float> _t = new();
+        readonly List<Color> _c = new();
+        readonly List<Vector2> _uv = new(), _uv2 = new();
+        readonly List<int> _i = new();
+        bool Has(Mesh.ArrayType a) => (_fmt & (1 << (int)a)) != 0;
+        public BakeGroup(int fmt)
+        {
+            _fmt = fmt;
+            if ((fmt & ~Plain) != 0) { _st = new SurfaceTool(); _st.Begin(Mesh.PrimitiveType.Triangles); }
+        }
+        public void Append(Mesh mesh, int sIdx, SrcData sd, Transform3D t)
+        {
+            if (_st != null) { _st.AppendFrom(mesh, sIdx, t); return; }
+            var v = sd.V;
+            int b = _v.Count;
+            var nb = t.Basis.Inverse().Transposed();
+            bool flip = t.Basis.Determinant() < 0;
+            foreach (var p in v) _v.Add(t * p);
+            if (Has(Mesh.ArrayType.Normal)) foreach (var n in sd.N!) _n.Add((nb * n).Normalized());
+            if (Has(Mesh.ArrayType.Tangent))
+            {
+                var tg = sd.T!;
+                for (int k = 0; k + 3 < tg.Length; k += 4)
+                {
+                    var d = (t.Basis * new Vector3(tg[k], tg[k + 1], tg[k + 2])).Normalized();
+                    _t.Add(d.X); _t.Add(d.Y); _t.Add(d.Z); _t.Add(flip ? -tg[k + 3] : tg[k + 3]);
+                }
+            }
+            if (Has(Mesh.ArrayType.Color)) _c.AddRange(sd.C!);
+            if (Has(Mesh.ArrayType.TexUV)) _uv.AddRange(sd.UV!);
+            if (Has(Mesh.ArrayType.TexUV2)) _uv2.AddRange(sd.UV2!);
+            if (Has(Mesh.ArrayType.Index))
+            {
+                var ix = sd.I!;
+                // a mirrored transform turns the faces inside out: swap the winding back
+                for (int k = 0; k + 2 < ix.Length; k += 3)
+                    if (flip) { _i.Add(b + ix[k]); _i.Add(b + ix[k + 2]); _i.Add(b + ix[k + 1]); }
+                    else { _i.Add(b + ix[k]); _i.Add(b + ix[k + 1]); _i.Add(b + ix[k + 2]); }
+            }
+            else if (flip)
+                for (int k = 0; k + 2 < v.Length; k += 3) { (_v[b + k + 1], _v[b + k + 2]) = (_v[b + k + 2], _v[b + k + 1]); }
+        }
+        public static long AddTicks, Verts;
+        public Mesh Commit()
+        {
+            if (_st != null) return _st.Commit();
+            var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max);
+            a[(int)Mesh.ArrayType.Vertex] = _v.ToArray();
+            if (Has(Mesh.ArrayType.Normal)) a[(int)Mesh.ArrayType.Normal] = _n.ToArray();
+            if (Has(Mesh.ArrayType.Tangent)) a[(int)Mesh.ArrayType.Tangent] = _t.ToArray();
+            if (Has(Mesh.ArrayType.Color)) a[(int)Mesh.ArrayType.Color] = _c.ToArray();
+            if (Has(Mesh.ArrayType.TexUV)) a[(int)Mesh.ArrayType.TexUV] = _uv.ToArray();
+            if (Has(Mesh.ArrayType.TexUV2)) a[(int)Mesh.ArrayType.TexUV2] = _uv2.ToArray();
+            if (Has(Mesh.ArrayType.Index)) a[(int)Mesh.ArrayType.Index] = _i.ToArray();
+            long tc0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            var m = new ArrayMesh();
+            m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a);
+            AddTicks += System.Diagnostics.Stopwatch.GetTimestamp() - tc0; Verts += _v.Count;
+            return m;
         }
     }
 }

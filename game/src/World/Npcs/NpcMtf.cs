@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using Godot;
 using ScpcbD.Core;
@@ -13,7 +14,7 @@ namespace ScpcbD.World.Npcs;
 /// SCP-106/049, 5 aiming at a point, 6 shooting the player as SCP-049-2, 7 firing at State2's
 /// yaw, 8 keeping clear of SCP-096, 9 shooting SCP-049-2.
 /// </summary>
-public partial class NpcMtf : CharacterBody3D
+public partial class NpcMtf : CharacterBody3D, ILootable
 {
     const float K = Units.BlitzToMeters, RS = 8f / 2048f, HideDistance = CbAtmosphere.HideDistance;
 
@@ -33,10 +34,66 @@ public partial class NpcMtf : CharacterBody3D
                  PathTimer, PathX, PathZ, EnemyX, EnemyY, EnemyZ, BlinkTimer = 1, DropSpeed;
     public int PathStatus, PathLocation;
     public NpcMtf? Leader;
+    /// <summary>The task force named in death messages ("Omega-7" for Pandora's Box's agents).</summary>
+    public string Unit = "Nine-Tailed Fox";
+    /// <summary>A named agent (Omega-7's Adrian and Beatrix), or "".</summary>
+    public string Callsign = "";
+    /// <summary>A unit with its own patrol (Omega-7: the entrance zones): the rooms (Blitz) to try next, in order, from
+    /// where it stands (Blitz). Null: CB's random rooms two to six away.</summary>
+    public System.Func<Vector3, System.Collections.Generic.List<Vector3>>? PatrolRooms;
     public Node3D? Target;
     public bool IsDead;
+    /// <summary>Shot by the player: at 0 the unit goes down (it has no health in CB).</summary>
+    public float Health = 100;
+    /// <summary>Nine-Tailed Fox kit (user design 2026-12-09): a Level 4 keycard, a first aid kit and the P90,
+    /// as real items on the body to be searched (the P90 falls beside it).</summary>
+    public readonly List<ItemNode> Pack = new();
+    bool _kitted;
+    public List<ItemNode> LootPack => Pack;
+    public void RestorePack(IEnumerable<ItemNode> items) { Pack.Clear(); Pack.AddRange(items); _kitted = true; }
+    public bool CanLoot => IsDead;
+    public Node3D Body => this;
+    public void SpillItems(IEnumerable<ItemNode> items) => NpcHuman.SpillAround(this, Pack, items);
+
+    void Kit()
+    {
+        _kitted = true;
+        Population.Give(this, "Level 4 Key Card", "key4", pack: Pack);
+        Population.Give(this, "First Aid Kit", "firstaid", pack: Pack);
+        Population.Give(this, ScpcbD.World.Guns.P90Name, ScpcbD.World.Guns.P90, ScpcbD.World.Guns.P90Mag, 0, Pack);
+        Population.Give(this, ScpcbD.World.Guns.MagName, ScpcbD.World.Guns.Mag, ScpcbD.World.Guns.P90Mag, 0, Pack);   // one spare magazine (user 2026-12-11)
+    }
+
+    float _deadFrame = 532;
+
+    public void TakeBullet(float dmg)
+    {
+        if (IsDead) return;
+        Health -= dmg;
+        Sfx.Play3D(this, "SFX\\General\\BulletHit.ogg", 10);
+        if (System.Random.Shared.Next(3) == 0) Decals.SpawnOnFloor(this, Rand(15, 16), GlobalPosition + new Vector3(Rnd(-0.3f, 0.3f), 0, Rnd(-0.3f, 0.3f)), Rnd(0.08f, 0.18f));
+        if (Health > 0) return;
+        IsDead = true; Target = null; State = 0; CurrSpeed = 0; _deadFrame = 509;
+        Sfx.Play3D(this, "SFX\\General\\BodyFall.ogg", 10);
+        Decals.SpawnOnFloor(this, Rand(15, 16), GlobalPosition, Rnd(0.25f, 0.45f));
+        var gun = Pack.Find(i => ScpcbD.World.Guns.IsGun(i.Data.TempName));
+        if (gun != null) SpillItems(new[] { gun });
+        HideGun();
+    }
+
+    MeshInstance3D? _gunMesh; int _gunSurface = -2;
+    void HideGun()
+    {
+        if (_gunSurface == -2)
+        {
+            _gunSurface = -1;
+            foreach (var n in _obj.FindChildren("*", "MeshInstance3D", true, false).Prepend(_obj))
+                if (n is MeshInstance3D mi && ScpcbD.World.Guns.SurfaceOn(mi) is var sidx and >= 0) { _gunMesh = mi; _gunSurface = sidx; break; }
+        }
+        _gunMesh?.SetSurfaceOverrideMaterial(_gunSurface, new StandardMaterial3D { Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(0, 0, 0, 0) });
+    }
     float _yaw;
-    readonly Waypoint?[] _path = new Waypoint?[20];
+    readonly Waypoint?[] _path = new Waypoint?[21];   // Blitz WayPoints[20]: 21 slots (0..20); CB steps to 20 before resetting
     Node3D _obj = null!;
     ModelAnimator? _anim;
     AudioStreamPlayer3D _breath = null!;
@@ -67,7 +124,44 @@ public partial class NpcMtf : CharacterBody3D
 
     public override void _ExitTree() => All.Remove(this);
 
+    LeaderMarks? _marks; bool _marksTried;
+    /// <summary>The squad leader's marked helmet, and a badge in the colour of the best keycard held.</summary>
+    public void ShowLeader(bool on, int card)
+    {
+        if (on && _marks == null && !_marksTried)
+        {
+            _marksTried = true;
+            PoseObj();
+            float ya = Mathf.DegToRad(_yaw + 90);
+            _marks = LeaderMarks.Attach(_obj, new Vector3(Mathf.Cos(ya), 0, -Mathf.Sin(ya)), LeaderMarks.Style.Helmet);
+            if (ScpcbD.Core.CmdArgs.All.Contains("--leadershot")) GD.Print($"[leader] mtf marks {(_marks == null ? "none" : "ok")} obj {_obj?.Name}");
+        }
+        if (_marks == null) return;
+        _marks.Visible = on;
+        _marks.SetCard(on ? System.Math.Min(card, NpcHuman.BestCard(Pack)) : 0);
+    }
+
+    /// <summary>Its pockets were searched: the badge shows the best card left (none: no badge).</summary>
+    public void PackChanged()
+    {
+        _marks?.SetCard(_marks.Visible ? NpcHuman.BestCard(Pack) : 0);
+    }
+
     public void SetFrame(float f) { Frame = f; _anim?.SetFrame(f); }
+
+    /// <summary>A unit's own colours on the NTF body: every surface's albedo multiplied (Omega-7: near-black kit).</summary>
+    public void Tint(Color c)
+    {
+        void Visit(Node n)
+        {
+            if (n is MeshInstance3D mi && mi.Mesh != null)
+                for (int i = 0; i < mi.Mesh.GetSurfaceCount(); i++)
+                    if ((mi.GetSurfaceOverrideMaterial(i) ?? mi.Mesh.SurfaceGetMaterial(i)) is StandardMaterial3D sm)
+                    { var d = (StandardMaterial3D)sm.Duplicate(); d.AlbedoColor = sm.AlbedoColor * c; mi.SetSurfaceOverrideMaterial(i, d); }
+            foreach (var ch in n.GetChildren()) Visit(ch);
+        }
+        if (_obj != null) Visit(_obj);
+    }
 
     void Animate(float start, float quit, float speed, bool loop = true)
     {
@@ -95,7 +189,7 @@ public partial class NpcMtf : CharacterBody3D
 
     bool Visible(Vector3 a, Vector3 b)
     {
-        var q = PhysicsRayQueryParameters3D.Create(new Vector3(a.X, a.Y, -a.Z) * K, new Vector3(b.X, b.Y, -b.Z) * K, 1 | DoorNode.DoorLayer);
+        var q = ScpcbD.Core.Ray.Q(new Vector3(a.X, a.Y, -a.Z) * K, new Vector3(b.X, b.Y, -b.Z) * K, 1 | DoorNode.DoorLayer);
         return GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
     }
 
@@ -110,17 +204,20 @@ public partial class NpcMtf : CharacterBody3D
     int SeesPlayer()
     {
         if (BlinkTimer <= 0) return 0;
+        if (NpcHuman.PlayerDisguised) return 0;   // SCP-034: wearing someone's face, the player is just another face to them
+        if (NpcHuman.HearsPlayerThoughts?.Invoke(GlobalPosition) == true) return Visible(B, PB) ? 1 : 2;   // SCP-041: they hear you think
         var me = B; var pl = PB;
-        if (me.DistanceTo(pl) > 8.0f - Player.CrouchState + Player.PlayerSoundVolume) return 0;
+        float d = me.DistanceTo(pl);
+        if (d > 8.0f - Player.CrouchState + Player.PlayerSoundVolume) return 0;
+        // (CB: any noise over 1 - walking, even crouch walking - made them see the player behind them. Now the
+        // shared stealth rules, World/Npcs/Stealth.cs: seen in front (the 60-degree half cone of CB), at the side
+        // only close by, heard - and come to look - by the player's noise; user 2026-12-17)
         float dy = Mathf.Abs(DeltaYaw(_yaw, me, pl));
-        if (Player.PlayerSoundVolume > 1.0f)
-        {
-            bool vis = Visible(me, pl);
-            if (dy > 60 && vis) return 1;
-            if (!vis) return 2;
-        }
-        else if (dy > 60) return 0;
-        return Visible(me, pl) ? 1 : 0;
+        bool vis = Visible(me, pl);
+        float dm = d * K;   // metres
+        if (vis && dy <= 60) return 1;
+        if (vis && (dy <= 100 && dm < (Player.Crouch ? 2.5f : 6f) || dm < (Player.Crouch ? 0.7f : 1.2f))) return 1;
+        return dm < Stealth.HearRadius(Player) * (vis ? 1 : 0.5f) ? 2 : 0;
     }
 
     /// <summary>OtherNPCSeesMeNPC: the other one is within 6 units and facing this unit.</summary>
@@ -149,6 +246,32 @@ public partial class NpcMtf : CharacterBody3D
 
     float _move;
     void Forward(float speed) => _move += speed;
+
+    /// <summary>Something outside the unit's own AI steering it (SCP-060-Alpha's fire team, user 2026-12-14): it walks
+    /// straight to Override (global), then stands there aimed at OverrideLook. Null = its own AI.</summary>
+    public Vector3? Override, OverrideLook;
+    /// <summary>Ticks spent holding in state 5 after a path ended (0: not that kind of hold - an event's, or none).</summary>
+    float _pathHold;
+
+    void OverrideTick(Vector3 at, Vector3 me)
+    {
+        var t = new Vector3(at.X / K, at.Y / K, -at.Z / K);
+        float d = new Vector2(t.X - me.X, t.Z - me.Z).Length() * K;
+        if (d > 0.6f)
+        {
+            _yaw = CurveAngle(YawTo(me, t), _yaw, 8);
+            CurrSpeed = Units.CurveValue(0.03f, CurrSpeed, 10);
+            Forward(CurrSpeed);
+            Animate(488, 522, CurrSpeed * 26);
+        }
+        else
+        {
+            CurrSpeed = 0;
+            if (OverrideLook is { } lk) _yaw = CurveAngle(YawTo(me, new Vector3(lk.X / K, lk.Y / K, -lk.Z / K)), _yaw, 6);
+            Animate(346, 351, 0.2f, false);
+        }
+        Angle = _yaw;
+    }
 
     void FaceCollider(Vector3 at) { _yaw = YawTo(B, at); Angle = CurveAngle(_yaw, Angle, 20); }
 
@@ -184,22 +307,32 @@ public partial class NpcMtf : CharacterBody3D
                 Sfx.Play3D(door, w.Door.Kind == 1 ? "SFX\\Door\\BigDoorOpen1.ogg" : $"SFX\\Door\\DoorOpen{Rand(1, 3)}.ogg");
                 PlayMtfSound("SFX\\Character\\MTF\\Beep.ogg");
             }
-            door.Open = true;
+            door.NpcOpen(false);
             if (w.Door.MTFClose) door.TimerState = 70 * 5;
         }
         if (newDist < 0.2f || (prevDist < newDist && prevDist < 1.0f)) PathLocation++;
     }
 
-    Vector3? RandomFarRoom(Node3D? avoid = null)
+    Vector3? RandomFarRoom(Node3D? avoid = null) => FarRooms(avoid).FirstOrDefault() is var r && r != default ? r : null;
+
+    /// <summary>Rooms to patrol to, in random order: 12 to 48 units off (two to six rooms).
+    /// CB took the first far room in the room list - on the multi-zone map nearly always one 80-160 units away in
+    /// another zone, which the path search can't reach, so every patrol failed and the squads stood still for good
+    /// (user 2026-12-14: "mtf guards were frozen in hcz and never moved").</summary>
+    System.Collections.Generic.List<Vector3> FarRooms(Node3D? avoid = null)
     {
         var me = B;
+        if (avoid == null && PatrolRooms?.Invoke(me) is { Count: > 0 } own) return own;
+        var list = new System.Collections.Generic.List<Vector3>();
         foreach (var r in Facility.Layout.Rooms)
         {
-            if (!((Mathf.Abs(r.X - me.X) > 12 || Mathf.Abs(r.Z - me.Z) > 12) && Rand(1, Mathf.Max(4 - (int)Mathf.Abs(r.Z - me.Z) / 8, 2)) == 1)) continue;
+            float d = new Vector2(r.X - me.X, r.Z - me.Z).Length();
+            if (d < 12 || d > 48) continue;
             if (avoid != null && new Vector3(r.X, r.Y, r.Z).DistanceTo(BOf(avoid)) <= 6) continue;
-            return new Vector3(r.X, 0.1f, r.Z);
+            list.Add(new Vector3(r.X, 0.1f, r.Z));
         }
-        return null;
+        for (int i = list.Count - 1; i > 0; i--) { int j = Rand(0, i); (list[i], list[j]) = (list[j], list[i]); }
+        return list;
     }
 
     void Spot(int state, Vector3 at, float state2, string? sound, Node3D? target = null)
@@ -234,6 +367,13 @@ public partial class NpcMtf : CharacterBody3D
             if (SeenBy(b, s096.Yaw) && Visible(B, b))
                 Spot(8, b, 70 * 15, !hunting || Leader == null ? $"SFX\\Character\\MTF\\096\\Spotted{Rand(1, 2)}.ogg" : null);
         }
+        // anyone wearing an SCP (an SCP-010 collar) is an SCP-controlled hostile: shoot on sight
+        foreach (var h in NpcHuman.All)
+        {
+            if (!h.WearsScp || h.IsDead || !IsInstanceValid(h)) continue;
+            var b = h.B;
+            if (b.DistanceTo(B) < (h.Crouching ? 5 : 12) && SeenBy(b, h.Yaw) && Visible(B, b)) { Spot(9, b, 70 * 15, $"SFX\\Character\\MTF\\Stop{Rand(1, 6)}.ogg", h); Reload = 35; return; }
+        }
         foreach (var o in Others())
         {
             if (o is Npc049 s049 && IsInstanceValid(s049))
@@ -258,17 +398,20 @@ public partial class NpcMtf : CharacterBody3D
         Reload = 7;
         if (wasAlive && Player.KillTimer < 0 && State == 1)
         {
-            Player.DeathMsg = "Subject D-9341. Terminated by Nine-Tailed Fox.";
+            Player.DeathMsg = $"Subject D-9341. Terminated by {Unit}.";
             PlayMtfSound($"SFX\\Character\\MTF\\Targetterminated{Rand(1, 4)}.ogg");
         }
     }
 
     public override void _PhysicsProcess(double delta)
     {
-        if (IsDead && CollisionLayer != 0) CollisionLayer = 0; // CB EntityType HIT_DEAD: only the map
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.NpcMtf");
+        if (!_kitted && !IsDead) Kit();
+        if (IsDead && (CollisionLayer != 0 || CollisionMask != 1)) { CollisionLayer = 0; CollisionMask = 1; } // CB EntityType HIT_DEAD: only the map
         const float fps = 1f;
         _move = 0;
-        if (IsDead) { BlinkTimer = -1; SetFrame(532); _breath.Stop(); PoseObj(); return; }
+        // CB snaps a dead MTF to frame 532; frames 509..532 lead into that pose, so a fresh death plays them as the fall
+        if (IsDead) { BlinkTimer = -1; _deadFrame = Mathf.Min(_deadFrame + 0.35f, 532); SetFrame(_deadFrame); _breath.Stop(); PoseObj(); return; }
         var me = B; var pl = PB;
         float playerDist = me.DistanceTo(pl), dist = playerDist;
 
@@ -281,10 +424,12 @@ public partial class NpcMtf : CharacterBody3D
         Reload -= fps;
         float prevFrame = Frame;
         if (State != 1) PrevState = 0;
+        if (State != 5) _pathHold = 0;
         if (!_breath.Playing) _breath.Play();
         _breath.VolumeDb = Mathf.LinearToDb(Mathf.Max(1 - dist / 10f, 0.0001f));
 
-        if (Idle > 0)
+        if (Override is { } ov) OverrideTick(ov, me);
+        else if (Idle > 0)
         {
             FinishWalking(488, 522, 0.015f * 26);
             Idle = Mathf.Max(Idle - fps, 0);
@@ -299,6 +444,15 @@ public partial class NpcMtf : CharacterBody3D
                 case 3: ScriptedPath(dist); break;
                 case 4: BackAway(); break;
                 case 5:
+                    // fallen into "hold and aim" at the end (or failure) of a path, not posted there by an event:
+                    // after ten seconds without the player in sight, back to patrolling (user 2026-12-14: MTF standing
+                    // frozen all over the Entrance Zone)
+                    if (_pathHold > 0)
+                    {
+                        _pathHold += fps;
+                        if (Visible(me, pl) && Player.KillTimer >= 0) _pathHold = 0.01f;
+                        else if (_pathHold > 70 * 10) { State = 0; _pathHold = 0; PathStatus = 0; PathTimer = 0; CurrSpeed = 0; if (ContainLog) GD.Print($"[mtf] {Name} released from hold at {B:0}"); break; }
+                    }
                     if (dist < HideDistance) Animate(346, 351, 0.2f, false);
                     var t = new Vector3(EnemyX, EnemyY, EnemyZ);
                     if (Mathf.Abs(t.X - me.X) < 55 && Mathf.Abs(t.Z - me.Z) < 55 && Mathf.Abs(t.Y - me.Y) < 20)
@@ -385,7 +539,17 @@ public partial class NpcMtf : CharacterBody3D
             if (Leader != null && IsInstanceValid(Leader)) PathStatus = FindPath(BOf(Leader) + new Vector3(0, 0.1f, 0));
             else
             {
-                if (Scp173 == null || Scp173.Idle != 2) to = RandomFarRoom();
+                if (Scp173 == null || Scp173.Idle != 2)
+                {
+                    // a room with a route: a few tries (a door it can't open, a locked checkpoint)
+                    foreach (var cand in FarRooms().Take(6))
+                    {
+                        to = cand;
+                        int st = FindPath(cand);
+                        if (ContainLog) GD.Print($"[mtf] {Name} patrol to {cand:0}: status {st}");
+                        if (st == 1) break;
+                    }
+                }
                 else
                 {
                     var b173 = BOf(Scp173);
@@ -413,7 +577,8 @@ public partial class NpcMtf : CharacterBody3D
                 if (PathX == 0 && to is { } t) PathStatus = FindPath(t);
             }
             SkipBehind();
-            PathTimer = 70 * Rnd(6, 10);
+            // a patrol long enough to get there (6-10 s re-planned to another room half way, every time)
+            PathTimer = 70 * (Leader == null && PathStatus == 1 ? Rnd(20, 30) : Rnd(6, 10));
         }
         else if (PathTimer <= 70 * 2.5f && Leader == null) { PathTimer -= 1; LookAround(); }
         else if (PathStatus == 2) { PathTimer -= 2; LookAround(); }
@@ -452,7 +617,7 @@ public partial class NpcMtf : CharacterBody3D
             LastDist = 1;
             var pl = PB;
             Spot(1, pl, 70 * 15 * seen, null);
-            Reload = 200 - 100 * ScpcbD.Core.Difficulty.Aggressive;
+            Reload = 200 - 100 * ScpcbD.Core.Difficulty.Aggro;
         }
     }
 
@@ -471,7 +636,7 @@ public partial class NpcMtf : CharacterBody3D
                 if (Reload <= 0 && Player.KillTimer == 0 && Visible(me, pl + new Vector3(0, 0.3f, 0)))
                 {
                     float d = Mathf.Wrap(angle - _yaw, 0, 360);
-                    if (d < 5 || d > 355) FireAtPlayer(5.0f / playerDist, "Subject D-9341. Died of blood loss after being shot by Nine-Tailed Fox.");
+                    if (d < 5 || d > 355) FireAtPlayer(5.0f / playerDist, $"Subject D-9341. Died of blood loss after being shot by {Unit}.");
                 }
                 foreach (var o in All)
                     if (o != this && o.State == 0 && o.B.DistanceTo(me) < 6.0f)
@@ -480,7 +645,7 @@ public partial class NpcMtf : CharacterBody3D
                         PrevState = 1;
                         o.LastSeen = 70 * Rnd(30, 40); o.LastDist = 1;
                         o.State = 1; o.EnemyX = pl.X; o.EnemyY = pl.Y; o.EnemyZ = pl.Z;
-                        o.State2 = State2; o.PathTimer = 0; o.PathStatus = 0; o.Reload = 200 - 100 * ScpcbD.Core.Difficulty.Aggressive; o.PrevState = 0;
+                        o.State2 = State2; o.PathTimer = 0; o.PathStatus = 0; o.Reload = 200 - 100 * ScpcbD.Core.Difficulty.Aggro; o.PrevState = 0;
                     }
                 if (PrevState == 1) { SetFrame(423); PrevState = 2; }
                 else if (PrevState == 2)
@@ -551,6 +716,10 @@ public partial class NpcMtf : CharacterBody3D
         if (State == 1) CheckThreats(true);
     }
 
+    /// <summary>Units that must stand at SCP-173 for it to be boxed.</summary>
+    public const int SquadToContain = 2;
+    static readonly bool ContainLog = System.Array.IndexOf(CmdArgs.All, "--poplog") >= 0 || System.Array.IndexOf(CmdArgs.All, "--mtflog") >= 0;
+
     void Contain173()
     {
         var s = Scp173;
@@ -567,9 +736,14 @@ public partial class NpcMtf : CharacterBody3D
             FaceCollider(b173);
             if (d < tempDist)
             {
-                if (Leader == null)
+                // boxing it takes a squad, never one unit alone (user 2026-12-14): the one in charge (the leader,
+                // or whoever's left if the leader is down) and at least one more unit at 173; alone, it holds
+                // it in sight and waits for the others
+                if (Leader == null || Leader.IsDead)
                 {
-                    State3 += 1;
+                    int squad = All.Count(o => !o.IsDead && new Vector2(o.B.X - b173.X, o.B.Z - b173.Z).Length() < 5.0f);
+                    if (squad >= SquadToContain) State3 += 1;
+                    if (ContainLog && (int)Engine.GetPhysicsFrames() % 140 == 0) GD.Print($"[MTF] {Name} containing SCP-173: {squad} units there, box {State3 / 70:0.0}/15 s");
                     if (State3 >= 70 * 15)
                     {
                         s.Idle = 2;
@@ -600,12 +774,12 @@ public partial class NpcMtf : CharacterBody3D
     {
         Angle = Units.CurveValue(0, Angle, 40);
         var me = B;
-        if (PathStatus == 2) { State = 5; CurrSpeed = 0; }
+        if (PathStatus == 2) { State = 5; CurrSpeed = 0; _pathHold = 0.01f; }
         else if (PathStatus == 1)
         {
             if (PathLocation >= 20 || _path[PathLocation] == null)
             {
-                if (PathLocation > 18) { PathLocation = 0; PathStatus = 0; if (LastSeen > 0) State = 5; }
+                if (PathLocation > 18) { PathLocation = 0; PathStatus = 0; if (LastSeen > 0) { State = 5; _pathHold = 0.01f; } }
                 else PathLocation++;
             }
             else
@@ -630,7 +804,7 @@ public partial class NpcMtf : CharacterBody3D
                 else if (Rand(1, 20) == 1) { PlaceAt(w.B + new Vector3(0, 0.25f, 0)); PathLocation++; }
             }
         }
-        else { CurrSpeed = 0; State = 5; }
+        else { CurrSpeed = 0; State = 5; _pathHold = 0.01f; }
 
         if (Idle == 0 && PathStatus == 1)
         {
@@ -658,6 +832,7 @@ public partial class NpcMtf : CharacterBody3D
         Npc106 s106 when IsInstanceValid(s106) => (s106.B, s106.Yaw),
         Npc049 s049 when IsInstanceValid(s049) => (s049.B, s049.Yaw),
         NpcZombie z when IsInstanceValid(z) => (z.B, z.Yaw),
+        NpcHuman h when IsInstanceValid(h) => (h.B, h.Yaw),
         _ => null,
     };
 
@@ -730,8 +905,12 @@ public partial class NpcMtf : CharacterBody3D
 
     void Shoot0492()
     {
-        if (Target is not NpcZombie z || !IsInstanceValid(z) || z.IsDead) { Target = null; State = 0; return; }
-        var me = B; var zb = z.B;
+        // an SCP-049-2, or a person wearing an SCP (SCP-010 collar)
+        var z = Target as NpcZombie; var hw = Target as NpcHuman;
+        if (z != null && (!IsInstanceValid(z) || z.IsDead)) z = null;
+        if (hw != null && (!IsInstanceValid(hw) || hw.IsDead || !hw.WearsScp)) hw = null;
+        if (z == null && hw == null) { Target = null; State = 0; return; }
+        var me = B; var zb = z?.B ?? hw!.B;
         if (Visible(me, zb))
         {
             _yaw = CurveAngle(YawTo(me, zb), _yaw, 20);
@@ -751,7 +930,13 @@ public partial class NpcMtf : CharacterBody3D
             if (Reload <= 0 && Mathf.Abs(DeltaYaw(_yaw, me, zb)) < 50)
             {
                 Sfx.Play3D(this, "SFX\\General\\Gunshot.ogg", 15);
-                if (z.HP > 0) z.HP = Mathf.Max(z.HP - Rand(5, 10), 0);
+                if (hw != null)
+                {
+                    if (Rnd(0, 1) < 0.6f) hw.TakeBullet(Rand(20, 35));
+                    if (hw.IsDead) { Target = null; State = 0; PlayMtfSound($"SFX\\Character\\MTF\\Targetterminated{Rand(1, 4)}.ogg"); return; }
+                    Reload = 7; PathStatus = 0; return;
+                }
+                if (z!.HP > 0) z.HP = Mathf.Max(z.HP - Rand(5, 10), 0);
                 else
                 {
                     z.SetFrame(133);

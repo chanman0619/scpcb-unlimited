@@ -1,3 +1,4 @@
+using ScpcbD.Player;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
@@ -132,7 +133,7 @@ public partial class EventSystem
             if (_g2Roar == null || !_g2Roar.Playing) _g2Roar = Sfx.Play3D(_container008 ?? (Node3D)this, "SFX\\Room\\TunnelBurst.ogg", 20);
             Player.CameraShake = 2;
             if (_g2Countdown < -70 && Player.KillTimer >= 0)
-                Player.Kill("Subject D-9341 was found in SCP-008's containment chamber following a Protocol G2 incineration. Remains were identified by dental records. The canister was resealed by remote.");
+                Player.KillAs(DeathKind.Burn, null, "Subject D-9341 was found in SCP-008's containment chamber following a Protocol G2 incineration. Remains were identified by dental records. The canister was resealed by remote.");
         }
     }
 

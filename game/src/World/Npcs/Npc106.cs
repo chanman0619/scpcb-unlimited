@@ -1,3 +1,4 @@
+using System.Linq;
 using Godot;
 using ScpcbD.Core;
 using ScpcbD.Player;
@@ -19,6 +20,7 @@ namespace ScpcbD.World.Npcs;
 /// </summary>
 public partial class Npc106 : Node3D
 {
+
     const float K = Units.BlitzToMeters;
 
     public PlayerController Player = null!;
@@ -29,15 +31,127 @@ public partial class Npc106 : Node3D
     public bool Idle;
     public float Yaw { get => _yaw; set => _yaw = value; }
     public void AnimateExt(float start, float quit, float speed, bool loop = true) => Animate(start, quit, speed, loop);
+    /// <summary>Out and after the player (not an NPC), and how far off it is (Blitz units; height beyond a floor counted).</summary>
+    public bool ChasesPlayer;
+    public float PlayerDistance = 9999;
     public float State, State3, Speed = 0.012f, CurrSpeed, Frame = 110, PrevY, Reload, PathTimer;
     public int PathStatus, PathLocation;
-    readonly Waypoint?[] _path = new Waypoint?[20];
+    readonly Waypoint?[] _path = new Waypoint?[21];   // Blitz WayPoints[20]: 21 slots (0..20); CB steps to 20 before resetting
     ulong _lastSeen;
     float _yaw; // Blitz yaw of the collider
 
     Node3D _obj = null!;
     ModelAnimator? _anim;
     MeshInstance3D _eyes = null!;
+    Node3D? _glow;
+
+    // ---- a faint white glow in his eyes (user 2026-12-13: "noticeable enough" in the dark, not bright): two small
+    // additive dots with a soft halo, on the head bone so they follow every animation
+    public static Vector3 GlowOffset = new(0, 0.1f, -0.2f);   // from the head bone, along 106's own up and forward (-Z), metres
+    Node3D? _headBone;
+    void EyeGlow()
+    {
+        var skel = _obj.FindChildren("*", "Skeleton3D", true, false).OfType<Skeleton3D>().FirstOrDefault();
+        Node3D parent = _obj; Transform3D at = Transform3D.Identity;
+        if (skel != null && skel.GetBoneCount() > 0)
+        {
+            // the head: the highest bone of the rest pose near the body's middle (the bones are only numbered)
+            int head = -1; float top = float.MinValue;
+            for (int i = 0; i < skel.GetBoneCount(); i++)
+            {
+                var o = skel.GetBoneGlobalRest(i).Origin;
+                if (Mathf.Abs(o.X) < 0.15f * Mathf.Max(1, Mathf.Abs(o.Y)) && o.Y > top) { top = o.Y; head = i; }
+            }
+            if (head >= 0)
+            {
+                var ba = new BoneAttachment3D { BoneIdx = head, Name = "HeadGlow" };
+                skel.AddChild(ba);
+                _headBone = ba;
+                if (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--glow106log") >= 0) GD.Print($"106 glow: head bone {skel.GetBoneName(head)} rest {skel.GetBoneGlobalRest(head).Origin}");
+            }
+        }
+        if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--glowoff=")) is { } go)
+        { var v = go[10..].Split(',').Select(t => float.Parse(t, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); GlowOffset = new Vector3(v[0], v[1], v[2]); }
+        // on 106 itself (unscaled), moved onto the head bone every frame (GlowFollow): the bone's own axes are
+        // tilted, so the offset goes along 106's up and forward instead
+        _glow = new Node3D { Name = "EyeGlow" };
+        AddChild(_glow);
+        _glow.Position = new Vector3(0, 8.6f * 0.11f * K, 0) + GlowOffset;
+        StandardMaterial3D Mat(float a) { var m = MakeMat(a); _glowMats.Add((m, a)); return m; }
+        StandardMaterial3D MakeMat(float a) => new()
+        {
+            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, BlendMode = BaseMaterial3D.BlendModeEnum.Add,
+            Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(0.92f, 0.95f, 1f, a),
+            BillboardMode = BaseMaterial3D.BillboardModeEnum.Enabled, DisableReceiveShadows = true, NoDepthTest = false,
+            AlbedoTexture = GlowDot(),
+        };
+        foreach (float x in new[] { -0.032f, 0.032f })
+        {
+            _glow.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(0.035f, 0.035f) }, MaterialOverride = Mat(0.6f), Position = new Vector3(x, 0, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+            _glow.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(0.12f, 0.12f) }, MaterialOverride = Mat(0.14f), Position = new Vector3(x, 0, 0.005f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        }
+        if (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--glow106log") >= 0) CallDeferred(nameof(LogGlow));
+        _glow.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(0.3f, 0.16f) }, MaterialOverride = Mat(0.04f), Position = new Vector3(0, 0, 0.01f), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+    }
+
+    readonly System.Collections.Generic.List<(StandardMaterial3D m, float a)> _glowMats = new();
+    float _glowK = -1, _glowWant;
+    int _glowTick;
+    /// <summary>Light level at the head below which the eyes start to show, and at which they're full (AnnexWorld.LightAt).</summary>
+    public static float GlowLitFrom = 0.35f, GlowDarkAt = 0.12f;
+    /// <summary>Metres from the player inside which they don't glow at all, and past which they glow fully.</summary>
+    public static float GlowNear = 3.5f, GlowFar = 5.5f;
+
+    void GlowFollow()
+    {
+        if (_glow == null || _headBone == null) return;
+        _glow.Position = ToLocal(_headBone.GlobalPosition) + GlowOffset;
+        // only in the dark, and not up close (user 2026-12-14): how dark it is round his head, checked a few times a second
+        if (_glowTick-- <= 0)
+        {
+            _glowTick = 6;
+            // the rooms' lamps (their light is baked into the lightmaps), plus real lights in the annex halls
+            float light = Mathf.Max(CbAtmosphere.LightAt(_glow.GlobalPosition), 0f);
+            if (ScpcbD.Annex.Annex.Current is { } ax) light += ScpcbD.Annex.AnnexWorld.LightAt(ax, _glow.GlobalPosition);
+            float dark = 1f - Mathf.SmoothStep(GlowDarkAt, GlowLitFrom, light);
+            float far = Mathf.SmoothStep(GlowNear, GlowFar, _glow.GlobalPosition.DistanceTo(Player.Camera.GlobalPosition));
+            _glowWant = dark * far;
+            if (_glowLog && !_glowDist)
+            {
+                _glowDist = true;
+                foreach (float r in new[] { 2f, 4f, 8f })
+                {
+                    var lv = Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).All.Select(w => CbAtmosphere.LightAt(w.G3 + Vector3.Up * 1.7f, r)).OrderBy(v => v).ToList();
+                    GD.Print($"106 glow: radius {r} light at waypoints " + string.Join(" ", new[] { 0.05f, 0.1f, 0.25f, 0.5f, 0.75f, 0.9f }.Select(q => $"p{q * 100:0}={lv[(int)(q * (lv.Count - 1))]:0.00}")));
+                }
+            }
+            if (_glowLog && Engine.GetProcessFrames() % 70 < 7) GD.Print($"106 glow: room {RoomName} light {light:0.00} (r2 {CbAtmosphere.LightAt(_glow.GlobalPosition, 2):0.00} r8 {CbAtmosphere.LightAt(_glow.GlobalPosition, 8):0.00}) dark {dark:0.00} dist {_glow.GlobalPosition.DistanceTo(Player.Camera.GlobalPosition):0.0} m -> {_glowWant:0.00}");
+        }
+        _glowK = _glowK < 0 ? _glowWant : Mathf.MoveToward(_glowK, _glowWant, 0.05f);
+        foreach (var (m, a) in _glowMats) { var c = m.AlbedoColor; c.A = a * _glowK; m.AlbedoColor = c; }
+        _glow.Visible = _obj.Visible && _glowK > 0.01f;
+    }
+    static bool _glowDist;
+    static readonly bool _glowLog = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--glow106log") >= 0;
+
+    void LogGlow() => GD.Print($"106 glow: world scale {_glow!.GlobalTransform.Basis.Scale}, at {_glow.GlobalPosition - GlobalPosition}");
+
+    static ImageTexture? _dot;
+    /// <summary>A soft round falloff for the glow sprites.</summary>
+    static ImageTexture GlowDot()
+    {
+        if (_dot != null) return _dot;
+        const int N = 64;
+        var img = Image.CreateEmpty(N, N, false, Image.Format.Rgba8);
+        for (int y = 0; y < N; y++)
+            for (int x = 0; x < N; x++)
+            {
+                float d = new Vector2(x - N / 2f + 0.5f, y - N / 2f + 0.5f).Length() / (N / 2f);
+                float a = Mathf.Clamp(1 - d, 0, 1); a = a * a * (3 - 2 * a); a *= a;
+                img.SetPixel(x, y, new Color(1, 1, 1, a));
+            }
+        return _dot = ImageTexture.CreateFromImage(img);
+    }
     AudioStreamPlayer3D _breath = null!;
     static readonly System.Random Rng = new();
     static int Rand(int a, int b = 1) { if (a > b) (a, b) = (b, a); return Rng.Next(a, b + 1); }
@@ -54,6 +168,7 @@ public partial class Npc106 : Node3D
         _obj.Scale = Vector3.One * (0.25f / 2.2f) * K; // NPCs.ini scale / 2.2
         AddChild(_obj);
         if (ModelBuilder.GetData(path) is { } md) _anim = ModelAnimator.For(_obj, md);
+        EyeGlow();
 
         // obj2: the glowing eyes seen beyond the fog (0.03-scale sprite, additive).
         _eyes = new MeshInstance3D
@@ -72,7 +187,7 @@ public partial class Npc106 : Node3D
         };
         AddChild(_eyes);
 
-        _breath = new AudioStreamPlayer3D { Stream = Sfx.Get("SFX\\SCP\\106\\Breathing.ogg"), MaxDistance = 8 * K, UnitSize = 3, VolumeDb = Mathf.LinearToDb(0.8f), AttenuationFilterCutoffHz = 20500 };
+        _breath = new AudioStreamPlayer3D { Stream = Sfx.Get("SFX\\SCP\\106\\Breathing.ogg")?.Duplicate() as AudioStream,   /* own copy: Loop on the cached one leaked to one-shots */ MaxDistance = 8 * K, UnitSize = 3, VolumeDb = Mathf.LinearToDb(0.8f), AttenuationFilterCutoffHz = 20500 };
         if (_breath.Stream is AudioStreamOggVorbis ogg) ogg.Loop = true;
         AddChild(_breath);
         SetFrame(110);
@@ -109,7 +224,7 @@ public partial class Npc106 : Node3D
 
     bool Visible(Vector3 aB, Vector3 bB)
     {
-        var q = PhysicsRayQueryParameters3D.Create(new Vector3(aB.X, aB.Y, -aB.Z) * K, new Vector3(bB.X, bB.Y, -bB.Z) * K, 1 | DoorNode.DoorLayer);
+        var q = ScpcbD.Core.Ray.Q(new Vector3(aB.X, aB.Y, -aB.Z) * K, new Vector3(bB.X, bB.Y, -bB.Z) * K, 1 | DoorNode.DoorLayer);
         return GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
     }
 
@@ -123,6 +238,8 @@ public partial class Npc106 : Node3D
 
     public override void _PhysicsProcess(double delta)
     {
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.Npc106");
+        using var __scp = NpcHuman.ScpScope();
         long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         PhysicsBody(delta);
         if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("Npc106", __t);
@@ -131,23 +248,43 @@ public partial class Npc106 : Node3D
     void PhysicsBody(double delta)
 {
         const float fps = 1f;
-        if (Idle) { Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0); _eyes.Visible = false; if (_breath.Playing) _breath.Stop(); return; }
+        if (Idle) { Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0); _eyes.Visible = false; if (_glow != null) _glow.Visible = false; if (_breath.Playing) _breath.Stop(); return; }
         var me = B; var pl = PB;
         float dist = me.DistanceTo(pl);
         string room = RoomName;
         bool attacking = State <= 0;
+        // the nearest person, the player counted (user design 2026-12-10); and now and then, while
+        // it's away, it rises under someone far from the player
+        float playerDist = dist;
+        NpcHuman? prey = null;
+        if (!attacking && HuntsPeople && !ScpcbD.Core.WorldState.Contained106 && !ScpPrey.Off && room != "pocketdimension" && Rand(70 * AmbushEvery) == 1 && AmbushTarget() is { } amb)
+        { _prey.Prey = amb; State = 0; attacking = true; B = amb.B + new Vector3(0, -25, 0); me = B; }
+        if (attacking && HuntsPeople && room != "pocketdimension" && room != "gatea")
+        {
+            // still under the floor: whoever is nearest across the floor (it comes up under them)
+            bool under = me.Y < pl.Y - 5;
+            var from = under ? new Vector3(me.X, pl.Y, me.Z) : me;
+            float pd = under ? new Vector2(me.X - pl.X, me.Z - pl.Z).Length() : playerDist;
+            prey = _prey.Pick(from, _prey.Prey != null && under ? 9999 : pd, 14);
+            if (prey != null) { pl = prey.B + new Vector3(0, 0.3f, 0); dist = me.DistanceTo(pl); }
+        }
 
+        // for the music: CB played 106's theme whenever it was out, but it hunts NPCs too now (user 2026-12-11:
+        // "106's theme plays at all times ... even if he isnt near him")
+        ChasesPlayer = attacking && prey == null && room != "pocketdimension";
+        PlayerDistance = new Vector2(me.X - PB.X, me.Z - PB.Z).Length() + Mathf.Max(0, Mathf.Abs(me.Y - PB.Y) - 6);
+        if (Trace106 && Engine.GetPhysicsFrames() % 70 == 0) GD.Print($"[106] att={attacking} st={State:0} fr={Frame:0} ps={PathStatus} pt={PathTimer:0} sp={CurrSpeed:0.000} me={me.ToString("0.0")} pl={pl.ToString("0.0")} prey={prey?.Name}");
         if (attacking)
         {
             if (me.Y < pl.Y - 20f - 0.55f)
             {
                 // Rise out of the floor under the player, the corrosion spreading where it comes up.
-                if (Facility.PlayerRoom is not { Template.DisableDecals: true })
-                    Decals.Spawn(GetParent(), 0, new Vector3(pl.X, 0.01f, pl.Z), 90, Rand(0, 360), 0, 0.05f, 0.8f)?.Grow(0.001f);
+                if (prey != null || Facility.PlayerRoom is not { Template.DisableDecals: true })
+                    Decals.Spawn(GetParent(), 0, new Vector3(pl.X, prey != null ? prey.B.Y - 0.29f : 0.01f, pl.Z), 90, Rand(0, 360), 0, 0.05f, 0.8f)?.Grow(0.001f);
                 PrevY = pl.Y;
                 SetFrame(110);
-                if (room != "coffin") B = new Vector3(pl.X, pl.Y - 15, pl.Z);
-                Sfx.Play2D(this, "SFX\\SCP\\106\\Decay0.ogg");
+                if (room != "coffin" || prey != null) B = new Vector3(pl.X, pl.Y - 15, pl.Z);
+                if (prey == null) Sfx.Play2D(this, "SFX\\SCP\\106\\Decay0.ogg"); else Sfx.Play3D(prey, "SFX\\SCP\\106\\Decay0.ogg", 14);
                 me = B; dist = me.DistanceTo(pl);
             }
             if (Rand(500) == 1) Sfx.Play3D(this, $"SFX\\SCP\\106\\Corrosion{Rand(0, 2) + 1}.ogg");
@@ -187,7 +324,9 @@ public partial class Npc106 : Node3D
                         _yaw = CurveAngle(YawTo(me, pl), _yaw, 10);
                         if (Player.KillTimer >= 0) WalkCycle(); else CurrSpeed = 0;
                         PathTimer = Mathf.Max(PathTimer - fps, 0);
-                        if (PathTimer <= 0) { PathStatus = FindPath(pl); PathTimer = 70 * 10; }
+                        // no route needed while it walks straight at someone it sees (CB planned one every frame then:
+                        // PathTimer is zeroed while visible)
+                        if (PathTimer <= 0 && !visible) { PathStatus = FindPath(pl); PathTimer = 70 * 10; }
                     }
                     else
                     {
@@ -195,7 +334,15 @@ public partial class Npc106 : Node3D
                         else
                         {
                             PathTimer = Mathf.Max(PathTimer - fps, 0);
-                            if (PathStatus == 2) CurrSpeed = 0;
+                            if (PathStatus == 2 && prey != null)
+                            {
+                                // no route to someone it's after: it walks through the walls to them
+                                B += new Vector3(0, ((pl.Y - 0.14f) - me.Y) / 50f, 0);
+                                _yaw = CurveAngle(YawTo(me, pl), _yaw, 10);
+                                CurrSpeed = Units.CurveValue(Speed, CurrSpeed, 10);
+                                WalkCycle();
+                            }
+                            else if (PathStatus == 2) CurrSpeed = 0;
                             else if (PathStatus == 1)
                             {
                                 while (_path[PathLocation] == null)
@@ -222,6 +369,22 @@ public partial class Npc106 : Node3D
                         }
                     }
                 }
+                else if (prey != null)
+                {
+                    // caught: pulled down through the floor
+                    CurrSpeed = 0;
+                    Animate(105, 110, 0.15f, false);
+                    _yaw = CurveAngle(YawTo(me, pl), _yaw, 10);
+                    if (Mathf.CeilToInt(Frame) == 110)
+                    {
+                        Decals.Spawn(GetParent(), 0, new Vector3(pl.X, prey.B.Y - 0.29f, pl.Z), 90, Rand(0, 360), 0, 0.05f, 0.8f)?.Grow(0.001f);
+                        Sfx.Play3D(this, "SFX\\SCP\\106\\Laugh.ogg", 14);
+                        ScpPrey.Kill(prey, this, $"SFX\\SCP\\106\\Corrosion{Rand(0, 2) + 1}.ogg", "taken by 106");
+                        _prey.Prey = null;
+                        // back down to wait, as after taking the player
+                        State = Rand(22000, 27000); B = new Vector3(0, 500, 0);
+                    }
+                }
                 else if (room != "gatea")
                 {
                     CurrSpeed = dist > 0.5f ? Units.CurveValue(Speed * 2.5f, CurrSpeed, 10) : 0;
@@ -234,7 +397,7 @@ public partial class Npc106 : Node3D
                             Sfx.Play2D(this, "SFX\\Character\\D9341\\Damage2.ogg");
                             Sfx.Play2D(this, "SFX\\Horror\\Horror5.ogg");
                             if (room == "pocketdimension")
-                                Player.Kill("Subject D-9341. Body partially decomposed by what is assumed to be SCP-106's \"corrosion\" effect. Body disposed of via incineration.");
+                                Player.KillAs(DeathKind.Sink, GlobalPosition, "Subject D-9341. Body partially decomposed by what is assumed to be SCP-106's \"corrosion\" effect. Body disposed of via incineration.");
                             else
                             {
                                 Sfx.Play2D(this, "SFX\\SCP\\106\\Laugh.ogg");
@@ -257,12 +420,12 @@ public partial class Npc106 : Node3D
                 OnCatch?.Invoke(); // MoveToPocketDimension
                 State = 250;
             }
-            if (Reload == 0 && dist > 10 && room != "pocketdimension" && room != "gatea" && State < -5 && !InView(GlobalPosition + Vector3.Up))
+            if (prey == null && Reload == 0 && dist > 10 && room != "pocketdimension" && room != "gatea" && State < -5 && !InView(GlobalPosition + Vector3.Up))
             {
                 // Pick 5 units behind the player; appear there, facing them, 2 units further back.
                 var back = Player.GlobalBasis.Z.Normalized();
                 var from = Player.GlobalPosition;
-                var hit = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(from, from + back * 5 * K, 1 | DoorNode.DoorLayer));
+                var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(from, from + back * 5 * K, 1 | DoorNode.DoorLayer));
                 if (hit.Count > 0)
                 {
                     var hp = (Vector3)hit["position"];
@@ -284,7 +447,7 @@ public partial class Npc106 : Node3D
             CurrSpeed = 0;
             B += new Vector3(0, ((pl.Y - 30) - me.Y) / 200f, 0);
             Frame = 110;
-            if (Facility.PlayerRoom is { } pr && !pr.Template.DisableDecals && pr.Template.Name != "gatea") State -= fps * (1 + ScpcbD.Core.Difficulty.Aggressive);
+            if (Facility.PlayerRoom is { } pr && !pr.Template.DisableDecals && pr.Template.Name != "gatea") State -= fps * (1 + ScpcbD.Core.Difficulty.Aggro);
         }
 
         // obj follows the collider (0.15 lower), turned to its yaw; the eyes sit at its head.
@@ -292,6 +455,7 @@ public partial class Npc106 : Node3D
         Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0);
         // RotateEntity obj2, yaw-180; MoveEntity obj2, 0, 8.6*0.11, -1.5*0.11 => 0.165 ahead of the head.
         _eyes.Position = _obj.Position + new Vector3(0, 8.6f * 0.11f * K, -1.5f * 0.11f * K);
+        GlowFollow();
         float fogFar = 6f * 1.5f; // CameraFogFar * LightVolume (approx.)
         if (!attacking || room == "pocketdimension" || room == "gatea" || dist < fogFar * 0.6f) _eyes.Visible = false;
         else
@@ -299,6 +463,27 @@ public partial class Npc106 : Node3D
             _eyes.Visible = true;
             ((StandardMaterial3D)_eyes.MaterialOverride).AlbedoColor = new Color(1, 1, 1, Mathf.Min(dist - fogFar * 0.6f, 1f));
         }
+    }
+
+    readonly ScpPrey _prey = new("106");
+    static readonly bool Trace106 = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--trace106") >= 0;
+    /// <summary>Goes after NPCs too (false for scripted copies, like SCP-011's vision).</summary>
+    public bool HuntsPeople = true;
+    /// <summary>On average, minutes between 106 rising under someone away from the player.</summary>
+    const int AmbushEvery = 60 * 3;
+    /// <summary>Someone of the population well away from the player, where 106 can rise.</summary>
+    NpcHuman? AmbushTarget()
+    {
+        if (Player.KillTimer < 0) return null;
+        NpcHuman? pick = null; int n = 0;
+        foreach (var h in NpcHuman.All)
+        {
+            if (!IsInstanceValid(h) || h.IsDead || !h.Autonomous || !h.IsVisibleInTree() || h.GlobalPosition.Y < -20 || h.GlobalPosition.Y > 60) continue;
+            if (h.GlobalPosition.DistanceTo(Player.GlobalPosition) < 40) continue;
+            if (Rng.Next(++n) == 0) pick = h;
+        }
+        if (pick != null && (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--preylog") >= 0 || System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--learnlog") >= 0)) GD.Print($"[PREY] SCP-106 rises under {pick.Name} ({pick.Role}), far from the player");
+        return pick;
     }
 
     void WalkCycle()

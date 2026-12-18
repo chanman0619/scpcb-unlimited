@@ -50,7 +50,7 @@ public static partial class AnnexMeshX
                 if (row > 0 && hole(c, row - 1)) Q(P(c, row, ri), P(c, row, ro), P(c + 1, row, ro), P(c + 1, row, ri));
             }
         st.GenerateNormals();
-        return st.Commit();
+        return AnnexMesh.Keep(st);
     }
 
     public static ArrayMesh BrokenCylinder(float r, float h, float holeAngle, float holeHalf, float holeTop, int seed, int cols = 128, int rows = 40)
@@ -74,7 +74,7 @@ public static partial class AnnexMeshX
                 else { V(c, row); V(c1, row + 1); V(c, row + 1); }
             }
         st.GenerateNormals();
-        return st.Commit();
+        return AnnexMesh.Keep(st);
     }
 
     static ShaderMaterial? _cracked;
@@ -100,12 +100,16 @@ render_mode blend_mix, depth_draw_opaque, cull_disabled, specular_schlick_ggx;
 uniform sampler2D cracks : source_color, filter_linear_mipmap;
 uniform vec2 hole_c = vec2(0.5, 0.25);
 uniform vec2 hole_size = vec2(0.0, 0.0);   // 0 = no hole
+// 1 = a crack laid over a pane that is already there: only the cracks draw (no glass of its own,
+// no rim glint), fading out before the quad's edge so no square shows
+uniform float overlay = 0.0;
 float h(float x){ return fract(sin(x * 127.1) * 43758.5453); }
 // piecewise-linear noise: straight segments between random heights = sharp, glassy points
 float lin(float x){ float i = floor(x); return mix(h(i), h(i + 1.0), fract(x)); }
 void fragment(){
     float fres = pow(1.0 - abs(dot(NORMAL, VIEW)), 2.2);
     vec4 c = texture(cracks, UV);
+    if (overlay > 0.5) c.a = min(c.a * 1.6, 1.0) * (1.0 - smoothstep(0.38, 0.5, length(UV - vec2(0.5))));
     float edge = 0.0;
     if (hole_size.x > 0.0) {
         vec2 d = (UV - hole_c) / hole_size;
@@ -120,11 +124,22 @@ void fragment(){
     METALLIC = 0.2;
     SPECULAR = 1.0;
     EMISSION = vec3(0.5, 0.55, 0.6) * fres * 0.35 + vec3(0.6) * c.a * 0.35 + vec3(0.6, 0.8, 0.75) * edge * 1.1;
-    ALPHA = clamp(0.12 + fres * 0.55 + c.a * 0.9 + edge * 0.9, 0.0, 0.97);
+    ALPHA = clamp((0.12 + fres * 0.55) * (1.0 - overlay) + c.a * 0.9 + edge * 0.9, 0.0, 0.97);
+    if (overlay > 0.5) { EMISSION = vec3(0.6) * c.a * 0.35; SPECULAR = 0.5; }
 }" };
         _cracked = new ShaderMaterial { Shader = sh };
         _cracked.SetShaderParameter("cracks", ScpcbD.World.TextureCache.Load(AnnexMesh.AssetPath("glasscrack.png")));
         return _cracked;
+    }
+
+    static ShaderMaterial? _crackOverlay;
+    /// <summary>Cracks across a pane that's already built (the glass shows through; only the cracks draw).</summary>
+    public static ShaderMaterial CrackOverlay()
+    {
+        if (_crackOverlay != null) return _crackOverlay;
+        _crackOverlay = (ShaderMaterial)CrackedGlass().Duplicate();
+        _crackOverlay.SetShaderParameter("overlay", 1.0f);
+        return _crackOverlay;
     }
 
     /// <summary>
@@ -146,7 +161,7 @@ void fragment(){
             V(a0, 0, t0); V(b1, 1, t1); V(a1, 0, t1);
         }
         st.GenerateNormals();
-        return st.Commit();
+        return AnnexMesh.Keep(st);
     }
 
     static ShaderMaterial? _liquid;

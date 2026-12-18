@@ -11,7 +11,7 @@ namespace ScpcbD.Annex;
 /// </summary>
 public static class AnnexEquip
 {
-    static MeshInstance3D RB(Node3D r, Vector3 c, Vector3 s, float rad, Material m, Vector3? rot = null, float uv = 1f) =>
+    internal static MeshInstance3D RB(Node3D r, Vector3 c, Vector3 s, float rad, Material m, Vector3? rot = null, float uv = 1f) =>
         Inst(AnnexMeshX.RoundBox(s, rad, 3, uv), m, r, c, rot);
 
     static readonly Dictionary<Color, StandardMaterial3D> SteelCache = new();
@@ -45,6 +45,7 @@ public static class AnnexEquip
             case "fixturecage": Fixture(r, true); break;
             case "vent": Vent(r); break;
             case "breakerbox": BreakerBox(r); break;
+            case "breakerbox_plain": BreakerBox(r, false); break;
         }
         return r;
     }
@@ -98,7 +99,7 @@ public static class AnnexEquip
     {
         var m = ScpcbD.World.ModelBuilder.Instantiate(ScpcbD.Core.GamePaths.Resolve(cbPath));
         if (m == null) { GD.PushWarning($"annex: CB prop missing: {cbPath}"); return null; }
-        m.Scale = Vector3.One * scale * ScpcbD.Formats.RMesh.RoomScale * ScpcbD.Core.Units.BlitzToMeters;
+        m.Scale = Vector3.One * scale * AnnexKit.CbPropScale(cbPath) * ScpcbD.Formats.RMesh.RoomScale * ScpcbD.Core.Units.BlitzToMeters;
         var holder = new Node3D { Position = pos, RotationDegrees = new Vector3(0, yawDeg, 0) };
         holder.AddChild(m);
         parent.AddChild(holder);
@@ -228,11 +229,50 @@ void fragment(){ vec2 c = floor(UV * 8.0); float k = mod(c.x + c.y, 2.0); ALBEDO
     }
 
     /// <summary>A wall-mounted breaker box with a hinged lid and a big switch.</summary>
-    static void BreakerBox(Node3D r)
+    static void BreakerBox(Node3D r) => BreakerBox(r, true);
+
+    /// <summary>A wall breaker / disconnect box (panel face toward -z, back on the wall at +z). With a side lever
+    /// (user 2026-12-13: "a side lever like normal breaker boxes"): a hub on the +x side and a handle with a red grip,
+    /// in a node named "Handle" that turns about x: up = ON, down = OFF (see <see cref="SetBreaker"/>). Without one
+    /// ("breakerbox_plain") the box is only the housing for a CB lever placed beside it.</summary>
+    public static void BreakerBox(Node3D r, bool lever)
     {
-        RB(r, new Vector3(0, 0, 0.06f), new Vector3(0.45f, 0.6f, 0.12f), 0.01f, Steel(new Color(0.55f, 0.58f, 0.52f)));
-        Box(r, new Vector3(0, 0, -0.002f), new Vector3(0.4f, 0.55f, 0.01f), Steel(new Color(0.6f, 0.63f, 0.57f)));
-        Box(r, new Vector3(0, 0.12f, -0.012f), new Vector3(0.3f, 0.12f, 0.005f), Tex("hazard.png", 0.5f, 0.6f));
+        var body = Steel(new Color(0.55f, 0.58f, 0.52f));
+        RB(r, new Vector3(0, 0, 0.06f), new Vector3(0.45f, 0.6f, 0.12f), 0.01f, body);
+        // the door: a slightly lighter panel proud of the box, two hinges on the left, a latch on the right
+        Box(r, new Vector3(0, 0, -0.004f), new Vector3(0.4f, 0.55f, 0.01f), Steel(new Color(0.6f, 0.63f, 0.57f)));
+        foreach (float y in new[] { -0.19f, 0.19f }) Cyl(r, new Vector3(-0.205f, y, -0.006f), 0.009f, 0.06f, Dark, null, 8);
+        Box(r, new Vector3(0.16f, 0, -0.012f), new Vector3(0.025f, 0.07f, 0.008f), Dark);
+        Box(r, new Vector3(0, 0.12f, -0.0115f), new Vector3(0.3f, 0.12f, 0.005f), Tex("hazard.png", 0.5f, 0.6f));
+        // louvres along the bottom of the door
+        for (int i = 0; i < 4; i++) Box(r, new Vector3(0, -0.2f + i * 0.025f, -0.0105f), new Vector3(0.22f, 0.008f, 0.004f), Dark);
+        // conduit out of the top into the wall
+        Cyl(r, new Vector3(0, 0.33f, 0.07f), 0.022f, 0.08f, Steel(new Color(0.5f, 0.5f, 0.5f)), null, 10);
+        if (!lever) return;
+        // the side lever: a round boss on the +x side, the handle on a pivot in front of it
+        var side = new Vector3(0.225f, 0, 0.05f);
+        Cyl(r, side + new Vector3(0.012f, 0, 0), 0.045f, 0.024f, Dark, new Vector3(0, 0, 90), 16);
+        // ON / OFF bands painted on the side, above and below the boss
+        Box(r, new Vector3(0.2265f, 0.12f, 0.05f), new Vector3(0.004f, 0.05f, 0.07f), Solid(new Color(0.15f, 0.6f, 0.2f), 0.6f));
+        Box(r, new Vector3(0.2265f, -0.12f, 0.05f), new Vector3(0.004f, 0.05f, 0.07f), Solid(new Color(0.75f, 0.12f, 0.1f), 0.6f));
+        var h = new Node3D { Name = "Handle", Position = side + new Vector3(0.034f, 0, 0) };
+        r.AddChild(h);
+        Cyl(h, Vector3.Zero, 0.03f, 0.022f, Steel(new Color(0.4f, 0.4f, 0.42f)), new Vector3(0, 0, 90), 14);
+        Box(h, new Vector3(0, 0.1f, 0), new Vector3(0.02f, 0.2f, 0.03f), Steel(new Color(0.42f, 0.42f, 0.44f)));
+        Cyl(h, new Vector3(0, 0.215f, 0), 0.02f, 0.09f, Solid(new Color(0.7f, 0.1f, 0.08f), 0.55f), null, 12);
+        h.RotationDegrees = new Vector3(BreakerOn, 0, 0);
+    }
+
+    /// <summary>Handle angles about x (up and leaning out from the wall = ON, down = OFF).</summary>
+    public const float BreakerOn = -25f, BreakerOff = -155f;
+
+    /// <summary>Throws a breaker box's side lever (a short swing; does nothing to a plain box).</summary>
+    public static void SetBreaker(Node3D box, bool on, bool instant = false)
+    {
+        if (box.FindChild("Handle", true, false) is not Node3D h) return;
+        float to = on ? BreakerOn : BreakerOff;
+        if (instant || !h.IsInsideTree()) { h.RotationDegrees = new Vector3(to, 0, 0); return; }
+        h.CreateTween().TweenProperty(h, "rotation_degrees:x", to, 0.18f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
     }
 
     /// <summary>A run of pipes along x at a height (HCZ ceilings), with brackets.</summary>

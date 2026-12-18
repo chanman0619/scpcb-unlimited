@@ -37,23 +37,24 @@ public partial class ScreenViewer : Control
 
     public override void _PhysicsProcess(double delta)
     {
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.ScreenViewer");
         if (GetTree().Paused) return;
         _closest = null;
         var cam = Player.Camera;
         var space = cam.GetWorld3D().DirectSpaceState;
         var fwd = -cam.GlobalBasis.Z.Normalized();
         var room = Facility.PlayerRoom;
-        if (room != null && Facility.RoomNodes.TryGetValue(room, out var node) && node.GetNodeOrNull("Entities") is { } ents)
-            foreach (var m in ents.GetChildren().OfType<Marker3D>())
+        if (room != null)
+            foreach (var ent in Facility.Entities(room))
             {
-                if ((string)m.GetMeta("kind", "") != "screen" || (string)m.GetMeta("path", "") == "" || m.Position == Vector3.Zero) continue;
+                if (ent.Kind != "screen" || ent.Path == "" || ent.Node is not Marker3D m || !IsInstanceValid(m) || m.Position == Vector3.Zero) continue;
                 var at = m.GlobalPosition;
                 if (Player.GlobalPosition.DistanceTo(at) / K >= 1.2f) continue;
                 // EntityPick(Camera, 1.2) landing on its 0.1 pick sphere, before any wall
                 var rel = (at - cam.GlobalPosition) / K;
                 float along = rel.Dot(fwd);
                 if (along <= 0 || along > 1.2f + 0.1f || (rel - fwd * along).Length() >= 0.1f) continue;
-                var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(cam.GlobalPosition, cam.GlobalPosition + fwd * along * K, 1 | DoorNode.DoorLayer));
+                var hit = space.IntersectRay(ScpcbD.Core.Ray.Q(cam.GlobalPosition, cam.GlobalPosition + fwd * along * K, 1 | DoorNode.DoorLayer));
                 if (hit.Count == 0) { _closest = m; break; }
             }
         Interaction.ScreenHand = _closest;

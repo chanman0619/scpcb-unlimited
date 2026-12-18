@@ -12,6 +12,7 @@ namespace ScpcbD.World.Npcs;
 /// </summary>
 public partial class NpcZombie : CharacterBody3D
 {
+
     const float K = Units.BlitzToMeters;
 
     public PlayerController Player = null!;
@@ -22,8 +23,25 @@ public partial class NpcZombie : CharacterBody3D
     public int PathStatus, PathLocation;
     public bool IsDead;
     public float HP = 100;
+    /// <summary>Raised by SCP-049 from its own patients: stands where it was made and only turns on whoever provokes it (shot, or bumped into).</summary>
+    public bool Passive;
+    /// <summary>Someone else leading this one instead of SCP-049 (SCP-088's converts follow it): its Blitz position and
+    /// whom it is after (an NpcHuman, the player, or null for no one). Null = no leader now.</summary>
+    public System.Func<(Vector3 b, Node? target)?>? Leader;
+    /// <summary>A multiply-tint laid over the model (SCP-088-1: scaled, greenish) and a stoop (y scale).</summary>
+    public Color? Tint; public float Stoop = 1f;
+    bool _provoked;
+
+    /// <summary>Shot by the player.</summary>
+    public void TakeBullet(float dmg)
+    {
+        if (IsDead) return;
+        HP = Mathf.Max(HP - dmg, 0);
+        Sfx.Play3D(this, "SFX\\General\\BulletHit.ogg", 10);
+        if (HP <= 0) { SetFrame(133); IsDead = true; }
+    }
     float _yaw;
-    readonly Waypoint?[] _path = new Waypoint?[20];
+    readonly Waypoint?[] _path = new Waypoint?[21];   // Blitz WayPoints[20]: 21 slots (0..20); CB steps to 20 before resetting
     Node3D _obj = null!;
     ModelAnimator? _anim;
     AudioStreamPlayer3D _breath = null!;
@@ -57,6 +75,15 @@ public partial class NpcZombie : CharacterBody3D
     /// <summary>RotateEntity obj, -90, yaw, 0 at scale 0.27/2.5 (the collider carries the yaw).</summary>
     void PoseObj() => _obj.Basis = ModelBuilder.BlitzEuler(-90, 0, 0).Scaled(Vector3.One * (0.27f / 2.5f) * K);
 
+    /// <summary>Lays Tint and Stoop on the model (call after adding to the tree).</summary>
+    public void ApplyTint()
+    {
+        if (Tint is not { } c || _obj == null) return;
+        var m = new StandardMaterial3D { BlendMode = BaseMaterial3D.BlendModeEnum.Mul, AlbedoColor = c, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+        foreach (var n in _obj.FindChildren("*", "GeometryInstance3D", true, false)) ((GeometryInstance3D)n).MaterialOverlay = m;
+        if (Stoop != 1) _obj.Basis = _obj.Basis.Scaled(new Vector3(1.06f, Stoop, 1.06f));   // squat and broad
+    }
+
     public void SetFrame(float f) { Frame = f; _anim?.SetFrame(f); }
 
     void Animate(float start, float quit, float speed, bool loop = true)
@@ -71,26 +98,107 @@ public partial class NpcZombie : CharacterBody3D
 
     bool Visible(Vector3 a, Vector3 b)
     {
-        var q = PhysicsRayQueryParameters3D.Create(new Vector3(a.X, a.Y, -a.Z) * K, new Vector3(b.X, b.Y, -b.Z) * K, 1 | DoorNode.DoorLayer);
+        var q = ScpcbD.Core.Ray.Q(new Vector3(a.X, a.Y, -a.Z) * K, new Vector3(b.X, b.Y, -b.Z) * K, 1 | DoorNode.DoorLayer);
         return GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
+    }
+
+    readonly ScpPrey _prey = new("049-2");
+    NpcHuman? _tgt;
+    bool _led;
+    /// <summary>Tests: who it's after (null: the player or no one) and whether SCP-049 is leading it.</summary>
+    public string LeadInfo => $"led {_led} tgt {(_tgt != null ? _tgt.Name : "-")} chase {State2 > 0}";
+
+    /// <summary>Walking after SCP-049 with nothing to go for: straight at it when it's in sight, else along the waypoints;
+    /// stops about 1.8 units off.</summary>
+    void FollowLeader(Vector3 me, Vector3 leadB)
+    {
+        _breath.Stop();
+        float d = new Vector2(leadB.X - me.X, leadB.Z - me.Z).Length();
+        float move = 0, prev = Frame;
+        if (d > 1.8f)
+        {
+            if (Visible(leadB + new Vector3(0, 0.3f, 0), me + new Vector3(0, 0.3f, 0))) { PathStatus = 0; _yaw = CurveAngle(YawTo(me, leadB), _yaw, 25); }
+            else
+            {
+                PathTimer -= 1;
+                if (PathStatus != 1 && PathTimer <= 0)
+                {
+                    PathLocation = 0;
+                    PathStatus = Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(me, leadB + new Vector3(0, 0.1f, 0), _path, Visible);
+                    PathTimer = 70 * 3;
+                }
+                if (PathStatus == 1 && PathLocation < 20 && _path[PathLocation] is { } w)
+                {
+                    _yaw = CurveAngle(YawTo(me, w.B), _yaw, 25);
+                    if (me.DistanceTo(w.B) < 0.25f) PathLocation++;
+                }
+                else { PathStatus = 0; _yaw = CurveAngle(YawTo(me, leadB), _yaw, 25); }
+            }
+            CurrSpeed = Units.CurveValue(Speed, CurrSpeed, 20);
+            move = CurrSpeed;
+            Animate(936, 1017, CurrSpeed * 60);
+            if (CurrSpeed > 0.005f && ((prev < 977 && Frame >= 977) || (prev > 1010 && Frame < 940)))
+                Sfx.Play3D(this, $"SFX\\Character\\MTF\\Step{Rand(1, 3)}.ogg", 8, Rnd(0.3f, 0.5f));
+        }
+        else { CurrSpeed = Units.CurveValue(0, CurrSpeed, 10); Animate(778, 926, 0.1f); }
+        float ya = Mathf.DegToRad(_yaw + 90);
+        DropSpeed = IsOnFloor() ? 0 : Mathf.Max(DropSpeed - 0.005f, -0.2f);
+        Velocity = new Vector3(Mathf.Cos(ya) * move, DropSpeed, -Mathf.Sin(ya) * move) * K * 70f;
+        NpcMotion.Slide(this);
+        Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0);
     }
 
     void Hit(float prev, float at)
     {
         if (!(prev < at && Frame >= at)) return;
         var me = B; var pl = PB;
+        if (_tgt != null && IsInstanceValid(_tgt) && !_tgt.IsDead)
+        {
+            var tb = _tgt.B + new Vector3(0, 0.3f, 0);
+            if (me.DistanceTo(tb) >= 1.1f) return;
+            Sfx.Play3D(_tgt, $"SFX\\Character\\D9341\\Damage{Rand(6, 9)}.ogg", 10);
+            _tgt.Hurt(Rnd(22, 38));
+            if (_tgt.IsDead) NpcHuman.WitnessKill(_tgt, this);
+            return;
+        }
         if (me.DistanceTo(pl) >= 1.1f) return;
         if (Mathf.Abs(Mathf.Wrap(YawTo(me, pl) - _yaw + 180, 0, 360) - 180) > 60) return;
         Sfx.Play2D(this, $"SFX\\Character\\D9341\\Damage{Rand(6, 9)}.ogg");
-        Player.Injuries += Rnd(0.4f, 1.0f);
+        Player.HurtBy(DeathKind.Zombie, GlobalPosition).Injuries += Rnd(0.4f, 1.0f);
         Player.DeathMsg = "Subject D-9341. Cause of death: multiple lacerations and severe blunt force trauma caused by an instance of SCP-049-2.";
     }
 
     public override void _PhysicsProcess(double delta)
     {
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.NpcZombie");
+        using var __scp = NpcHuman.ScpScope();
         if (IsDead && CollisionLayer != 0) CollisionLayer = 0; // CB EntityType HIT_DEAD: only the map
         const float fps = 1f;
         var me = B; var pl = PB;
+        // someone nearer than the player (user design 2026-12-10)
+        // SCP-049 leads them (user 2026-12-16): whoever it's after, they're after; otherwise they keep a couple of metres
+        // behind it. Only while it's near and on their floor - out of its reach they go about as before.
+        var lead = ScpcbD.Game.Events.EventSystem.Current?.Scp049;
+        Vector3? follow = null;
+        (Vector3 b, Node? target)? ld = null;
+        if (Leader != null) ld = Leader();
+        else if (lead != null && IsInstanceValid(lead) && lead.IsInsideTree()) ld = (lead.B, lead.Target);
+        if (ld is { } L && !IsDead && State >= 2)
+        {
+            var lb = L.b;
+            if (Mathf.Abs(lb.Y - me.Y) < 2.5f && new Vector2(lb.X - me.X, lb.Z - me.Z).Length() < 25f)
+            {
+                if (L.target is NpcHuman lh && IsInstanceValid(lh) && !lh.IsDead && !lh.ScpProof) { _tgt = lh; _provoked = true; State2 = Mathf.Max(State2, 70 * 2); }
+                else if (L.target is PlayerController) { _tgt = null; _provoked = true; State2 = Mathf.Max(State2, 70 * 2); }
+                else { _tgt = null; if (State2 <= 0) follow = lb; }
+                _led = true;
+            }
+            else _led = false;
+        }
+        else _led = false;
+        if (!_led) _tgt = !IsDead && !(Passive && !_provoked) ? _prey.Pick(me, me.DistanceTo(pl), 8) : null;
+        if (_tgt != null) pl = _tgt.B + new Vector3(0, 0.3f, 0);
+        if (follow is { } fl) { FollowLeader(me, fl); return; }
         if (Mathf.Abs(pl.Y - me.Y) >= 4.0f) { Velocity = Vector3.Zero; return; }
         float prev = Frame, move = 0;
         if (!IsDead)
@@ -106,6 +214,11 @@ public partial class NpcZombie : CharacterBody3D
                     else Animate(155, 682, 1.5f, false);
                     break;
                 case 2:
+                    if (Passive && !_provoked)
+                    {
+                        if (HP < 100 || me.DistanceTo(pl) < 0.75f) { _provoked = true; State2 = 70 * 5; }
+                        else { Animate(926, 935, 0.02f); _breath.Stop(); break; }
+                    }
                     if (State3 < 0)
                     {
                         if (me.DistanceTo(pl) < 5.0f && Visible(pl, me)) State2 = 70 * 5;

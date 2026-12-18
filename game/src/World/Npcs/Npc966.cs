@@ -77,6 +77,9 @@ public partial class Npc966 : NpcBasic
         if (Player.Stamina < 10) State3 += 1;
         else if (State3 < 900) State3 = Mathf.Max(State3 - 0.2f, 0);
         if (State != 10) LastDist = 0; // LastSeen
+        // someone nearer than the player (user design 2026-12-10): hunted the same way
+        var prey = _prey.Pick(me, dist, 8);
+        if (prey != null) { pl = prey.B + new Vector3(0, 0.3f, 0); dist = me.DistanceTo(pl); if (State is 5 or 6) State = 8; }
 
         switch ((int)State)
         {
@@ -100,7 +103,7 @@ public partial class Npc966 : NpcBasic
                 if (Frame > 256) State = 0;
                 if (Frame > 228 && prev <= 228) Echo("Echo");
                 Yaw = CurveAngle(YawTo(me, pl), Yaw, 20);
-                if (State3 < 900)
+                if (State3 < 900 && prey == null)
                 {
                     Drinks.BlurTimer = (Mathf.Sin(Mathf.DegToRad(Time.GetTicksMsec() / 50f)) + 1) * 200 / Mathf.Max(dist, 0.01f);
                     if (Player.WearingNightVision > 0) ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A966);
@@ -158,13 +161,16 @@ public partial class Npc966 : NpcBasic
                 if (dist < 1 && ((Frame > 470 && prev <= 470) || (Frame > 500 && prev <= 500) || (Frame > 527 && prev <= 527)))
                 {
                     Sfx.Play3D(this, $"SFX\\General\\Slash{Rand(1, 2)}.ogg", 10);
-                    Player.Injuries += Rnd(0.5f, 1.0f);
+                    if (prey != null) { prey.Hurt(Rnd(12, 22)); if (prey.IsDead) NpcHuman.WitnessKill(prey, this); }
+                    else Player.HurtBy(DeathKind.Slash, GlobalPosition).Injuries += Rnd(0.5f, 1.0f);
                 }
                 Angle = YawTo(me, pl);
                 Yaw = CurveAngle(Angle, Yaw, 30);
                 break;
         }
     }
+
+    readonly ScpPrey _prey = new("966");
 
     void Hunt(Vector3 me, Vector3 pl, float dist)
     {

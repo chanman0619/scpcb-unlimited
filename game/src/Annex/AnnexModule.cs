@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Linq;
 using System;
 using Godot;
 using ScpcbD.Core;
@@ -18,8 +20,14 @@ public abstract class AnnexModule
     public abstract string Title { get; }
     /// <summary>"LCZ", "HCZ" or "EZ": decides the corridor dressing and, later, where it spawns in the map.</summary>
     public virtual string Zone => "LCZ";
+    /// <summary>The SCP's object class (Safe, Euclid, Keter): an annex cluster's three rooms share one. Keep it
+    /// the same as the module's document and tools/annex_assets/labels.py (the door plaque).</summary>
+    public virtual string ObjectClass => "Euclid";
     public virtual float Width => 16f;
     public virtual float Depth => 18f;
+    /// <summary>A set built far below the module (a dream, a void, a studio), in module-local metres: the map
+    /// generator keeps two of these, or one and a deep CB room, from overlapping. Measured with --annex-realms.</summary>
+    public virtual Aabb? Realm => null;
     /// <summary>Keycard level for the entrance door (0 = none), or a keypad code.</summary>
     public virtual int EntranceKey => 0;
     public virtual string EntranceCode => "";
@@ -28,6 +36,9 @@ public abstract class AnnexModule
     public Node3D Root = null!;
     public AnnexKit Kit = null!;
     public DoorNode? Entrance;
+    /// <summary>Things on walls (signs, panels, plates) for <see cref="AnnexSeat"/> to seat flush when the annex is built.</summary>
+    public readonly System.Collections.Generic.List<(Node3D node, string what)> WallMounts = new();
+    public T WallMount<T>(T n, string what) where T : Node3D { WallMounts.Add((n, what)); return n; }
 
     protected PlayerController Player => A.Player;
     protected Inventory Inv => A.Inventory;
@@ -39,26 +50,115 @@ public abstract class AnnexModule
 
     /// <summary>Builds the geometry, props, items and NPCs (the front wall and entrance door are already there).</summary>
     public abstract void Build();
+
+    /// <summary>Biohazard SCPs (their label's hazard sign, tools/annex_assets/labels.py). 016 and 020, the Keter ones,
+    /// always keep an SCP-500 pill of their own.</summary>
+    static readonly System.Collections.Generic.HashSet<string> Biohazard = new() { "003", "006", "009", "015", "021", "027", "038", "040", "046", "047", "059", "065", "074", "081", "088" };
+    /// <summary>A biohazard lab has a 1 in 10 chance of an SCP-500 pill left in it (user 2026-12-17), on the floor just
+    /// inside the entrance, to the right. --biopill: always.</summary>
+    public void MaybeBioPill()
+    {
+        if (!Biohazard.Contains(Number) || Annex.PhotoMode) return;
+        if (Rng.NextDouble() >= 0.1 && System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--biopill") < 0) return;
+        Item("SCP-500-01", "scp500", new Vector3(Width / 2 - 0.6f, 0.05f, 1.2f));
+        if (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--annexlog") >= 0) GD.Print($"[annex] SCP-{Number}: an SCP-500 pill left in the lab");
+    }
     /// <summary>Runs every physics tick; ft is CB's FPSfactor (70 ticks per second).</summary>
     public virtual void Tick(float ft) { }
+    /// <summary>Input nothing else took (no dialog open); true if the module used it.</summary>
+    public virtual bool OnInput(InputEvent e) => false;
     /// <summary>A double-clicked item: return true when this module handled it.</summary>
     public virtual bool UseItem(ItemNode item) => false;
     /// <summary>A left click with an item in hand (not on a clickable spot): return true when handled.</summary>
     public virtual bool HeldClick(ItemNode held) => false;
     /// <summary>Where the label photo is taken from and what it looks at (local), for --annex-photo=NNN.</summary>
+    /// <summary>Label-photo camera field of view (degrees), to zoom in on a small object; null keeps the normal one.</summary>
+    public virtual float? PhotoFov => null;
     public virtual (Vector3 eye, Vector3 at) Photo => (new Vector3(0, 0, 3), new Vector3(0, 1.4f, Depth - 2));
     /// <summary>Scripted test hook (--annex-test=NNN:arg), run once a second into the game.</summary>
     public virtual void Test(string arg) { }
+
+    /// <summary>The fields (by name, instance or static, any access) holding what this SCP has done to the player:
+    /// a save keeps them and a load puts them back (user 2026-12-16: a debuff is there after a load only if it was
+    /// there when the game was saved). Numbers, bools and enums.</summary>
+    public virtual string[] Afflictions => System.Array.Empty<string>();
+
+    /// <summary>After a load restored Afflictions: rebuild whatever goes with them (overlays, sounds, flags).</summary>
+    public virtual void AfflictionsRestored() { }
+    /// <summary>Starts this SCP's breach now, if it has one and it hasn't happened (SCP-090's disasters). False = nothing to break out.</summary>
+    public virtual bool ForceBreach() => false;
+    /// <summary>ForceBreach would start something now.</summary>
+    public virtual bool CanBreach => false;
+
     /// <summary>Extra state for the debug HUD line.</summary>
     public virtual string Describe() => "";
 
     // ---------------------------------------------------------------- frame helpers
 
     public Vector3 W(Vector3 local) => Root.ToGlobal(local);
+
+    /// <summary>For a creature walking inside this module: the next point on the way from 'at' to 'goal' (world),
+    /// going round the module's inner walls through their doorways. 'walls' are (z of the wall, x of its doorway); the
+    /// front wall (z 0, door at x 0) is always included. Returns 'goal' when no wall lies between them.</summary>
+    public Vector3 Via(Vector3 at, Vector3 goal, params (float z, float x)[] walls)
+    {
+        var a = L(at); var g = L(goal);
+        if (Mathf.Abs(a.X) > Width / 2 + 2 || a.Z < -2.5f || a.Z > Depth + 0.5f) return goal;   // not in or at the module
+        (float z, float x)? best = null; float bd = float.MaxValue;
+        foreach (var w in walls.Append((z: WallT / 2, x: 0f)))
+        {
+            if ((a.Z - w.z) * (g.Z - w.z) >= 0) continue;   // same side
+            float d = Mathf.Abs(a.Z - w.z);
+            if (d < bd) { bd = d; best = w; }
+        }
+        if (best is not { } b) return goal;
+        float side = Mathf.Sign(a.Z - b.z);
+        return W(Mathf.Abs(a.X - b.x) > 0.35f ? new Vector3(b.x, 0, b.z + side * 1.1f) : new Vector3(b.x, 0, b.z - side * 1.3f));
+    }
     public Vector3 L(Vector3 world) => Root.ToLocal(world);
     public Vector3 PlayerLocal => L(Player.GlobalPosition);
     public Vector3 CamLocal => L(Player.Camera.GlobalPosition);
     public bool PlayerInside => InsideLocal(PlayerLocal);
+    /// <summary>The spike log's key for this module's tick.</summary>
+    public string ProfKey => _profKey ??= "annex " + Number;
+    string? _profKey;
+
+    /// <summary>The module's own doors past its entrance (local position, yaw mod 180): what NPCs route through.</summary>
+    public readonly List<(Vector3 at, float yaw)> InnerDoors = new();
+
+    /// <summary>World points an NPC at <paramref name="local"/> walks through to leave the module: each inner door
+    /// between it and the entrance (in front of it, then past it), then the entrance and a step out into the corridor.
+    /// Modules with an unusual layout override it. The default reads the doors: one with its passage along z
+    /// (yaw 0) is passed when it stands nearer the entrance than the NPC; one with its passage along x (yaw 90)
+    /// when the NPC is on the side away from the entrance line (x = 0) and level with it.</summary>
+    public virtual List<Vector3> ExitPath(Vector3 local)
+    {
+        var path = new List<Vector3>();
+        var cur = local; var used = new HashSet<int>();
+        for (int step = 0; step < 6; step++)
+        {
+            int best = -1; float bestScore = float.MaxValue;
+            for (int i = 0; i < InnerDoors.Count; i++)
+            {
+                if (used.Contains(i)) continue;
+                var (d, yaw) = InnerDoors[i];
+                bool alongZ = yaw < 45 || yaw > 135;
+                if (alongZ) { if (d.Z < cur.Z - 0.25f && d.Z - 0.1f > 0) { float sc = cur.Z - d.Z; if (sc < bestScore) { bestScore = sc; best = i; } } }
+                else if (Mathf.Abs(cur.X - d.X) > 0.25f && Mathf.Sign(cur.X - d.X) != Mathf.Sign(0 - d.X) && Mathf.Abs(cur.Z - d.Z) < 6)
+                { float sc = Mathf.Abs(cur.X - d.X); if (sc < bestScore) { bestScore = sc; best = i; } }
+            }
+            if (best < 0) break;
+            used.Add(best);
+            var (door, y) = InnerDoors[best];
+            bool z = y < 45 || y > 135;
+            Vector3 n = z ? new Vector3(0, 0, Mathf.Sign(cur.Z - door.Z)) : new Vector3(Mathf.Sign(cur.X - door.X), 0, 0);
+            path.Add(W(door + n * 0.9f)); path.Add(W(door - n * 0.9f));
+            cur = door - n * 0.9f;
+        }
+        path.Add(W(new Vector3(0, 0, 0.9f))); path.Add(W(new Vector3(0, 0, -1.1f)));
+        return path;
+    }
+
     public bool InsideLocal(Vector3 p, float margin = 0) =>
         p.X > -Width / 2 - margin && p.X < Width / 2 + margin && p.Z > 0.1f - margin && p.Z < Depth + margin && p.Y > -3 && p.Y < 12;
     public float DistTo(Vector3 local) => PlayerLocal.DistanceTo(local);
@@ -72,7 +172,7 @@ public abstract class AnnexModule
         var w = W(local);
         var cam = Player.Camera;
         if (!cam.IsPositionInFrustum(w) || cam.GlobalPosition.DistanceTo(w) > maxDist) return false;
-        var q = PhysicsRayQueryParameters3D.Create(cam.GlobalPosition, w, 1);
+        var q = ScpcbD.Core.Ray.Q(cam.GlobalPosition, w, 1);
         var hit = cam.GetWorld3D().DirectSpaceState.IntersectRay(q);
         return hit.Count == 0 || ((Vector3)hit["position"]).DistanceTo(w) < 0.4f;
     }
@@ -92,8 +192,13 @@ public abstract class AnnexModule
     /// z 0..Depth). The z = 0 wall is the corridor's; only the part above the corridor's height is
     /// built here. Openings on sides 1-3 work as in <see cref="AnnexKit.Room"/>.
     /// </summary>
+    /// <summary>In the map: the wall material of the zone outside the front door (the front wall's
+    /// outer face and the doorway's depth wear it, so the door matches the corridor it opens onto).</summary>
+    public Material? OutsideMat;
+
     protected void Shell(Material floor, Material wall, Material ceil, float h, AnnexKit.Openings? open = null, bool ceiling = true)
     {
+        using var __lp = ScpcbD.Core.LoadProf.T("Mod.Shell");
         float hw = Width / 2;
         WallMat = wall;
         Kit.Room(-hw, 0, hw, Depth, 0, h, floor, wall, ceil, open, ceiling, skipSides: 1);
@@ -101,7 +206,7 @@ public abstract class AnnexModule
         // The front wall belongs to the corridor (its white tile); give it this module's own face on
         // the inside, with the entrance doorway, so the room's walls match all the way round.
         Kit.Wall(new Vector3(-hw, 0, WallT), new Vector3(hw, 0, WallT), Mathf.Min(h, Annex.CorrH), wall,
-            new[] { new AnnexKit.Hole(hw - Annex.DoorHoleW / 2, Annex.DoorHoleW, 0, Annex.DoorHoleH) }, WallT);
+            new[] { new AnnexKit.Hole(hw - Annex.DoorHoleW / 2, Annex.DoorHoleW, 0, Annex.DoorHoleH) }, WallT, revealMat: OutsideMat);
         Dress(h);
     }
 
@@ -114,8 +219,9 @@ public abstract class AnnexModule
         float hw = Width / 2;
         var skirt = AnnexMesh.Solid(new Color(0.16f, 0.16f, 0.17f), 0.5f, 0.4f);
         void Strip(Vector3 c, Vector3 s) => Kit.Box(c, s, skirt, 2f, false);
-        Strip(new Vector3(-hw + 0.02f, 0.06f, Depth / 2), new Vector3(0.04f, 0.12f, Depth));
-        Strip(new Vector3(hw - 0.02f, 0.06f, Depth / 2), new Vector3(0.04f, 0.12f, Depth));
+        // the side strips start at the front wall's inner face (an end flush with the corridor wall z-fought)
+        Strip(new Vector3(-hw + 0.02f, 0.06f, (Depth + WallT) / 2), new Vector3(0.04f, 0.12f, Depth - WallT));
+        Strip(new Vector3(hw - 0.02f, 0.06f, (Depth + WallT) / 2), new Vector3(0.04f, 0.12f, Depth - WallT));
         Strip(new Vector3(0, 0.06f, Depth - 0.02f), new Vector3(Width - 0.08f, 0.12f, 0.04f));
         Strip(new Vector3((-hw - 0.8f) / 2, 0.06f, WallT + 0.02f), new Vector3(hw - 0.8f - 0.08f, 0.12f, 0.04f));
         Strip(new Vector3((hw + 0.8f) / 2, 0.06f, WallT + 0.02f), new Vector3(hw - 0.8f - 0.08f, 0.12f, 0.04f));
@@ -139,6 +245,7 @@ public abstract class AnnexModule
     /// </summary>
     protected void Partition(Vector3 from, Vector3 to, float h, Material mat, params AnnexKit.Hole[] holes)
     {
+        using var __lp = ScpcbD.Core.LoadProf.T("Mod.Partition");
         var dir = (to - from); dir.Y = 0; dir = dir.Normalized();
         var outN = Vector3.Up.Cross(dir);
         bool AtShell(Vector3 p) => Mathf.Abs(p.X) > Width / 2 - 0.05f || p.Z < 0.3f || p.Z > Depth - 0.05f;
@@ -165,8 +272,9 @@ public abstract class AnnexModule
     /// but no longer build anything.
     /// </summary>
     public DoorNode Door(Vector3 local, float yawDeg = 0, int keycard = 0, string code = "", int big = 0, bool open = false, bool locked = false,
-        float pocket = 2.3f, Material? front = null, Material? back = null, float pocketL = -1, float pocketR = -1)
+        float pocket = 2.3f, Material? front = null, Material? back = null, float pocketL = -1, float pocketR = -1, int mirrorButton = -1, int noButton = -1)
     {
+        using var __lp = ScpcbD.Core.LoadProf.T("Mod.Door");
         // No added wall sections: every wall holding a door is a real WallT-thick wall (Partition,
         // the module front) with the door centred in it, so the leaves slide inside the wall and
         // CB's frame stands 1 cm proud of each face, as in CB's rooms.
@@ -186,14 +294,105 @@ public abstract class AnnexModule
             d.ButtonPos[0] = at + MapGenerator.RotY(new System.Numerics.Vector3(0.6f, 0.7f, -0.1f), angle);
             d.ButtonPos[1] = at + MapGenerator.RotY(new System.Numerics.Vector3(-0.6f, 0.7f, 0.1f), angle);
             d.ButtonYaw[0] = angle; d.ButtonYaw[1] = 180 + angle;
+            // a reader that would land on something (a window beside the door): the other side of the frame
+            if (mirrorButton == 0) d.ButtonPos[0] = at + MapGenerator.RotY(new System.Numerics.Vector3(-0.6f, 0.7f, -0.1f), angle);
+            if (mirrorButton == 1) d.ButtonPos[1] = at + MapGenerator.RotY(new System.Numerics.Vector3(0.6f, 0.7f, 0.1f), angle);
         }
+        if (noButton is 0 or 1) d.HasButton[noButton] = false;   // a side with nothing to mount it on
         var dn = Facility.AddRuntimeDoor(d);
         dn.Locked = locked;
+        if (local.Z > 0.3f) InnerDoors.Add((local with { Y = 0 }, Mathf.PosMod(yawDeg, 180)));
         return dn;
     }
 
+    /// <summary>
+    /// A ceiling security camera (local position, yaw/pitch/sweep in degrees as SecurityCam takes
+    /// them) whose live feed shows on a CB monitor standing at monitorAt, turned monitorYaw. The
+    /// feed renders only while the player is in the module.
+    /// </summary>
+    public SecurityCam CamFeed(Vector3 camAt, float yaw, float pitch, float turn, Vector3 monitorAt, float monitorYaw, int interval = 6, float proud = 0.012f)
+    {
+        using var __lp = ScpcbD.Core.LoadProf.T("Mod.CamFeed");
+        var cam = SecurityCam.Create(Vector3.Zero, yaw, pitch, turn);
+        Root.AddChild(cam);
+        cam.Position = camAt;
+        cam.Player = Player;
+        cam.Close = () => PlayerInside;
+        cam.RenderInterval = interval;
+        var feed = new Node3D { Position = monitorAt, RotationDegrees = new Vector3(0, monitorYaw, 0) };
+        Root.AddChild(feed);
+        const float RS = ScpcbD.Formats.RMesh.RoomScale;
+        float scale = RS * 4.5f * 0.4f * 0.7f;
+        var probe = ModelBuilder.Instantiate(ScpcbD.Core.GamePaths.Resolve(@"GFX\map\monitor.b3d"));
+        var box = probe != null ? MeshBox(probe) : new Aabb(-Vector3.One / 2, Vector3.One);
+        var mb = box.Size;
+        probe?.Free();
+        // the model is scaled by scale * K (model units -> metres): stand its lowest point 1 mm on the
+        // desk (screenPos is in Blitz units, so /K). It used to rise half its height in the wrong units
+        // and sat a quarter of the way into the desk.
+        cam.AddScreen(feed, new Vector3(0, -box.Position.Y * scale + 0.0005f, 0), 0, new Vector2(mb.X, mb.Y) * scale * 0.95f * K, scale);
+        // CB's monitor.b3d is single-sided (open at the back): draw both faces so it isn't see-through
+        foreach (var mi in feed.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>().Where(m => m.Mesh is not QuadMesh))
+            for (int si = 0; si < mi.Mesh.GetSurfaceCount(); si++)
+                if (mi.GetActiveMaterial(si) is BaseMaterial3D bm)
+                {
+                    var c = (BaseMaterial3D)bm.Duplicate();
+                    c.CullMode = BaseMaterial3D.CullModeEnum.Disabled;
+                    mi.SetSurfaceOverrideMaterial(si, c);
+                }
+        // the feed (and its overlay) 1.2 cm proud of the monitor's face, not on it
+        foreach (var q in feed.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>().Where(m => m.Mesh is QuadMesh))
+            q.Position += new Vector3(0, 0, proud);
+        return cam;
+    }
+
+    public static Aabb MeshBox(Node3D n)
+    {
+        Aabb box = default; bool any = false;
+        void Visit(Node3D node, Transform3D t)
+        {
+            if (node is MeshInstance3D mi && mi.Mesh != null) { var b = t * mi.Mesh.GetAabb(); box = any ? box.Merge(b) : b; any = true; }
+            foreach (var c in node.GetChildren()) if (c is Node3D c3) Visit(c3, t * c3.Transform);
+        }
+        Visit(n, Transform3D.Identity);
+        return any ? box : new Aabb(-Vector3.One / 2, Vector3.One);
+    }
+
+    public static Vector3 MeshBounds(Node3D n)
+    {
+        Aabb box = default; bool any = false;
+        void Visit(Node3D node, Transform3D t)
+        {
+            if (node is MeshInstance3D mi && mi.Mesh != null) { var b = t * mi.Mesh.GetAabb(); box = any ? box.Merge(b) : b; any = true; }
+            foreach (var c in node.GetChildren()) if (c is Node3D c3) Visit(c3, t * c3.Transform);
+        }
+        Visit(n, Transform3D.Identity);
+        return any ? box.Size : Vector3.One;
+    }
+
+    /// <summary>True while Build runs: keycards placed then are the room's loot (see <see cref="KeyLoot"/>).</summary>
+    public bool Building;
+
+    /// <summary>
+    /// Keycard loot in an SCP room comes from a pool set by the room's entrance level (user 2026-12-14: "inside scp rooms
+    /// only keycard loot pools that depend on the level of access it takes to access the room (Ex. Level 2 Chamber, 75%
+    /// chance of a level 2/25% chance of a level 3/5% chance of a level 4)"): weights 75 / 25 / 5 for the room's level,
+    /// one above and two above (capped at Level 5). A room with no keycard on its door counts as Level 1.
+    /// </summary>
+    public static (string name, string temp) KeyLoot(int roomLevel, Random rng)
+    {
+        int b = Math.Clamp(roomLevel, 1, 5);
+        int r = rng.Next(105);
+        int lvl = Math.Min(5, r < 75 ? b : r < 100 ? b + 1 : b + 2);
+        return ($"Level {lvl} Key Card", "key" + lvl);
+    }
+
+    static bool IsLevelCard(string temp) => temp.Length == 4 && temp.StartsWith("key") && temp[3] is >= '0' and <= '5';
+
     public ItemNode Item(string name, string tempName, Vector3 local)
     {
+        using var __lp = ScpcbD.Core.LoadProf.T("Mod.Item");
+        if (Building && IsLevelCard(tempName)) (name, tempName) = KeyLoot(EntranceKey, Rng);
         var b = ToBlitz(W(local));
         return Facility.SpawnItem(name, tempName, b.X, b.Y, b.Z);
     }
@@ -206,32 +405,146 @@ public abstract class AnnexModule
         return A.AddClickable(this, n, range, act, enabled);
     }
 
+    /// <summary>A clickable box (half-extents <paramref name="half"/>, centred on a local position, turned by yaw): looking
+    /// anywhere on it within range shows the hand.</summary>
+    public Annex.Clickable ClickBox(Vector3 local, Vector3 half, float range, Action act, Func<bool>? enabled = null, float yawDeg = 0)
+    {
+        var n = new Node3D { Position = local, RotationDegrees = new Vector3(0, yawDeg, 0) };
+        Root.AddChild(n);
+        var c = A.AddClickable(this, n, range, act, enabled);
+        c.Half = half;
+        return c;
+    }
+
     public Annex.Clickable Click(Node3D node, float range, Action act, Func<bool>? enabled = null) => A.AddClickable(this, node, range, act, enabled);
 
     /// <summary>A readable document item lying at a local position (registered with its text).</summary>
     public ItemNode Doc(string name, string text, Vector3 local)
     {
+        using var __lp = ScpcbD.Core.LoadProf.T("Mod.Doc");
         AnnexItems.Doc(name, text);
+        // documents never lie on the floor (user rule 2026-12-12): one placed low gets a wall shelf (side or front
+        // wall, clear of the entrance) or else a small side table, and sits on that
+        if (local.Y < 0.3f) local = DocStand(local);
         return Item(name, "adoc", local);
+    }
+
+    static StandardMaterial3D? _leafCard;
+    /// <summary>The foliage card material (leaf038.png, crossed alpha quads).</summary>
+    protected static StandardMaterial3D LeafCard => _leafCard ??= new StandardMaterial3D
+    {
+        AlbedoTexture = ScpcbD.World.TextureCache.Load(AnnexMesh.AssetPath("leaf038.png")), Transparency = BaseMaterial3D.TransparencyEnum.AlphaScissor,
+        AlphaScissorThreshold = 0.5f, CullMode = BaseMaterial3D.CullModeEnum.Disabled, Roughness = 0.75f,
+        TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
+    };
+
+    /// <summary>A clump of leaves: three crossed foliage cards.</summary>
+    protected void LeafClump(Vector3 at, float size, System.Random rng)
+    {
+        for (int k = 0; k < 3; k++)
+            AnnexMesh.Inst(new QuadMesh { Size = new Vector2(size, size) }, LeafCard, Root, at,
+                new Vector3((float)rng.NextDouble() * 40 - 20, k * 60 + (float)rng.NextDouble() * 20, (float)rng.NextDouble() * 30 - 15));
+    }
+
+    /// <summary>A tree: a leaning trunk with flared roots (CB forest bark), limbs forking into branches, leaf clumps
+    /// at the tips; capped below 'ceiling'. Solid trunk. Returns the branch tips (for vines, fruit, ropes).</summary>
+    protected List<Vector3> Tree(Vector3 basePt, float trunkH, int seed, float ceiling, float limb = 0.9f, float r0 = 0.24f, int limbs = 4)
+    {
+        var bark = AnnexKit.Mat("tree1.jpg");
+        var rng = new System.Random(seed);
+        float R() => (float)rng.NextDouble();
+        var tips = new List<Vector3>();
+        var pts = new[] { basePt, basePt + new Vector3(R() * 0.12f - 0.06f, trunkH * 0.36f, R() * 0.12f - 0.06f), basePt + new Vector3(R() * 0.14f - 0.07f, trunkH * 0.72f, R() * 0.14f - 0.07f), basePt + new Vector3(R() * 0.1f - 0.05f, trunkH, R() * 0.1f - 0.05f) };
+        AnnexMesh.Tube(Root, pts, t => r0 * (1 - t * 0.42f) + (t < 0.12f ? (0.12f - t) * r0 * 5 : 0), bark, 24, 14);
+        Kit.Collider(basePt + Vector3.Up * trunkH / 2, new Vector3(r0 * 2, trunkH, r0 * 2));
+        for (int i = 0; i < 6; i++)
+        {
+            float a = i * Mathf.Tau / 6 + R() * 0.5f;
+            var d = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+            AnnexMesh.Tube(Root, new[] { basePt + Vector3.Up * 0.3f + d * r0 * 0.5f, basePt + d * r0 * 1.7f + Vector3.Up * 0.04f, basePt + d * (r0 * 3.4f + R() * 0.4f) - Vector3.Up * 0.05f }, t => r0 * 0.46f * (1 - t * 0.85f), bark, 10, 8);
+        }
+        void Branch(Vector3 from, Vector3 dir, float len, float r, int depth)
+        {
+            var mid = from + dir * len * 0.5f + new Vector3(R() - 0.5f, R() * 0.3f, R() - 0.5f) * len * 0.25f;
+            var to = from + dir * len + new Vector3(R() - 0.5f, 0, R() - 0.5f) * len * 0.15f;
+            if (to.Y > ceiling - 0.3f) to.Y = ceiling - 0.3f;
+            AnnexMesh.Tube(Root, new[] { from, mid, to }, t => r * (1 - t * 0.45f), bark, 8, depth > 1 ? 10 : 6);
+            if (depth == 0) { LeafClump(to, 0.9f + R() * 0.4f, rng); tips.Add(to); return; }
+            int kids = depth == 2 ? 3 : 2 + rng.Next(2);
+            for (int k = 0; k < kids; k++) Branch(to, (dir + new Vector3(R() - 0.5f, R() * 0.6f - 0.1f, R() - 0.5f) * 1.1f).Normalized(), len * 0.68f, r * 0.6f, depth - 1);
+            if (depth == 1) LeafClump(to + Vector3.Up * 0.1f, 1.1f, rng);
+        }
+        var top = pts[^1];
+        for (int b = 0; b < limbs; b++)
+        {
+            float a = b * Mathf.Tau / limbs + 0.4f + R() * 0.4f;
+            Branch(top - Vector3.Up * (b * 0.18f), new Vector3(Mathf.Cos(a), 0.75f + R() * 0.3f, Mathf.Sin(a)).Normalized(), limb, r0 * 0.42f, 2);
+        }
+        LeafClump(top + Vector3.Up * 0.5f, 1.4f, rng);
+        return tips;
+    }
+
+    readonly List<(Vector3 at, float top)> _docStands = new();
+
+    Vector3 DocStand(Vector3 l)
+    {
+        float hw = Width / 2;
+        foreach (var (at, top) in _docStands)
+            if (new Vector2(at.X - l.X, at.Z - l.Z).Length() < 0.5f) return new Vector3(at.X + (l.X - at.X) * 0.3f, top + 0.012f, at.Z + (l.Z - at.Z) * 0.3f);
+        var wood = AnnexMesh.Solid(new Color(0.42f, 0.3f, 0.18f), 0.8f);
+        var steel = AnnexMesh.Solid(new Color(0.45f, 0.46f, 0.48f), 0.5f, 0.6f);
+        float side = hw - Mathf.Abs(l.X);
+        if (side < 0.9f)
+        {
+            // a shelf on the side wall at waist-chest height, on two brackets
+            float sx = Mathf.Sign(l.X);
+            var c = new Vector3(sx * (hw - 0.16f), 1.0f, Mathf.Clamp(l.Z, WallT + 0.5f, Depth - 0.5f));
+            Kit.Box(c, new Vector3(0.3f, 0.03f, 0.6f), wood, 1f, true);
+            foreach (float dz in new[] { -0.22f, 0.22f }) Kit.Box(c + new Vector3(sx * 0.07f, -0.08f, dz), new Vector3(0.16f, 0.13f, 0.02f), steel, 1f, false);
+            _docStands.Add((c, c.Y + 0.015f));
+            return new Vector3(c.X, c.Y + 0.027f, c.Z);
+        }
+        if (l.Z < WallT + 0.9f && Mathf.Abs(l.X) > Annex.DoorHoleW / 2 + 0.5f)
+        {
+            // a shelf on the front wall, beside (not over) the entrance
+            var c = new Vector3(l.X, 1.0f, WallT + 0.16f);
+            Kit.Box(c, new Vector3(0.6f, 0.03f, 0.3f), wood, 1f, true);
+            foreach (float dx in new[] { -0.22f, 0.22f }) Kit.Box(c + new Vector3(dx, -0.08f, -0.07f), new Vector3(0.02f, 0.13f, 0.16f), steel, 1f, false);
+            _docStands.Add((c, c.Y + 0.015f));
+            return new Vector3(c.X, c.Y + 0.027f, c.Z);
+        }
+        // otherwise a small side table where it was going to lie
+        var t = new Vector3(l.X, 0.72f, l.Z);
+        Kit.Box(t, new Vector3(0.55f, 0.03f, 0.42f), wood, 1f, true);
+        foreach (var (dx, dz) in new[] { (-0.24f, -0.17f), (-0.24f, 0.17f), (0.24f, -0.17f), (0.24f, 0.17f) })
+            Kit.Cylinder(new Vector3(l.X + dx, 0.352f, l.Z + dz), 0.015f, 0.704f, steel, false);
+        Kit.Collider(new Vector3(l.X, 0.36f, l.Z), new Vector3(0.55f, 0.72f, 0.42f));
+        _docStands.Add((t, t.Y + 0.015f));
+        return new Vector3(t.X, t.Y + 0.027f, t.Z);
     }
 
     /// <summary>An annex model (AnnexModels) at a local position and yaw, optionally solid.</summary>
     protected Node3D Model(string name, Vector3 at, float yawDeg = 0, bool collide = false, float scale = 1f)
     {
+        using var __lp = ScpcbD.Core.LoadProf.T("Mod.Model");
         var m = AnnexModels.Make(name)!;
         m.Position = at; m.RotationDegrees = new Vector3(0, yawDeg, 0); m.Scale = Vector3.One * scale;
         Root.AddChild(m);
         if (collide) AnnexMesh.Collide(m);
+        // any bed can be rested on (SCP-072's card, user 2026-12-14: a Rest action on beds facility-wide)
+        if (name == "bed" && !Annex.PhotoMode) AnnexRest.Register(this, m, at + new Vector3(0, 0.62f, 0.45f).Rotated(Vector3.Up, Mathf.DegToRad(yawDeg)), yawDeg);   // head on the pillow (+z)
         return m;
     }
 
     /// <summary>A human NPC standing at a local position, facing a local yaw (0 = toward local -z).</summary>
     public ScpcbD.World.Npcs.NpcHuman Human(ScpcbD.World.Npcs.NpcHuman.Kind kind, Vector3 local, float yawDeg = 0, string? name = null)
     {
+        using var __lp = ScpcbD.Core.LoadProf.T("Mod.Human");
         var n = new ScpcbD.World.Npcs.NpcHuman { Type = kind, Name = name ?? kind.ToString(), Player = Player, Facility = Facility, ProcessMode = Node.ProcessModeEnum.Pausable };
         A.AddChild(n);
         n.PlaceAt(ToBlitz(W(local + Vector3.Up * 0.7f)));
         n.Yaw = RootYawDeg + yawDeg;
+        if (name != null) n.DisplayName = name;
         A.Humans.Add(n);
         return n;
     }
@@ -239,6 +552,7 @@ public abstract class AnnexModule
     /// <summary>A dead human lying at a local position.</summary>
     public ScpcbD.World.Npcs.NpcHuman Corpse(ScpcbD.World.Npcs.NpcHuman.Kind kind, Vector3 local, float yawDeg = 0, string? name = null)
     {
+        using var __lp = ScpcbD.Core.LoadProf.T("Mod.Corpse");
         var n = Human(kind, local, yawDeg, name);
         n.SetFrame(19); n.State = 8; n.CurrSpeed = 0; n.IsDead = true;
         return n;
@@ -248,6 +562,19 @@ public abstract class AnnexModule
     public static float YawToward(Vector3 fromWorld, Vector3 toWorld) { var d = toWorld - fromWorld; return Mathf.RadToDeg(Mathf.Atan2(-d.X, -d.Z)); }
 
     public static void Say(string text, float seconds = 6f) => Messages.Show(text, 70 * seconds);
+
+    /// <summary>A message something in the world gives off (an NPC's shout, an SCP doing something): shown only
+    /// when the player is within <paramref name="range"/> metres of it (user 2026-12-11).</summary>
+    public void SayNear(Vector3 worldPos, string text, float seconds = 6f, float range = MsgRange)
+    {
+        if (Player.GlobalPosition.DistanceTo(worldPos) <= Mathf.Min(range, MsgRange)) Say(text, seconds);   // never past MsgRange (user 2026-12-14: only very close)
+    }
+    public void SayNear(Node3D from, string text, float seconds = 6f, float range = MsgRange)
+    {
+        if (GodotObject.IsInstanceValid(from)) SayNear(from.GlobalPosition, text, seconds, range);
+    }
+    /// <summary>How near the player has to be for a broadcast message to show (metres).</summary>
+    public const float MsgRange = 5f;
 
     public Sfx3D Sound(string cbPath, Vector3 local, float range = 10f, float volume = 1f)
     {

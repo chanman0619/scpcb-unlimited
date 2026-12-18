@@ -52,7 +52,8 @@ public partial class EventSystem
         {
             if ((Rand(30) == 1 && PlayerRoom?.Template.Name != "dimension1499") || _forceMtf)
             {
-                var entrance = Facility.FindRoom("gateaentrance");
+                // the Gate A-type entrance nearest the player (the multi-zone map has one per gate but B)
+                var entrance = System.Linq.Enumerable.FirstOrDefault(System.Linq.Enumerable.OrderBy(System.Linq.Enumerable.Where(Facility.Layout.Rooms, r => r.Template.Name == "gateaentrance"), r => new Vector2(r.X - PB.X, r.Z - PB.Z).LengthSquared()));
                 if (entrance != null && (Mathf.Abs(entrance.Z - PB.Z) < 30.0f || _forceMtf))
                 {
                     if (PlayerInReachableRoom()) Announcements.Play("SFX\\Character\\MTF\\Announc.ogg");

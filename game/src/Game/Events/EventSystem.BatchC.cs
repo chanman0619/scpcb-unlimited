@@ -17,7 +17,7 @@ public partial class EventSystem
     {
         switch (itt.TempName)
         {
-            case "key1": case "key2": case "key3":
+            case "key0": case "key1": case "key2": case "key3":
             case "misc": case "420": case "cigarette":
             case "vest": case "finevest": case "gasmask":
             case "radio": case "18vradio":
@@ -225,7 +225,7 @@ public partial class EventSystem
                             ? (i == 0 ? new(-288, 416, 320) : new(192, 416, 320))
                             : (i == 0 ? new(312, 416, -128) : new(312, 416, 224));
                         var w = MapGenerator.RotY(lp * RS, r.Angle);
-                        Smoke.Emit(this, new Vector3(r.X + w.X, r.Y + w.Y, r.Z + w.Z), new Vector3(0, -1, 0), 0.025f, 0, 10, 2.5f);
+                        Smoke.Emit(this, new Vector3(r.X + w.X, r.Y + w.Y, r.Z + w.Z), new Vector3(0, -1, 0), 0.025f, 0, 10, 2.5f, Smoke.SmokeWhite); // CB: particle image 6
                     }
                     e.Str = "gas";
                 }
@@ -236,11 +236,11 @@ public partial class EventSystem
         {
             e.State = 0; e.State2 = 0; e.State3 = 1; e.Str = "";
             _airlockSnd = null;
-            if (!d0.Open)
-            {
-                d0.Locked = false; d1.Locked = false;
-                d0.Use(null, false); d1.Use(null, false);
-            }
+            // the cycle's over: both doors open (set, not toggled: a toggle turned a door someone had
+            // forced open back shut and left the airlock out of step for good)
+            d0.Locked = false; d1.Locked = false;
+            if (!d0.Open) d0.Use(null, false);
+            if (!d1.Open) d1.Use(null, false);
         }
         return false;
     }
@@ -255,7 +255,9 @@ public partial class EventSystem
         var door = ModelBuilder.Instantiate(GamePaths.Resolve(@"GFX\map\door01.x"));
         if (door == null) return;
         var size = ModelSize(door);
-        var holder = new StaticBody3D { CollisionLayer = 1, CollisionMask = 0 };
+        // solid to the player only: the gap beside it is 0.75 m, too narrow for an NPC's collision
+        // sphere though their bodies fit (user report 2026-12-10: NPCs stuck in room2gw)
+        var holder = new StaticBody3D { CollisionLayer = ScpcbD.World.DoorNode.PlayerOnlyLayer, CollisionMask = 0 };
         var local = MapGenerator.RotY(new System.Numerics.Vector3(336 + 120, 0, 462 + 5) * RS, r.Angle);
         holder.Position = Units.FromBlitz(r.X + local.X, 0, r.Z + local.Z);
         holder.Rotation = new Vector3(0, Mathf.DegToRad(r.Angle), 0);

@@ -13,6 +13,7 @@ namespace ScpcbD.World.Npcs;
 /// </summary>
 public partial class Npc049 : CharacterBody3D
 {
+
     const float K = Units.BlitzToMeters, HideDistance = CbAtmosphere.HideDistance;
 
     public PlayerController Player = null!;
@@ -25,7 +26,7 @@ public partial class Npc049 : CharacterBody3D
     public float State2, State3, PrevState, Idle, Speed = 0.015f, CurrSpeed, Frame, DropSpeed, PathTimer;
     public int PathStatus, PathLocation;
     float _yaw, _blur;
-    readonly Waypoint?[] _path = new Waypoint?[20];
+    readonly Waypoint?[] _path = new Waypoint?[21];   // Blitz WayPoints[20]: 21 slots (0..20); CB steps to 20 before resetting
 
     Node3D _obj = null!;
     ModelAnimator? _anim;
@@ -86,7 +87,7 @@ public partial class Npc049 : CharacterBody3D
 
     bool Visible(Vector3 a, Vector3 b)
     {
-        var q = PhysicsRayQueryParameters3D.Create(new Vector3(a.X, a.Y, -a.Z) * K, new Vector3(b.X, b.Y, -b.Z) * K, 1 | DoorNode.DoorLayer);
+        var q = ScpcbD.Core.Ray.Q(new Vector3(a.X, a.Y, -a.Z) * K, new Vector3(b.X, b.Y, -b.Z) * K, 1 | DoorNode.DoorLayer);
         return GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
     }
 
@@ -126,7 +127,102 @@ public partial class Npc049 : CharacterBody3D
     int FindPath(Vector3 target)
     {
         PathLocation = 0;
-        return Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(B, target, _path, Visible);
+        _snagT = 0; _snagAt = B;
+        // (user 2026-12-14: "give scp-049 better pathing") routes round the doors it can't open instead of walking up
+        // to one, giving up and re-planning the same way
+        return Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(B, target, _path, Visible, Shut);
+    }
+    static float Flat(Vector3 a, Vector3 b) => Mathf.Abs(a.Y - b.Y) > 1.5f ? a.DistanceTo(b) : new Vector2(a.X - b.X, a.Z - b.Z).Length();
+    bool Shut(Waypoint w) => w.Door != null && Facility.DoorFor(w.Door) is { } d && d.IsElevatorDoor == 0 && CantOperate(d);
+    // stuck on something while following a path: re-plan (CB just pushed on until the path timed out)
+    float _snagT; Vector3 _snagAt; Vector3? _lastSnag;
+    static readonly bool PathLog = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--049path") >= 0;
+
+    readonly ScpPrey _prey = new("049");
+    /// <summary>Who it's after this tick: a person (NpcHuman), the player, or null. Its SCP-049-2 instances go for the same
+    /// one (user 2026-12-16: "anyone 049 targets they will target as well").</summary>
+    public Node3D? Target;
+    float _hesitate, _surgery;
+    bool _testLav = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--049lavender") >= 0;
+    NpcHuman? _patient;
+
+    /// <summary>The Pestilence: the sick and the hurt look twice as near to it.</summary>
+    static float Pestilence(NpcHuman h) => h.Sick || h.Health < h.MaxHealth * 0.6f ? 0.5f : 1f;
+
+    /// <summary>A sprig of lavender held out at it (selected in the inventory, within 2.5 units): it stops, unsure, for
+    /// a few seconds. The sprig wilts - one use each.</summary>
+    bool Lavender(Vector3 me, float dist)
+    {
+        if (_hesitate > 0)
+        {
+            _hesitate -= 1;
+            CurrSpeed = 0; _hum.Stop();
+            Animate(269, 345, 0.2f);
+            return true;
+        }
+        // --049lavender: the player is handed a sprig (test)
+        if (_testLav && Inv != null && dist < 6f) { _testLav = false; var t = Facility.SpawnItem("Lavender Sprig", "lavender049", PB.X, PB.Y, -PB.Z); Inv.PickItem(t); Inv.SelectedItem = t; GD.Print("[049] test: lavender in hand"); }
+        if (Inv?.SelectedItem is not { } it || it.Data.TempName != "lavender049" || dist > 2.5f || SeesPlayer() != 1) return false;
+        Inv.RemoveItem(it);
+        _hesitate = 70 * 5;
+        StopVoice();
+        Say($"SFX\\SCP\\049\\Searching{Rand(1, 6)}.ogg");
+        ScpcbD.Core.Messages.Show("SCP-049 stops dead at the scent of the lavender and draws back, uncertain. The sprig wilts in your hand.", 70 * 5);
+        GD.Print("[049] lavender: hesitating");
+        return true;
+    }
+
+    /// <summary>Kneeling over its last patient; when it's done, the body gets up as SCP-049-2.</summary>
+    bool Surgery()
+    {
+        if (_surgery <= 0) return false;
+        if (_patient == null || !IsInstanceValid(_patient)) { _surgery = 0; return false; }
+        if (B.DistanceTo(PB) < 2.2f && SeesPlayer() == 1) { _surgery = 0; return false; }   // interrupted
+        CurrSpeed = 0;
+        Animate(269, 345, 0.2f);
+        if ((_surgery -= 1) <= 0)
+        {
+            var at = _patient.B;
+            _patient.Visible = false;
+            _patient.ProcessMode = ProcessModeEnum.Disabled;
+            if (ScpcbD.Game.Events.EventSystem.Current?.SpawnZombiePublic(at) is { } z) { z.Passive = true; z.State = 1; }
+            GD.Print($"[049] the cure: {_patient.Name} rises as 049-2");
+            _patient = null;
+        }
+        return true;
+    }
+
+    /// <summary>Someone nearer than the player in sight (user design 2026-12-10): walks to them, and
+    /// its touch kills them ("the cure"). True while it's busy with someone.</summary>
+    bool HuntPrey(Vector3 me, float playerDist, ref float move, float prev)
+    {
+        var prey = _prey.Pick(me, playerDist, 10, h => Visible(me + new Vector3(0, 0.3f, 0), h.B + new Vector3(0, 0.3f, 0)), Pestilence);
+        if (prey == null) return false;
+        Target = prey;
+        var pb = prey.B + new Vector3(0, 0.3f, 0);
+        float d = me.DistanceTo(pb);
+        if (!_hum.Playing) _hum.Play();
+        _hum.VolumeDb = Mathf.LinearToDb(Mathf.Max(1 - playerDist / 10f, 0.0001f));
+        if (PrevState <= 1 && !VoicePlaying) { Say($"SFX\\SCP\\049\\Spotted{Rand(1, 7)}.ogg"); PrevState = 2; }
+        PathStatus = 0;
+        _yaw = CurveAngle(YawTo(me, pb), _yaw, 10);
+        if (d < 0.6f)
+        {
+            Say($"SFX\\SCP\\049\\Kidnap{Rand(1, 2)}.ogg");
+            ScpPrey.Kill(prey, this, "SFX\\Horror\\Horror13.ogg", "touched by SCP-049");
+            _prey.Prey = null; PrevState = 1;
+            if (Rand(1, 2) == 1) { _patient = prey; _surgery = 70 * 8; }   // it kneels over the body: the cure
+            CurrSpeed = 0;
+        }
+        else
+        {
+            CurrSpeed = Units.CurveValue(Speed, CurrSpeed, 20);
+            move = CurrSpeed;
+            if (d < 3.0f) Animate(Mathf.Max(Mathf.Min(Frame, 428), 387), 463, CurrSpeed * 38);
+            else Animate(Mathf.Max(Mathf.Min(Frame, 358), 346), 393, CurrSpeed * 38);
+        }
+        Step(prev);
+        return true;
     }
 
     void Step(float prev)
@@ -140,6 +236,9 @@ public partial class Npc049 : CharacterBody3D
 
     public override void _PhysicsProcess(double delta)
     {
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.Npc049");
+        using var __scp = NpcHuman.ScpScope();
+        Target = null;
         const float fps = 1f;
         float prev = Frame;
         var me = B; var pl = PB;
@@ -148,7 +247,7 @@ public partial class Npc049 : CharacterBody3D
 
         if (Idle > 0.1f)
         {
-            if (Facility.PlayerRoom?.Template.Name != "room049") Idle = Mathf.Max(Idle - (1 + ScpcbD.Core.Difficulty.Aggressive) * fps, 0.1f);
+            if (Facility.PlayerRoom?.Template.Name != "room049") Idle = Mathf.Max(Idle - (1 + ScpcbD.Core.Difficulty.Aggro) * fps, 0.1f);
             DropSpeed = 0;
             _hum.Stop(); StopVoice();
             PlaceAt(new Vector3(0, -500, 0));
@@ -175,6 +274,9 @@ public partial class Npc049 : CharacterBody3D
                 else { Animate(37, 269, 0.7f, false); if (Frame > 268.9f) State = 2; }
                 break;
             case 2:
+                if (Idle == 0 && Lavender(me, dist)) break;
+                if (Idle == 0 && Surgery()) break;
+                if (Idle == 0 && HuntPrey(me, dist, ref move, prev)) break;
                 if (dist < HideDistance * 2 && Idle == 0 && PlayerReachable(true))
                 {
                     if (!_hum.Playing) _hum.Play();
@@ -186,8 +288,11 @@ public partial class Npc049 : CharacterBody3D
                         if (PrevState <= 1 && !VoicePlaying) { Say($"SFX\\SCP\\049\\Spotted{Rand(1, 7)}.ogg"); PrevState = 2; }
                         PathStatus = 0; PathTimer = 0; PathLocation = 0;
                         if (sees == 1) State2 = 70 * 2;
+                        Target = Player;
                         _yaw = CurveAngle(YawTo(me, pl), _yaw, 10);
-                        if (dist < 0.5f) Touch();
+                        // level distance: the player's point rides 0.3 higher and the colliders stop it ~0.4 off, so a 3D
+                        // 0.5 was never reached and it couldn't hurt anyone (user 2026-12-14)
+                        if (Flat(me, pl) < 0.55f && Mathf.Abs(me.Y - pl.Y) < 1.2f) Touch();
                         else
                         {
                             CurrSpeed = Units.CurveValue(Speed, CurrSpeed, 20);
@@ -202,7 +307,8 @@ public partial class Npc049 : CharacterBody3D
                     else
                     {
                         PathTimer += fps;
-                        if (PathTimer > 70 * (5 - 2 * ScpcbD.Core.Difficulty.Aggressive)) Replan(me, pl);
+                        // CB waited 3-5 s here; a short pause reads as it listening, then it goes
+                        if (PathTimer > 70 * (1.5f - 0.5f * ScpcbD.Core.Difficulty.Aggressive)) Replan(me, pl);
                         Animate(269, 345, 0.2f);
                     }
                     Step(prev);
@@ -256,7 +362,7 @@ public partial class Npc049 : CharacterBody3D
                             // closes doors behind it, opens the ones ahead (079 lets it through)
                             if (PathLocation > 0 && _path[PathLocation - 1] is { Door: { KeyCard: 0 } pd } pw
                                 && Facility.DoorFor(pd) is { Open: true } back && pw.B.DistanceTo(me) > 0.3f) back.Use(null, false);
-                            float d2 = me.DistanceTo(w.B);
+                            float d2 = Flat(me, w.B);   // level distance: its collider rides ~0.5 above the waypoints, so it circled them forever
                             if (d2 < 0.6f && w.Door != null && Facility.DoorFor(w.Door) is { Open: false } ahead) ahead.Use(null, false);
                             if (d2 < 0.2f) PathLocation++;
                             Animate(Mathf.Max(Mathf.Min(Frame, 358), 346), 393, CurrSpeed * 38);
@@ -343,21 +449,40 @@ public partial class Npc049 : CharacterBody3D
         if (Facility.PlayerRoom?.Template.Name == "room049" && OnCaughtIn049 != null)
         {
             Player.DeathMsg = "Three (3) active instances of SCP-049-2 discovered in the tunnel outside SCP-049's containment chamber. Terminated by Nine-Tailed Fox.";
+            Player.HurtBy(ScpcbD.Player.DeathKind.Touch, GlobalPosition);
             OnCaughtIn049();
         }
-        else Player.Kill("An active instance of SCP-049-2 was discovered in [REDACTED]. Terminated by Nine-Tailed Fox.");
+        else Player.KillAs(ScpcbD.Player.DeathKind.Touch, GlobalPosition, "An active instance of SCP-049-2 was discovered in [REDACTED]. Terminated by Nine-Tailed Fox.");
         State = 3;
     }
 
     float FollowPath(Vector3 me, bool talk)
     {
-        if (PathLocation >= 20) { PathLocation = 0; PathStatus = 0; return 0; }
+        // the end of a (20-point) path: plan the next leg straight away instead of standing for seconds
+        if (PathLocation >= 20) { PathLocation = 0; PathStatus = 0; PathTimer = 70 * 99; return 0; }
         while (_path[PathLocation] == null)
         {
-            if (PathLocation > 18) { PathLocation = 0; PathStatus = 0; return 0; }
+            if (PathLocation > 18) { PathLocation = 0; PathStatus = 0; PathTimer = 70 * 99; return 0; }
             PathLocation++;
         }
         var w = _path[PathLocation]!;
+        if ((_snagT += 1) > 70 * 2)
+        {
+            if (new Vector2(me.X - _snagAt.X, me.Z - _snagAt.Z).Length() < 0.25f)
+            {
+                // caught on something: first try the next point along; caught again in the same spot, and nobody
+                // watching, it is simply there (CB's 049 already steps closer out of sight)
+                bool again = _lastSnag is { } ls && new Vector2(me.X - ls.X, me.Z - ls.Z).Length() < 0.6f;
+                _lastSnag = me; _snagT = 0; _snagAt = me;
+                var cam = Player.Camera;
+                bool watched = cam.IsPositionInFrustum(GlobalPosition + Vector3.Up) && Visible(PB + new Vector3(0, 0.5f, 0), me + new Vector3(0, 0.5f, 0));
+                if (again && !watched && !SeenThere(w.B)) { PlaceAt(w.B + new Vector3(0, 0.15f, 0)); PathLocation++; if (PathLog) GD.Print($"[049] snagged twice at {me}, unseen: stepped onto the waypoint"); return 0; }
+                if (PathLocation < 19 && _path[PathLocation + 1] != null) { PathLocation++; if (PathLog) GD.Print($"[049] snagged at {me}, trying the next point"); return 0; }
+                if (PathLog) GD.Print($"[049] snagged at {me}, re-planning");
+                PathStatus = 0; PathTimer = 70 * 99; return 0;
+            }
+            _snagT = 0; _snagAt = me;
+        }
         // close doors behind
         if (PathLocation > 0 && _path[PathLocation - 1] is { Door: { } pd } pw && Facility.DoorFor(pd) is { } prevDoor
             && prevDoor.IsElevatorDoor == 0 && pw.B.DistanceTo(me) > 0.3f && prevDoor.Data.MTFClose && prevDoor.Open
@@ -365,7 +490,7 @@ public partial class Npc049 : CharacterBody3D
             prevDoor.Use(null, false);
         CurrSpeed = Units.CurveValue(Speed, CurrSpeed, 20);
         _yaw = CurveAngle(YawTo(me, w.B), _yaw, 10);
-        float d2 = me.DistanceTo(w.B);
+        float d2 = Flat(me, w.B);   // level distance: its collider rides ~0.5 above the waypoints, so it circled them forever
         if (d2 < 0.6f)
         {
             bool ok = true;
@@ -390,6 +515,7 @@ public partial class Npc049 : CharacterBody3D
     void Replan(Vector3 me, Vector3 pl)
     {
         PathStatus = FindPath(pl);
+        if (PathLog) GD.Print($"[049] replan to player: {(PathStatus == 1 ? $"{System.Linq.Enumerable.Count(_path, w => w != null)} points" : PathStatus == 0 ? "there" : "no path")}");
         PathTimer = 0; State3 = 0;
         var proom = Facility.PlayerRoom;
         if (proom == null) return;
@@ -404,7 +530,7 @@ public partial class Npc049 : CharacterBody3D
         {
             if (PathStatus == 1)
             {
-                if (_path[1] != null && _path[2] == null && _path[1]!.B.DistanceTo(me) < 0.4f) { PathLocation = 0; PathStatus = 0; }
+                if (_path[1] != null && _path[2] == null && Flat(_path[1]!.B, me) < 0.4f) { PathLocation = 0; PathStatus = 0; }
                 if (_path[0] != null && _path[1] == null) { PathLocation = 0; PathStatus = 0; }
             }
             if (PathStatus != 1)
@@ -440,6 +566,17 @@ public partial class Npc049 : CharacterBody3D
         }
     }
 
+    /// <summary>Would the player see SCP-049 standing at this point (Blitz coordinates)? Its out-of-sight jumps (the
+    /// snag step onto the next waypoint, TeleportCloser) checked only where it was, not where it landed, so it could
+    /// pop into view in front of the player (user report 2026-12-16).</summary>
+    bool SeenThere(Vector3 b)
+    {
+        var g = new Vector3(b.X, b.Y, -b.Z) * K;
+        var cam = Player.Camera;
+        if (!cam.IsPositionInFrustum(g + Vector3.Up) && !cam.IsPositionInFrustum(g + Vector3.Up * 0.3f)) return false;
+        return Visible(PB + new Vector3(0, 0.5f, 0), b + new Vector3(0, 0.5f, 0)) || Visible(PB + new Vector3(0, 0.5f, 0), b + new Vector3(0, 1.4f, 0));
+    }
+
     void TeleportCloser()
     {
         var me = B; var pl = PB;
@@ -450,7 +587,7 @@ public partial class Npc049 : CharacterBody3D
             float xt = Mathf.Abs(w.B.X - me.X), zt = Mathf.Abs(w.B.Z - me.Z);
             if (xt >= 10 || xt <= 1 || zt >= 10 || zt <= 1) continue;
             float d = pl.DistanceTo(w.B);
-            if (d <= 16) continue;
+            if (d <= 16 || SeenThere(w.B)) continue;
             if (best == null || d < bestDist) { bestDist = d; best = w; }
         }
         if (best != null && best.B.Y <= 7 && best.B.Y >= -10)

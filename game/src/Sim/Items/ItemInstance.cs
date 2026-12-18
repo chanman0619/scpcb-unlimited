@@ -48,7 +48,10 @@ public sealed class ItemFactory
         i.Yaw = rng.Rand(360);
         if (tempName.Equals("cup", System.StringComparison.OrdinalIgnoreCase)) { i.R = r; i.G = g; i.B = b; i.A = a; }
         if (t.TempName == "clipboard" && invSlots == 0) { invSlots = 10; i.UseInvImg2 = true; }
-        else if (t.TempName == "wallet" && invSlots == 0) invSlots = 10;
+        else if (t.TempName == "wallet" && invSlots == 0) invSlots = t.Name == "Trifold Wallet" ? 15 : 10;   // a third row of five
+        else if (t.TempName == "medbag" && invSlots == 0) invSlots = 3;   // three first aid kits
+        else if (t.TempName == "bandolier" && invSlots == 0) invSlots = 6;   // two rows of three ammunition pouches (user 2026-12-17)
+        else if (t.TempName == "smartwallet" && invSlots == 0) invSlots = 1;   // the one card it reads (kept shut)
         i.InvSlots = invSlots;
         i.Id = ++_lastId;
         Items.Add(i);

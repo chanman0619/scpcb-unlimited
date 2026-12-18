@@ -22,12 +22,33 @@ public partial class CbAtmosphere : WorldEnvironment
     public float LightVolume { get; private set; } = 1f;
     /// <summary>Set by an event for one tick: LightVolume = TempLightVolume * EventScale.</summary>
     public static float EventScale = 1f;
+    /// <summary>SCP-040's night eyes (0..1): the dark reads lighter (fog pushed back, more ambient on lit things).</summary>
+    public static float NightEyes;
 
     bool _fogEnabled = true;
+    public static CbAtmosphere? Instance;
+
+    /// <summary>How lit a spot is by the rooms' (lightmapped) lamps: each lamp within <paramref name="radius"/> Blitz
+    /// units adds intensity² falling off to 0 at the radius, like TempLightVolume but local. ~0 is pitch dark.</summary>
+    public static float LightAt(Vector3 at, float radius = 4f)
+    {
+        if (Instance is not { } a) return -1f;
+        if (a._lights.Count == 0) a.RefreshLights();
+        float sum = 0;
+        foreach (var (pos, i) in a._lights)
+        {
+            float d = pos.DistanceTo(at) / Units.BlitzToMeters;
+            if (d >= radius) continue;
+            float f = 1 - d / radius;
+            sum += i * i * f * f;
+        }
+        return sum;
+    }
     int _debugView;
 
     public override void _Ready()
     {
+        Instance = this;
         Environment = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Color,
@@ -43,14 +64,28 @@ public partial class CbAtmosphere : WorldEnvironment
             AmbientLightColor = Color.Color8(50, 50, 50),
             AmbientLightEnergy = 1f,
         };
+        GameSettings.ApplyBrightness(Environment);
         Apply();
     }
 
     public override void _PhysicsProcess(double delta)
     {
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.CbAtmosphere");
         long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         PhysicsBody(delta);
         if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("Atmosphere", __t);
+    }
+
+    // light positions/intensities (room lights never move); re-read every 5 s in case rooms were added or freed
+    readonly System.Collections.Generic.List<(Vector3 pos, float i)> _lights = new();
+    int _lightsAge;
+    static readonly StringName LvIntensity = "lv_intensity";
+    void RefreshLights()
+    {
+        _lights.Clear();
+        foreach (var n in GetTree().GetNodesInGroup(RMeshBuilder.LightGroup))
+            if (n is Node3D m) _lights.Add((m.GlobalPosition, (float)m.GetMeta(LvIntensity)));
+        _lightsAge = 350;
     }
 
     void PhysicsBody(double delta)
@@ -58,12 +93,11 @@ public partial class CbAtmosphere : WorldEnvironment
         if (Camera == null) return;
         var p = Camera.GlobalPosition;
         float temp = 0;
-        foreach (var n in GetTree().GetNodesInGroup(RMeshBuilder.LightGroup))
+        if (--_lightsAge <= 0) RefreshLights();
+        foreach (var (pos, i) in _lights)
         {
-            var m = (Node3D)n;
-            float d = m.GlobalPosition.DistanceTo(p) / Units.BlitzToMeters;
+            float d = pos.DistanceTo(p) / Units.BlitzToMeters;
             if (d >= HideDistance) continue;
-            float i = (float)m.GetMeta("lv_intensity");
             temp += i * i * ((HideDistance - d) / HideDistance);
         }
         temp = Mathf.Max(temp / 4.5f, 1f);
@@ -96,8 +130,10 @@ public partial class CbAtmosphere : WorldEnvironment
             return;
         }
         env.FogEnabled = _fogEnabled;
-        env.FogDepthBegin = FogNear * LightVolume * Units.BlitzToMeters;
-        env.FogDepthEnd = FogFar * LightVolume * Units.BlitzToMeters;
+        float eyes = 1f + NightEyes * 0.6f;
+        env.FogDepthBegin = FogNear * LightVolume * eyes * Units.BlitzToMeters;
+        env.FogDepthEnd = FogFar * LightVolume * eyes * Units.BlitzToMeters;
+        env.AmbientLightEnergy = 1f + NightEyes * 1.5f;
         if (Camera != null)
             Camera.Far = _fogEnabled ? Mathf.Min(FogFar * LightVolume * 1.5f, 28f) * Units.BlitzToMeters : 500f;
     }

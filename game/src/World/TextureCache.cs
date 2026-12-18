@@ -34,10 +34,12 @@ public static class TextureCache
         if (ag >= 0) return Procedural?.Invoke(absPath[(ag + 9)..]);
         if (Cache.TryGetValue(absPath, out var t)) return t;
         Texture2D? tex = null;
+        if (mipmaps) Used.Add(absPath);
         if (File.Exists(absPath))
         {
             // sniff the format: DDS (the forest's tree1.dds) and odd extensions (decalpd6.dc is a JPEG)
-            Image? img = LoadImageAny(absPath);
+            using var __lp = ScpcbD.Core.LoadProf.T("Tex.Load");
+            Image? img = mipmaps && TakePrefetched(absPath, out var pre) ? pre : LoadImageAny(absPath);
             if (img != null && !img.IsEmpty())
             {
                 if (img.IsCompressed()) img.Decompress();
@@ -91,5 +93,89 @@ public static class TextureCache
         return img;
     }
 
+    /// <summary>
+    /// Load for many textures at once: decoding and mipmaps on worker threads, the textures made on this
+    /// one. The rooms' textures went through Load one by one, about 1.4 s of every map load.
+    /// </summary>
+    public static void Preload(IEnumerable<string> absPaths, bool mipmaps = true)
+    {
+        var todo = new List<string>();
+        var seen = new HashSet<string>();
+        foreach (var p in absPaths)
+            if (!p.Contains("annexgen:") && !Cache.ContainsKey(p) && seen.Add(p) && File.Exists(p)) todo.Add(p);
+        var imgs = new Image?[todo.Count];
+        var pre = new System.Threading.Tasks.Task<Image?>?[todo.Count];
+        for (int i = 0; i < todo.Count; i++) if (mipmaps) { Used.Add(todo[i]); if (Pending.Remove(todo[i], out var task)) pre[i] = task; }
+        System.Threading.Tasks.Parallel.For(0, todo.Count, i =>
+        {
+            Image? img = null;
+            if (pre[i] is { } task) try { img = task.Result; } catch { img = null; }
+            img ??= LoadImageAny(todo[i]);
+            if (img != null && !img.IsEmpty() && mipmaps && !img.HasMipmaps()) img.GenerateMipmaps();
+            imgs[i] = img;
+        });
+        for (int i = 0; i < todo.Count; i++)
+        {
+            if (imgs[i] is not { } img || img.IsEmpty()) continue; // Load will retry and warn
+            var tex = ImageTexture.CreateFromImage(img);
+            tex.ResourceName = Path.GetFileName(todo[i]);
+            Cache[todo[i]] = tex;
+        }
+    }
+
     public static void Clear() { Cache.Clear(); MaskedCache.Clear(); }
+
+    // ---------------------------------------------------------------- prefetch (load time, 2026-12-15)
+    // Decoding + mipmapping the ~300 textures a game uses took ~1.7 s of the load on the main thread. The paths a load
+    // used are kept in user://texprefetch.txt; the next run decodes them on worker threads from the main menu on (or
+    // from the start of a direct --seed load), so the load itself only makes the textures.
+
+    static readonly Dictionary<string, System.Threading.Tasks.Task<Image?>> Pending = new(System.StringComparer.OrdinalIgnoreCase);
+    static readonly HashSet<string> Used = new(System.StringComparer.OrdinalIgnoreCase);
+    static bool _prefetchStarted;
+    const string PrefetchList = "user://texprefetch.txt";
+
+    /// <summary>Starts decoding last run's textures in the background (once per run; --no-texprefetch turns it off).</summary>
+    public static void StartPrefetch()
+    {
+        if (_prefetchStarted || System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--no-texprefetch") >= 0) return;
+        _prefetchStarted = true;
+        var list = ProjectSettings.GlobalizePath(PrefetchList);
+        if (!File.Exists(list)) return;
+        foreach (var line in File.ReadAllLines(list))
+        {
+            var p = line.Trim();
+            if (p.Length == 0 || Cache.ContainsKey(p) || Pending.ContainsKey(p) || !File.Exists(p)) continue;
+            Pending[p] = System.Threading.Tasks.Task.Run(() =>
+            {
+                var img = LoadImageAny(p);
+                if (img != null && !img.IsEmpty() && !img.HasMipmaps()) img.GenerateMipmaps();
+                return img;
+            });
+        }
+    }
+
+    static bool TakePrefetched(string absPath, out Image? img)
+    {
+        img = null;
+        if (!Pending.Remove(absPath, out var task)) return false;
+        try { img = task.Result; } catch { return false; }
+        return img != null && !img.IsEmpty();
+    }
+
+    /// <summary>Adds this run's loaded textures to the prefetch list (called when a load finishes).</summary>
+    public static void SavePrefetchList()
+    {
+        if (Used.Count == 0) return;
+        try
+        {
+            var list = ProjectSettings.GlobalizePath(PrefetchList);
+            var all = new SortedSet<string>(System.StringComparer.OrdinalIgnoreCase);
+            if (File.Exists(list)) foreach (var l in File.ReadAllLines(list)) if (l.Trim().Length > 0 && File.Exists(l.Trim())) all.Add(l.Trim());
+            int before = all.Count;
+            all.UnionWith(Used);
+            if (all.Count != before || !File.Exists(list)) File.WriteAllLines(list, all);
+        }
+        catch (System.Exception e) { GD.PushWarning($"texprefetch list not saved: {e.Message}"); }
+    }
 }

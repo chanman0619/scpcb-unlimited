@@ -82,10 +82,21 @@ public partial class Scp294Ui : Control
         QueueRedraw();
     }
 
+    /// <summary>Annex drinks (the typed drink, the tray in Blitz units): true = dispensed by the hook, false = refused
+    /// ("OUT OF RANGE"), null = the normal lookup. SCP-075's secretion; SCP-077 makes it refuse anything with potato in it.</summary>
+    public static System.Func<string, Vector3, bool?>? Special;
+
     void Dispense()
     {
         string drink = Scp294.Strip(_input);
-        var s = drink == "" ? null : Scp294.Find(drink);
+        bool? special = drink == "" ? null : Special?.Invoke(drink, Tray);
+        if (special == true)
+        {
+            _dispensing = Sfx.Play2D(this, "SFX\\SCP\\294\\dispense1.ogg");
+            _input = drink;
+            return;
+        }
+        var s = drink == "" || special == false ? null : Scp294.Find(drink);
         if (s == null)
         {
             _input = "OUT OF RANGE";

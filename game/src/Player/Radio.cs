@@ -18,7 +18,7 @@ public partial class Radio : Node
 
     readonly float[] _state = new float[10];
     readonly bool[] _state3 = new bool[10], _state4 = new bool[10];
-    readonly AudioStreamPlayer?[] _chn = new AudioStreamPlayer?[8];
+    readonly AudioStreamPlayer?[] _chn = new AudioStreamPlayer?[10];
     int _keyHit = -1;
     static readonly System.Random Rng = new();
     static int Rand(int a, int b) => Rng.Next(a, b + 1);
@@ -27,6 +27,12 @@ public partial class Radio : Node
     public ItemNode? Shown { get; private set; }
     public string Text { get; private set; } = "";
     public string Digit { get; private set; } = "";
+
+    /// <summary>SCP-084's tower channel (key 6), offered by its annex module while it is built: the next clip to play
+    /// (null = only the static bed) and the scrolling text. Cleared per game by Annex.ResetHooks.</summary>
+    public static System.Func<string?>? TowerClip;
+    public static string TowerText = "";
+    public static string TowerBed = "";
 
     public static bool IsRadio(string tn) => tn is "radio" or "18vradio" or "fineradio" or "veryfineradio";
 
@@ -60,22 +66,24 @@ public partial class Radio : Node
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e is InputEventKey { Pressed: true, Echo: false } k && k.Keycode >= Key.Key1 && k.Keycode <= Key.Key5)
+        if (e is InputEventKey { Pressed: true, Echo: false } k && k.Keycode >= Key.Key1 && k.Keycode <= (TowerClip != null ? Key.Key6 : Key.Key5))
             _keyHit = (int)(k.Keycode - Key.Key1);
     }
 
     public override void _PhysicsProcess(double delta)
     {
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.Radio");
         int key = _keyHit; _keyHit = -1;
         var it = Inv.SelectedItem;
         Shown = null;
-        if (it == null)
+        // SelectedItem = Null pauses every radio channel - and so does any other item in hand, or the inventory
+        // open: only checking for null let a radio put away keep playing once another item was picked and used
+        // (user report 2026-12-11)
+        if (it == null || !IsRadio(it.Data.TempName) || Inv.InvOpen)
         {
-            // SelectedItem = Null pauses every radio channel
-            for (int i = 0; i <= 6; i++) Pause(i);
+            for (int i = 0; i < _chn.Length; i++) Pause(i);
             return;
         }
-        if (!IsRadio(it.Data.TempName) || Inv.InvOpen) return;
         Shown = it;
         var d = it.Data;
         if (d.State <= 100) d.State = Mathf.Max(0, d.State - 0.004f);
@@ -90,7 +98,7 @@ public partial class Radio : Node
         if (d.State <= 0) return;
 
         string strtemp = "";
-        if (Facility.PlayerRoom?.Template.Name == "pocketdimension" || WorldState.CoffinDistance < 4.0f)
+        if (Facility.PlayerRoom?.Template.Name == "pocketdimension" || WorldState.CoffinDistance < 4.0f || Electronics.Now > 0.5f)
         {
             Resume(5);
             if (!Playing(5)) Play(5, Static);
@@ -158,8 +166,12 @@ public partial class Radio : Node
                     }
                     break;
                 case 5:
-                    Resume(5);
-                    if (!Playing(5)) Play(5, Static);
+                    if (TowerClip == null) { Resume(5); if (!Playing(5)) Play(5, Static); break; }
+                    // SCP-084's tower: a static bed with a drifting carrier, the broadcasts over it
+                    Resume(9); Resume(8);
+                    if (!Playing(9)) Play(9, TowerBed != "" ? TowerBed : Static);
+                    if (!Playing(8) && TowerClip() is { } clip) Play(8, clip);
+                    strtemp = TowerText;
                     break;
             }
         }
@@ -198,6 +210,7 @@ public partial class Radio : Node
                 {
                     Sfx.Play2D(this, "SFX\\Radio\\squelch.ogg");
                     Pause((int)d.State2);
+                    if (d.State2 == 5) { Pause(8); Pause(9); }
                 }
                 d.State2 = key;
                 Resume(key);

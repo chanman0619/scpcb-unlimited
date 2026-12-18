@@ -85,7 +85,7 @@ public partial class EventSystem
         return $"femur s {e.State:0} s2 {e.State2:0} s3 {e.State3:0} transmission {_soundTransmission} contained {WorldState.Contained106} 106 {(Scp106 != null ? $"state {Scp106.State:0.0} idle {Scp106.Idle} at {Scp106.B}" : "-")}";
     }
 
-    static readonly bool LogLure = OS.GetCmdlineUserArgs().Any(a => a.StartsWith("--femurtest"));
+    static readonly bool LogLure = ScpcbD.Core.CmdArgs.All.Any(a => a.StartsWith("--femurtest"));
 
     /// <summary>The lure subject's audio over the sound transmission.</summary>
     AudioStreamPlayer? LureSay(string file)

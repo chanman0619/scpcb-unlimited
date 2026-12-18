@@ -1,0 +1,295 @@
+using System.Linq;
+using Godot;
+using ScpcbD.Core;
+using ScpcbD.Player;
+using ScpcbD.World;
+using ScpcbD.World.Npcs;
+
+namespace ScpcbD.Annex;
+
+/// <summary>
+/// SCP-076-2 "Able" (SCP-076, "Able"). No chamber here (user 2026-12-14): five minutes after the Mobile Task Force
+/// arrives, Omega-7 "Pandora's Box" is sent in - Able, collared, hunting what the Foundation lost: Class-D and loose
+/// SCPs. He's very fast, tears doors open, and bullets only slow him. His collar's control fails near SCP-079's room or
+/// anything scrambling electronics, and then he kills everyone. He goes for SCP-073 on sight - and every blow comes back
+/// to him. Killed, he crumbles to ash and doesn't come back this game.
+/// </summary>
+public static class AnnexAble
+{
+    const float Speed = 0.05f, Pool = 1000, Reach = 1.25f;
+    static readonly bool Log = System.Array.IndexOf(CmdArgs.All, "--annexlog") >= 0;
+    static float _wait = -1, _hp, _swing, _think, _rampT;
+    static NpcHuman? _able;
+    static Node3D? _target;
+    static bool _gone, _rampage, _announced;
+    public static bool Forced;
+
+    static AbleModel? _model;
+    static float _run, _runSm, _strikeClock = 999;
+    static bool _cry;
+    /// <summary>Test: Able held still in one pose (run 0..1, strike loops, blades out) for screenshots.</summary>
+    public static (float run, bool strike, bool hunt)? HoldPose;
+
+    public static void Reset() { AnnexOmega7.Reset(); AbleModel.Preload(); _model = null; HoldPose = null; _wait = -1; _able = null; _target = null; _gone = false; _rampage = false; _announced = false; Forced = false; Scp073.Able = null; _at = null; }
+
+    // ---------------------------------------------------------------- the test wing's stand-in chamber (Scp076Test)
+
+    static Vector3? _at;
+    public static bool Alive => _able != null && GodotObject.IsInstanceValid(_able) && !_able.IsDead;
+    public static bool Rampage => _rampage;
+    public static NpcHuman? Body => Alive ? _able : null;
+    /// <summary>Someone SCP-105 pulled through a photograph: he goes for them now, leash or no leash.</summary>
+    public static void ForceTarget(Node3D t) { if (!Alive) return; _target = t; _think = 70 * 6; }
+    /// <summary>The whole of Omega-7 comes in with him (the map's arrival, --076now, the test chamber's DEPLOY); a bare
+    /// release from SCP-076-1 is Able alone.</summary>
+    public static bool WithSquad = true;
+    /// <summary>Test: the squad now, at 'g' (global), Able with them.</summary>
+    public static void Deploy(Annex a, Vector3 g)
+    {
+        if (Alive) return;
+        _gone = false; _rampage = false; _rampT = 0; _target = null; _wait = 70 * 300;
+        _at = g; WithSquad = true; _announced = false;
+        Spawn(a);
+        _at = null;
+    }
+    public static float Hp => _hp;
+    /// <summary>Able steps out at 'g' (global) now, collared: the test chamber's release button. Ash or not, he comes
+    /// back for the test.</summary>
+    public static void Release(Annex a, Vector3 g, float yawDeg)
+    {
+        if (Alive) return;
+        _gone = false; _rampage = false; _rampT = 0; _target = null; _wait = 70 * 300;
+        _at = g; WithSquad = false;
+        Spawn(a);
+        _at = null; WithSquad = true;
+        if (_able != null) _able.Yaw = yawDeg;
+    }
+    /// <summary>The collar's control fails now (as it would near SCP-079 or a jammer).</summary>
+    public static void BreakCollar()
+    {
+        if (!Alive || _rampage) return;
+        _rampage = true;
+        AnnexOmega7.CollarLost();
+        AnnexModule.Say("[Radio, very loud] \"- collar telemetry's gone! Omega-7 is off the leash, repeat, Able is OFF THE LEASH -\"", 7);
+    }
+    /// <summary>The handlers' recall: Able is taken out of play (no ash), ready to be released again.</summary>
+    public static void Recall()
+    {
+        if (_able != null && GodotObject.IsInstanceValid(_able)) { _able.Vanish(); _able.QueueFree(); }
+        foreach (var m in new Node3D?[] { AnnexOmega7.Adrian, AnnexOmega7.Beatrix, AnnexOmega7.Iris })
+            if (m != null && GodotObject.IsInstanceValid(m)) m.QueueFree();
+        AnnexOmega7.Reset();
+        _able = null; _target = null; _rampage = false; _cry = false; _gone = true; Scp073.Able = null;
+    }
+
+    static float Rnd(float a, float b) => a + (float)System.Random.Shared.NextDouble() * (b - a);
+
+    public static string Describe() => _able == null ? (_gone ? "ash" : _wait < 0 ? "waiting for MTF" : $"in {(70 * 300 - _wait) / 70:0}s")
+        : $"hp {_hp:0} {(_rampage ? "RAMPAGE" : "collared")} target {(_target is NpcHuman h ? h.DisplayName : _target != null ? _target.Name.ToString() : "-")}";
+
+    public static void Tick(Annex a, float ft)
+    {
+        if (Annex.PhotoMode) return;
+        AnnexOmega7.Tick(a, ft);
+        if (_gone) return;
+        if (_wait < 0 && !Forced && System.Array.IndexOf(CmdArgs.All, "--076now") >= 0) Forced = true;   // test: Able in a second, in front of you
+        // test: Omega-7 arrives at the gate entrance as it would after the MTF, in a second, and logs the pack's spread
+        if (_wait < 0 && _able == null && !_gone && System.Array.IndexOf(CmdArgs.All, "--omega7now") >= 0) { _wait = 70 * 300 - 70; AnnexOmega7.PackLog = true; }
+        if (Log && Engine.GetPhysicsFrames() % 140 == 0) GD.Print($"[076] {Describe()} | {AnnexOmega7.Describe()}");
+        if (_able == null)
+        {
+            if (_wait < 0) { if (WorldState.MtfTimer > 0 || Forced) _wait = Forced ? 70 * 300 - 70 : 0; return; }
+            if ((_wait += ft) < 70 * 300) return;
+            Spawn(a);
+            return;
+        }
+        if (!GodotObject.IsInstanceValid(_able)) { _able = null; _gone = true; return; }
+        if (_able.IsDead) { Ash(a); return; }
+        if (HoldPose is { } hp)
+        {
+            _strikeClock = (_strikeClock + ft) % 60;
+            _model?.Pose(ft, hp.run, hp.strike ? Mathf.Min(1, _strikeClock / 30) : -1, hp.hunt, false);
+            if (hp.run > 0) _able.Animate(39, 76, 0.5f);
+            return;
+        }
+        Drive(a, ft);
+        if (_model != null && GodotObject.IsInstanceValid(_model))
+        {
+            float was = _strikeClock;
+            _strikeClock += ft;
+            if (_cry && was < 9 && _strikeClock >= 9) { _cry = false; Sfx.Play3D(_able, "SFX\\Character\\D9341\\Damage" + System.Random.Shared.Next(1, 5) + ".ogg", 12); }
+            _runSm = Mathf.Lerp(_runSm, _run, Mathf.Min(1, 0.2f * ft));
+            _run = 0;
+            bool hunting = _target != null && GodotObject.IsInstanceValid(_target) && _target.GlobalPosition.DistanceTo(_able.GlobalPosition) < 14;
+            _model.Pose(ft, _runSm, _strikeClock < 30 ? _strikeClock / 30 : -1, hunting || _rampage, _rampage);
+        }
+    }
+
+    static void Spawn(Annex a)
+    {
+        var pl = a.Player.GlobalPosition;
+        var entrance = a.Facility.Layout.Rooms.Where(r => r.Template.Name is "gateaentrance" or "exit1")
+            .OrderBy(r => { var b = AnnexModule.ToBlitz(pl); return new Vector2(r.X - b.X, r.Z - b.Z).LengthSquared(); }).FirstOrDefault();
+        Vector3 blitz = entrance != null ? new Vector3(entrance.X, 1.0f, entrance.Z + 8) : AnnexModule.ToBlitz(pl + new Vector3(0, 0.7f, -12));
+        if (Forced) blitz = AnnexModule.ToBlitz(pl + a.Player.Camera.GlobalBasis.Z * -8 + Vector3.Up * 0.7f);
+        if (_at is { } at) blitz = AnnexModule.ToBlitz(at + Vector3.Up * 0.7f);
+        var n = new NpcHuman { Type = NpcHuman.Kind.Guard, Name = "SCP-076-2", Player = a.Player, Facility = a.Facility, ProcessMode = Node.ProcessModeEnum.Pausable };
+        a.AddChild(n);
+        a.Humans.Add(n);   // the annex's (saves leave it out)
+        n.PlaceAt(blitz);
+        n.DisplayName = "SCP-076-2";
+        n.ScpTag = "076";
+        n.NoGroup = true;
+        n.State = 99;
+        // his own body (AnnexAbleModel: the article's Able), not the guard's
+        n.BodyHidden = true;
+        _model = AbleModel.Make();
+        n.AddChild(_model);
+        _model.Position = new Vector3(0, -0.64f, 0);
+        _model.Scale = Vector3.One * 1.03f;   // about two metres
+        _hp = Pool;
+        n.DamageHook = (dmg, from, byPlayer) =>
+        {
+            _hp -= dmg * (byPlayer ? 1 : 1.6f);
+            _swing = Mathf.Max(_swing, 18);   // a bullet staggers him for a moment, no more
+            if (_hp <= 0 && !n.IsDead) { n.IsDead = true; n.SetFrame(0); }
+            return true;
+        };
+        var t = NpcHuman.AddThreat(n, true, null, () => !n.IsDead);
+        t.Label = "076";
+        _able = n;
+        Scp073.Able = n;
+        // Omega-7 comes in with him (AnnexOmega7: the PA, the agents, SCP-105), beside him at the entrance
+        if (WithSquad && !_announced) { _announced = true; AnnexOmega7.Deploy(a, blitz + new Vector3(0, 0, -1.2f)); }
+        if (Log) GD.Print($"[076] Able enters at {n.GlobalPosition:0}");
+    }
+
+    static bool Prey(NpcHuman h)
+    {
+        if (!GodotObject.IsInstanceValid(h) || h == _able || h.IsDead || h.Vanished) return false;
+        if (_rampage) return true;
+        if (AnnexOmega7.IsMember(h)) return false;
+        return h.Role == HumanRole.ClassD || h.Type == NpcHuman.Kind.ClassD || h.ScpTag != "";
+    }
+
+    static void Drive(Annex a, float ft)
+    {
+        var n = _able!;
+        var me = n.GlobalPosition;
+        // the collar: SCP-079's room, or anything jamming electronics nearby
+        if (!_rampage)
+        {
+            bool fail = a.Facility.RoomAt(me)?.Template.Name == "room079" || AnnexScp079.InStandIn(me) || a.Facility.Doors.Any(d => d.GlobalPosition.DistanceSquaredTo(me) < 64 && Electronics.Jammed(d));
+            if (fail && (_rampT += ft) > 70 * 2)
+            {
+                _rampage = true;
+                AnnexOmega7.CollarLost();
+                AnnexModule.Say("[Radio, very loud] \"- collar telemetry's gone! Omega-7 is off the leash, repeat, Able is OFF THE LEASH -\"", 7);
+                if (Log) GD.Print("[076] collar failed: rampage");
+            }
+        }
+        // choose: SCP-073 on sight first, then the nearest prey (the player too - you're Class-D)
+        if ((_think -= ft) <= 0 || _target == null || !GodotObject.IsInstanceValid(_target) || (_target is NpcHuman th && (th.IsDead || th.Vanished)))
+        {
+            _think = 35;
+            _target = null;
+            if (Scp073.Cain is { } cain && cain.GlobalPosition.DistanceTo(me) < 25 && n.CanSee(cain.GlobalPosition)) _target = cain;
+            else
+            {
+                Node3D? best = null; float bd = 45;
+                // collared, he hunts only near his handlers (the leash): prey within 16 m of the pack's lead
+                var lead = _rampage ? null : AnnexOmega7.Lead;
+                bool Leashed(Vector3 p) => lead != null && p.DistanceTo(lead.GlobalPosition) > 16;
+                foreach (var h in NpcHuman.All) { if (!Prey(h) || Leashed(h.GlobalPosition)) continue; float d = h.GlobalPosition.DistanceTo(me); if (d < bd) { bd = d; best = h; } }
+                // off the collar, the agents who held it are prey too
+                if (_rampage) foreach (var m in NpcMtf.All) { if (m.IsDead || !GodotObject.IsInstanceValid(m) || m.Unit != "Omega-7") continue; float d = m.GlobalPosition.DistanceTo(me); if (d < bd) { bd = d; best = m; } }
+                foreach (var t in NpcHuman.AnnexThreats)
+                {
+                    if (!t.IsActive || t.Target == null || t.Node == n || t.Label == "073") continue;
+                    float d = t.Node.GlobalPosition.DistanceTo(me); if (d < bd) { bd = d; best = t.Node; }
+                }
+                var pd = a.Player.GlobalPosition.DistanceTo(me);
+                if (a.Player.KillTimer >= 0 && a.Player.Playable && pd < Mathf.Min(bd, 20) && !Leashed(a.Player.GlobalPosition)) best = a.Player;
+                _target = best;
+            }
+        }
+        if (_swing > 0) _swing -= ft;
+        if (_target is not { } tg)
+        {
+            // nothing near: back to the pack (on the lead's other side from SCP-105), as NTF followers keep to theirs
+            if (!_rampage && AnnexOmega7.Slot(1) is { } slot)
+            {
+                float sd = new Vector2(slot.X - me.X, slot.Z - me.Z).Length();
+                if (sd > 1.0f) Walk(a, n, slot, sd > 5 ? 0.03f : 0.017f);
+                else { Stand(n); n.Yaw = Mathf.RadToDeg(Mathf.LerpAngle(Mathf.DegToRad(n.Yaw), Mathf.DegToRad(AnnexOmega7.Lead!.Yaw), 0.1f)); }
+                return;
+            }
+            // no pack: walk on toward the player's part of the facility (the hunt's going that way)
+            var p = a.Player.GlobalPosition;
+            if (p.DistanceTo(me) > 25) Walk(a, n, p, 0.03f); else Stand(n);
+            return;
+        }
+        var tp = tg.GlobalPosition;
+        float dist = new Vector2(tp.X - me.X, tp.Z - me.Z).Length();
+        if (dist > Reach) { Walk(a, n, tp, Speed); return; }
+        // in reach: strike
+        n.Yaw = Mathf.RadToDeg(Mathf.LerpAngle(Mathf.DegToRad(n.Yaw), Mathf.Atan2(-(tp.X - me.X), -(tp.Z - me.Z)), 0.35f));
+        n.Animate(245, 248, 0.35f);
+        if (_swing > 0) return;
+        _swing = 28;
+        _strikeClock = 0;
+        _cry = true;   // the victim's cry, when the blow lands in the animation (AbleModel's slash, 30% through)
+        if (tg is PlayerController pl)
+        {
+            pl.Injuries += 1.1f; pl.Bloodloss += 18; pl.CameraShake = 3;
+            if (pl.Injuries >= 3.5f) pl.KillAs(DeathKind.Default, n.GlobalPosition, "Subject D-9341 found in pieces. The cuts match the blade carried by SCP-076-2 during the Omega-7 deployment. Omega-7's after-action report lists the subject only as \"cleared\".");
+            else AnnexModule.Say("A blade you didn't see swing opens your side. He is already turning for the next blow.", 3);
+        }
+        else if (tg is NpcHuman h)
+        {
+            if (h == Scp073.Cain)
+            {
+                // every blow comes back to him
+                h.DamageHook?.Invoke(180, n, false);
+                if (System.Random.Shared.Next(3) == 0) SayNear(a, h.GlobalPosition, "Able strikes Cain - and staggers, bleeding from the same wound, screaming in fury.", 4);
+            }
+            else { h.Hurt(70); if (h.IsDead && Log) GD.Print($"[076] killed {h.DisplayName}"); }
+        }
+        else if (tg is NpcMtf agent) agent.TakeBullet(60);
+        else foreach (var t in NpcHuman.AnnexThreats) if (t.Node == tg && t.Target != null) { t.Target.Shot(300); break; }
+    }
+
+    static void Walk(Annex a, NpcHuman n, Vector3 goal, float speed)
+    {
+        // tears doors open in his way
+        foreach (var d in a.Facility.Doors)
+            if (!d.Open && d.GlobalPosition.DistanceSquaredTo(n.GlobalPosition) < 2.6f) { d.Locked = false; d.Open = true; Sfx.Play3D(d, "SFX\\Door\\DoorOpenFast.ogg", 10); }
+        foreach (var m in a.Modules) if (m.Entrance is { } e && !e.Open && e.GlobalPosition.DistanceSquaredTo(n.GlobalPosition) < 2.6f) { e.Locked = false; e.Open = true; }
+        if (!n.PuppetWalk(goal)) { Stand(n); return; }
+        float s = _swing > 0 ? speed * 0.35f : speed;
+        n.ExtraMove = s;
+        _run = s / Speed;
+        n.Animate(39, 76, s * 18);
+    }
+
+    static void Stand(NpcHuman n) => n.Animate(77, 201, 0.2f);
+
+    static void SayNear(Annex a, Vector3 at, string text, float sec) { if (a.Player.GlobalPosition.DistanceTo(at) < 12) AnnexModule.Say(text, sec); }
+
+    static void Ash(Annex a)
+    {
+        var n = _able!;
+        var at = n.GlobalPosition;
+        var mat = AnnexMesh.Solid(new Color(0.42f, 0.4f, 0.38f), 1f);
+        var pile = new Node3D { Name = "Ash076" };
+        a.AddChild(pile);
+        pile.GlobalPosition = at + Vector3.Down * 0.62f;
+        AnnexMesh.Ball(pile, Vector3.Zero, 0.4f, mat, new Vector3(1.4f, 0.18f, 1f));
+        AnnexMesh.Ball(pile, new Vector3(0.3f, 0, 0.2f), 0.25f, mat, new Vector3(1.2f, 0.2f, 1f));
+        n.Vanish();
+        n.QueueFree();
+        _able = null; _gone = true; Scp073.Able = null;
+        SayNear(a, at, "Able falls - and before he hits the floor he is grey, and then he is ash.", 6);
+        if (Log) GD.Print("[076] Able is ash");
+    }
+}

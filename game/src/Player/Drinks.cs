@@ -12,8 +12,12 @@ namespace ScpcbD.Player;
 public static class Drinks
 {
     public static float CameraShakeTimer, VomitTimer, DeathTimer, BlurTimer;
-    static bool _vomit, _regurgitate;
-    static float _prevInjuries, _prevBloodloss;
+    // public so the save keeps them (a game saved mid-vomit loads mid-vomit, with the injuries to give back)
+    public static bool _vomit, _regurgitate;
+    public static float _prevInjuries, _prevBloodloss;
+
+    /// <summary>A new game or a load starts clean: nothing drunk in the last game carries over.</summary>
+    public static void Reset() { CameraShakeTimer = VomitTimer = DeathTimer = BlurTimer = 0; _vomit = _regurgitate = false; _prevInjuries = _prevBloodloss = 0; }
     static readonly System.Random Rng = new();
 
     /// <summary>Returns true when the cup was emptied (the caller swaps it for an Empty Cup).</summary>

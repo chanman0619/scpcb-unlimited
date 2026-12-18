@@ -98,6 +98,20 @@ public static class AnnexPlates
         return res;
     }
 
+    static FontFile? _courier;
+    /// <summary>CB's Courier New Bold (GFX/font/courbd), the game's own text face, for painted and enamel signs.</summary>
+    public static FontFile? Courier
+    {
+        get
+        {
+            if (_courier != null) return _courier;
+            var p = GamePaths.Resolve("GFX\\font\\courbd\\Courier New.ttf");
+            if (!System.IO.File.Exists(p)) return null;
+            _courier = new FontFile(); _courier.LoadDynamicFont(p);
+            return _courier;
+        }
+    }
+
     static FontFile? _digital;
     /// <summary>CB's DS-Digital font (GFX/font/DS-DIGI), for LCD readouts.</summary>
     public static FontFile? Digital

@@ -161,10 +161,10 @@ public static class ItemTemplates
     }
 
     /// <summary>Adds a template after CB's table (SCP annex items); returns the existing one if already added.</summary>
-    public static ItemTemplate Register(string name, string tempName, string obj, string inv, string img, float scale, string tex = "")
+    public static ItemTemplate Register(string name, string tempName, string obj, string inv, string img, float scale, string tex = "", int anim = 0)
     {
         var old = All.Find(t => t.Name == name && t.TempName == tempName);
-        return old ?? T(name, tempName, obj, inv, img, scale, tex);
+        return old ?? T(name, tempName, obj, inv, img, scale, tex, "", anim);
     }
 
     static ItemTemplate T(string name, string tempName, string obj, string inv, string img, float scale,

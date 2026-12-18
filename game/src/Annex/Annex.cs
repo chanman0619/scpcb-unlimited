@@ -6,6 +6,8 @@ using ScpcbD.Core;
 using ScpcbD.Player;
 using ScpcbD.World;
 
+using ScpcbD.Sim.Map;
+
 namespace ScpcbD.Annex;
 
 /// <summary>
@@ -31,17 +33,280 @@ public partial class Annex : Node3D
 
     public const float CorrW = 6f, CorrH = 3.6f;
     float _corrLen;
+    public float CorridorLength => _corrLen;
     Aabb _bounds;
 
     public static List<AnnexModule> CreateAll() => new()
     {
         new Scp002(), new Scp003(), new Scp004(), new Scp005(), new Scp006(),
-        new Scp007(), new Scp009(), new Scp010(), new Scp011(),
+        new Scp007(), new Scp009(), new Scp010(), new Scp011(), new Scp013(), new Scp014(), new Scp015(), new Scp016(), new Scp017(), new Scp018(), new Scp019(), new Scp020(), new Scp021(), new Scp022(), new Scp023(), new Scp024(), new Scp025(), new Scp026(), new Scp027(), new Scp028(), new Scp030(), new Scp031(), new Scp032(), new Scp033(), new Scp034(), new Scp037(), new Scp038(), new Scp039(), new Scp040(),
+        new Scp041(), new Scp042(), new Scp043(), new Scp044(), new Scp046(), new Scp047(), new Scp048(),
+        new Scp051(), new Scp052(), new Scp053(), new Scp054(), new Scp055(), new Scp056(), new Scp057(), new Scp058(), new Scp059(), new Scp060(),
+        new Scp061(), new Scp062(), new Scp063(), new Scp064(), new Scp065(), new Scp067(), new Scp068(), new Scp069(), new Scp070(),
+        new Scp072(), new Scp073(), new Scp074(), new Scp075(), new Scp076Test(), new Scp077(), new Scp078(), new Scp079Test(), new Scp080(), new Scp105Test(),
+        new Scp081(),
+        new Scp082(),
+        new Scp084(),
+        new Scp085(),
+        new Scp086(),
+        new Scp087(), new Scp088(), new Scp090(),
+        new Scp091(), new Scp092(), new Scp093(), new Scp094(), new Scp095(), new Scp096(), new Scp097(), new Scp098(), new Scp099(),
     };
+
+    /// <summary>The batch under test: the --annex wing holds these (user 2026-12-09: the same test
+    /// corridor as before, its rooms swapped for the SCPs being tested). --annex-set=all, or a list
+    /// (002,005,...), picks others; a module named by --annex=NNN, --annex-photo, --annex-test or
+    /// --annex-shots is always added.</summary>
+    public static readonly string[] TestBatch = { "091", "092", "093", "094", "095", "096", "097", "098", "099" }; // 2026-12-17: the 091-099 batch (096 is a CB change, 100 skipped); modules added as they are built
+
+    /// <summary>Modules kept out of the generated map until the user has fully tested them in the annex test wing
+    /// (user 2026-12-14: "until ive tested them fully in the annex do not add them to the map generator"). They are
+    /// still built in --annex runs; remove a number here once the user has signed it off.</summary>
+    public static readonly HashSet<string> NotInMap = new();   // 091-099 signed off 2026-12-18 ("load these scps in to the map generator")   // 081-090 batch signed off 2026-12-17 ("load them into the map generator")   // 061-070 signed off 2026-12-15; 072-080 signed off 2026-12-16 ("add all scps to the map generator")
+
+    /// <summary>Temporary test-wing rooms for SCPs that have no annex room in play (user 2026-12-16): SCP-076 (Able
+    /// arrives with Omega-7, AnnexAble) and SCP-079 (CB's room079, AnnexScp079). Never placed in the generated map.</summary>
+    public static readonly HashSet<string> WingOnly = new() { "076", "079", "105" };   // 105: temporary chamber (user 2026-12-16), she arrives with Omega-7
+
+    static List<AnnexModule> WingModules()
+    {
+        var all = CreateAll();
+        var want = new HashSet<string>(TestBatch);
+        if (Args.Contains("--annex-lineup")) { all.Add(new PropLineup()); want = new HashSet<string> { "999" }; }
+        if (Args.FirstOrDefault(a => a.StartsWith("--annex-set=")) is { } set)
+            want = set[12..] == "all" ? all.Select(m => m.Number).ToHashSet() : set[12..].Split(',').ToHashSet();
+        foreach (var a in Args)
+        {
+            foreach (var pre in new[] { "--annex=", "--annex-photo=", "--annex-test=" })
+                if (a.StartsWith(pre)) want.Add(a[pre.Length..].Split('@', ':')[0]);
+            if (a.StartsWith("--annex-shots=") && System.IO.File.Exists(a[14..]))
+                foreach (var line in System.IO.File.ReadAllLines(a[14..]))
+                    if (line.Split(' ', System.StringSplitOptions.RemoveEmptyEntries) is { Length: > 1 } f) want.Add(f[1]);
+        }
+        return all.Where(m => want.Contains(m.Number)).ToList();
+    }
+
+    /// <summary>What the map generator needs to carve a room for each module.</summary>
+    /// <summary>Static hooks modules register in Build (door jams, SCP-043's turntables, SCP-041's thought broadcast):
+    /// cleared before a new annex is built, so a second game doesn't keep the last one's.</summary>
+    const System.Reflection.BindingFlags AnyField = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic
+        | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.FlattenHierarchy;
+
+    /// <summary>The player's afflictions from the annex, into a save's statics: the global ones, then each module's
+    /// (keyed by its place in the list and its number: the save's seed rebuilds the same modules in the same order).</summary>
+    public void SaveAfflictions(Dictionary<string, string> into)
+    {
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        AnnexEffects.Save(into);
+        for (int i = 0; i < Modules.Count; i++)
+            foreach (var name in Modules[i].Afflictions)
+                if (Modules[i].GetType().GetField(name, AnyField) is { } f && f.GetValue(f.IsStatic ? null : Modules[i]) is { } v)
+                    into[$"Annex.{i}.{Modules[i].Number}.{name}"] = System.Convert.ToString(v, c) ?? "";
+    }
+
+    /// <summary>A load: the annex afflictions the save had (none it didn't: the game started them clean).</summary>
+    public void LoadAfflictions(Dictionary<string, string> from)
+    {
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        AnnexEffects.Load(from);
+        for (int i = 0; i < Modules.Count; i++)
+        {
+            var m = Modules[i];
+            bool any = false;
+            foreach (var name in m.Afflictions)
+            {
+                if (!from.TryGetValue($"Annex.{i}.{m.Number}.{name}", out var v) || m.GetType().GetField(name, AnyField) is not { } f) continue;
+                try
+                {
+                    object val = f.FieldType.IsEnum ? System.Enum.Parse(f.FieldType, v) : System.Convert.ChangeType(v, f.FieldType, c);
+                    f.SetValue(f.IsStatic ? null : m, val);
+                    any = true;
+                }
+                catch (System.Exception e) { GD.PushWarning($"[annex] couldn't restore {m.Number}.{name}: {e.Message}"); }
+            }
+            if (any) m.AfflictionsRestored();
+        }
+    }
+
+    static void ResetHooks()
+    {
+        ScpcbD.World.Npcs.Population.AnnexRoute = AnnexRoute;   // NPCs route through annex modules' doors
+        ScpcbD.Player.Electronics.Jams.Clear();
+        AnnexExtinguisher.Sprayed = null;
+        ScpcbD.Player.Inventory.ExtraCombine = null;   // SCP-010's battery swap, SCP-067's pen-on-pad (chained)
+        Scp059.Radiation = null;
+        ScpcbD.Game.InventoryUi.PaperOverlay = null; ScpcbD.Game.Events.EventSystem.Annex914 = null;   // SCP-085
+        ScpcbD.Player.Radio.TowerClip = null; ScpcbD.Player.Radio.TowerText = "";   // SCP-084's radio channel
+        Scp043.Turntables.Clear();
+        ScpcbD.World.Npcs.NpcHuman.HearsPlayerThoughts = null;
+        ScpcbD.World.Npcs.NpcHuman.HeadWatch = null;   // SCP-099's paranoia
+        ScpcbD.Player.PlayerController.SprintBlocks.Clear();   // SCP-098's cut tendon
+        Scp094.Undull();                                      // SCP-094's muffled hearing
+        ScpcbD.World.Npcs.NpcHuman.OnEscaped = null;         // SCP-092's carried infant
+        ScpcbD.World.Npcs.Npc096.Celled = false;            // SCP-096 starts in its cell only when the cell is in this map
+        AnnexIris105.Pics096.Clear();
+        ScpcbD.World.Npcs.NpcHuman.OnDied = null;      // SCP-069's death tracking
+        ScpcbD.Player.Inventory.ClearDropped(); ScpcbD.Player.Inventory.On500 = null;   // SCP-009's SCP-500 hook kept every old annex alive   // SCP-038's and SCP-048's drop listeners from the last game
+        AnnexEffects.ClearCuredAll(); AnnexEffects.Contagions.Clear();             // and the afflictions SCP-500 cures (002, 009, 016, 020, 021)
+        ScpcbD.Game.InventoryUi.Overlay = null;   // SCP-021's dragon on the inventory screen
+        ScpcbD.World.ScpAttack.ClearAttempted();   // SCP-053's and SCP-056's "attacked" listeners
+        ScpcbD.Game.InventoryUi.NavHidden.Clear(); // SCP-055's cells
+        AnnexFires.Clear(); AnnexWater.Clear(); Scp053.Level = 0;
+        AnnexEffects.Debuffs.Clear();
+        AnnexAble.Reset();                         // SCP-076-2
+        AnnexModels10.Preload077();                  // SCP-077's sculpted skull, meshed on a worker thread
+        AnnexScp079.Reset();                       // SCP-079's terminal, its copy, its plug
+        ScpcbD.Game.Scp294Ui.Special = null;       // SCP-075's secretion, SCP-077's potato ban
+        ScpcbD.Player.PlayerGate.Gate = null;      // SCP-078's slowed hands
+        AnnexUi.DocFilter = null;                  // SCP-078's extra lines
+        AnnexRest.Reset();                         // the beds (SCP-072's, SCP-080's nightmares)
+    }
+
+    /// <summary>The legs out of and into annex modules for an NPC route (Population.AnnexRoute). Within one module
+    /// the two exit paths share their tail (the doors nearer the entrance): that part is dropped.</summary>
+    static (List<Vector3> head, List<Vector3> tail)? AnnexRoute(Vector3 from, Vector3 to)
+    {
+        var a = Current; if (a == null) return null;
+        AnnexModule? mf = null, mt = null;
+        foreach (var m in a.Modules)
+        {
+            if (mf == null && m.InsideLocal(m.L(from))) mf = m;
+            if (mt == null && m.InsideLocal(m.L(to))) mt = m;
+        }
+        if (mf == null && mt == null) return null;
+        var head = mf?.ExitPath(mf.L(from)) ?? new List<Vector3>();
+        var tail = mt?.ExitPath(mt.L(to)) ?? new List<Vector3>();
+        tail.Reverse();
+        if (mf != null && mf == mt)
+        {
+            // same module: cut the shared doors (head runs inner->entrance, tail entrance->inner)
+            int k = 0;
+            while (k < head.Count && k < tail.Count && head[head.Count - 1 - k].DistanceTo(tail[k]) < 0.05f) k++;
+            head.RemoveRange(head.Count - k, k); tail.RemoveRange(0, k);
+            if (head.Count == 0 && tail.Count == 0) return null;   // same room: straight there
+            var all = new List<Vector3>(head); all.AddRange(tail);
+            return (all, new List<Vector3>());
+        }
+        return (head, tail);
+    }
+
+    /// <summary>SCP-049's lavender (user 2026-12-12): a sprig by its containment chamber's desk and one in an office.
+    /// Held out at it, it makes 049 hesitate (Npc049.Lavender).</summary>
+    static void PlaceLavender(Facility f)
+    {
+        const float RS = 8f / 2048f, K = Units.BlitzToMeters;
+        void At(string room, float dx, float dy, float dz)
+        {
+            if (f.FindRoom(room) is not { } r || !f.RoomNodes.TryGetValue(r, out var n)) return;
+            var b = n.GlobalPosition / K;
+            f.SpawnItem("Lavender Sprig", "lavender049", b.X + dx * RS, b.Y + dy * RS, -b.Z + dz * RS);
+        }
+        At("room049", -560, -3332, 820);
+        At("room2offices", -100, 151, 120);
+    }
+
+    public static List<ScpcbD.Sim.Map.AnnexSpec> Specs() =>
+        CreateAll().Where(m => !NotInMap.Contains(m.Number) && !WingOnly.Contains(m.Number)).Select(m => new ScpcbD.Sim.Map.AnnexSpec(m.Number, m.Zone switch { "HCZ" => 1, "EZ" => 2, _ => 0 }, m.Width, m.Depth, m.ObjectClass)
+        {
+            RealmMin = m.Realm is { } r ? new System.Numerics.Vector3(r.Position.X, r.Position.Y, r.Position.Z) : null,
+            RealmMax = m.Realm is { } r2 ? new System.Numerics.Vector3(r2.End.X, r2.End.Y, r2.End.Z) : null,
+        }).ToList();
+
+    /// <summary>True when the modules stand in the generated facility (not the --annex test wing).</summary>
+    public bool InGrid { get; private set; }
+    /// <summary>The annex hallway and hub cells in the map.</summary>
+    public readonly List<AnnexHall> Halls = new();
+
+    /// <summary>The modules in the generated map, each in the cell the generator carved for it: the
+    /// front wall straddles the cell edge (door centred on it, like CB's), the room runs into its cell.</summary>
+    public static Annex BuildInGrid(Facility f, PlayerController p, Inventory inv, Interaction inter, Node parent)
+    {
+        AnnexItems.RegisterAll();
+        ResetHooks();
+        PlaceLavender(f);
+        var a = new Annex { Name = "Annex", Facility = f, Player = p, Inventory = inv, Interaction = inter, Position = Vector3.Zero, ProcessMode = ProcessModeEnum.Pausable, InGrid = true };
+        Current = a;
+        // built hidden (user 2026-12-12: load times): nodes join the scene far cheaper while not visible, and SCP-026 merges
+        // ~29,000 of its meshes on its first tick; shown once that's done (end of the first annex tick)
+        a.Visible = false;
+        parent.AddChild(a);
+        a.Ui = new AnnexUi { Name = "AnnexUi", Player = p, ProcessMode = ProcessModeEnum.Always };
+        parent.AddChild(a.Ui);
+        a._kit = new AnnexKit(a);
+        var all = CreateAll();
+        foreach (var pl in f.Layout.Annex)
+        {
+            var m = all.Find(x => x.Number == pl.Number);
+            if (m == null) continue;
+            a.Modules.Add(m);
+            m.A = a;
+            // grid (x, y) is Blitz (x, z); Godot z = -Blitz z
+            var cell = Units.FromBlitz(pl.Gx * 8, 0, pl.Gy * 8);
+            var dir = new Vector3(pl.Dx, 0, -pl.Dy);
+            var edge = cell - dir * 8f;
+            m.Root = new Node3D { Name = $"SCP-{m.Number}", Position = edge - dir * (AnnexModule.WallT / 2), Rotation = new Vector3(0, Mathf.Atan2(dir.X, dir.Z), 0) };
+            a.AddChild(m.Root);
+        }
+        foreach (var m in a.Modules)
+        {
+            // the zone of the cell outside its door (CB rooms: 1 LCZ, 2 HCZ, 3 EZ), for its outside face
+            var pl = f.Layout.Annex.Find(x => x.Number == m.Number);
+            var outside = pl == null ? null : f.Layout.Rooms.Find(r => r.GridX == pl.Gx - pl.Dx && r.GridY == pl.Gy - pl.Dy);
+            m.OutsideMat = ZoneWall(outside?.Zone switch { 2 => "HCZ", 3 => "EZ", 1 => "LCZ", _ => m.Zone });
+            m.Kit = new AnnexKit(m.Root) { Cage = m.Zone == "HCZ" };
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            m.Building = true;
+            try { using var __lp = ScpcbD.Core.LoadProf.T("Mod.Build(own code)"); m.Build(); m.MaybeBioPill(); }
+            catch (Exception ex) { GD.PushError($"Annex SCP-{m.Number} build failed: {ex}"); }
+            finally { m.Building = false; }
+            using (ScpcbD.Core.LoadProf.T("BuildFront")) a.BuildFront(m);
+            ScpcbD.Core.LoadTimer.Mark("~" + m.Number);
+        }
+        // SCP-079's room under CB's room079 (Room079Annex: user 2026-12-16, "use this room instead of the scbcb 079 room
+        // at the bottom of the stairs")
+        if (ScpcbD.World.Room079Annex.Replaced is { } r79 && all.Find(x => x.Number == "079") is { } m79)
+        {
+            a.Modules.Add(m79);
+            m79.A = a;
+            m79.Root = new Node3D { Name = "SCP-079", Transform = ScpcbD.World.Room079Annex.Placement(r79) * new Transform3D(Basis.Identity, ScpcbD.World.Room079Annex.ModuleAt) };
+            a.AddChild(m79.Root);
+            m79.OutsideMat = AnnexKit.Mat("concretewall.jpg");
+            m79.Kit = new AnnexKit(m79.Root) { Cage = true };
+            m79.Building = true;
+            try { m79.Build(); }
+            catch (Exception ex) { GD.PushError($"Annex SCP-079 (room079) build failed: {ex}"); }
+            finally { m79.Building = false; }
+            a.BuildFront(m79);
+            ScpcbD.World.Room079Annex.BuildFront(m79.Root);
+            // CB's event finds SCP-079 by the room's object 0 (its speech when you come close): the annex computer
+            if (AnnexScp079.StandIn is { } comp)
+            {
+                var g = m79.Root.Transform * (comp.Position);
+                r79.Objects[0] = new System.Numerics.Vector3(g.X, g.Y, -g.Z) / Units.BlitzToMeters;
+            }
+            GD.Print($"Annex (map): SCP-079's room under room079 at {m79.Root.Position.ToString("0.0")}, {m79.Root.FindChildren("*", "OmniLight3D", true, false).Count} lights, visible {m79.Root.Visible}");
+        }
+        // the annex hallways and hub halls the clusters hang off
+        foreach (var hp in f.Layout.Halls)
+        {
+            var h = new AnnexHall(hp) { A = a };
+            h.Root = new Node3D { Name = $"{h.Number}_{hp.Gx}_{hp.Gy}", Position = Units.FromBlitz(hp.Gx * 8, 0, hp.Gy * 8) };
+            a.AddChild(h.Root);
+            h.Kit = new AnnexKit(h.Root) { Cage = h.Zone == "HCZ" };
+            try { h.Build(); }
+            catch (Exception ex) { GD.PushError($"Annex hall {hp} build failed: {ex}"); }
+            a.Halls.Add(h);
+        }
+        if (a.Halls.Count > 0) GD.Print($"Annex (map): {a.Halls.Count} hall cells: {string.Join(", ", f.Layout.Halls)}");
+        Inventory.ExtraUse = a.UseItem;
+        GD.Print($"Annex (map): {a.Modules.Count} modules: {string.Join(", ", a.Modules.Select(m => $"{m.Number} {m.Root.GlobalPosition.ToString("0")}"))}");
+        return a;
+    }
 
     public static Annex Build(Facility f, PlayerController p, Inventory inv, Interaction inter, Node parent)
     {
         AnnexItems.RegisterAll();
+        ResetHooks();
         var a = new Annex { Name = "Annex", Facility = f, Player = p, Inventory = inv, Interaction = inter, Position = Origin, ProcessMode = ProcessModeEnum.Pausable };
         Current = a;
         parent.AddChild(a);
@@ -56,7 +321,7 @@ public partial class Annex : Node3D
     void BuildAll()
     {
         _kit = new AnnexKit(this);
-        Modules.AddRange(CreateAll());
+        Modules.AddRange(WingModules());
         // Slots: odd modules on the +z side, even ones on the -z side, each slot as wide as its module + 2 m.
         float xPos = 12f, xNeg = 12f;
         for (int i = 0; i < Modules.Count; i++)
@@ -96,14 +361,16 @@ public partial class Annex : Node3D
         foreach (var m in Modules)
         {
             m.Kit = new AnnexKit(m.Root) { Cage = m.Zone == "HCZ" };
-            try { m.Build(); }
+            m.Building = true;
+            try { using var __lp = ScpcbD.Core.LoadProf.T("Mod.Build(own code)"); m.Build(); m.MaybeBioPill(); }
             catch (Exception ex) { GD.PushError($"Annex SCP-{m.Number} build failed: {ex}"); }
+            finally { m.Building = false; }
             BuildFront(m);
         }
         // Bounds for "the player is in the annex" (local to the annex origin).
         float maxDepth = Modules.Count > 0 ? Modules.Max(m => m.Depth) : 0;
         _bounds = new Aabb(new Vector3(-20, -60, -CorrW / 2 - maxDepth - 40), new Vector3(_corrLen + 40, 160, CorrW + maxDepth * 2 + 80));
-        if (OS.GetCmdlineUserArgs().Contains("--annex-doorsize") && Modules.Count > 0 && Modules[0].Entrance is { } dn)
+        if (ScpcbD.Core.CmdArgs.All.Contains("--annex-doorsize") && Modules.Count > 0 && Modules[0].Entrance is { } dn)
         {
             var box = new Aabb(); bool first = true;
             foreach (var mi in dn.FindChildren("*", "MeshInstance3D", true, false))
@@ -132,7 +399,7 @@ public partial class Annex : Node3D
         }
         _kit.Room(-6, -CorrW / 2, _corrLen, CorrW / 2, 0, CorrH, floor, wall, ceil, open, reveals: false); // the modules' front walls line the doorways
         for (float x = -2; x < _corrLen; x += 8) _kit.Light(new Vector3(x, CorrH - 0.15f, 0), new Color(1f, 0.97f, 0.9f), 1.1f, 9f);
-        _kit.Plate("SCP ANNEX\nTEST WING", new Vector3(-5.98f, 2.55f, 0), 90, 1.4f, AnnexPlates.Style.Hazard);
+
         _kit.Plate(string.Join("\n", Modules.Select((m, i) => $"SCP-{m.Number}  {(i % 2 == 0 ? "RIGHT" : "LEFT")}")), new Vector3(-5.98f, 1.35f, 0), 90, 0.9f, AnnexPlates.Style.White);
         // supply shelf at the corridor's start for testing
         _kit.Box(new Vector3(-4.5f, 0.45f, -2.2f), new Vector3(2.5f, 0.9f, 0.9f), AnnexKit.Mat("wood.jpg"));
@@ -141,7 +408,7 @@ public partial class Annex : Node3D
     /// <summary>Test supplies on the shelf at the corridor's start.</summary>
     void SpawnSupplies()
     {
-        (string n, string t)[] kit = { ("Level 3 Key Card", "key3"), ("Level 5 Key Card", "key5"), ("First Aid Kit", "firstaid"), ("Radio Transceiver", "radio"), ("9V Battery", "bat"), ("Hazmat Suit", "hazmatsuit") };
+        (string n, string t)[] kit = { ("Level 3 Key Card", "key3"), ("Level 5 Key Card", "key5"), ("Key Card Omni", "key6"), ("First Aid Kit", "firstaid"), ("Radio Transceiver", "radio"), ("9V Battery", "bat"), ("Hazmat Suit", "hazmatsuit"), ("Vial labelled SCP-006", "scp006") };
         for (int i = 0; i < kit.Length; i++)
         {
             var g = ToGlobal(new Vector3(-5.5f + i * 0.4f, 0.95f, -2.2f));
@@ -152,6 +419,14 @@ public partial class Annex : Node3D
     /// <summary>CB's normal door frame is 1.5 m wide and 2.5 m tall (measured with --annex-doorsize).</summary>
     public const float DoorHoleW = 1.5f, DoorHoleH = 2.47f;
 
+    /// <summary>A zone's corridor wall (as the annex halls use).</summary>
+    public static Material ZoneWall(string zone) => zone switch
+    {
+        "HCZ" => AnnexKit.Mat("concretewall.jpg"),
+        "EZ" => AnnexKit.Mat("officewall.jpg", new Color(0.85f, 0.82f, 0.75f)),
+        _ => AnnexKit.Mat("whitewall.jpg"),
+    };
+
     void BuildFront(AnnexModule m)
     {
         // The corridor wall is the module's front wall (z = 0, doorway cut there); this adds the
@@ -160,8 +435,13 @@ public partial class Annex : Node3D
         // The door stands in the middle of the WallT-thick front wall (corridor face z = 0, the
         // module's own face z = WallT). Every SCP's classification poster hangs outside its door.
         m.Entrance = m.Door(new Vector3(0, 0, AnnexModule.WallT / 2), 0, m.EntranceKey, m.EntranceCode);
-        m.Kit.Plate($"SCP-{m.Number}", new Vector3(0, 2.92f, -0.004f), 180, 0.62f, AnnexPlates.Style.Black);
-        m.Kit.LabelPlate(m.Number, new Vector3(1.75f, 1.6f, -0.004f), 180, 0.8f);
+        // in the map there's no annex corridor wall: the front wall gets its own outer face
+        if (InGrid)
+            m.Kit.Wall(new Vector3(m.Width / 2, 0, 0), new Vector3(-m.Width / 2, 0, 0), 3.0f, m.OutsideMat ?? m.WallMat ?? AnnexKit.Mat("whitewall.jpg"),
+                new[] { new AnnexKit.Hole(m.Width / 2 - DoorHoleW / 2, DoorHoleW, 0, DoorHoleH) }, 0.01f, reveals: false);
+        var sign = m.Kit.Plate($"SCP-{m.Number}", new Vector3(0, 2.92f, -0.004f), 180, 0.62f, AnnexPlates.Style.Black);
+        var poster = m.Kit.LabelPlate(m.Number, new Vector3(1.75f, 1.6f, -0.004f), 180, 0.8f);
+        if (InGrid) { _outside.Add((m, sign)); _outside.Add((m, poster)); }
     }
 
     /// <summary>Where the player starts: the corridor's start, facing down it (or at a module's door).</summary>
@@ -170,6 +450,34 @@ public partial class Annex : Node3D
         // "NNN@x,z,yaw": a local spot inside the module (yaw in degrees, 0 = facing local +z)
         string? at = null;
         if (number != null && number.Contains('@')) { at = number[(number.IndexOf('@') + 1)..]; number = number[..number.IndexOf('@')]; }
+        if (number is "entrance" or "outside" && Halls.Find(x => x.P.Links.Any(l => l.kind == AnnexHallPlacement.Link.Entrance)) is { } eh)
+        {
+            // at a cluster's door: inside its hallway looking out, or in the CB room looking in
+            var el = eh.P.Links.First(l => l.kind == AnnexHallPlacement.Link.Entrance);
+            var u = AnnexHall.U(el.dx, el.dy);
+            bool outside = number == "outside";
+            var pos = eh.Root.GlobalPosition + u * (outside ? 11.5f : 3.5f) + Vector3.Up * 0.05f;
+            return (pos, outside ? Mathf.Atan2(u.X, u.Z) : Mathf.Atan2(-u.X, -u.Z));
+        }
+        // hub:NNN - the hub (or failing that the hallway) SCP-NNN hangs off
+        AnnexHall? byScp = null;
+        if (number != null && number.StartsWith("hub:"))
+        {
+            string want = number[4..];
+            bool Has(AnnexHall h) => h.P.Links.Any(l => l.kind == AnnexHallPlacement.Link.Module && l.number == want);
+            byScp = Halls.Find(h => h.P.Hub && Has(h)) ?? Halls.Find(Has);
+            if (byScp == null) GD.Print($"goto-annex: SCP-{want} isn't on a hub or hallway on this map");
+            number = "hub";
+        }
+        if (number is "hub" or "hall" && Halls.Count > 0)
+        {
+            // just inside a hub (or hallway), at the side it's entered from, looking across it
+            var hl = byScp ?? Halls.Find(x => x.Number == number) ?? Halls[0];
+            var inl = hl.P.Links.FirstOrDefault(l => l.kind != AnnexHallPlacement.Link.Module);
+            var u = AnnexHall.U(inl.dx, inl.dy);
+            var pos = hl.Root.GlobalPosition + u * (hl.Half - 1.2f) + Vector3.Up * 0.05f;
+            return (pos, Mathf.Atan2(u.X, u.Z));
+        }
         var m = number == null ? null : Modules.Find(x => x.Number == number);
         if (m == null) return (ToGlobal(new Vector3(-3.5f, 0.05f, 0)), -Mathf.Pi / 2);
         if (at != null)
@@ -195,6 +503,13 @@ public partial class Annex : Node3D
         public Action Act = null!;
         public Func<bool>? Enabled;
         public bool Removed;
+        /// <summary>When set, the spot is a box of these half-extents round the node (in its frame), clicked by
+        /// looking anywhere on it - doors are wide (user 2026-12-11: "the door hitboxes are hard to click on").</summary>
+        public Vector3? Half;
+        /// <summary>The spot moves with something that can leave its module (Ariel set down in a hall, user
+        /// 2026-12-14: "ariel cannot be interacted with after being put down"): checked by its own distance
+        /// to the player, whichever rooms are near.</summary>
+        public bool Roams;
     }
     readonly List<Clickable> _clicks = new();
 
@@ -214,21 +529,55 @@ public partial class Annex : Node3D
         return hit;
     }
 
+    readonly HashSet<AnnexModule> _nearMods = new();
     Clickable? PickClickable()
     {
         var cam = Player.Camera;
         var fwd = -cam.GlobalBasis.Z;
         Clickable? best = null; float bestScore = 0;
+        // only the rooms the player is in or beside (user 2026-12-13 playtest: every click point of all 41 modules was
+        // checked each tick, through several engine calls each): within 4 m of a module's walls, or of its realm
+        var pw = Player.GlobalPosition;
+        _nearMods.Clear();
+        foreach (var m in Modules)
+        {
+            var l = m.L(pw);
+            if (m.InsideLocal(l, 4) || m.Realm is { } rl && rl.Grow(4).HasPoint(l)) _nearMods.Add(m);
+        }
         foreach (var c in _clicks)
         {
+            if (!_nearMods.Contains(c.Owner) && !(c.Roams && IsInstanceValid(c.Node) && c.Node.IsInsideTree() && c.Node.GlobalPosition.DistanceTo(pw) < c.Range + 2.5f)) continue;
             if (c.Removed || !IsInstanceValid(c.Node) || !c.Node.IsInsideTree() || c.Enabled?.Invoke() == false) continue;
+            if (c.Half is { } half)
+            {
+                // the view ray against the box, in the node's frame
+                var o = c.Node.ToLocal(cam.GlobalPosition);
+                var dir = (c.Node.GlobalBasis.Inverse() * fwd).Normalized();
+                float t0 = 0, t1 = c.Range;
+                for (int ax = 0; ax < 3 && t0 <= t1; ax++)
+                {
+                    float oa = o[ax], da = dir[ax], h = half[ax];
+                    if (Mathf.Abs(da) < 1e-6f) { if (oa < -h || oa > h) t0 = 1e9f; continue; }
+                    float ta = (-h - oa) / da, tb = (h - oa) / da;
+                    if (ta > tb) (ta, tb) = (tb, ta);
+                    t0 = Mathf.Max(t0, ta); t1 = Mathf.Min(t1, tb);
+                }
+                if (t0 > t1 || t0 > c.Range) continue;
+                var at = cam.GlobalPosition + fwd * Mathf.Max(0, t0 - 0.05f);
+                var occ = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(cam.GlobalPosition, at, 1, new Godot.Collections.Array<Rid> { Player.GetRid() }));
+                if (occ.Count > 0) continue;
+                float sc = 1.0f - t0 * 0.01f;
+                if (sc > bestScore) { bestScore = sc; best = c; }
+                continue;
+            }
             var to = c.Node.GlobalPosition - cam.GlobalPosition;
             float d = to.Length();
             if (d > c.Range) continue;
             float dot = to.Normalized().Dot(fwd);
             if (dot < 0.86f) continue;
-            var hit = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(cam.GlobalPosition, c.Node.GlobalPosition, 1, new Godot.Collections.Array<Rid> { Player.GetRid() }));
+            var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(cam.GlobalPosition, c.Node.GlobalPosition, 1, new Godot.Collections.Array<Rid> { Player.GetRid() }));
             if (hit.Count > 0 && ((Vector3)hit["position"]).DistanceTo(c.Node.GlobalPosition) > 0.45f) continue;
+            if (hit.Count > 0 && ScpcbD.Player.Interaction.BehindMount(GetWorld3D().DirectSpaceState, c.Node.GlobalPosition, cam.GlobalPosition, Player.GetRid())) continue;   // through the wall it's on
             float score = dot - d * 0.01f;
             if (score > bestScore) { bestScore = score; best = c; }
         }
@@ -237,22 +586,150 @@ public partial class Annex : Node3D
 
     // ---------------------------------------------------------------- ticking
 
-    static readonly string[] Args = OS.GetCmdlineUserArgs();
+    static readonly string[] Args = ScpcbD.Core.CmdArgs.All;
     static readonly float TimeScale = Args.FirstOrDefault(a => a.StartsWith("--annex-ft=")) is { } fa ? float.Parse(fa[11..], System.Globalization.CultureInfo.InvariantCulture) : 1f;
     static readonly bool Log = Args.Contains("--annexlog");
     /// <summary>Taking a label photo: SCPs stay as they are under normal containment (no breaches).</summary>
+    /// <summary>--annex-photo=NNN --loadshot: CB's loading-screen look (the SCP alone in the dark under one
+    /// spotlight): every light off, no ambient, a narrow spot from above the camera onto what the photo looks at.
+    /// tools/annex_assets/loadscreens.py takes it from there (grain, scratches, the fade to black).</summary>
+    void LoadShotLighting(Vector3 target)
+    {
+        var root = GetTree().Root;
+        foreach (var l in root.FindChildren("*", "Light3D", true, false).OfType<Light3D>()) l.Visible = false;
+        foreach (var we in root.FindChildren("*", "WorldEnvironment", true, false).OfType<WorldEnvironment>())
+            if (we.Environment is { } env) { env.AmbientLightEnergy = 0; env.AmbientLightColor = Colors.Black; }
+        float cone = Args.FirstOrDefault(x => x.StartsWith("--loadcone=")) is { } lc && float.TryParse(lc[11..], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var cv) ? cv : 22f;
+        var cam = Player.Camera.GlobalPosition;
+        var from = cam + (target - cam) with { Y = 0 } * 0.25f;
+        // up to just under the ceiling (at most 1.4 m): a spot inside it lights nothing
+        var up = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(from, from + Vector3.Up * 1.6f, 1u));
+        from += Vector3.Up * (up.Count > 0 ? Mathf.Max(0.1f, ((Vector3)up["position"]).Y - from.Y - 0.15f) : 1.4f);
+        var spot = new SpotLight3D { Name = "LoadShotSpot", SpotAngle = cone, SpotRange = 30, SpotAttenuation = 0.6f, LightEnergy = 7f, ShadowEnabled = !Args.Contains("--loadnoshadow"), LightColor = new Color(1f, 0.97f, 0.92f) };
+        AddChild(spot);
+        spot.GlobalPosition = from;
+        spot.LookAt(target, Mathf.Abs((target - from).Normalized().Y) > 0.98f ? Vector3.Forward : Vector3.Up);
+    }
+
+    /// <summary>Modules whose Tick has thrown already (the first failure logs the whole stack).</summary>
+    readonly HashSet<string> _tickFailed = new();
     public static readonly bool PhotoMode = Args.Any(a => a.StartsWith("--annex-photo="));
     int _frame;
 
+    /// <summary>In the map, the sign and poster outside each door: hung on the wall of the CB room it
+    /// opens into (that wall stands in front of the module's own front wall).</summary>
+    readonly List<(AnnexModule m, Node3D plate)> _outside = new();
+
+    void HangOutsidePlates()
+    {
+        var space = GetWorld3D().DirectSpaceState;
+        var ex = new Godot.Collections.Array<Rid> { Player.GetRid() };
+        Vector3? Ray(AnnexModule m, Vector3 from, Vector3 to)
+        {
+            var h = space.IntersectRay(ScpcbD.Core.Ray.Q(m.W(from), m.W(to), 1, ex));
+            return h.Count > 0 ? m.L((Vector3)h["position"]) : null;
+        }
+        const float frame = 0.95f; // the door frame's half width, with a margin
+        foreach (var (m, plate) in _outside)
+        {
+            // the wall beside the door (the CB room's), to measure the alcove from
+            float wz = Ray(m, new Vector3(1.1f, 2.0f, -1.2f), new Vector3(1.1f, 2.0f, 0.05f))?.Z ?? 0;
+            float x, y, scale = 1;
+            if (plate is MeshInstance3D)
+            {
+                // the class poster: between the door frame and the alcove's side wall
+                float wall = Ray(m, new Vector3(frame, 1.6f, wz - 0.06f), new Vector3(2.7f, 1.6f, wz - 0.06f))?.X ?? 2.7f;
+                float size = Mathf.Min(0.8f, wall - frame - 0.1f);
+                if (size < 0.3f) { plate.Visible = false; continue; }
+                scale = size / 0.8f; x = (frame + wall) / 2; y = 1.6f;
+            }
+            else
+            {
+                // the sign: above the door, clear of the trim under the alcove's ceiling ...
+                float ceil = Ray(m, new Vector3(0, 2.2f, wz - 0.03f), new Vector3(0, 3.4f, wz - 0.03f))?.Y ?? 3.4f;
+                x = 0; y = Mathf.Min(2.85f, ceil - 0.2f);
+                if (y < 2.66f)
+                {
+                    // ... or in a low alcove, beside the door above the card reader
+                    float sw = -(Ray(m, new Vector3(-frame, 2.15f, wz - 0.06f), new Vector3(-2.7f, 2.15f, wz - 0.06f))?.X ?? -2.7f);
+                    float w = Mathf.Min(0.62f, sw - frame - 0.08f);
+                    if (w < 0.3f) { plate.Visible = false; continue; }
+                    scale = w / 0.62f; x = -(frame + sw) / 2; y = 2.15f;
+                }
+            }
+            // last, the wall right where it hangs (CB walls step in and out around doors): all its
+            // corners must touch one flat face, else it shrinks toward the door until they do
+            bool poster = plate is MeshInstance3D;
+            float baseW = poster ? 0.8f : 0.62f, baseH = poster ? 1.1f : 0.16f, side = x >= 0 ? 1 : -1;
+            float zAt = 0, step = 1;
+            for (int tries = 0; tries < 8; tries++)
+            {
+                float hw = baseW * scale / 2, hh = baseH * scale / 2;
+                float zMin = 99, zMax = -99; bool miss = false;
+                foreach (var (cx, cy) in new[] { (x, y), (x - hw, y - hh), (x + hw, y - hh), (x - hw, y + hh), (x + hw, y + hh) })
+                {
+                    var c = Ray(m, new Vector3(cx, cy, -1.2f), new Vector3(cx, cy, 0.05f));
+                    if (c == null) { miss = true; break; }
+                    zMin = Mathf.Min(zMin, c.Value.Z); zMax = Mathf.Max(zMax, c.Value.Z);
+                }
+                step = miss ? 1 : zMax - zMin; zAt = zMin;
+                if (step <= 0.01f) break;
+                if (x == 0) { scale *= 0.85f; continue; } // above the door: narrower
+                scale *= 0.85f; x = side * (frame + baseW * scale / 2 + 0.04f);
+                if (baseW * scale < 0.3f) break;
+            }
+            if (step > 0.01f) { plate.Visible = false; GD.PushWarning($"Annex SCP-{m.Number}: no flat wall for its outside {(poster ? "poster" : "sign")}"); continue; }
+            plate.Position = new Vector3(x, y, zAt - 0.004f);
+            plate.Scale = Vector3.One * scale;
+            if (Args.Contains("--annex-platelog")) GD.Print($"annex plate SCP-{m.Number} {(plate is MeshInstance3D ? "poster" : "sign")}: ({x:0.00}, {y:0.00}, {zAt:0.000}) scale {scale:0.00} step {step * 100:0.0} cm");
+        }
+        _outside.Clear();
+    }
+
+    public override void _UnhandledInput(InputEvent e)
+    {
+        if (Ui.DialogOpen) return;
+        foreach (var m in Modules) if (m.OnInput(e)) { GetViewport().SetInputAsHandled(); return; }
+    }
+
+    static readonly bool TickProbe = Args.Contains("--tickprobe");
     public override void _PhysicsProcess(double delta)
     {
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.Annex");
+        long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        long __tp = TickProbe && _frame < 3 ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        try { AnnexPhysics(delta); } finally { if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("Annex", __t); if (__tp != 0) GD.Print($"tickprobe: annex physics frame {_frame} total {System.Diagnostics.Stopwatch.GetElapsedTime(__tp).TotalMilliseconds:0} ms"); }
+    }
+
+    int _physFrames;
+    void AnnexPhysics(double delta)
+    {
         float ft = (float)delta * 70f * TimeScale;
+        if (++_physFrames == 120 && Args.Contains("--annex-lightscan")) AnnexWorld.LightAt(this, Player.GlobalPosition);
         _frame++;
+        if (_frame == 2 && _outside.Count > 0) using (ScpcbD.Core.LoadProf.T("Annex.HangOutsidePlates")) HangOutsidePlates();
+        if (_frame == 2 && Halls.Count > 0)
+        {
+            var ex = new Godot.Collections.Array<Rid> { Player.GetRid() };
+            using var __hs = ScpcbD.Core.LoadProf.T("Annex.HangSigns");
+            foreach (var h in Halls) h.HangSign(GetWorld3D().DirectSpaceState, ex);
+        }
         if (Args.FirstOrDefault(a => a.StartsWith("--annex-photo=")) is { } ph && Modules.Find(m => m.Number == ph[14..]) is { } pm && _frame >= 3)
         {
             Messages.Show("", 0);
             var (eye, at) = pm.Photo;
+            // --loaddist=D (metres from the target along the same line) and --loadat=x,y,z (a nudge to the target,
+            // local): re-framing for the loading-screen shots, without touching the module's slate photo
+            static float[]? Nums(string? a) => a?.Split('=')[1].Split(',').Select(t => float.Parse(t, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            if (Nums(Args.FirstOrDefault(x => x.StartsWith("--loadat="))) is { Length: 3 } la) at += new Vector3(la[0], la[1], la[2]);
+            if (Nums(Args.FirstOrDefault(x => x.StartsWith("--loaddist="))) is { Length: >= 1 } ld)
+            {
+                var flat = (eye - at) with { Y = 0 }; flat = flat.LengthSquared() < 1e-4f ? Vector3.Back : flat.Normalized();
+                float floorY = eye.Y;   // "eye" is where the feet go
+                eye = at + flat * ld[0]; eye.Y = floorY;
+            }
             var w = pm.W(at);
+            Player.FovOverride = _frame >= 6 && pm.PhotoFov is { } pf && !Args.Contains("--loadshot") ? pf : 74f;   // CB's own field of view, whatever the player's option says (user's is 100); a module's own photo FOV once it is framed (was overwritten every frame)
             if (_frame > 6) { Messages.Show("", 0); }
             else if (_frame == 3)
             {
@@ -263,6 +740,8 @@ public partial class Annex : Node3D
             {
                 var c = Player.Camera.GlobalPosition;
                 Player.SetPitch(Mathf.Atan2(w.Y - c.Y, new Vector2(w.X - c.X, w.Z - c.Z).Length()));
+                if (pm.PhotoFov is { } fov) Player.FovOverride = fov;
+                if (Args.Contains("--loadshot")) LoadShotLighting(w);
             }
         }
         if (_frame == 40 && Args.FirstOrDefault(x => x.StartsWith("--annex-platetest=")) is { } pt)
@@ -271,15 +750,59 @@ public partial class Annex : Node3D
             foreach (var st in new[] { AnnexPlates.Style.Black, AnnexPlates.Style.Caution, AnnexPlates.Style.Hazard, AnnexPlates.Style.Steel })
                 AnnexPlates.Get(st == AnnexPlates.Style.Caution ? "CAUTION\nNO PERSONNEL MAY\nENTER ALONE" : "SCP-002\nCHAMBER", st).tex.GetImage().SavePng(pt[18..] + $"_{k++}.png");
         }
+        // --annex-docdump=<dir>: every annex document rendered to <dir>/<name>.png, then quit
+        if (Args.FirstOrDefault(x => x.StartsWith("--annex-docdump=")) is { } dd)
+        {
+            if (_frame == 50) foreach (var (n, txt) in AnnexItems.DocText) AnnexDocs.Render(n, txt);
+            if (_frame == 60)
+            {
+                foreach (var (n, txt) in AnnexItems.DocText)
+                    AnnexDocs.Render(n, txt).GetImage()?.SavePng($"{dd[16..]}/{string.Concat(n.Split(System.IO.Path.GetInvalidFileNameChars()))}.png");
+                GD.Print($"docdump: {AnnexItems.DocText.Count} documents");
+                GetTree().Quit();
+            }
+        }
         if (_frame == 50 && Args.FirstOrDefault(x => x.StartsWith("--annex-doc=")) is { } dname)
         {
-            var nm = dname[12..];
+            var nm = dname[12..]; int pg = 0;   // "name@2": open it at its third page (checking page layouts)
+            if (nm.LastIndexOf('@') is var at and > 0 && int.TryParse(nm[(at + 1)..], out pg)) nm = nm[..at];
             Ui.ShowDocument(nm, AnnexItems.DocText.TryGetValue(nm, out var dt) ? dt : "(no such document)");
+            Ui.GoToPage(pg);
         }
         ShotsTick();
+        if (_frame == 6 && Args.Contains("--annex-realms"))   // measures what each module builds far below its floor
+        {
+            foreach (var m in Modules)
+            {
+                Aabb box = default; bool any = false;
+                void Visit(Node n)
+                {
+                    if (n is MeshInstance3D mi && mi.Mesh != null)
+                    {
+                        var bb = m.Root.GlobalTransform.AffineInverse() * mi.GlobalTransform * mi.Mesh.GetAabb();
+                        if (bb.GetCenter().Y < -10) { box = any ? box.Merge(bb) : bb; any = true; }
+                    }
+                    foreach (var c in n.GetChildren()) Visit(c);
+                }
+                Visit(m.Root);
+                if (any) GD.Print($"realm {m.Number}: min {box.Position.ToString("0.0")} max {box.End.ToString("0.0")}");
+            }
+            GetTree().Quit();
+        }
+        if (_frame == 4 || _frame == 8 && System.Environment.GetEnvironmentVariable("SEATLOG") == "2") using (ScpcbD.Core.LoadProf.T("Annex.Seat")) AnnexSeat.Run(this);   // seat door readers and wall fittings flush (user 2026-12-11)
         if (_frame == 45 && Args.Contains("--annex-zfight")) ZFightReport();
         if (_frame == 30 && Args.Contains("--annex-opendoors"))
-            foreach (var d in Facility.Doors) if (_bounds.HasPoint(d.GlobalPosition - Origin)) { d.Locked = false; d.Open = true; }
+        {
+            // the way in to each SCP (its entrance door, and the corridor's own doors), not the containment inside:
+            // opening those too let SCP-027-02 out at once (user 2026-12-11)
+            var entrances = Modules.Select(m => m.Entrance).Where(e => e != null).ToHashSet();
+            foreach (var d in Facility.Doors)
+                if (_bounds.HasPoint(d.GlobalPosition - Origin) && (entrances.Contains(d) || !Modules.Any(m => m.InsideLocal(m.L(d.GlobalPosition), -0.3f))))
+                { d.Locked = false; d.Open = true; }
+        }
+        if (_frame == 60 && Args.Contains("--annex-propcheck")) PropCheck();
+        if (_frame == 62 && Args.Contains("--annex-doorcheck")) DoorCheck();
+        if (_frame == 70 && Args.Contains("--annex-platecheck")) PlateCheck();
         if (_frame == 60)
             foreach (var t in Args.Where(a => a.StartsWith("--annex-test=")))
             {
@@ -295,7 +818,7 @@ public partial class Annex : Node3D
             var pc = PickClickable();
             GD.Print($"pickdebug: click={(pc == null ? "-" : pc.Owner.Number + "@" + pc.Owner.L(pc.Node.GlobalPosition).ToString("0.00"))} door={Interaction.ClosestDoor != null} item={Inventory.ClosestItem?.Data.Name ?? "-"} kill={Player.KillTimer} dialog={Ui.DialogOpen} cam={Player.Camera.GlobalPosition.ToString("0.00")}");
         }
-        if (Player.KillTimer >= 0 && !Ui.DialogOpen && Interaction.ClosestDoor == null)
+        if (Player.KillTimer >= 0 && !Ui.DialogOpen && !Ui.ChessOpen && Interaction.ClosestDoor == null)
         {
             var c = PickClickable();
             if (c != null)
@@ -304,15 +827,49 @@ public partial class Annex : Node3D
                 if (click && !Inventory.InvOpen) c.Act();
             }
             else if (click && !Inventory.InvOpen && Inventory.SelectedItem is { } held)
-                foreach (var m in Modules) if (m.HeldClick(held)) break;
+            {
+                if (held.Data.TempName == "extinguisher") AnnexExtinguisher.Spray(this, Inventory, held);
+                else foreach (var m in Modules) if (m.HeldClick(held)) break;
+            }
         }
         foreach (var m in Modules)
         {
-            try { m.Tick(ft); }
-            catch (Exception ex) { GD.PushError($"Annex SCP-{m.Number} tick: {ex.Message}"); }
+            long t0 = _frame <= 3 && TickProbe ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+            long tp = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+            // SCP code (SCP-069's own module excepted: it looks after its body itself)
+            try { using var __mt = ScpcbD.Core.LoadProf.T(_frame <= 6 ? "Annex.Tick" + _frame : "Annex.TickLater"); if (m.Number == "069") m.Tick(ft); else { using var __scp = ScpcbD.World.Npcs.NpcHuman.ScpScope(); m.Tick(ft); } }
+            catch (Exception ex) { GD.PushError(_tickFailed.Add(m.Number) ? $"Annex SCP-{m.Number} tick: {ex}" : $"Annex SCP-{m.Number} tick: {ex.Message}"); }   // the whole trace the first time
+            if (tp != 0) ScpcbD.Core.Prof.Add(m.ProfKey, tp);   // each module's own share, for the spike log
+            { if (t0 != 0) { var ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds; if (ms > 3) GD.Print($"tickprobe: frame {_frame} SCP-{m.Number} {ms:0} ms"); } }
         }
         AnnexEffects.Tick(Player, ft);
+        AnnexRest.Tick(this, ft);
+        using (ScpcbD.World.Npcs.NpcHuman.ScpScope())
+        {
+            AnnexAble.Tick(this, ft);
+            AnnexScp079.Tick(this, ft);
+            AnnexFires.Tick(this, ft);
+        }
+        if (!Visible && InGrid) { long tv = System.Diagnostics.Stopwatch.GetTimestamp(); Visible = true; if (TickProbe) GD.Print($"tickprobe: annex shown in {System.Diagnostics.Stopwatch.GetElapsedTime(tv).TotalMilliseconds:0} ms, {CountNodes(this)} nodes; physics: {PhysCensus(this)}"); }
     }
+
+    static string PhysCensus(Node root)
+    {
+        int bodies = 0, boxes = 0, tri = 0, triFaces = 0, other = 0; var uniq = new HashSet<Shape3D>();
+        void W(Node n) { if (n is StaticBody3D) bodies++; if (n is CollisionShape3D cs && cs.Shape != null) { if (cs.Shape is BoxShape3D) boxes++; else if (cs.Shape is ConcavePolygonShape3D cp) { tri++; if (uniq.Add(cp)) triFaces += cp.Data.Length / 3; } else other++; } foreach (var c in n.GetChildren()) W(c); }
+        W(root);
+        var top = new Dictionary<string, int>();
+        void W2(Node n, string mod) { if (n.Name.ToString().StartsWith("SCP-")) mod = n.Name; if (n is CollisionShape3D cs && cs.Shape is ConcavePolygonShape3D cp) { var owner = (n.GetParent()?.GetParent()?.Name.ToString() ?? "?"); var k = mod + "/" + owner; top[k] = top.GetValueOrDefault(k) + cp.Data.Length / 3; } foreach (var c in n.GetChildren()) W2(c, mod); }
+        W2(root, "");
+        GD.Print("physcensus top: " + string.Join(", ", top.OrderByDescending(k => k.Value).Take(25).Select(k => $"{k.Key} {k.Value}")));
+        // each unique shape once, under its first owner: what the physics engine actually cooks
+        var seenU = new HashSet<Shape3D>(); var topU = new Dictionary<string, int>();
+        void W3(Node n, string mod) { if (n.Name.ToString().StartsWith("SCP-")) mod = n.Name; if (n is CollisionShape3D cs && cs.Shape is ConcavePolygonShape3D cp && seenU.Add(cp)) { var k = mod + "/" + (n.GetParent()?.GetParent()?.Name.ToString() ?? "?") + "/" + (n.GetParent()?.Name.ToString() ?? "?"); topU[k] = topU.GetValueOrDefault(k) + cp.Data.Length / 3; } foreach (var c in n.GetChildren()) W3(c, mod); }
+        W3(root, "");
+        GD.Print("physcensus unique: " + string.Join(", ", topU.OrderByDescending(k => k.Value).Take(30).Select(k => $"{k.Key} {k.Value}")));
+        return $"{bodies} static bodies, {boxes} box shapes, {tri} trimesh shapes ({uniq.Count} unique, {triFaces} faces), {other} other";
+    }
+    static int CountNodes(Node n) { int c = 1; foreach (var ch in n.GetChildren()) c += CountNodes(ch); return c; }
 
     bool UseItem(Inventory inv, ItemNode item)
     {
@@ -322,14 +879,20 @@ public partial class Annex : Node3D
             inv.SelectedItem = null;
             return true;
         }
-        foreach (var m in Modules) if (m.UseItem(item)) return true;
+        if (item.Data.TempName == "extinguisher") { AnnexExtinguisher.Spray(this, inv, item); return true; }
+        if (AnnexScp079.UseItem(this, item)) { inv.SelectedItem = null; return true; }
+        if (AnnexIris105.UseItem(this, item)) { inv.SelectedItem = null; return true; }
+        // the room the player is standing in gets first say: otherwise a module earlier in the list that claims its own
+        // item anywhere (042's kit, 043's record, 031's flamer...) swallows it before e.g. 044's breech can take it
+        foreach (var m in Modules) if (m.PlayerInside && m.UseItem(item)) return true;
+        foreach (var m in Modules) if (!m.PlayerInside && m.UseItem(item)) return true;
         return AnnexEffects.UseItem(this, inv, item);
     }
 
     public string Describe()
     {
         var here = Modules.Find(m => m.PlayerInside);
-        return here == null ? "annex corridor" : $"SCP-{here.Number} {here.Describe()}";
+        return here == null ? (InGrid ? "-" : "annex corridor") : $"SCP-{here.Number} {here.Describe()}";
     }
 
     public override void _ExitTree()

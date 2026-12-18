@@ -35,11 +35,94 @@ public static class ModelBuilder
     {
         int ag = absPath.IndexOf("annexgen:", StringComparison.Ordinal);
         if (ag >= 0) return Procedural?.Invoke(absPath[(ag + 9)..]);
+        var swI = System.Diagnostics.Stopwatch.StartNew();
         var entry = Load(absPath);
-        return entry == null ? null : (Node3D)entry.Value.proto.Duplicate();
+        long tl = swI.ElapsedMilliseconds;
+        var r = entry == null ? null : (Node3D)entry.Value.proto.Duplicate();
+        if (ModelLog && swI.ElapsedMilliseconds > 20) GD.Print($"[model] instantiate {Path.GetFileName(absPath)}: load {tl} ms, duplicate {swI.ElapsedMilliseconds - tl} ms");
+        return r;
     }
 
     public static ModelData? GetData(string absPath) => Load(absPath)?.data;
+
+    static readonly Dictionary<string, Node3D?> MergedCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Instantiate, with all the model's mesh pieces merged into one mesh (one surface per material).
+    /// For static models placed many times, e.g. doors: CB's .x door models load as ~50 mesh nodes
+    /// each, which made the multi-zone map's doors 63,000 nodes. Hidden pieces go in a separate hidden
+    /// mesh (collision is still built from both). Skinned models are returned unmerged.
+    /// </summary>
+    public static Node3D? InstantiateMerged(string absPath)
+    {
+        if (!MergedCache.TryGetValue(absPath, out var proto))
+        {
+            var src = Instantiate(absPath);
+            proto = src == null ? null : Merge(src);
+            if (src != null && proto != src) src.Free();
+            MergedCache[absPath] = proto;
+        }
+        return proto == null ? null : (Node3D)proto.Duplicate();
+    }
+
+    static Node3D Merge(Node3D src)
+    {
+        if (src.FindChildren("*", "Skeleton3D", true, false).Count > 0) return src;
+        var shown = new Dictionary<(Material, long), SurfaceTool>();
+        var hidden = new Dictionary<(Material, long), SurfaceTool>();
+        void Walk(Node n, Transform3D t, bool vis)
+        {
+            if (n is MeshInstance3D mi && mi.Mesh != null)
+                for (int s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
+                {
+                    if (mi.Mesh is ArrayMesh pm && pm.SurfaceGetPrimitiveType(s) != Mesh.PrimitiveType.Triangles) continue;
+                    var mat = mi.GetSurfaceOverrideMaterial(s) ?? mi.MaterialOverride ?? mi.Mesh.SurfaceGetMaterial(s) ?? DefaultMaterial;
+                    long fmt = mi.Mesh is ArrayMesh am ? (long)am.SurfaceGetFormat(s) & 0xFF : 0;
+                    var into = vis ? shown : hidden;
+                    if (!into.TryGetValue((mat, fmt), out var st)) { st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles); into[(mat, fmt)] = st; }
+                    st.AppendFrom(mi.Mesh, s, t);
+                }
+            foreach (var c in n.GetChildren())
+                if (c is Node3D c3) Walk(c3, t * c3.Transform, vis && c3.Visible);
+        }
+        Walk(src, Transform3D.Identity, true);
+        var root = new Node3D { Name = src.Name, Transform = src.Transform, Visible = src.Visible };
+        MeshInstance3D? Build(Dictionary<(Material, long), SurfaceTool> groups, string name)
+        {
+            if (groups.Count == 0) return null;
+            var mesh = new ArrayMesh();
+            foreach (var ((mat, _), st) in groups)
+            {
+                st.Index();
+                st.Commit(mesh);
+                mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, mat);
+            }
+            return new MeshInstance3D { Name = name, Mesh = mesh };
+        }
+        if (Build(shown, "Mesh") is { } a) root.AddChild(a);
+        if (Build(hidden, "Hidden") is { } h) { h.Visible = false; root.AddChild(h); }
+        return root;
+    }
+
+    static readonly bool ModelLog = System.Environment.GetEnvironmentVariable("MODELLOG") == "1";
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Threading.Tasks.Task<ModelData>> Prefetched = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Parses models on worker threads ahead of their first use (load time, 2026-12-18): SCP-096's model
+    /// took ~300 ms on the first physics frame. Only the file parse runs off the main thread; the Godot nodes are
+    /// still built on first use.</summary>
+    public static void Prefetch(params string[] absPaths)
+    {
+        foreach (var p in absPaths)
+            if (!Cache.ContainsKey(p)) Prefetched.GetOrAdd(p, k => System.Threading.Tasks.Task.Run(() => ParseFile(k)));
+    }
+
+    static ModelData ParseFile(string absPath) => absPath.EndsWith(".b3d", StringComparison.OrdinalIgnoreCase) ? B3D.Load(absPath) : XFile.Load(absPath);
+
+    static ModelData Parse(string absPath)
+    {
+        if (Prefetched.TryRemove(absPath, out var t)) { try { return t.Result; } catch { } }
+        return ParseFile(absPath);
+    }
 
     static (Node3D proto, ModelData data)? Load(string absPath)
     {
@@ -47,8 +130,11 @@ public static class ModelBuilder
         (Node3D, ModelData)? result = null;
         try
         {
-            ModelData data = absPath.EndsWith(".b3d", StringComparison.OrdinalIgnoreCase) ? B3D.Load(absPath) : XFile.Load(absPath);
+            var swM = System.Diagnostics.Stopwatch.StartNew();
+            ModelData data = Parse(absPath);
+            long tParse = swM.ElapsedMilliseconds;
             result = (Build(data), data);
+            if (ModelLog && swM.ElapsedMilliseconds > 20) GD.Print($"[model] {Path.GetFileName(absPath)}: parse {tParse} ms, build {swM.ElapsedMilliseconds - tParse} ms");
         }
         catch (Exception ex)
         {
@@ -173,6 +259,10 @@ public static class ModelBuilder
         return mi;
     }
 
+    /// <summary>Each built mesh's surfaces (positions, indices) kept on the CPU, for collision faces: SurfaceGetArrays
+    /// reads a mesh back from the GPU (the pocket dimension's throne room ~0.3 s; load time 2026-12-15).</summary>
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ArrayMesh, List<(Vector3[] v, int[] i)>> CpuSurfaces = new();
+
     static ArrayMesh BuildMesh(ModelMesh m, Material?[] mats, int[]? boneIdx = null, float[]? boneW = null)
     {
         var am = new ArrayMesh();
@@ -210,6 +300,7 @@ public static class ModelBuilder
             arrays[(int)Mesh.ArrayType.Index] = idx.ToArray();
             if (boneIdx != null) { arrays[(int)Mesh.ArrayType.Bones] = sb.ToArray(); arrays[(int)Mesh.ArrayType.Weights] = sw.ToArray(); }
             am.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            CpuSurfaces.GetOrCreateValue(am).Add((pos.ToArray(), idx.ToArray()));
             var mat = s.MaterialId >= 0 && s.MaterialId < mats.Length ? mats[s.MaterialId] : null;
             am.SurfaceSetMaterial(am.GetSurfaceCount() - 1, mat ?? DefaultMaterial);
         }
@@ -296,11 +387,15 @@ public static class ModelBuilder
     public static void AppendCollisionFaces(Node3D node, Transform3D toRoom, List<Vector3> faces)
     {
         var xf = toRoom;
-        if (node is MeshInstance3D mi && mi.Mesh is ArrayMesh am)
+        if (node is MeshInstance3D mi && mi.Mesh is ArrayMesh am && CpuSurfaces.TryGetValue(am, out var cpu) && cpu.Count == am.GetSurfaceCount())
         {
-            for (int s = 0; s < am.GetSurfaceCount(); s++)
+            foreach (var (v, idx) in cpu) foreach (int i in idx) faces.Add(xf * v[i]);
+        }
+        else if (node is MeshInstance3D mi2 && mi2.Mesh is ArrayMesh gpuMesh)
+        {
+            for (int s = 0; s < gpuMesh.GetSurfaceCount(); s++)
             {
-                var arr = am.SurfaceGetArrays(s);
+                var arr = gpuMesh.SurfaceGetArrays(s);
                 var v = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
                 var idx = arr[(int)Mesh.ArrayType.Index].AsInt32Array();
                 foreach (int i in idx) faces.Add(xf * v[i]);

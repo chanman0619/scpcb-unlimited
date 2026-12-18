@@ -31,6 +31,7 @@ public sealed class AnnexKit
     /// <summary>A CB texture (path under GFX\map\ unless it has a folder) as a lit, tiling material.</summary>
     public static StandardMaterial3D Mat(string tex, Color? tint = null)
     {
+        using var __lp = ScpcbD.Core.LoadProf.T("Kit.Mat");
         string key = tex + (tint?.ToHtml() ?? "");
         if (Mats.TryGetValue(key, out var m)) return m;
         string path = tex.Contains('\\') ? tex : "GFX\\map\\" + tex;
@@ -70,7 +71,7 @@ public sealed class AnnexKit
 
     // ---------------------------------------------------------------- primitives
 
-    /// <summary>One quad with world-space tiled UVs (tile = metres per texture repeat).</summary>
+    /// <summary>One quad with module-space tiled UVs (tile = metres per texture repeat).</summary>
     public MeshInstance3D Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Material mat, float tile = 2f, Node3D? parent = null)
     {
         var st = new SurfaceTool();
@@ -78,37 +79,79 @@ public sealed class AnnexKit
         var n = (b - a).Cross(d - a).Normalized();
         var u = (b - a).Normalized();
         var v = n.Cross(u);
-        Vector2 UV(Vector3 p) => new((p - a).Dot(u) / tile, -(p - a).Dot(v) / tile);
+        // anchored to the module's origin, not the quad's corner: a wall split by a window or a door
+        // keeps its bands at one height all round the room (user 2026-12-08: walls looked wrong)
+        Vector2 UV(Vector3 p) => new(p.Dot(u) / tile, -p.Dot(v) / tile);
         void V(Vector3 p) { st.SetNormal(n); st.SetUV(UV(p)); st.AddVertex(p); }
         // Godot front faces are clockwise seen from the front.
         V(a); V(c); V(b);
         V(a); V(d); V(c);
-        var mi = new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = mat };
+        var mi = new MeshInstance3D { Mesh = AnnexMesh.Keep(st), MaterialOverride = mat };
         (parent ?? Root).AddChild(mi);
         return mi;
+    }
+
+    /// <summary>The two triangles of <see cref="Quad"/>, appended to a SurfaceTool.</summary>
+    static void QuadInto(SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 d, float tile)
+    {
+        var n = (b - a).Cross(d - a).Normalized();
+        var u = (b - a).Normalized();
+        var v = n.Cross(u);
+        Vector2 UV(Vector3 p) => new(p.Dot(u) / tile, -p.Dot(v) / tile);
+        void V(Vector3 p) { st.SetNormal(n); st.SetUV(UV(p)); st.AddVertex(p); }
+        V(a); V(c); V(b);
+        V(a); V(d); V(c);
     }
 
     /// <summary>A collider box (centre, full size) on the map layer.</summary>
     public void Collider(Vector3 center, Vector3 size, float yawDeg = 0)
     {
+        using var __lp = ScpcbD.Core.LoadProf.T("Kit.Collider");
         if (size.X <= 0.001f || size.Y <= 0.001f || size.Z <= 0.001f) return;
         var cs = new CollisionShape3D { Shape = new BoxShape3D { Size = size }, Position = center, Rotation = new Vector3(0, Mathf.DegToRad(yawDeg), 0) };
         _body.AddChild(cs);
     }
 
+    StaticBody3D? _volumes;
+    /// <summary>Meta set on the body that holds <see cref="Volume"/> shapes.</summary>
+    public static readonly StringName SeeThroughMeta = "see_through";
+
+    /// <summary>
+    /// A solid block standing in for open furniture (pallet racking, shelving): it stops the player and
+    /// NPCs like <see cref="Collider"/>, but the item-pickup sight ray passes through it, so the loot on
+    /// its shelves can be grabbed (Inventory looks for <see cref="SeeThroughMeta"/>).
+    /// </summary>
+    public void Volume(Vector3 center, Vector3 size, float yawDeg = 0)
+    {
+        if (size.X <= 0.001f || size.Y <= 0.001f || size.Z <= 0.001f) return;
+        if (_volumes == null)
+        {
+            _volumes = new StaticBody3D { Name = "Volumes", CollisionLayer = _body.CollisionLayer, CollisionMask = 0 };
+            _volumes.SetMeta(SeeThroughMeta, true);
+            _body.GetParent().AddChild(_volumes);
+        }
+        _volumes.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size }, Position = center, Rotation = new Vector3(0, Mathf.DegToRad(yawDeg), 0) });
+    }
+
     /// <summary>A solid textured box: all six faces plus a collider.</summary>
     public Node3D Box(Vector3 center, Vector3 size, Material mat, float tile = 2f, bool collide = true, Node3D? parent = null, float yawDeg = 0)
     {
+        using var __lp = ScpcbD.Core.LoadProf.T("Kit.Box");
         var holder = new Node3D { Position = center, Rotation = new Vector3(0, Mathf.DegToRad(yawDeg), 0) };
         (parent ?? Root).AddChild(holder);
         var h = size / 2;
         Vector3 P(float x, float y, float z) => new(x * h.X, y * h.Y, z * h.Z);
-        Quad(P(-1, 1, -1), P(1, 1, -1), P(1, 1, 1), P(-1, 1, 1), mat, tile, holder);   // top
-        Quad(P(-1, -1, 1), P(1, -1, 1), P(1, -1, -1), P(-1, -1, -1), mat, tile, holder); // bottom
-        Quad(P(-1, -1, 1), P(-1, 1, 1), P(1, 1, 1), P(1, -1, 1), mat, tile, holder);   // +z
-        Quad(P(1, -1, -1), P(1, 1, -1), P(-1, 1, -1), P(-1, -1, -1), mat, tile, holder); // -z
-        Quad(P(1, -1, 1), P(1, 1, 1), P(1, 1, -1), P(1, -1, -1), mat, tile, holder);   // +x
-        Quad(P(-1, -1, -1), P(-1, 1, -1), P(-1, 1, 1), P(-1, -1, 1), mat, tile, holder); // -x
+        // the six faces as one mesh (load time 2026-12-15: six quad meshes + nodes per box, ~8800 boxes a game);
+        // normals and UVs exactly as six Quad() calls gave them
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        QuadInto(st, P(-1, 1, -1), P(1, 1, -1), P(1, 1, 1), P(-1, 1, 1), tile);   // top
+        QuadInto(st, P(-1, -1, 1), P(1, -1, 1), P(1, -1, -1), P(-1, -1, -1), tile); // bottom
+        QuadInto(st, P(-1, -1, 1), P(-1, 1, 1), P(1, 1, 1), P(1, -1, 1), tile);   // +z
+        QuadInto(st, P(1, -1, -1), P(1, 1, -1), P(-1, 1, -1), P(-1, -1, -1), tile); // -z
+        QuadInto(st, P(1, -1, 1), P(1, 1, 1), P(1, 1, -1), P(1, -1, -1), tile);   // +x
+        QuadInto(st, P(-1, -1, -1), P(-1, 1, -1), P(-1, 1, 1), P(-1, -1, 1), tile); // -x
+        holder.AddChild(new MeshInstance3D { Mesh = AnnexMesh.Keep(st), MaterialOverride = mat });
         if (collide)
         {
             if (parent == null) Collider(center, size, yawDeg);
@@ -148,7 +191,7 @@ public sealed class AnnexKit
     /// x/-z view). Holes are cut as rectangles; glass holes get a pane. Thickness only affects the
     /// collider and the inner reveal.
     /// </summary>
-    public void Wall(Vector3 a, Vector3 b, float h, Material mat, IList<Hole>? holes = null, float thick = 0.2f, float tile = 2f, bool twoSided = false, bool reveals = true)
+    public void Wall(Vector3 a, Vector3 b, float h, Material mat, IList<Hole>? holes = null, float thick = 0.2f, float tile = 2f, bool twoSided = false, bool reveals = true, Material? revealMat = null)
     {
         var dir = b - a; dir.Y = 0;
         float len = dir.Length();
@@ -188,10 +231,11 @@ public sealed class AnnexKit
             // reveals (the wall's thickness inside the hole)
             if (!reveals) { cur = s1; continue; }
             var q0 = a + dir * s0; var q1 = a + dir * s1;
-            Quad(q0 + up * hole.Bottom, q0 + up * hole.Bottom + outN * thick, q0 + up * hole.Top + outN * thick, q0 + up * hole.Top, mat, tile);
-            Quad(q1 + up * hole.Bottom + outN * thick, q1 + up * hole.Bottom, q1 + up * hole.Top, q1 + up * hole.Top + outN * thick, mat, tile);
-            if (hole.Bottom > 0.01f) Quad(q0 + up * hole.Bottom, q1 + up * hole.Bottom, q1 + up * hole.Bottom + outN * thick, q0 + up * hole.Bottom + outN * thick, mat, tile);
-            Quad(q0 + up * hole.Top + outN * thick, q1 + up * hole.Top + outN * thick, q1 + up * hole.Top, q0 + up * hole.Top, mat, tile);
+            var rm = revealMat ?? mat;
+            Quad(q0 + up * hole.Bottom, q0 + up * hole.Bottom + outN * thick, q0 + up * hole.Top + outN * thick, q0 + up * hole.Top, rm, tile);
+            Quad(q1 + up * hole.Bottom + outN * thick, q1 + up * hole.Bottom, q1 + up * hole.Top, q1 + up * hole.Top + outN * thick, rm, tile);
+            if (hole.Bottom > 0.01f) Quad(q0 + up * hole.Bottom, q1 + up * hole.Bottom, q1 + up * hole.Bottom + outN * thick, q0 + up * hole.Bottom + outN * thick, rm, tile);
+            Quad(q0 + up * hole.Top + outN * thick, q1 + up * hole.Top + outN * thick, q1 + up * hole.Top, q0 + up * hole.Top, rm, tile);
             cur = s1;
         }
         Panel(cur, len, 0, h);
@@ -234,12 +278,14 @@ public sealed class AnnexKit
 
     // ---------------------------------------------------------------- dressing
 
-    public OmniLight3D Light(Vector3 pos, Color color, float energy = 1.2f, float range = 9f, bool shadow = false)
+    public OmniLight3D Light(Vector3 pos, Color color, float energy = 1.2f, float range = 9f, bool shadow = false, bool fixture = true)
     {
+        using var __lp = ScpcbD.Core.LoadProf.T("Kit.Light");
         var l = new OmniLight3D { Position = pos + Vector3.Down * 0.1f, LightColor = color, LightEnergy = energy, OmniRange = range, ShadowEnabled = shadow, OmniAttenuation = 1.2f };
         Root.AddChild(l);
+        if (!fixture) return l; // an effect light (a flash, a glow) has no lamp
         // the fixture, flush with the ceiling (HCZ: caged)
-        var fx = ScpcbD.Annex.AnnexEquip.Make(Cage ? "fixturecage" : "fixture");
+        var fx = ScpcbD.Annex.AnnexModels.Make(Cage ? "fixturecage" : "fixture")!;   // a duplicate of one prototype (load time)
         fx.Position = pos + Vector3.Up * 0.15f;
         foreach (var n in fx.FindChildren("*", "MeshInstance3D", true, false)) ((MeshInstance3D)n).CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
         Root.AddChild(fx);
@@ -248,11 +294,30 @@ public sealed class AnnexKit
 
     /// <summary>A CB model (path relative to the CB folder) at a position, yaw, uniform scale in
     /// CB's RoomScale units (1 = how FillRoom sizes props with ScaleEntity RoomScale).</summary>
+    /// <summary>
+    /// The scale CB's own rooms give a prop model (the .rmesh "model" entity's scale, read from the
+    /// shipped rooms): CB props are modelled small and scaled up per placement, so placing one at 1
+    /// left office chairs a quarter size (user report 2026-12-08). Multiplied into every annex prop.
+    /// </summary>
+    public static float CbPropScale(string cbPath) => System.IO.Path.GetFileName(cbPath.Replace('\\', '/')).ToLowerInvariant() switch
+    {
+        "officeseat_a.x" => 3.7f,
+        "cabinet_a.x" or "cabinet_b.x" => 4f,
+        "monitor.x" => 1.8f,
+        "keyboard.x" => 1.6f,
+        "boxfile_a.x" or "boxfile_b.x" => 3f,
+        "crate1.x" or "crate2.x" or "crate3.x" => 3.2f,
+        // door buttons: DoorNode scales them 0.03 (Blitz); in RoomScale units that's 0.03/RoomScale
+        "button.x" or "buttoncode.x" or "buttonkeycard.x" or "buttonscanner.x" => 0.03f / ScpcbD.Formats.RMesh.RoomScale, // crate1 ~0.9 m wide, 0.58 m tall at scale 0.9
+        _ => 1f,
+    };
+
     public Node3D? Prop(string cbPath, Vector3 pos, float yawDeg = 0, float scale = 1f, bool collide = true, Node3D? parent = null)
     {
+        using var __lp = ScpcbD.Core.LoadProf.T("Kit.Prop");
         var m = ModelBuilder.Instantiate(GamePaths.Resolve(cbPath));
         if (m == null) { GD.PushWarning($"Annex prop missing: {cbPath}"); return null; }
-        m.Scale = Vector3.One * scale * ScpcbD.Formats.RMesh.RoomScale * Units.BlitzToMeters;
+        m.Scale = Vector3.One * scale * CbPropScale(cbPath) * ScpcbD.Formats.RMesh.RoomScale * Units.BlitzToMeters;
         var holder = new Node3D { Position = pos, Rotation = new Vector3(0, Mathf.DegToRad(yawDeg), 0), Name = System.IO.Path.GetFileNameWithoutExtension(cbPath) };
         holder.AddChild(m);
         (parent ?? Root).AddChild(holder);
@@ -262,10 +327,21 @@ public sealed class AnnexKit
             ModelBuilder.AppendCollisionFaces(m, m.Transform, faces);
             if (faces.Count > 0)
             {
-                var shape = new ConcavePolygonShape3D { BackfaceCollision = true };
-                shape.SetFaces(faces.ToArray());
                 var body = new StaticBody3D { CollisionLayer = 1, CollisionMask = 0 };
-                body.AddChild(new CollisionShape3D { Shape = shape });
+                // furniture (a desk, a cabinet, a crate): a box round it. A body pushed into a prop's two-sided
+                // triangle mesh could sink into it and cost milliseconds a move to push back out (2026-12-17 stress
+                // test: two Class-D against an annex desk, up to 4.5 ms per MoveAndSlide). Big props keep the mesh.
+                var lo = faces[0]; var hi = faces[0];
+                foreach (var f in faces) { lo = lo.Min(f); hi = hi.Max(f); }
+                var size = hi - lo;
+                if (size.X < 3f && size.Y < 3f && size.Z < 3f)
+                    body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size.Max(new Vector3(0.02f, 0.02f, 0.02f)) }, Position = (lo + hi) / 2 });
+                else
+                {
+                    var shape = new ConcavePolygonShape3D { BackfaceCollision = true };
+                    shape.SetFaces(faces.ToArray());
+                    body.AddChild(new CollisionShape3D { Shape = shape });
+                }
                 holder.AddChild(body);
             }
         }
@@ -295,7 +371,9 @@ public sealed class AnnexKit
     /// </summary>
     public Node3D Plate(string text, Vector3 pos, float yawDeg, float width = 0.8f, ScpcbD.Annex.AnnexPlates.Style style = ScpcbD.Annex.AnnexPlates.Style.Black, Node3D? parent = null)
     {
-        var (tex, aspect) = ScpcbD.Annex.AnnexPlates.Get(text, style);
+        using var __lp = ScpcbD.Core.LoadProf.T("Kit.Plate");
+        Texture2D tex; float aspect;
+        using (ScpcbD.Core.LoadProf.T("Plates.Get")) (tex, aspect) = ScpcbD.Annex.AnnexPlates.Get(text, style);
         float h = width / aspect;
         var n = new Node3D { Position = pos, Rotation = new Vector3(0, Mathf.DegToRad(yawDeg), 0), Name = "Plate" };
         (parent ?? Root).AddChild(n);
@@ -315,19 +393,23 @@ public sealed class AnnexKit
         n.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(width, height) }, Position = new Vector3(0, 0, 0.006f), MaterialOverride = Flat(new Color(0.02f, 0.035f, 0.025f), true) });
         var l = new Label3D { Position = new Vector3(0, 0, 0.011f), PixelSize = height / 140f, FontSize = fontSize, Modulate = color, Shaded = false, OutlineSize = 0, AlphaCut = Label3D.AlphaCutMode.Discard };
         if (ScpcbD.Annex.AnnexPlates.Digital is { } f) l.Font = f;
+        // never wider than the screen: wrap at its width (user 2026-12-12: SCP-033's text ran past the screen)
+        l.Width = width / l.PixelSize; l.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         n.AddChild(l);
         return l;
     }
 
     /// <summary>A sign or label on a wall.</summary>
-    public Label3D Sign(string text, Vector3 pos, float yawDeg, float pixel = 0.004f, Color? color = null, int font = 64)
+    public Label3D Sign(string text, Vector3 pos, float yawDeg, float pixel = 0.004f, Color? color = null, int font = 64, bool cb = false)
     {
         var l = new Label3D
         {
             Text = text, Position = pos, Rotation = new Vector3(0, Mathf.DegToRad(yawDeg), 0), PixelSize = pixel, FontSize = font,
-            Modulate = color ?? new Color(0.9f, 0.9f, 0.85f), OutlineSize = 6, OutlineModulate = new Color(0, 0, 0, 0.8f),
-            Shaded = false, DoubleSided = false, AlphaCut = Label3D.AlphaCutMode.Discard,
+            Modulate = color ?? new Color(0.9f, 0.9f, 0.85f), OutlineSize = cb ? 0 : 6, OutlineModulate = new Color(0, 0, 0, 0.8f),
+            Shaded = cb, DoubleSided = false, AlphaCut = Label3D.AlphaCutMode.Discard,
         };
+        // cb: painted in CB's own Courier New Bold, lit like the surface it's on, no outline
+        if (cb && ScpcbD.Annex.AnnexPlates.Courier is { } f) l.Font = f;
         Root.AddChild(l);
         return l;
     }

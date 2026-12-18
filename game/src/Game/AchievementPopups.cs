@@ -12,6 +12,8 @@ namespace ScpcbD.Game;
 /// </summary>
 public partial class AchievementPopups : Control
 {
+    static readonly string? _test = System.Linq.Enumerable.FirstOrDefault(CmdArgs.All, a => a.StartsWith("--achvtest="))?[11..];
+    int _testF;
     sealed class Msg { public int Id; public float X, Time = 1; public int Order; }
     readonly List<Msg> _msgs = new();
     int _order;
@@ -24,7 +26,9 @@ public partial class AchievementPopups : Control
         if (!Icons.TryGetValue(id, out var t))
         {
             var img = Achievements.Info(id).image;
-            Icons[id] = t = img == "" ? null : TextureCache.Load(GamePaths.Resolve($"GFX\\menu\\achievements\\{img}.jpg"), false);
+            Icons[id] = t = img == "" ? null
+                : img.StartsWith("annex:") ? TextureCache.Load(ProjectSettings.GlobalizePath($"res://assets/annex/{img[6..]}.png"), false)
+                : TextureCache.Load(GamePaths.Resolve($"GFX\\menu\\achievements\\{img}.jpg"), false);
         }
         return t;
     }
@@ -54,6 +58,21 @@ public partial class AchievementPopups : Control
 
     public override void _Process(double delta)
     {
+        // --achvtest=<png prefix>: unlock the longest-named ones, shoot the pop-ups, then the pause
+        // menu's tooltip for the longest description, and quit
+        if (_test != null && !GetTree().Paused | _testF > 0)
+        {
+            _testF++;
+            if (_testF == 60) { Achievements.Give(Achievements.Chess007Expert); Achievements.Give(Achievements.A1123); Achievements.Give(Achievements.Console); }
+            if (_testF == 160) GetViewport().GetTexture().GetImage().SavePng(_test + "_popup.png");
+            if (_testF == 170 && GetTree().Root.FindChild("PauseMenu", true, false) is PauseMenu pm)
+            {
+                int longest = 0;
+                for (int i = 0; i < Achievements.Max; i++) if (Achievements.Info(i).desc.Length > Achievements.Info(longest).desc.Length) longest = i;
+                pm.ShowAchievements(longest);
+            }
+            if (_testF == 200) { GetViewport().GetTexture().GetImage().SavePng(_test + "_tip.png"); GetTree().Quit(); }
+        }
         while (Achievements.Pending.Count > 0) _msgs.Add(new Msg { Id = Achievements.Pending.Dequeue(), Order = _order++ });
         float fps = (float)delta * 70f, scale = GetViewportRect().Size.Y / 768f, width = 264 * scale;
         for (int i = _msgs.Count - 1; i >= 0; i--)
@@ -79,9 +98,13 @@ public partial class AchievementPopups : Control
             DrawRect(icon, Colors.Black);
             if (Icon(m.Id) is { } t) DrawTextureRect(t, icon, false);
             DrawRect(icon, new Color(50 / 255f, 50 / 255f, 50 / 255f), false, 1);
+            // the longest names don't fit at CB's size: step the text down until it sits inside the frame
+            string text = "Achievement Unlocked - " + Achievements.Info(m.Id).name;
+            float tw = w - 94 * scale, th = h - 18 * scale;
             int size = (int)(16 * scale) + 2;
-            DrawMultilineString(_font!, new Vector2(x + 84 * scale, y + 10 * scale + size), "Achievement Unlocked - " + Achievements.Info(m.Id).name,
-                HorizontalAlignment.Left, w - 94 * scale, size, 4, Colors.White);
+            while (size > 8 && _font!.GetMultilineStringSize(text, HorizontalAlignment.Left, tw, size).Y > th) size--;
+            DrawMultilineString(_font!, new Vector2(x + 84 * scale, y + 8 * scale + size * 0.9f), text,
+                HorizontalAlignment.Left, tw, size, -1, Colors.White);
         }
     }
 }

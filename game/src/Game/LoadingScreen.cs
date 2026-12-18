@@ -18,6 +18,7 @@ public partial class LoadingScreen : Control
     sealed class Entry
     {
         public string Title = "", Image = "";
+        public string? Dir;   // null: CB's Loadingscreens folder; else the annex's own (assets/loadingscreens)
         public int AlignX, AlignY; // 0 centre, 1 right/bottom, 2 left/top
         public bool NoBackground;
         public List<string> Text = new();
@@ -53,7 +54,7 @@ public partial class LoadingScreen : Control
         if (System.IO.File.Exists(fontPath)) { var ff = new FontFile(); ff.LoadDynamicFont(fontPath); _font = ff; }
         else _font = ThemeDB.FallbackFont;
         _e = Pick();
-        _img = TextureCache.Load(GamePaths.Resolve($"Loadingscreens\\{_e.Image}"), false);
+        _img = TextureCache.Load(_e.Dir != null ? System.IO.Path.Combine(_e.Dir, _e.Image) : GamePaths.Resolve($"Loadingscreens\\{_e.Image}"), false);
         _back = TextureCache.Load(GamePaths.Resolve(@"Loadingscreens\loadingback.jpg"), false);
         _meter = TextureCache.Load(GamePaths.Resolve(@"GFX\blinkmeter.jpg"), false);
         if (_e.Title == "CWM") { _cwmLine = CwmLine(); Sfx.Play2D(this, @"SFX\SCP\990\cwm1.cwm"); }
@@ -62,16 +63,19 @@ public partial class LoadingScreen : Control
     static Entry Pick()
     {
         var list = new List<Entry>();
-        var path = GamePaths.Resolve(@"Loadingscreens\loadingscreens.ini");
-        if (System.IO.File.Exists(path))
+        // CB's screens, then one for each annex SCP (user 2026-12-13), drawn the same way
+        var annexDir = ProjectSettings.GlobalizePath("res://assets/loadingscreens");
+        foreach (var (path, dir) in new[] { (GamePaths.Resolve(@"Loadingscreens\loadingscreens.ini"), (string?)null), (System.IO.Path.Combine(annexDir, "annex.ini"), annexDir) })
+            if (System.IO.File.Exists(path))
             foreach (var s in ScpcbD.Formats.IniFile.Load(path).Sections)
             {
-                var e = new Entry { Title = s.Name, Image = s.Get("image path"), NoBackground = s.Get("disablebackground").ToLowerInvariant() == "true" };
+                var e = new Entry { Title = s.Name, Dir = dir, Image = s.Get("image path"), NoBackground = s.Get("disablebackground").ToLowerInvariant() == "true" };
                 e.AlignX = s.Get("align x").ToLowerInvariant() switch { "right" => 1, "left" => 2, _ => 0 };
                 e.AlignY = s.Get("align y").ToLowerInvariant() switch { "bottom" => 1, "top" => 2, _ => 0 };
                 for (int i = 1; s.Get($"text{i}") is { Length: > 0 } t; i++) e.Text.Add(t);
                 list.Add(e);
             }
+        if (CmdArgs.All.FirstOrDefault(a => a.StartsWith("--loadentry=")) is { } ls && list.Find(x => x.Title == ls[12..]) is { } forced) return forced;   // a test: that entry
         return list.Count > 0 ? list[Rng.Next(list.Count)] : new Entry { Title = "", Text = { "" } };
     }
 

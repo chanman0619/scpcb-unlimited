@@ -19,21 +19,71 @@ public partial class DoorNode : Node3D
     /// <summary>Players the doors push and auto-close for (one now; several in multiplayer).</summary>
     public static readonly List<PlayerController> Players = new();
     /// <summary>CB's RemoteDoorOn (remote door control lever in the electrical room).</summary>
-    public static bool RemoteDoorOn = true;
+    public static bool RemoteDoorOn
+    {
+        get => _remoteDoorOn;
+        // an open auto-close door sleeps while the remote control is off: wake them all when it comes back on
+        set { if (value && !_remoteDoorOn) foreach (var d in Awake) if (IsInstanceValid(d)) d.Wake(); _remoteDoorOn = value; }
+    }
+    static bool _remoteDoorOn = true;
+    static readonly HashSet<DoorNode> Awake = new();   // every door (woken by the remote-door lever)
 
     public DoorInstance Data = null!;
-    public bool Open;
-    public float OpenState; // 0 closed .. 180 open
+    // a door at rest (shut, or open with no timer to run) doesn't tick: 800 doors at 70 Hz were most of the per-tick
+    // calls into scripts that did nothing (2026-12-17 perf pass). Anything that changes its state wakes it.
+    public bool Open { get => _open; set { if (_open != value) { _open = value; Wake(); } } }
+    bool _open;
+    /// <summary>0 closed .. 180 open.</summary>
+    public float OpenState { get => _openState; set { if (_openState != value) { _openState = value; Wake(); } } }
+    float _openState;
+    public void Wake() { if (!IsPhysicsProcessing()) SetPhysicsProcess(true); }
+    public override void _EnterTree() => Awake.Add(this);
+    public override void _ExitTree() => Awake.Remove(this);
     public int FastOpen;
     public bool Locked;
-    public bool AutoClose;
+    public bool AutoClose { get => _autoClose; set { if (_autoClose != value) { _autoClose = value; Wake(); } } }
+    bool _autoClose;
+    /// <summary>Re-dresses both leaves (every mesh under them) in one material: an annex vault plate, etc.</summary>
+    public void SetLeafMaterial(Material m)
+    {
+        foreach (var body in new[] { _body1, _body2 })
+            if (body != null)
+                foreach (var mi in body.FindChildren("*", "MeshInstance3D", true, false))
+                    ((MeshInstance3D)mi).MaterialOverride = m;
+    }
+
+    /// <summary>The leaves rise up into the wall over the doorway (a shutter) instead of sliding aside.</summary>
+    /// <summary>Up/down leaves. Set after the door is built: a door built open had its leaves slid aside already, so they're
+    /// put back and raised instead (user 2026-12-17: 091's booth door "starts open and causes issues").</summary>
+    public bool Vertical
+    {
+        get => _vertical;
+        set
+        {
+            if (_vertical == value) return;
+            _vertical = value;
+            if (_body1 == null || !Open) return;
+            PlaceClosed(); OpenState = 0;
+            while (OpenState < 180) Step(1f);
+        }
+    }
+    bool _vertical;
+    /// <summary>How far a vertical door's leaves rise for the sideways travel they'd have had (2.7 m for a normal door).</summary>
+    public float VerticalLift = 3.6f;
     /// <summary>IsElevatorDoor (set by UpdateElevators): 1 can be called, 2 moving, 3 already here.</summary>
     public int IsElevatorDoor;
     /// <summary>PlayerRoom is a room2elevator (CB checks PlayerRoom, not the door's room).</summary>
     public static bool PlayerInRoom2Elevator;
     /// <summary>Ticks a door stays open before closing itself (0 = never); timerstate counts it down.</summary>
-    public float Timer, TimerState;
+    public float Timer;
+    public float TimerState { get => _timerState; set { if (_timerState != value) { _timerState = value; Wake(); } } }
+    float _timerState;
     public DoorNode? LinkedDoor;
+    /// <summary>A linked pair that starts alike (the lockroom: both shut) opens and shuts together, as CB's
+    /// toggle of the partner does; a pair that starts one open, one shut (checkpoints) is an airlock and
+    /// stays interlocked. The lockroom used to be treated as an airlock, so it only ever opened one side
+    /// (user report 2026-12-09: locked in, the NPC "does not open both doors").</summary>
+    public bool LinkedInStep;
 
     /// <summary>Button models (CB d\buttons) and the pick shapes used to aim at them.</summary>
     public readonly Node3D?[] Buttons = new Node3D?[2];
@@ -43,6 +93,9 @@ public partial class DoorNode : Node3D
     public const uint ButtonLayer = 2;
     /// <summary>Door leaves: their own layer so InitWayPoints-style rays can ignore them.</summary>
     public const uint DoorLayer = 16;
+    /// <summary>Solid to the player only: props in a gap NPCs' collision spheres (0.64 m across a
+    /// Class-D) are too big for but their bodies fit through (room2gw's jammed door).</summary>
+    public const uint PlayerOnlyLayer = 32;
 
     Node3D _obj = null!;
     Node3D? _obj2;
@@ -91,13 +144,13 @@ public partial class DoorNode : Node3D
                 {
                     // ScaleEntity(obj, 204*RS/MeshWidth, 312*RS/MeshHeight, 16*RS/MeshDepth)
                     var path = GamePaths.Resolve("GFX\\map\\door01.x");
-                    _obj = ModelBuilder.Instantiate(path) ?? new Node3D();
+                    _obj = ModelBuilder.InstantiateMerged(path) ?? new Node3D();
                     var size = MeshAabb(_obj).Size;
                     var sc = new Vector3(204 * RS / size.X, 312 * RS / size.Y, 16 * RS / size.Z) * k;
                     _obj.Scale = sc;
                     if (d.HasObj2)
                     {
-                        _obj2 = ModelBuilder.Instantiate(path) ?? new Node3D();
+                        _obj2 = ModelBuilder.InstantiateMerged(path) ?? new Node3D();
                         _obj2.Scale = sc;
                     }
                     frame = Load("GFX\\map\\doorframe.x", RS * k);
@@ -149,17 +202,24 @@ public partial class DoorNode : Node3D
         return shape;
     }
 
+    static readonly Dictionary<string, ConcavePolygonShape3D?> ShapeCache = new();
+
     AnimatableBody3D WrapInBody(Node3D model, string name)
     {
         var body = new AnimatableBody3D { Name = name, SyncToPhysics = false, CollisionLayer = DoorLayer, CollisionMask = 0 };
-        var faces = new List<Vector3>();
-        ModelBuilder.AppendCollisionFaces(model, model.Transform, faces);
-        if (faces.Count > 0)
+        // the same model at the same transform gives the same faces: one shape shared by every such half
+        // (building it per door was most of the ~3.7 ms each door took to load)
+        var key = new System.Text.StringBuilder(model.Transform.ToString());
+        void Meshes(Node n) { if (n is MeshInstance3D mi && mi.Mesh != null) key.Append('|').Append(mi.Mesh.GetInstanceId()).Append(mi.Transform); foreach (var c in n.GetChildren()) Meshes(c); }
+        Meshes(model);
+        if (!ShapeCache.TryGetValue(key.ToString(), out var shape))
         {
-            var shape = new ConcavePolygonShape3D { BackfaceCollision = true };
-            shape.SetFaces(faces.ToArray());
-            body.AddChild(new CollisionShape3D { Shape = shape });
+            var faces = new List<Vector3>();
+            ModelBuilder.AppendCollisionFaces(model, model.Transform, faces);
+            if (faces.Count > 0) { shape = new ConcavePolygonShape3D { BackfaceCollision = true }; shape.SetFaces(faces.ToArray()); }
+            ShapeCache[key.ToString()] = shape;
         }
+        if (shape != null) body.AddChild(new CollisionShape3D { Shape = shape });
         body.AddChild(model);
         AddChild(body);
         return body;
@@ -167,7 +227,7 @@ public partial class DoorNode : Node3D
 
     static Node3D? Load(string cbPath, float scale, bool visible = true)
     {
-        var n = ModelBuilder.Instantiate(GamePaths.Resolve(cbPath));
+        var n = ModelBuilder.InstantiateMerged(GamePaths.Resolve(cbPath));
         if (n == null) return null;
         n.Scale = Vector3.One * scale;
         n.Visible = visible;
@@ -199,12 +259,19 @@ public partial class DoorNode : Node3D
 
     /// <summary>UseDoor(d, showmsg, playsfx). <paramref name="inv"/> supplies SelectedItem (a
     /// keycard or severed hand); CB clears the selection whenever a card or hand is tried.</summary>
+    /// <summary>Gets first say on a player's use (an annex door with a lock of its own, e.g. SCP-087's release key);
+    /// true when it handled the use.</summary>
+    public System.Func<Inventory?, bool>? UseHook;
+
     public void Use(Inventory? inv = null, bool showMsg = true, bool playSfx = true)
     {
+        if (inv != null && UseHook?.Invoke(inv) == true) return;
+        if (inv != null && ScpcbD.Player.PlayerGate.Stop("door", () => Use(inv, showMsg, playSfx))) return;   // SCP-078
         if (Data.KeyCard > 0)
         {
             int level = inv?.SelectedKeyLevel() ?? 0;
-            if (level <= 0)
+            bool zeroCard = level == 0 && (inv?.SelectedItem?.Data.TempName == "key0" || inv?.SelectedItem?.Data.TempName == "smartwallet"); // a card, just too low
+            if (level <= 0 && !zeroCard)
             {
                 if (showMsg && (!Messages.Text.Contains("The keycard") && !Messages.Text.Contains("A keycard with") || Messages.Timer < 70 * 3))
                     Messages.Show("A keycard is required to operate this door.", 70 * 7);
@@ -231,7 +298,7 @@ public partial class DoorNode : Node3D
                 {
                     Sfx.Play2D(this, "SFX\\Interact\\KeyCardUse2.ogg");
                     Messages.Show(Locked ? "The keycard was inserted into the slot but nothing happened."
-                                         : $"A keycard with security clearance {Data.KeyCard} or higher is required to operate this door.", 70 * 7);
+                                         : Data.KeyCard >= 6 ? "This door only accepts an Omni keycard." : $"A keycard with security clearance {Data.KeyCard} or higher is required to operate this door.", 70 * 7);
                 }
                 return;
             }
@@ -241,7 +308,14 @@ public partial class DoorNode : Node3D
             string held = inv?.SelectedItem?.Data.TempName ?? "";
             bool ok = (held == "hand" && Data.KeyCard == -1) || (held == "hand2" && Data.KeyCard == -2);
             if (inv != null) inv.SelectedItem = null;
-            if (ok)
+            // SCP-005 opens any lock, a palm scanner too (user 2026-12-14: SCP-682's chamber)
+            if (held == "scp005")
+            {
+                Sfx.Play2D(this, "SFX\\Interact\\ScannerUse1.ogg");
+                if (Locked) { if (showMsg) Messages.Show("The key slides into a slot under the scanner, but the door is sealed tight.", 70 * 6); return; }
+                if (showMsg) Messages.Show("You hold the key to the scanner and find a keyhole beneath the glass. The scanner reads: \"Access granted.\"", 70 * 8);
+            }
+            else if (ok)
             {
                 Sfx.Play2D(this, "SFX\\Interact\\ScannerUse1.ogg");
                 if (!Messages.Text.Contains("You placed your") || Messages.Timer < 70 * 3)
@@ -283,7 +357,14 @@ public partial class DoorNode : Node3D
         }
 
         Open = !Open;
-        if (LinkedDoor != null) LinkedDoor.Open = !LinkedDoor.Open;
+        // CB toggles the partner; set it opposite instead, which is the same for a pair in step and
+        // puts a pair back in step after a timer shut one side (a toggle then opened both)
+        if (LinkedDoor != null)
+        {
+            bool was = LinkedDoor.Open;
+            LinkedDoor.Open = LinkedInStep ? Open : !Open;
+            if (LinkedInStep && was != LinkedDoor.Open && playSfx) LinkedDoor.PlayDoorSound(LinkedDoor.Open);
+        }
         if (Open)
         {
             if (LinkedDoor != null) LinkedDoor.TimerState = LinkedDoor.Timer;
@@ -292,11 +373,50 @@ public partial class DoorNode : Node3D
         if (playSfx) PlayDoorSound(Open);
     }
 
+    /// <summary>
+    /// An NPC opening the door (it has already checked it may). Does what pressing the button does,
+    /// except the partner of a linked pair is shut outright rather than toggled, so a pair (lockroom,
+    /// checkpoint) always keeps exactly one side open; and the door's close timer starts. NPCs used to
+    /// set Open directly, which left both sides of an interlock open and put every later press out of
+    /// step (user report 2026-12-09: "they break both door mechanisms").
+    /// </summary>
+    /// <summary>Physics frame an NPC last opened this door (for checkpoint turn-taking).</summary>
+    public ulong NpcOpenedAt;
+    /// <summary>On an interlocked pair, an NPC waits its turn: the far door was opened for someone
+    /// less than 4 s ago, so they're still in the airlock. Without this, escapees on both sides
+    /// pressed every frame, slamming each other's door (and playing two door sounds) 70 times a
+    /// second - the 9 fps drops (seed 60rs9zc).</summary>
+    public bool NpcMustWait => LinkedDoor != null && !LinkedInStep && LinkedDoor.Open && Engine.GetPhysicsFrames() - LinkedDoor.NpcOpenedAt < 70 * 4;
+
+    public void NpcOpen(bool playSfx = true)
+    {
+        if (Open || NpcMustWait) return;
+        Open = true;
+        NpcOpenedAt = Engine.GetPhysicsFrames();
+        TimerState = Timer;
+        if (LinkedDoor != null && LinkedInStep && !LinkedDoor.Open)
+        { LinkedDoor.Open = true; LinkedDoor.NpcOpenedAt = NpcOpenedAt; LinkedDoor.TimerState = LinkedDoor.Timer; if (playSfx) LinkedDoor.PlayDoorSound(true); }
+        else if (LinkedDoor != null && !LinkedInStep && LinkedDoor.Open) { LinkedDoor.Open = false; LinkedDoor.TimerState = 0; LinkedDoor.PlayDoorSound(false); }
+        if (playSfx) PlayDoorSound(true);
+    }
+
     static readonly string[] OpenSfx = { "SFX\\Door\\DoorOpen", "SFX\\Door\\BigDoorOpen", "SFX\\Door\\Door2Open", "SFX\\Door\\ElevatorOpen" };
     static readonly string[] CloseSfx = { "SFX\\Door\\DoorClose", "SFX\\Door\\BigDoorClose", "SFX\\Door\\Door2Close", "SFX\\Door\\ElevatorClose" };
 
+    /// <summary>Per-door sounds (CB paths, played together, loud and far), e.g. SCP-022's vault: heavy steel.</summary>
+    public string[]? OpenSounds, CloseSounds;
+    public float SoundRange = 10f;
+    /// <summary>Raised whenever the door starts to open (by anyone).</summary>
+    public event System.Action? Opening;
+
     void PlayDoorSound(bool open, int? dirOverride = null)
     {
+        if (open) Opening?.Invoke();
+        if ((open ? OpenSounds : CloseSounds) is { } custom)
+        {
+            foreach (var c in custom) Sfx.Play3D(_body1!, c, SoundRange, 1f);
+            return;
+        }
         int dir = Mathf.Clamp(dirOverride ?? Data.Kind, 0, 3);
         int n = dir == 1 ? Sfx.Rand(0, 1) : Sfx.Rand(0, 2);
         Sfx.Play3D(_body1!, (open ? OpenSfx : CloseSfx)[dir] + (n + 1) + ".ogg");
@@ -306,6 +426,7 @@ public partial class DoorNode : Node3D
 
     public override void _PhysicsProcess(double delta)
     {
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.DoorNode");
         const float fps = 1f; // FPSfactor at 70 Hz
         if (Open)
         {
@@ -337,6 +458,8 @@ public partial class DoorNode : Node3D
             Step(fps);
             PushPlayersOut();
         }
+        bool rest = Open ? OpenState >= 180 && TimerState <= 0 && !(AutoClose && RemoteDoorOn) : OpenState <= 0;
+        if (rest) SetPhysicsProcess(false);
     }
 
     /// <summary>A closing door shoves anyone standing in the doorway (within 0.15 units of the
@@ -412,8 +535,18 @@ public partial class DoorNode : Node3D
                 default: OpenState = Mathf.Max(0, OpenState - fps * 2 * (FastOpen + 1)); s = Sin(); m1 = -s * (FastOpen + 1) * fps / 162f; m2 = -s * (FastOpen + 1) * fps / 162f; break;
             }
         }
-        MoveLocal(_body1!, new Vector3(m1, 0, 0));
-        if (_body2 != null) MoveLocal(_body2, new Vector3(m2, 0, 0));
+        if (Vertical)
+        {
+            // a shutter (annex, user 2026-12-11): both leaves rise into the wall over the doorway instead of
+            // sliding aside, for doors with a window or wall fixture right beside them
+            MoveLocal(_body1!, new Vector3(0, Mathf.Abs(m1) * Mathf.Sign(Open ? 1 : -1) * VerticalLift, 0));
+            if (_body2 != null) MoveLocal(_body2, new Vector3(0, Mathf.Abs(m2) * Mathf.Sign(Open ? 1 : -1) * VerticalLift, 0));
+        }
+        else
+        {
+            MoveLocal(_body1!, new Vector3(m1, 0, 0));
+            if (_body2 != null) MoveLocal(_body2, new Vector3(m2, 0, 0));
+        }
         if (OpenState <= 0 && !Open) PlaceClosed();
 
         float Sin() => Mathf.Sin(Mathf.DegToRad(OpenState));

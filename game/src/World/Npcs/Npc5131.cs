@@ -119,7 +119,7 @@ public partial class Npc5131 : NpcBasic
             {
                 var here = Path[0]!;
                 Path[0] = null;
-                for (int i = 0; i <= 4; i++)
+                for (int i = 0; i < Waypoint.MaxLinks; i++)
                 {
                     if (here.Connected[i] is not { } next || PB.DistanceTo(next.B) <= dist) continue;
                     if (!_seen && Noticed()) { _seen = true; Bell(); }

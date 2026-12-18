@@ -1,0 +1,374 @@
+
+*Programmers
+
+		Joonas Rikkonen ("Regalis")
+		CommanderMark
+		Jesse Ludtke ("MonocleBios")
+		Juan Pablo Arce ("Juanjpro")
+		Luggs123
+		Ryan Stillings ("Risingstar64")
+		Sam Lynch ("InnocentSam")
+		Shaun Gaylard ("ENDSHN")
+
+
+*3D Modellers
+
+		Joonas Rikkonen ("Regalis")
+		Apocryphos
+		Atomicsneak
+		Brandon Smith
+		EternalError
+		GamerEntitlement
+		Hakkla
+		Ivan Mikhailov ("Redbull.Ivan")
+		James Bear ("Moonsaber")
+		Kenneth Crooker
+		Lionel Ruskin ("Cridone")
+		Micro
+		Night
+		Prosth
+		TheKMan
+		Reilly Grindle ("Mirocaine")
+		SaitoFox
+		Sam Lynch ("InnocentSam")
+		Shaun Gaylard ("ENDSHN")
+		Tom Malinowski
+		Vladislav Borisevich ("Vane Brain")
+
+
+*Sound Effects and Music
+
+		Joonas Rikkonen ("Regalis")
+		Caleb Yu ("Omniary")
+		Class401
+		FireFox
+		gmodfan11
+		Kevin MacLeod
+		phlip45
+		revo794
+		Shaun Gaylard ("ENDSHN")
+		Slagar
+		Tim Morrison
+		Vladislav Borisevich ("Vane Brain")
+		Walach
+
+
+*Voice Actors
+
+		Aaron Mckee ("TheVolgun")
+		Brendan Sussman ("DukeLovesYou")
+		CDWinters
+		Graham Ruruku ("Stealthy Zoroark")
+		Hunter
+		ItsDuke
+		Joshofsouls
+		Moonstiee
+		SolidBaker
+		Tallfellow
+
+
+*Graphics and Sprites
+
+		Joonas Rikkonen ("Regalis")
+		Anon4743
+		Balzac
+		Brokami
+		Caleb Yu ("Omniary")
+		KyoteeWilliams
+		Orgil Pount ("Destructoid")
+		Pavel Lvovich Gorfunkel ("-Mark-")
+		Shadowscale48
+		Shaun Gaylard ("ENDSHN")
+		Vladislav Borisevich ("Vane Brain")
+
+
+*Writers
+
+		Joonas Rikkonen ("Regalis")
+		Caleb Yu ("Omniary")
+		Dr. Gears
+		Irontaco
+		Steelpoint
+		Vladislav Borisevich ("Vane Brain")
+
+
+*Testers
+
+		Christian Rieß
+		Emil215p
+		Flipsy
+		Inclination
+		LordDeathv11
+		Onemario1234
+		RadReed
+		TheHappyJammer
+		Zadrakos
+
+
+*Others
+
+		Agent G
+		Gage Allen ("Lotims")
+		Haversine
+		Max Taylor
+		Meow :3
+		Nikita Sidorov ("Jabka")
+		Turtle Sandwich/Catnipbuddy
+		/v/ and everyone in the SCP-CB forum
+
+
+*SCP - Containment Breach Unlimited
+		Based on SCP - Containment Breach v1.3.11 by Undertow Games,
+		and on the work of everyone credited below
+
+*The game is based on the works of the SCP Foundation community.
+		The SCP-CB logo and SCP logo are based on the logo created
+by "far2"
+		SCP-002 is based on "SCP-002 - The Living Room"
+author unknown
+		SCP-003 is based on "SCP-003 - Biological Motherboard"
+by "Xian", rewritten by "thedeadlymoose"
+		SCP-004 is based on "SCP-004 - The 12 Rusted Keys and the Door"
+by "deusprogrammer"
+		SCP-005 is based on "SCP-005 - Skeleton Key"
+author unknown
+		SCP-006 is based on "SCP-006 - Fountain of Youth"
+author unknown, rewritten by "Epic Phail Spy", rewritten by "Proxtown"
+		SCP-007 is based on "SCP-007 - Abdominal Planet"
+author unknown
+		SCP-008 is based on "SCP-008 - Zombie Plague"
+by "Lee Byron"
+		SCP-009 is based on "SCP-009 - Red Ice"
+by "Chameleon X"
+		SCP-010 is based on "SCP-010 - Collars of Control"
+by "Le Blue Dude"
+		SCP-011 is based on "SCP-011 - Sentient Civil War Memorial Statue"
+by "Proxtown"
+		SCP-012 is based on "SCP-012 - A Bad Composition",
+author unknown
+		SCP-013 is based on "SCP-013 - Blue Lady Cigarettes"
+by "Dexanote"
+		SCP-014 is based on "SCP-014 - The Concrete Man"
+by "Whitewings"
+		SCP-015 is based on "SCP-015 - Pipe Nightmare"
+by "Dr Gears"
+		SCP-016 is based on "SCP-016 - Sentient Microorganism"
+by "Dr Clef"
+		SCP-017 is based on "SCP-017 - Shadow Person"
+by "Sam Swicegood"
+		SCP-018 is based on "SCP-018 - Super Ball"
+by "Epic Phail Spy"
+		SCP-019 is based on "SCP-019 - The Monster Pot"
+by "Sophia Light"
+		SCP-020 is based on "SCP-020 - Unseen Mold"
+by "Aelanna"
+		SCP-021 is based on "SCP-021 - Tattoo Dragon"
+by "HK-016"
+		SCP-022 is based on "SCP-022 - The Morgue"
+by "DrSevere"
+		SCP-023 is based on "SCP-023 - Black Shuck"
+by "Pig_catapult"
+		SCP-024 is based on "SCP-024 - Game Show of Death"
+by "SpoonOfEvil"
+		SCP-025 is based on "SCP-025 - Broken Wardrobe"
+by "thattallfellow"
+		SCP-026 is based on "SCP-026 - Afterschool Retention"
+by "DrEverettMann"
+		SCP-027 is based on "SCP-027 - The Vermin God"
+by "Quikngruvn"
+		SCP-028 is based on "SCP-028 - Knowledge"
+by "Dr Gears"
+		SCP-030 is based on "SCP-030 - The Homunculus"
+by "Ariel"
+		SCP-031 is based on "SCP-031 - What is Love?"
+by "Anonymous", rewritten by "DrClef"
+		SCP-032 is based on "SCP-032 - Brothers' Bride"
+by "Dmatix"
+		SCP-033 is based on "SCP-033 - The Missing Number"
+by "Mulciber"
+		SCP-034 is based on "SCP-034 - Obsidian Ritual Knife"
+by "SpoonOfEvil"
+		SCP-035 is based on "SCP-035 - Possessive Mask",
+by "Kain Pathos Crow"
+		SCP-037 is based on "SCP-037 - Dwarf Star"
+by "Dr. Klein", rewritten by "SimpleCadence"
+		SCP-038 is based on "SCP-038 - The Everything Tree"
+author unknown
+		SCP-039 is based on "SCP-039 - Proboscis Monkeys"
+by "Anonymous and Wilt", rewritten by "Kothardarastrix"
+		SCP-040 is based on "SCP-040 - Evolution's Child"
+by "Kain Pathos Crow", rewritten by "Djoric"
+		SCP-041 is based on "SCP-041 - Thought-Broadcasting Patient"
+by "FritzWillie"
+		SCP-042 is based on "SCP-042 - A Formerly Winged Horse"
+author unknown, rewritten by "Skali Sharpnose"
+		SCP-043 is based on "SCP-043 - The Beatle"
+author unknown
+		SCP-044 is based on "SCP-044 - World War II Era Molecular-Fission Cannon"
+by "FritzWillie"
+		SCP-046 is based on "SCP-046 - "Predatory" Holly Bush"
+by "Eskobar"
+		SCP-047 is based on "SCP-047 - Microbial Mutagen"
+by "Erku"
+		SCP-048 is based on "SCP-048 - The Cursed SCP Number"
+by "DrClef"
+		SCP-049 is based on "SCP-049 - Plague Doctor",
+by "Gabriel Jade"
+		SCP-051 is based on "SCP-051 - Japanese Obstetrical Model"
+by "mari_who"
+		SCP-052 is based on "SCP-052 - Time-Traveling Train"
+by "eric_h"
+		SCP-053 is based on "SCP-053 - Young Girl"
+by "Dr Gears"
+		SCP-054 is based on "SCP-054 - Water Nymph"
+author unknown, rewritten by "SimpleCadence"
+		SCP-055 is based on "SCP-055 - [unknown]"
+by "qntm and CptBellman"
+		SCP-056 is based on "SCP-056 - A Beautiful Person"
+author unknown
+		SCP-057 is based on "SCP-057 - The Daily Grind"
+by "HLewis and NWalston"
+		SCP-058 is based on "SCP-058 - Heart of Darkness"
+author unknown
+		SCP-059 is based on "SCP-059 - Radioactive Mineral"
+by "HK-016", rewritten by "eric_h"
+		SCP-060 is based on "SCP-060 - Infernal Occult Skeleton"
+by "Dexanote"
+		SCP-061 is based on "SCP-061 - Auditory Mind Control"
+by "FritzWillie"
+		SCP-062 is based on "SCP-062 - "Quantum" Computer"
+author unknown, rewritten by "Aelanna"
+		SCP-063 is based on "SCP-063 - "The World's Best TothBrush""
+by "Kain Pathos Crow"
+		SCP-064 is based on "SCP-064 - Flawed von Neumann Structure"
+by "HK-016"
+		SCP-065 is based on "SCP-065 - Destroyed Organic Catalyst"
+by "Aelanna"
+		SCP-066 is based on "SCP-066 - Eric's Toy",
+by "Scantron"
+		SCP-067 is based on "SCP-067 - The Artist's Pen"
+by "FritzWillie"
+		SCP-068 is based on "SCP-068 - The Wire Figure"
+by "Dr Wacey"
+		SCP-069 is based on "SCP-069 - Second Chance"
+by "Aelanna"
+		SCP-070 is based on "SCP-070 - Iron Wings"
+by "Le Blue Dude"
+		SCP-072 is based on "SCP-072 - The Foot of the Bed"
+by "Kate McTiriss"
+		SCP-073 is based on "SCP-073 - "Cain""
+by "Kain Pathos Crow"
+		SCP-074 is based on "SCP-074 - Quantum Woodlouse"
+by "Voct"
+		SCP-075 is based on "SCP-075 - Corrosive Snail"
+author unknown, rewritten by "Aelanna"
+		SCP-076 is based on "SCP-076 - "Able""
+by "Kain Pathos Crow", rewritten by "DrClef"
+		SCP-077 is based on "SCP-077 - Rot Skull"
+by "Gabriel Jade", rewritten by "Voct"
+		SCP-078 is based on "SCP-078 - Guilt"
+by "Gnosis"
+		SCP-079 is based on "SCP-079 - Old AI",
+author unknown
+		SCP-080 is based on "SCP-080 - Dark Form"
+by "Ryebox"
+		SCP-081 is based on "SCP-081 - Spontaneous Combustion Virus"
+by "Gilded Orchid"
+		SCP-082 is based on "SCP-082 - "Fernand" the Cannibal"
+by "FritzWillie"
+		SCP-084 is based on "SCP-084 - Static Tower"
+by "Dr Gears"
+		SCP-085 is based on "SCP-085 - Hand-drawn: "Cassy""
+by "FritzWillie"
+		SCP-086 is based on "SCP-086 - The Administrator"
+by "Agent Angus Smith and Voct"
+		SCP-087 is based on "SCP-087 - The Stairwell"
+by "Zaeyde"
+		SCP-088 is based on "SCP-088 - The Lizard King"
+by "Sorts"
+		SCP-090 is based on "SCP-090 - Apocorubik's Cube"
+by "GXS"
+		SCP-091 is based on "SCP-091 - Nostalgia"
+by "TroyL"
+		SCP-092 is based on "SCP-092 - "The Best of The 5th Dimension""
+author unknown, rewritten by "Quikngruvn", rewritten by "Drewbear", rewritten by "Voct"
+		SCP-093 is based on "SCP-093 - Red Sea Object"
+author unknown, rewritten by "NekoChris"
+		SCP-094 is based on "SCP-094 - Miniature Event Horizon"
+author unknown, rewritten by "Quikngruvn"
+		SCP-095 is based on "SCP-095 - The Atomic Adventures of Ronnie Ray-Gun"
+by "Wildt"
+		SCP-096 is based on "SCP-096 - The 'Shy Guy'"
+by "Dr Dan"
+		SCP-097 is based on "SCP-097 - Old Fairgrounds"
+by "Dexanote"
+		SCP-098 is based on "SCP-098 - Bladed Crabs"
+by "DrEverettMann"
+		SCP-099 is based on "SCP-099 - The Portrait"
+by "Zaeyde", rewritten by "Sorts"
+		SCP-105 is based on "SCP-105 - "Iris""
+by "thedeadlymoose, Dantensen and DrClef"
+		SCP-106 is based on "SCP-106 - The Old Man"
+by "Dr Gears"
+		SCP-148 is based on "SCP-148 - The "Telekill" Alloy",
+by "Lt Masipag"
+		SCP-173 is based on "SCP-173 - The Sculpture",
+by "Moto42"
+		SCP-205 is based on "SCP-205 - Shadow Lamps",
+by "Sorts"
+		SCP-294 is based on "SCP-294 - The Coffee Machine",
+by "far2"
+		SCP-372 is based on "SCP-372 - Peripheral Jumper"
+by "Sylocat"
+		SCP-420-J is based on "SCP-420-J - The Best ____ in the World" 
+by "Quikngruvn"
+		SCP-427 is based on "SCP-427 - Lovecraftian Locket"
+by "Dr Ouros"
+		SCP-500 is based on "SCP-500 - Panacea"
+by "far2"
+		SCP-513-1 is based on "SCP-513 - A Cowbell"
+by "beefwit"
+		SCP-714 is based on "SCP-714 - The Jaded Ring"
+by "Arcalane"
+		SCP-682 is based on "SCP-682 - Hard-to-Destroy Reptile"
+by "Dr. Gears"
+		SCP-789-J is based on "SCP-789-J - the butt ghost!!"
+by "Salman Corbette"
+		SCP-860 is based on "SCP-860 - Blue Key"
+by "Enma Ai"
+		SCP-895 is based on "SCP-895 - Camera Disruption"
+by "Aelanna"
+		SCP-914 is based on "SCP-914 - The Clockworks"
+by "Dr. Gears"
+		SCP-939 is based on "SCP-939 - With Many Voices"
+by "Adam Smascher"
+		SCP-966 is based on "SCP-966 - Sleep Killer"
+by "Enma Ai"
+		SCP-970 is based on "SCP-970 - The Recursive Room"
+by "Freudian"	
+		SCP-1025 is based on "SCP-1025 - Encyclopedia of Diseases"
+by "Lasergoose"
+		SCP-1048 is based on "SCP-1048 - Builder Bear"
+by "Researcher Dios"
+		SCP-1123 is based on "SCP-1123 - Atrocity Skull"
+by "sandrewswann"
+		SCP-1162 is based on "SCP-1162 - A Hole in the Wall"
+by "Dedaluminus"
+		SCP-1499 is based on "SCP-1499 - The Gas Mask"
+by "Trasknari"
+		The Anomalous Ducks are based on "Log of Anomalous Ducks"
+by "Skara Brae"
+		SCP Foundation content is licensed under
+		Creative Commons Attribution-ShareAlike 3.0
+
+/
+	A big thank you to everyone who's supported the project during these years
+	- it would have	never gotten to where it is now without your help.
+	
+	SCP-CB has been a big collaborative effort with dozens (maybe even hundreds?)
+	of people creating material and giving ideas and feedback for the game, and
+	I'm sure I've forgotten to mention some of you here. If you've contributed
+	something to the game and would like your name to be added here, drop
+	me a message on the Undertow Games forum or contact@undertowgames.com!
+	
+	- Joonas Rikkonen ("Regalis")

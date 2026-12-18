@@ -92,7 +92,7 @@ public partial class EventSystem
             foreach (var (type, pos, pitch, yaw, roll, size, multiply) in room.Decals)
             {
                 var dn = Decals.Spawn(this, type, new Vector3(pos.X, pos.Y, pos.Z), pitch, yaw, roll, size, 1, multiply);
-                if (OS.GetCmdlineUserArgs().Contains("--logdecals")) GD.Print($"decal {room.Template.Name} type {type} at {pos.ToString("0.00")} size {size:0.00} mul {multiply} node {(dn != null ? "ok" : "NO TEXTURE")}");
+                if (ScpcbD.Core.CmdArgs.All.Contains("--logdecals")) GD.Print($"decal {room.Template.Name} type {type} at {pos.ToString("0.00")} size {size:0.00} mul {multiply} node {(dn != null ? "ok" : "NO TEXTURE")}");
             }
         for (int i = 0; i < 2; i++)
             _monitorScreen[i] = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, AlbedoColor = Colors.Black };
@@ -105,7 +105,7 @@ public partial class EventSystem
                     break;
                 case "room2offices2" when r.Extra.TryGetValue("duckSpot", out var spot) && r.Objects.TryGetValue((int)spot, out var d):
                     if (MakeProp("GFX\\npcs\\duck_low_res.b3d", new Vector3(d.X, d.Y, d.Z), 0.07f, 0, r.Angle) is { } duck) _ducks[r] = duck;
-                    if (OS.GetCmdlineUserArgs().Contains("--logprops")) GD.Print($"duck in {r} at Objects[{spot}] {d}");
+                    if (ScpcbD.Core.CmdArgs.All.Contains("--logprops")) GD.Print($"duck in {r} at Objects[{spot}] {d}");
                     break;
                 case "checkpoint1":
                 case "checkpoint2":
@@ -156,6 +156,12 @@ public partial class EventSystem
                 case "room1123":
                     Build1123(r);
                     break;
+                case "room2testroom2":
+                    // the observation window's glass: whole until SCP-173 comes through it (CB only showed it
+                    // once the event started, so the window looked broken before; user report 2026-12-09)
+                    if (r.Objects.TryGetValue(2, out var tg))
+                        _glass[r] = MakeSprite("GFX\\map\\glass.png", new Vector3(tg.X, tg.Y, tg.Z), 182 * RS * 0.5f, 192 * RS * 0.5f, r.Angle + 180, false, true);
+                    break;
                 case "medibay":
                     SolidProp(@"GFX\map\medibay_props.b3d", new Vector3(r.X, r.Y, r.Z), RS, r.Angle);
                     break;
@@ -191,6 +197,45 @@ public partial class EventSystem
     }
 
     static Texture2D? Tex(string cb) => TextureCache.Load(GamePaths.Resolve(cb));
+
+    /// <summary>The room whose controls lift a checkpoint's lockdown, as its monitor tells anyone who
+    /// reads it: the light containment one is held from room2sl's lever, the heavy containment one
+    /// until SCP-008's container is sealed.</summary>
+    /// <summary>Where the controls in a lockdown control room are (Godot): room2sl's lever up in the monitoring room,
+    /// SCP-008's container lid. NPCs walk up to this to work them.</summary>
+    public static Vector3? ControlPoint(RoomInstance control) =>
+        (control.Template.Name switch { "room2sl" => 19, "008" => 1, _ => -1 }) is int o && o >= 0 && control.Objects.TryGetValue(o, out var p)
+            ? Units.FromBlitz(p.X, p.Y, p.Z) : null;
+
+    public static string? ControlRoomFor(string checkpoint) => checkpoint switch { "checkpoint1" => "room2sl", "checkpoint2" => "008", _ => null };
+
+    /// <summary>An NPC at the control room works it (NPC design 2026-12-09): pulls 079's lever down
+    /// in room2sl, or shuts SCP-008's lid. True if the lockdown is now lifted.</summary>
+    public bool NpcLiftLockdown(RoomInstance control)
+    {
+        string? cp = null;
+        if (control.Template.Name == "room2sl" && Find("room2sl") is { } esl)
+        {
+            if (Facility.LeverByObj.GetValueOrDefault((control, 19)) is { } lever) { lever.Pitch = -80; Sfx.Play3D(lever, "SFX\\Interact\\LeverFlip.ogg"); }
+            esl.State3 = 0;
+            cp = "checkpoint1";
+        }
+        else if (control.Template.Name == "008" && Find("008") is { } e8)
+        {
+            if (_lids.TryGetValue(control, out var lid)) lid.Frame = 35;
+            if (e8.State < 2) { e8.State = 2; if (_container008 != null && IsInstanceValid(_container008)) Sfx.Play3D(_container008, "SFX\\Interact\\LeverFlip.ogg"); }
+            foreach (var di in control.RoomDoors) if (Facility.DoorFor(di) is { } d) d.Locked = false;
+            cp = "checkpoint2";
+        }
+        if (cp == null) return false;
+        foreach (var e in _events)
+            if (e.Room?.Template.Name == cp)
+            {
+                TurnCheckpointMonitorsOff(cp == "checkpoint1" ? 0 : 1);
+                foreach (var di in e.Room.RoomDoors) if (Facility.DoorFor(di) is { } d) d.Locked = false;
+            }
+        return true;
+    }
 
     /// <summary>UpdateCheckpointMonitors: the lockdown screen, flashing on MonitorTimer.</summary>
     void UpdateCheckpointMonitors(int id)
@@ -295,7 +340,6 @@ public partial class EventSystem
 
     // ---------------------------------------------------------------- room2fan / room2offices2
 
-    AudioStreamPlayer3D? _fanLoop;
     bool Room2Fan(EventInstance e)
     {
         // State: on/off timer, State2: fan on, State3: fan speed
@@ -305,10 +349,15 @@ public partial class EventSystem
         {
             _fanPitch[r] = (_fanPitch[r] + e.State3) % 360;
             fan.Pose(_fanPitch[r], r.Angle);
-            if (e.State3 > 0.01f) LoopAt(ref _fanLoop, fan.Holder, "SFX\\Ambient\\Room ambience\\Fan.ogg", 5, e.State3 / 4f);
+            // each fan room its own loop: one shared player was started by the room you're in and stopped by every other
+            // fan room on the same tick, so it stuttered and restarted (user 2026-12-17: "fan audio does not sound right")
+            var loop = _eventLoops.GetValueOrDefault(e);
+            if (e.State3 > 0.01f) LoopAt(ref loop, fan.Holder, "SFX\\Ambient\\Room ambience\\Fan.ogg", 5, e.State3 / 4f);
+            else loop?.Stop();
+            _eventLoops[e] = loop;
             e.State3 = Units.CurveValue(e.State2 * 5, e.State3, 150);
         }
-        else _fanLoop?.Stop();
+        else if (_eventLoops.GetValueOrDefault(e) is { } far && IsInstanceValid(far) && far.Playing) far.Stop();
         if (Dist(r) < 16)
         {
             if (e.State < 0)

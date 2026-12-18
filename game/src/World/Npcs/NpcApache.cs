@@ -85,11 +85,12 @@ public partial class NpcApache : Node3D
     static float CurveAngle(float target, float old, float smooth) => old + (Mathf.Wrap(target - old + 180f, 0f, 360f) - 180f) / smooth;
 
     bool Visible(Vector3 a, Vector3 b) =>
-        GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(Units.FromBlitz(a.X, a.Y, a.Z), Units.FromBlitz(b.X, b.Y, b.Z), 1,
+        GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(Units.FromBlitz(a.X, a.Y, a.Z), Units.FromBlitz(b.X, b.Y, b.Z), 1,
             new Godot.Collections.Array<Rid> { Player.GetRid() })).Count == 0;
 
     public override void _PhysicsProcess(double delta)
     {
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.NpcApache");
         const float fps = 1f;
         var pl = Player.GlobalPosition / K * new Vector3(1, 1, -1) + new Vector3(0, 0.3f, 0);
         float dist = B.DistanceTo(pl);
@@ -142,9 +143,8 @@ public partial class NpcApache : Node3D
                                 Sfx.Play3D(this, "SFX\\General\\Gunshot2.ogg", 20);
                                 if (State == 2)
                                 {
-                                    string msg = Facility.PlayerRoom?.Template.Name == "exit1"
-                                        ? "\"CH-2 to control. Shot down a runaway Class D at Gate B.\""
-                                        : "\"CH-2 to control. Shot down a runaway Class D at Gate A.\"";
+                                    string gate = WorldState.EscapeGate != "" ? WorldState.EscapeGate : Facility.PlayerRoom?.Template.Name == "exit1" ? "B" : "A";
+                                    string msg = $"\"CH-2 to control. Shot down a runaway Class D at Gate {gate}.\"";
                                     Player.Shot((10 / d) * (1 / d), false, msg, GlobalPosition);
                                 }
                                 Reload = 5;

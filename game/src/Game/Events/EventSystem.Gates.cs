@@ -57,6 +57,8 @@ public partial class EventSystem
                 secondary.Pitch = Units.CurveValue(-85, secondary.Pitch, 5);
             }
         }
+        // (user 2026-12-14: SCP-079 crashed or unplugged no longer takes remote door control with it - the lever is then
+        // the only thing between you and the gates)
         if (remote != null) DoorNode.RemoteDoorOn = remote.On;
         return false;
     }
@@ -64,15 +66,20 @@ public partial class EventSystem
     // ---------------------------------------------------------------- room079
 
     Prop? _079;
+    /// <summary>SCP-079's computer, for the S-NAV Ultimate's red "079" (user 2026-12-14: it didn't show).</summary>
+    public static Node3D? Scp079Node;
     MeshInstance3D? _079Face;
     StandardMaterial3D? _079FaceMat;
     AudioStreamPlayer? _079Voice;
 
     void Build079(RoomInstance r)
     {
+        // the annex's SCP-079 room is under this one (Room079Annex): its computer is SCP-079, not CB's
+        if (ScpcbD.World.Room079Annex.Replaced == r) return;
         if (!r.Objects.TryGetValue(0, out var o)) return;
         _079 = MakeProp("GFX\\map\\079.b3d", new Vector3(o.X, o.Y, o.Z), 1.3f, 0, r.Angle + 180);
         if (_079 == null) return;
+        Scp079Node = _079.Holder;
         // the face sprite: child of the model at (0.082, 0.119, 0.010), turned 13, moved 0.022 out
         _079FaceMat = new StandardMaterial3D { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
         _079Face = new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(0.18f, 0.145f) * 1.3f * K }, MaterialOverride = _079FaceMat, Visible = false };
@@ -109,7 +116,8 @@ public partial class EventSystem
             if (Audio != null) Audio.EventMusic = 4;
             var d0 = Facility.DoorFor(r.RoomDoors[0]);
             var ai = Obj(e, 0);
-            if (DoorNode.RemoteDoorOn)
+            bool gone079 = ScpcbD.Annex.AnnexScp079.Dead || ScpcbD.Player.Electronics.Crashed079;
+            if (DoorNode.RemoteDoorOn && !gone079)
             {
                 // SCP-079 holds its door shut while it controls the doors
                 if (d0 != null && d0.Open && (d0.OpenState > 50 || d0.GlobalPosition.DistanceTo(Player.GlobalPosition) / K < 0.5f))
@@ -119,6 +127,7 @@ public partial class EventSystem
                     Sfx.Play2D(this, "SFX\\Door\\DoorError.ogg");
                 }
             }
+            else if (gone079) { if (_079Face != null) _079Face.Visible = false; if (_079Voice != null && IsInstanceValid(_079Voice)) _079Voice.Stop(); }
             else if (e.State < 10000)
             {
                 if (e.State == 1) e.State = 2;
@@ -183,6 +192,8 @@ public partial class EventSystem
         if (door == null) return false;
         if (!DoorNode.RemoteDoorOn) { door.Locked = true; return false; }
         door.Locked = false;
+        // SCP-079 dead or crashed: nothing holds the gates once remote door control is on
+        if (e.State3 == 0 && (ScpcbD.Annex.AnnexScp079.Dead || ScpcbD.Player.Electronics.Crashed079)) e.State3 = 1;
         if (e.State3 == 0)
         {
             if (door.Open && (door.OpenState > 50 || door.GlobalPosition.DistanceTo(Player.GlobalPosition) / K < 0.5f))
@@ -276,7 +287,7 @@ public partial class EventSystem
             else e.State2 = Elevator(e, e.State2, 0, 1, 8, 9);
         }
         // UpdateEndings: above ground
-        if (PB.Y + 0.3f > 1040 * RS) return Exit1Surface(e);
+        if (PB.Y + 0.3f > 1040 * RS) { WorldState.EscapeGate = WorldState.GateLetter(e.Room); return Exit1Surface(e); }
         return false;
     }
 
@@ -297,8 +308,9 @@ public partial class EventSystem
             Sfx.Play2D(this, "SFX\\SCP\\106\\Laugh.ogg");
         if (PB.DistanceTo(new Vector3(c1.X, c1.Y, c1.Z)) < 4.0f)
         {
-            // arrived at Gate A
+            // arrived at Gate A (or C, D...: they share its surface)
             d1.Locked = true;
+            WorldState.EscapeGate = WorldState.GateLetter(r);
             Facility.PlayerRoom = gatea; PlayerRoom = gatea;
             return true;
         }

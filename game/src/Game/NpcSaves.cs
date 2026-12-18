@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using Godot;
 using ScpcbD.Sim.Map;
+using ScpcbD.World;
 
 namespace ScpcbD.Game;
 
@@ -26,6 +27,8 @@ public static class NpcSaves
         public bool Visible = true;
         public Dictionary<string, string> Fields = new(), Props = new();
         public List<string> Owners = new();
+        /// <summary>Ids of the items in its pack (ILootable); null in saves from before 2026-12-17.</summary>
+        public List<int>? Pack;
     }
 
     const BindingFlags Inst = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -33,8 +36,30 @@ public static class NpcSaves
 
     static bool IsNpcType(Type t) => t.Namespace == "ScpcbD.World.Npcs" && typeof(Node3D).IsAssignableFrom(t) && !Skip.Contains(t.Name);
 
-    public static IEnumerable<Node3D> All(Node root) =>
-        root.FindChildren("*", "", true, false).OfType<Node3D>().Where(n => IsNpcType(n.GetType()) && !n.IsQueuedForDeletion());
+    /// <summary>
+    /// Every NPC to save. NPCs are spawned as children of the game root or one level below it
+    /// (the annex), so only two levels are scanned: the full recursive search walked ~74k nodes
+    /// (rooms, models) and cost 100-140 ms per save. <see cref="AllDeep"/> is the full search,
+    /// kept to check this one (--savetest prints a warning if they differ).
+    /// </summary>
+    public static List<Node3D> All(Node root)
+    {
+        var list = new List<Node3D>();
+        foreach (var c in root.GetChildren())
+        {
+            if (Npc(c) is { } n) { list.Add(n); continue; }
+            foreach (var g in c.GetChildren()) if (Npc(g) is { } gn) list.Add(gn);
+        }
+        return list;
+    }
+
+    // the annex's own people (its SCPs' bodies, its staff and corpses) belong to its modules, which a load rebuilds fresh
+    // from the seed: saved and freed here, SCP-069 kept ticking its freed body ("disposed object" every tick after a load)
+    static bool AnnexOwned(Node3D n) => n is ScpcbD.World.Npcs.NpcHuman h && ScpcbD.Annex.Annex.Current is { } ax && ax.Humans.Contains(h);
+    static Node3D? Npc(Node c) => c is Node3D n && IsNpcType(n.GetType()) && !n.IsQueuedForDeletion() && !AnnexOwned(n) ? n : null;
+
+    public static List<Node3D> AllDeep(Node root) =>
+        root.FindChildren("*", "", true, false).OfType<Node3D>().Where(n => IsNpcType(n.GetType()) && !n.IsQueuedForDeletion() && !AnnexOwned(n)).ToList();
 
     static string Key(EventInstance e) => $"{e.Name}@{e.Room.Index}";
 
@@ -84,14 +109,16 @@ public static class NpcSaves
     public static List<NpcSave> Save(Node root, object events)
     {
         var owners = Owned(events).GroupBy(x => x.npc).ToDictionary(g => g.Key, g => g.Select(x => x.path).ToList());
+        var all = All(root);
         var list = new List<NpcSave>();
-        foreach (var n in All(root))
+        foreach (var n in all)
         {
             var t = n.GetType();
             var s = new NpcSave { Type = t.FullName!, Name = n.Name, Pos = new[] { n.GlobalPosition.X, n.GlobalPosition.Y, n.GlobalPosition.Z }, Visible = n.Visible };
             foreach (var f in ValueFields(t)) s.Fields[f.Name] = Str(f.GetValue(n));
             foreach (var p in ValueProps(t)) { try { s.Props[p.Name] = Str(p.GetValue(n)); } catch (Exception) { } }
             if (owners.TryGetValue(n, out var o)) s.Owners = o;
+            if (n is ScpcbD.World.Npcs.ILootable lp) s.Pack = lp.LootPack.Where(i => GodotObject.IsInstanceValid(i) && !i.IsQueuedForDeletion()).Select(i => i.Data.Id).ToList();
             // a class's own static handle on it (Npc5131.Current)
             foreach (var sf in t.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
                 if (ReferenceEquals(sf.GetValue(null), n)) s.Owners.Add("static:" + sf.Name);
@@ -100,7 +127,12 @@ public static class NpcSaves
         return list;
     }
 
-    public static void Load(Node root, object events, List<NpcSave> saved)
+    /// <summary>Every item id in any pack of the world's NPCs, the annex's own people included (they aren't
+    /// saved: their modules rebuild them with fresh loadouts, so their saved pack items have to go on load).</summary>
+    public static string PackedIds(Node root) => string.Join(",", root.FindChildren("*", "", true, false).OfType<ScpcbD.World.Npcs.ILootable>()
+        .Where(l => l is Node nn && !nn.IsQueuedForDeletion()).SelectMany(l => l.LootPack).Where(i => GodotObject.IsInstanceValid(i)).Select(i => i.Data.Id).Distinct());
+
+    public static void Load(Node root, object events, List<NpcSave> saved, IReadOnlyDictionary<int, ItemNode> items, Action<ItemNode> removeItem)
     {
         // the fresh map's NPCs go, and every event's hold on them
         foreach (var n in All(root).ToList()) { n.GetParent()?.RemoveChild(n); n.QueueFree(); }
@@ -118,9 +150,15 @@ public static class NpcSaves
         }
         var evByKey = ((IEnumerable<EventInstance>)events.GetType().GetField("_events", Inst)!.GetValue(events)!).ToDictionary(Key);
         var parent = ((Node)events).GetParent();
+        var annexNames = ScpcbD.Annex.Annex.Current is { } ax ? ax.Humans.Where(h => GodotObject.IsInstanceValid(h)).Select(h => h.Name.ToString()).ToHashSet() : new HashSet<string>();
         foreach (var s in saved)
         {
             var t = typeof(NpcSaves).Assembly.GetType(s.Type);
+            // saves from before annex people were left out: theirs (standing inside the annex) would come back as
+            // copies beside the fresh ones the rebuilt annex made
+            // (matched by name: the in-map annex rooms aren't inside InAnnex's bounds, so Agent ███, SCP-027-02 and the
+            // rest came back twice; user 2026-12-16)
+            if (t == typeof(ScpcbD.World.Npcs.NpcHuman) && s.Owners.Count == 0 && (annexNames.Contains(s.Name) || s.Name.StartsWith("SCP-"))) continue;   // SCP-056, -076-2, -105 come later
             if (t == null || Activator.CreateInstance(t) is not Node3D n) continue;
             // the links SpawnHuman/SpawnNpc give them, by name
             foreach (var name in new[] { "Player", "Facility", "Scp173", "Scp106", "Scp096" })
@@ -142,6 +180,13 @@ public static class NpcSaves
             if (s.Fields.TryGetValue("Frame", out var fr))
                 (t.GetMethod("SetFrame", Inst, new[] { typeof(float) }) ?? t.GetMethod("SetFrameExt", Inst, new[] { typeof(float) }))?.Invoke(n, new object[] { float.Parse(fr, CultureInfo.InvariantCulture) });
             foreach (var o in s.Owners) Attach(events, evByKey, o, n);
+            if (n is ScpcbD.World.Npcs.ILootable lp && s.Pack != null)
+            {
+                // anything it made for itself on the way in (MTF kit in _Ready) goes; the saved pack comes back
+                var keep = s.Pack.Where(items.ContainsKey).Select(id => items[id]).ToList();
+                foreach (var made in lp.LootPack.Except(keep).ToList()) removeItem(made);
+                lp.RestorePack(keep);
+            }
         }
     }
 
@@ -168,6 +213,10 @@ public static class NpcSaves
         {
             int close = path.IndexOf('}');
             if (v is not IDictionary d || !evByKey.TryGetValue(path[(brace + 1)..close], out var e)) return;
+            // the room its event gave it (SCP-939's patrol pivots): never saved, so a loaded 939 had none and froze
+            // in the tunnels (user report 2026-12-16)
+            if (n.GetType().GetField("Room", BindingFlags.Instance | BindingFlags.Public) is { } rf && rf.FieldType == typeof(RoomInstance) && rf.GetValue(n) == null)
+                rf.SetValue(n, e.Room);
             var vt = v.GetType().GetGenericArguments()[1];
             if (vt.IsArray)
             {

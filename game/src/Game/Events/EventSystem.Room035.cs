@@ -207,7 +207,10 @@ public partial class EventSystem
                     }
                     else
                     {
-                        n.QueueFree(); _host035 = null;
+                        // out of its area (user design 2026-12-12): it walks the facility on the NPC brain as SCP-035's host
+                        n.MakeAutonomous(HumanRole.ClassD, n.GlobalPosition, 2);
+                        n.Become035();
+                        _host035 = null;
                         e.State = -1; e.State2 = 0; e.State3 = 0;
                         d0.Locked = false; d1.Locked = false;
                         if (d2 != null) d2.Locked = false;

@@ -25,6 +25,17 @@ public static class Decals
         _ => "GFX\\decal427.png",
     };
 
+    /// <summary>A decal flat on the floor under a Godot point (MovePlayer's EntityPick straight
+    /// down), just above it. Null when there's no floor below.</summary>
+    public static CbDecal? SpawnOnFloor(Node3D from, int id, Vector3 at, float size, float alpha = 1)
+    {
+        var hit = from.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(at + Vector3.Up * 0.1f, at + Vector3.Down * 3f, 1));
+        if (hit.Count == 0) return null;
+        var p = (Vector3)hit["position"];
+        var parent = from.GetParent();
+        return Spawn(parent, id, new Vector3(p.X, p.Y + 0.006f, -p.Z) / Units.BlitzToMeters, 90, System.Random.Shared.Next(360), 0, size, alpha);
+    }
+
     public static CbDecal? Spawn(Node parent, int id, Vector3 b, float pitch, float yaw, float roll, float size = 1, float alpha = 1, bool multiply = false)
     {
         var tex = TextureCache.Load(GamePaths.Resolve(TexturePath(id)));
@@ -42,7 +53,7 @@ public static class Decals
             mat.DisableFog = true;
         }
         var m = new CbDecal { Id = id, Size = size, Alpha = alpha, Mesh = new QuadMesh { Size = new Vector2(2, 2) * Units.BlitzToMeters }, MaterialOverride = mat, ProcessMode = Node.ProcessModeEnum.Pausable };
-        m.Rot = ModelBuilder.BlitzEuler(pitch, yaw, roll); m.Pitch = pitch; m.Roll = roll;
+        m.Rot = ModelBuilder.BlitzEuler(pitch, yaw, roll); m.Pitch = pitch; m.Yaw = yaw; m.Roll = roll; m.Multiply = multiply;
         m.Position = Units.FromBlitz(b.X, b.Y, b.Z);
         m.ApplyScale();
         parent.AddChild(m);
@@ -54,7 +65,13 @@ public static class Decals
 public partial class CbDecal : MeshInstance3D
 {
     public int Id;
-    public float Pitch, Roll;
+    public float Pitch, Yaw, Roll;
+    public bool Multiply;
+    /// <summary>Every decal in the world, for the save (CB saves its decals; without them a loaded game lost
+    /// SCP-106's sinkhole marks, user report 2026-12-12).</summary>
+    public static readonly System.Collections.Generic.List<CbDecal> Live = new();
+    public override void _EnterTree() => Live.Add(this);
+    public override void _ExitTree() => Live.Remove(this);
     public float Size = 1, MaxSize = 1, SizeChange, Alpha = 1, AlphaChange, Timer, Lifetime;
     public Basis Rot = Basis.Identity;
     static readonly System.Random Rng = new();
@@ -80,6 +97,7 @@ public partial class CbDecal : MeshInstance3D
 
     public override void _PhysicsProcess(double delta)
     {
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.Decals");
         const float fps = 1f;
         if (SizeChange != 0)
         {

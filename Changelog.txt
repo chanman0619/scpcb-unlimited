@@ -1,0 +1,750 @@
+SCP - Containment Breach Unlimited
+A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger facility and a containment room for every SCP.
+
+----------------------------------------------------------------------------------
+
+v0.8 (2026-12-14)
+Save files from v0.7 are compatible with this version.
+
+- Added SCP-061 ("Auditory Mind Control").
+- Added SCP-062 ("Quantum" Computer).
+- Added SCP-063 ("The World's Best TothBrush").
+- Added SCP-064 ("Flawed von Neumann Structure").
+- Added SCP-065 ("Destroyed Organic Catalyst").
+- Added SCP-067 ("The Artist's Pen").
+- Added SCP-068 ("The Wire Figure").
+- Added SCP-069 ("Second Chance").
+- Added SCP-070 ("Iron Wings").
+- SCP-061 to SCP-070 are now part of the facility map.
+- SCP-066 can now be talked to by answering its "Eric?" with yes or no, and its mood changes with the answer. A happy SCP-066 sometimes gives a gift: a cupcake, a kitten or a song. Plucking its strands in the right order (found on a torn page of its experiment log) plays "Happy Birthday", and it gives the player a cupcake.
+- A recruit in the player's group can now be a guard, who follows the player like anyone else and never turns on them.
+- Recruits standing near the player now stay where they are while the player stands still, instead of running round behind the player every time the player turns.
+- Messages describing something happening in the world (people shouting, SCPs acting) now only appear when the player is a few metres from it.
+- More than one SCP-065-1 fragment can be carried. Each one carried heals faster and speeds up mutation, and standing near a dropped fragment causes mutation wherever it lies.
+- SCP-063 is now shown in the player's hand, and one click starts scrubbing.
+- SCP-061's media lockers open, with a copy of the CD-ROM inside each.
+- The creature in SCP-065's vault walks on its hands and steers around tables and props instead of walking through them.
+- SCP-070 now tears loose from his rack and flies on beating wings, banking round walls instead of passing through them. At doors he lands, folds his wings along his back and walks through, then takes off again. His cell walls are more heavily scored by his chains.
+- Doors, bodies and anything else SCP-063 destroys now crumble into a cloud of dust and leave a heap on the floor. Scrubbing has its own sound and shows a progress bar, and the brush works back and forth in the player's hand.
+- Lying in SCP-065's scanner now puts the view on the player's back, looking up.
+- The creature in SCP-065's vault growls and squelches, and gets out to hunt the player if the vault door is left open.
+- The creature in SCP-065's vault now has to see or hear the player to find them. It sees along a clear line in front of it, hears running from further off than walking, and searches where it last noticed the player before wandering off.
+- SCP-062's room has been modelled in more detail: the repair bench and its tools, the parts shelving, the quarantined workstations, the cable trays, the standby power units and other fittings.
+- SCP-068 copies itself in bands of about fifteen that go out into the facility after metal cabinets, metal items and metal doors. Anything large it consumes is filled in, shape for shape, by new copies. When there are 102 of them, every band heads for the others to merge.
+- SCP-070 now has an attack: he rears back with his wings up, then snaps them forward and whips a fan of barbed chains at his target. The hit lands on the strike, so getting out of reach during the wind-up avoids it.
+- SCP-063's dust heaps now disappear after 30 seconds.
+- SCP-068's copies now tick and tap on the floor as they walk, snip and twang as they unpick metal, and an object they finish off comes apart with a rattling clatter.
+- The giant SCP-068 forms into has been remodelled: a hunched figure over two metres tall, of braided cable in every metal it has eaten, with a cage of wire hoops for ribs, a wire-cage head with coiled eyes, long arms ending in hooked fingers, and small copies of itself still caught in its body.
+- The giant SCP-068 now walks with a heavy, limping, shambling gait, dragging one leg, its knees buckling under it and its arms and head swinging loose, and every step lands with a crash of metal that shakes the view up close. It attacks by rearing up with both arms raised and slamming them down, and the blow can be avoided by backing off during the wind-up. It tears open closed doors in its way.
+- SCP-068's copies now form the giant much sooner once there are enough of them, and copies still on their way walk into it.
+- The giant SCP-068 now goes for metal first. It attacks the player who carries metal, comes within reach, or is in sight once there is no metal left, and wanders the facility looking for metal when none is in reach.
+- Hitting the giant SCP-068 with bare hands cuts the player on its barbed wire, causing moderate bleeding.
+- Every 102 pieces of metal the giant SCP-068 takes in knot into another giant beside it, which strikes a pose and goes dormant. When SCP-068 goes dormant, the giant sits down and slumps where it stands.
+- Three of the lockers in SCP-068's chamber hold a Flame Projector, left on the floor when SCP-068 strips the locker away. The Flame Projector burns SCP-068's copies and damages the giant.
+- The Flame Projector melts SCP-068's dormant giants into puddles of metal (three bursts each).
+- The Flame Projector now holds fuel for 10 bursts. Its gauge shows what's left when selected, and it warns when nearly empty.
+- Burning or beating the giant SCP-068 apart leaves SCP-068 itself lying dormant in the wreckage, to be picked up and carried.
+- The giant SCP-068 now bends its knees as it walks, and its feet rest on the floor.
+- Added a VIDEO page to the options (main menu and pause menu): display mode, window size, VSync, frame limit, anti-aliasing, brightness, field of view and HUD size.
+- SCP-068's PTFE box now only opens by combining its key with it in the inventory.
+- SCP-069 can no longer be harmed, chased or killed by other SCPs, and pays them no attention itself.
+- SCP-049-2 instances now follow SCP-049 as the leader of their group, and go after whoever SCP-049 is after.
+- Added a debuff icon for SCP-023's curse (burning coals). The blue line around it shows how close the curse is to killing you.
+- New achievement: "Lotta Money in this Shit". Fill all 15 pockets of a Trifold Wallet with keycards.
+- New achievement: "Dust to Dust". Scrub SCP-173 away with SCP-063.
+- Added a player group. Right-click a Class-D with nothing in hand to talk to them and ask them to come along. Whether they agree is a charisma check, and the chance grows with every achievement you have earned. Recruits follow behind you, run from SCPs and come back, and go for anyone who attacks you. Talk to a recruit again to tell them to wait, to follow, or to go their own way.
+- Keycards found in SCP rooms now depend on the room's access level: a Level 2 room usually holds a Level 2 card, sometimes a Level 3 and rarely a Level 4.
+- The chance of SCP-914 turning a keycard into a Level 4 or Level 5 card now grows with the number of achievements earned, like the Omni keycard.
+- Class-D and other NPCs now rarely gamble on running through a Tesla gate while it charges. Frightened or fleeing people waited far less often than calm ones and died in large numbers. Those who do try now only go the moment it starts winding up.
+- Remodelled SCP-054 with legs, a shaped torso with hips, waist and bust, jointed arms with flat open hands, a sculpted head and face, and long hair running down her back. Her body is now shaped rather than built from round parts.
+- SCP-054 now climbs out of her fountain and walks the facility when her chamber door is left open. She goes after men (she leaves women alone), drowns anyone she catches, and leaves wet footprints behind her.
+- SCP-054 dries out while walking and heads back to the fountain or the nearest puddle. If she dries out completely she collapses into a puddle and later re-forms in the fountain. Desiccant packs now work on her while she walks.
+- The stairwell at the bottom of SCP-057 is now stone. Its steps climb back up into darkness, and walking up them takes the player back out.
+- The top of SCP-057's stairwell now matches the bottom: past the door, stone steps lead down between masonry walls into darkness.
+- SCP-057's stair door now only opens with the Omni keycard (or anything else that opens every keycard lock, such as SCP-005).
+- SCP-057's chamber and stairwell are now lit by flickering wall torches instead of lamps.
+- SCP-057's chamber walls are now hewn stone blocks with mortar, cracks and damp, and the monoliths now have rough, water-streaked, tool-marked faces.
+- SCP-057's monoliths now speed up gradually over five minutes: they slide faster, rest less between moves, and more of them move at once.
+- SCP-057's chamber now has a fixed stone pillar in each corner of the room that never moves.
+- A monolith in SCP-057 that has a clear line to the player now shudders and lunges down the row, stopping in the player's square.
+- SCP-057's monoliths now shove the player ahead of them. The player is only crushed when caught between two stones, or between a stone and a pillar or wall.
+- Standing in the gap between two of SCP-057's monoliths, or between a monolith and the wall, is no longer safe: the monolith lurches sideways to close the gap and crushes the player against the stone or the wall.
+- New achievement: "It's Not the Stones". Survive one minute in the sealed SCP-057 chamber.
+- SCP-059 exposure now builds in the lead room before the shielding fails, and faster near the box once it has failed. Infection now takes 3 minutes to run its course instead of 6, with messages as it spreads, and the fungus spreads at the player's feet more often.
+- SCP-059 exposure and infection now show as a radiation debuff icon instead of a meter.
+- The bleeding, biohazard, paranoia and radiation debuff icons now show how far the condition has built up: a blue line wraps around the icon's white outline.
+- The biohazard icon shows each contagious SCP the player carries in its own colour (SCP-008 green, SCP-016 magenta, SCP-020 amber, SCP-047 pink), the lines overlapping as each one builds.
+- Remodelled SCP-060-Alpha as a full charred skeleton with a skull, jaw, ribcage, pelvis and jointed hands and feet, embers glowing in its joints. It now has a proper running animation with long strides and pumping arms, and new poses for leaping and grabbing.
+- SCP-060-Alpha now melts through closed doors to reach the player or an NPC. The steel glows red, then white, and the door is left open and scorched.
+- While SCP-060-Alpha is loose, MTF units and guards nearby carry fire extinguishers, close in on it and spray it.
+- SCP-060-Alpha now takes about one and a half fire extinguishers to put out. Its flames visibly die down as it is doused.
+- The door into SCP-060's burn chamber is now an up/down shutter, and the chamber has more detail: firebrick floor scorched round the grate, steel battens and bands on the walls, CO2 pipework feeding the jets, a hood and flue over the grate, a warning lamp, sign and temperature gauge outside, and a bank of CO2 cylinders.
+- Retook the photos on the containment labels of SCP-051 to SCP-060 to match their current rooms and models.
+- When SCP-060-Alpha grabs the player, the player now yells in pain over the sound of burning, and the view shakes.
+- New achievement: "Stop, Drop and Roll". Put out SCP-060-Alpha.
+- The sign on SCP-060's sapling bed now stands on a post at reading height.
+- Achievements earned after saving are no longer lost when the game is loaded again. Each playthrough keeps its own record of what it has earned, and loading any of its saves restores all of them.
+- The annex test wing now also starts the player with an Omni keycard, and there is one on the test shelf.
+- Remodelled SCP-058 as an anatomical heart: a tapered body with coronary vessels and fat, wrinkled atria and the cut-off great vessels, ringed tentacle legs with hooked claws, barbed whips, and a stinger with a venom bulb.
+- Holding a fire extinguisher now shows how full it is, as a bar and percentage at the bottom right of the screen.
+- NPCs now visibly close their eyes when they blink, and their eyes are closed when they are dead. SCP-056 never blinks.
+- Retook the photos on the containment labels of SCP-061 to SCP-070. Label photos now show only the SCP itself, not its victims or the forms it takes: SCP-065's label no longer shows the dead researcher, and SCP-069's no longer shows the guard it has become.
+- Loading a new game is about 40% faster (on a test map, from about 19 to about 11 seconds), and loading again in the same session takes about 7 seconds.
+- Textures the game used last time are now decoded in the background while the main menu is open, so starting a game spends less time loading them.
+- Small detailed parts of furniture and props (books, knobs, handles, ornaments) now collide as simple boxes instead of their exact shape.
+- The S-NAV Navigator Ultimate now shows only the SCPs that roam the facility or can hurt you. SCP rooms, SCP items and SCP-079's computer are no longer marked.
+- Recruits in the player's group who fall far behind now catch up out of sight, arriving somewhere near the player that the player can't see.
+- The vermin around SCP-027 are larger and more numerous, so the swarm can be seen through the observation glass.
+- Added SCP-072 ("The Foot of the Bed").
+- Added SCP-073 ("Cain").
+- Added SCP-074 ("Quantum Woodlouse").
+- Added SCP-075 ("Corrosive Snail").
+- Added SCP-076 ("Able").
+- Added SCP-077 ("Rot Skull").
+- Added SCP-078 ("Guilt").
+- Added SCP-080 ("Dark Form").
+- Beds can now be rested in by clicking anywhere on the mattress. The player lies on their back, head on the pillow, looking down their own body to the foot of the bed. Lying down for a while restores stamina, clears blurred vision and lets light wounds heal, and anything dangerous coming near wakes the player.
+- SCP-079 now talks through its terminal. It asks the player where SCP-682 and SCP-076 are, and refusing to answer or insulting it locks the doors in the player's way for a few minutes. After about half an hour away it forgets the player, and any insult with them.
+- SCP-079 can be copied onto a blank external drive and let into the security network from the surveillance room or the control room. It then opens doors as the player reaches them, but now and then seals the player in a room for a minute.
+- SCP-079's battery array can be unplugged, killing it. It stops tampering with the doors, and the gates then open with remote door control alone.
+- Remote door control in the control room now still works after SCP-079 has crashed, and the gates then open with it alone.
+- New achievement: "Out". Let SCP-079 into the security network.
+- New achievement: "Old AI". Pull SCP-079's plug.
+- New debuff icons for a lost foot, a growing lump, guilt, drowsiness and nightmares.
+- People who are talked to now stop and turn to face the player for as long as the conversation lasts.
+- SCP-073 has many more things to say, and no longer repeats a line until he has used the rest.
+- SCP-075 now crawls, and leaves a corrosive slime trail behind it.
+- SCP-074 now walks on its legs, and its antennae move.
+- SCP-077's runes are now carved into the skull as drawn symbols, and the whiteboard in the linguists' office now shows each rune beside its binder notation and how to read it.
+- SCP-077's skull has been resculpted, and the markings on its chamber floor are now painted in the game's own lettering, with boxed standing places.
+- SCP-076-2 has been remodelled: a tall, heavily muscled man with long black hair tied back, a black beard and entirely black eyes, his skin covered in rows of the same script carved into SCP-076-1, wearing his Omega-7 control collar. His blades now appear in his hands when he hunts and vanish when he doesn't, and he runs and slashes with them.
+- SCP-080's form is now a tall, stooped figure with long arms and long fingers, fading into a pool of smoke at its feet.
+- SCP-080's observation room, antechamber and cell are more detailed, with blackout curtains over the observation window and dark shapes on the cell walls that won't scrub off.
+- SCP-080 now stands in the middle of its cell instead of a corner, casting long shadows across the floor to the north, south, east and west. Its form is now wreathed in a soft haze, with wisps of darkness trailing from its head, shoulders and fingers.
+- SCP-076-2 has been modelled in more detail, with a high hairline, arched brows and visible veins. His footsteps now sound as he runs, his blades whistle and slash as he swings and stabs, and they ring as they appear and vanish.
+- Pulling SCP-079's plug is now animated: the locking collar is twisted, the connector rocked loose, then it comes out in a burst of sparks and falls to the floor. The socket's lamp goes out, the monitor's picture shrinks to a line and fades, and the tape reels spin down.
+- In a facility with the SCP annex, room079's chamber at the bottom of the stairs is now SCP-079's annex room, with the battery array, tape cabinets, guard post and printer. Starting the game with --cb079 keeps the original chamber.
+- Mobile Task Force Omega-7 ("Pandora's Box") is now announced over the facility PA when it enters, the way Nine-Tailed Fox is, and the PA warns everyone to evacuate if SCP-076-2's collar fails.
+- Omega-7 now enters as a full team: Agent Adrian leading, Agent Beatrix, SCP-105 ("Iris") and SCP-076-2. They move together as one pack, as Nine-Tailed Fox squads do. While collared, SCP-076-2 only hunts near his handlers and returns to the pack afterwards. If the collar fails he turns on the team as well.
+- Omega-7 now patrols the Entrance Zone.
+- Added SCP-105 ("Iris"): she photographs key locations Omega-7 passes, holding up to 10 photographs at a time. Anyone she can reach who stands in view of one of her photographs is reached for by her hand, coming out of the air where the photograph was taken; get out of the photograph's view before it closes on you, or be pulled back through it to Omega-7. Class-D flee the hand. She will not reach for SCPs that cannot be killed.
+- SCP-105 throws away photographs that haven't caught anyone after a while. They can be picked up to see which places she is no longer watching.
+- SCP-105 now raises her camera to her eye to take each photograph, and pulls the print out of it afterwards.
+- SCP-105's hand has been remodelled.
+- SCP-105 walks the Entrance Zone on her own when no Omega-7 agent is left to follow, and Omega-7 patrols the annex test wing.
+- The Omega-7 PA announcements have a new, more natural voice, and the radio noise now follows the voice as it speaks.
+- The rooms of SCP-072, SCP-073, SCP-074, SCP-075, SCP-077, SCP-078 and SCP-080 now appear in the facility, not only in the annex test wing.
+- Loading a new game is faster again: on a test map with every SCP room in place, from about 16 to about 11 seconds. Generating the map, planning NPC routes and building SCP-077's skull take less time, and copies of the same furniture now share one collision shape.
+- SCP rooms take less time every frame, mainly SCP-022's, SCP-065's and SCP-079's.
+- Added SCP-081 ("Spontaneous Combustion Virus").
+- Added SCP-082 ("Fernand" the Cannibal).
+- Added SCP-084 ("Static Tower").
+- Added SCP-085 ("Cassy").
+- Added SCP-086 ("The Administrator").
+- SCP-086's sharpener, stapler, microfiche reader and water cooler are modelled in more detail.
+- Added SCP-087 ("The Stairwell").
+- Added SCP-088 ("The Lizard King").
+- Added SCP-090 ("Apocorubik's Cube").
+- The rooms of SCP-081, SCP-082, SCP-084, SCP-085, SCP-086, SCP-087, SCP-088 and SCP-090 now appear in the facility, not only in the annex test wing.
+- The medical bay keeps an insulin ampoule for SCP-081's infection.
+- The label photographs of SCP-081 to SCP-090 have been retaken to show their rooms as they are now, at the standard field of view.
+- Added SCP-091 ("Nostalgic Tissue Box").
+- Added SCP-092 ("The Best of The 5th Dimension").
+- Added SCP-093 ("Red Sea Object").
+- Added SCP-094 ("Miniature Event Horizon").
+- Added SCP-095 ("The Atomic Adventures of Ronnie Ray-Gun").
+- Added SCP-097 ("Old Fairgrounds").
+- Added SCP-098 ("Bladed Crabs").
+- Added SCP-099 ("The Portrait").
+- SCP-096 is set off by seeing its face on a security monitor or in a photograph, not only in person. Drawings don't count.
+- SCP-096 now panics for about a minute before it comes for you, instead of 18 seconds. Its panic music has been re-cut to fit, so the scream still comes as it starts running.
+- SCP-096 breaks through every door in its way when it chases, including heavy doors, checkpoints and gates, locked or not.
+- After SCP-096 kills someone, it sits down and cries for several minutes before it becomes docile again.
+- Added SCP-096's containment cell: a 5 m steel cube with a sensor panel outside and a breach torn in its front. When the cell is in the facility, SCP-096 starts there instead of in a random room.
+- Combination padlocks are now opened from a close-up view of the lock, like keypads: turn each dial and pull the shackle.
+- SCP-091's film has a tissue box bouncing round the screen like a DVD screensaver logo, changing colour at each edge, and plays a little louder and more faintly.
+- SCP-091's storage room has an on-duty researcher who walks the room and gives you the padlock combination when you talk to her.
+- SCP-092's archive lockers swing open with the sound of a small steel locker door, and eight of them hold a disc you can see and pick up.
+- SCP-098's crabs stay in their chamber and the rooms right next to it.
+- SCP-093's test chamber has more equipment: a locked display case for the disc on a lab table, hazard tape round the mirror, an instrument rack, a tripod camera, a harness bench, caged lamps, a live camera feed in the observation room, an overhead harness rail to the test spot, stage lights on the mirror, a first-aid post with a stretcher, pipe runs, a floor drain, a painted walkway, supply crates and a test schedule board. SCP-093 itself is modelled in more detail.
+- NPCs no longer know the whole facility. Each one knows the rooms it has been through: scientists also know the zone they work in, and Class-D only the cell block they were held in. Someone who knows no way out searches toward the gates the way the signs point, and leaders (or anyone on their own) who pass a zone map on a wall or an S-NAV on the floor memorise that zone and head straight for a gate. Guards still know the facility, and a map shows them which rooms in that zone hold SCPs. A new group leader knows whatever the old one knew, and what everyone has learned is kept in save files.
+- Added the bandolier, found on a shelf in every armory. It holds six items of ammunition (P90 magazines and tranquilizer darts) in two rows of three pouches, and reloading takes ammunition from a bandolier in the inventory.
+- Guards with nothing to do no longer stand at their post forever: they walk rounds of nearby rooms in their wing (and in any zone whose map they have read), keeping out of SCP chambers, then return to their post.
+- SCP-500 and SCP-006 now fit in the Medical Bag, alongside first aid kits, and can be used straight from it.
+- The upgraded gas mask now doubles the player's maximum stamina, instead of letting it refill almost instantly.
+- Biohazard SCP labs now have a 10% chance of an SCP-500 pill lying near the entrance.
+- The medical bag now also holds SCP-005, SCP-427 and the upgraded SCP-500 pill.
+- SCP-090 can be held and twisted like a real puzzle cube; after 1 to 20 turns it releases a contained SCP, and the PA announces which one.
+- SCP-085 writes her own note and draws a sketch of the SCP on every document she reads; her writing is darker and larger, on a cleared patch of the page.
+- SCP-085's search booth now has a screen wall either side of it, so the booth is the only way out of the room.
+- SCP-087's voltage panel and keyswitch are further from the door's button, and the desk has moved out of the way.
+- SCP-087's stairwell is much wider (5.2 m landings) with 38-degree flights of 13 steps.
+- D-9035's LED markers in SCP-087 are modelled in more detail and cast a red glow when they blink.
+- SCP-087's exploration logs are now the cassette recorders, pencil pad and notebook they were left as.
+- Dead Class-D personnel now lie against the walls of SCP-087's stairwell, including each explorer on the landing of his last report.
+- Something knocks on the inside of SCP-087's door before it has ever been opened.
+- On reaching some landings in SCP-087, the child's crying is suddenly heard much closer, from a flight or two below, for a few seconds.
+- SCP-087's landing numbers are painted on the stairwell walls instead of shown on screen.
+- SCP-087's exploration logs (I to IV) now lie on explorers' kit bags on landings 4, 12, 17, 51, 66 and 89.
+- Exploration II's flood lamp now throws a beam through the haze in SCP-087's stairwell and lets you see further only where it points.
+- Other things are now sometimes seen or heard in SCP-087's stairwell.
+- SCP-087 has a bottom, at landing 150, with a heap of SCP-500 on it.
+- SCP-087-1 is no longer certain to appear: past landing 50, each new flight has a chance it waits on the next flight or landing (5%, rising to 30% past 80, 50% past 100, 65% past 130 and 75% past 140).
+- SCP-087-1 is more unsettling: a featureless face that trembles and twitches, grows as it nears, silences the crying, and makes your light stutter when it lunges.
+- Your own breathing grows louder and quicker the deeper you go into SCP-087.
+- New achievement: Rock Bottom (reach the bottom of SCP-087).
+- SCP-088 walks hunched, his head thrust low and forward and his body swaying with each stride, and his steps keep pace with the ground he covers.
+- SCP-088 now spits: he rears back, then lunges and spits a glob of acid that arcs through the air, dripping as it goes, and splashes into a steaming, hissing pool that fades over time. Getting out of the way during the wind-up avoids it.
+- SCP-088 has been modelled in more detail, with a tail, a ridge of spines down his back and claws.
+- SCP-090 now looks as it does in its article: black, with glowing white markings etched into every face instead of coloured stickers. The analyser screen in its room shows the same markings.
+- SCP-090 turns one of its own layers every 2.8 seconds while the player is examining it. Its own turns don't count toward its releases.
+- SCP-090 can be solved. When every face shows a single marking, the universe implodes with a loud snap and a white flash, and the game ends, even in god mode.
+- New achievement: Easy Enough (solve SCP-090).
+- SCP-090 starts scrambled with between 8 and 15 random turns.
+- SCP-086's office is furnished as it was in 1978, its post guard lies dead against the wall, and the phone's handset is lifted and put back properly.
+- SCP-085's easel is modelled in more detail.
+- Documents are rendered at a higher resolution, and their text is never shrunk below a readable size.
+- SCP-082 has a fuller costume (a mantle with an ermine collar, epaulettes, a sash and a beard), a heavier build, and quieter, more varied humming.
+- SCP-081's inner doors now open upward, its Class-D eats from a tray on the floor, and the rats squeak.
+- Each zone now has a tram station: a large hall with a platform, a track and a parked tram car, benches, an information kiosk, a power room and supply crates, opening onto the zone's corridors and onto up to two SCP rooms behind Level 3 containment doors.
+- The facility tram line links the Light Containment Zone, Heavy Containment Zone and Entrance Zone stations. The line is locked out until the tram control lever is pulled on its own console in the Electrical Center.
+- Each tram station needs power from the breaker lever in its power room. An unpowered station runs on dim red emergency lighting and its console is dead.
+- The console on a powered station's platform sends the player to any other station. Nearby followers ride along.
+- The state of the tram line and of each station's power is saved with the game.
+- Tram stations are marked on the zone maps.
+- Guards now shoot to kill on sight, instead of ordering the player to stop and escorting them back to their cell. A guard's or scientist's uniform, or SCP-034, still fools them until the player attacks someone.
+- Guards, including every Mobile Task Force unit, now see only what is in front of them: a wide cone ahead, shorter while crouching, and close by at their sides. Behind them, they can only hear the player: sprinting carries far, walking less, crouch walking barely at all, and a guard who hears something turns to look.
+- Guards at their posts look around within their post's view instead of turning in every direction.
+- The middle mouse button and the side mouse buttons (mouse 4 and 5) can now be bound to any control in the options.
+- SCP-081's escaped rats now stay in its chamber and the rooms right next to it, instead of roaming all of Heavy Containment.
+- Every SCP-092 disc now plays its own original tune, one for each effect, hinting at what the song will do to its listeners.
+- SCP-093's test chamber and all five worlds behind the mirror have been modelled in more detail: a dead landscape with power lines and a wrecked car, a farm with a real way down into the bunker, an empty city street, office floor -115, and the round red room.
+- SCP-094's hall has been modelled in more detail, and the tether line is now drawn from the anchor to you. The O5 control room now starts shut and has up/down doors.
+- SCP-095's comics are now real comic books: a painted cover, pages of drawn panels with captions, speech balloons and sound effects, and the back-page advertisement. The lost issues' panels are drawn from what is happening in the facility when you open them.
+- New achievement: "Join the Party" - get pulled into the dance in SCP-097's greenhouse.
+- Long documents are now split into pages instead of shrinking the text. Click the bottom-right corner of a page to turn to the next one and the bottom-left corner to go back. In a comic, a left click anywhere turns the page.
+- SCP-094's O5 control lever now needs an Omni keycard (or SCP-005, or a smart wallet set to Omni), and has moved away from the control room door.
+- The torso-giants and watchers in SCP-093's worlds have new models: the giants haul themselves along on their arms, and the watchers turn their heads to follow you.
+- SCP-095's office has been modelled in more detail.
+- SCP-097's greenhouse has been modelled in more detail, and the vine figures have a new model with a dance, a hunting stride and a shamble.
+- SCP-098 has a new model and now scuttles sideways like a crab. Its enclosure and Dr. Mann's office have been modelled in more detail, and both inner doors now start shut and open up and down.
+- SCP-099 has a new painted canvas whose eye follows you, and its gallery has been modelled in more detail. Once it has affected you, you still see it whenever the screen goes dark from a blink or from holding your eyes shut.
+- The eyes that open on walls under SCP-099's influence have a new model and blink. Some now stay hidden in walls you have passed and open to stare at you as you walk by.
+- SCP-091, SCP-092, SCP-093, SCP-094, SCP-095, SCP-097, SCP-098 and SCP-099 now appear in generated maps. (SCP-096 already had its room in the map.)
+- Added loading screens for SCP-051 to SCP-099 and SCP-105 (every SCP in the game that didn't already have one).
+- Every SCP's door-plate photo has been retaken to show its current model.
+- When a seed's zone is too small for all of its SCP rooms, the map now gets one more region of that zone instead of trying placement up to 96 times. On such seeds, loading a new game dropped from about 49 to about 17 seconds. Other seeds load in about 13 seconds.
+- The zone maps are now prepared a few at a time, removing a short freeze just after a game finishes loading.
+- The game is now titled SCP - Containment Breach Unlimited: "UNLIMITED" appears beside the title on the main menu and in the window title.
+- Added the credits, from the original game, with every SCP article the game is based on and its authors. They roll after an ending (press Enter on the final screen) to the original "Credits" theme, with every other sound silenced.
+- New desktop and window icon: the SCP logo with a stencilled "U".
+- Added an AUDIO page to the options (main menu and pause menu): master, music and sound-effect volumes, and muting the game while its window is in the background.
+- Covering your ears is now a control of its own ("Cover ears", hold H by default, changeable under CONTROLS). While held it shuts out all sound and protects you from SCPs that work through hearing: SCP-061, SCP-092, SCP-094's hum, SCP-066's music, SCP-058's tape and SCP-1048-A's shriek. Your hands are busy meanwhile.
+- Dying now shows the original death screen: YOU DIED, the difficulty, save and map seed, LOAD GAME and QUIT TO MENU, and the death report.
+- Added the Chaos difficulty. It has Keter's rules and is a step harsher: SCPs are faster, MTF fire faster and SCP-106 comes sooner. Every hostile SCP that can break containment is let out at the start. There is no saving: the whole game has to be won in one run, and quitting ends it.
+- SCP-017, SCP-019, SCP-023, SCP-027, SCP-053, SCP-070, SCP-075 and SCP-098 can now be made to breach on demand (Chaos, SCP-090's disasters).
+- Added achievements for beating the game on Safe, Euclid and Chaos (Keter already had one).
+- Added New Game+. Once a game is beaten, NEW GAME+ appears on the main menu. It starts that run again in a new facility on the next difficulty up (Chaos stays Chaos), keeping your inventory and achievements. Beaten runs are marked in LOAD GAME.
+
+BugFixes:
+- Fixed SCP-092 discs falling out of their lockers onto the floor: they now lie inside the locker.
+- Fixed door-plate photos ignoring each room's own framing: they were all taken at the default field of view.
+- Fixed SCP-094 looking grey instead of black behind the hall's haze.
+- Fixed music being silenced along with sound effects when the player was deafened (SCP-066): music and effects were on the same audio channel.
+- Fixed SCP-092's effects ending and resetting the field of view set by other SCPs.
+- Fixed SCP-093 starting outside its glass case: it now lies on the case's lining.
+- Fixed the bunker in SCP-093's green world being unreachable, and the red world's round room having no way in.
+- Fixed furniture facing the wrong way in SCP-095's office: the filing cabinet, the corkboard and the scanner desk faced the wall, and the desk drawer was on the wrong side.
+- Fixed SCP-097's saltwater boiler and back-office cabinet facing the wall, and a sign running into the greenhouse wall.
+- Fixed the barrier in front of SCP-099 being passable: it is now solid from wall to wall.
+- Fixed the beds in SCP-093's worlds having no collision: resting on one sank you into it.
+- Fixed SCP-094's O5 control room door not lining up with its doorway, and its raised leaves sticking out above the wall.
+- Fixed objects pulled toward SCP-094 passing through the glass, including ones resting against its front: they now slide along it to the open door.
+- SCP-092's songs now last half as long.
+- SCP-092's effects now fall on every person caught by the song (Class-D, staff, guards and MTF), not just the player: extra eyes, paper-thin bodies, staggering, sneezing that draws SCPs, slowed movement, boron crystals, height swaps, and ageing into a child, a crawling baby or a crying newborn. SCPs are no longer affected.
+- Fixed objects pulled into SCP-094's cube never vanishing, and SCP-094 pulling papers off the O5 control room desk through its walls.
+- Fixed staring at SCP-099 doing nothing: the new barrier blocked the check for whether you could see it. Looking at it from the rail now has its full effect.
+- Fixed SCP-098's enclosure gate button sitting on the observation glass: it is now on the wall beside the door.
+- Fixed SCP-098's office door not lining up with its doorway.
+- Fixed SCP-094's O5 control box working whenever an Omni keycard was anywhere in the inventory: the card now has to be used on it.
+- Fixed SCP-094's glass flickering against the floor.
+- Fixed the torso-giants and watchers in SCP-093's worlds facing away from you.
+- Fixed furniture facing the wrong way in the rooms of SCP-073, SCP-076, SCP-077, SCP-091, SCP-092, SCP-093, SCP-094, SCP-095, SCP-097, SCP-098 and SCP-105 (desks turned to the wall, chairs behind desks, cabinets and lockers facing the wall).
+- Fixed the doors in the rooms of SCP-074, SCP-076, SCP-091, SCP-098 and SCP-105 sliding out past their walls: they now open up and down.
+- Fixed signs hanging over doorways, door frames or windows, or hidden behind equipment, in the rooms of SCP-070, SCP-091, SCP-093, SCP-094 and SCP-097.
+- Fixed a door button floating in mid-air at SCP-091's test booth.
+- Fixed the combination padlock view not reacting to the mouse.
+- Fixed SCP-091's booth door starting open with its leaves out of place.
+- Fixed SCP-092's inner chamber door not fitting its doorway; it now opens up and down.
+- Fixed the game freezing while loading a save that held SCP-055's pinned note.
+- Fixed loading a save sometimes giving SCP-055's notes achievement without the notes collected.
+- Fixed SCP-081's escaped rats appearing in plain view, and soon after loading a save.
+- Fixed the fan rooms' fan sound stuttering and restarting when the facility has more than one fan room.
+- Fixed loading a save sometimes swapping two items' names and places (SCP-068's box key and its document).
+- Fixed quick save and quick load doing nothing when bound to a mouse button.
+- Fixed the trapped janitor's calls for help repeating at the same volume everywhere after walking away from his room.
+- Fixed tram stations never being placed in the facility, and some zones having no room for one.
+- Fixed labels on the zone maps overlapping each other, the compass or other rooms' markers.
+- Fixed guards seeing the player straight behind them, and Nine-Tailed Fox units treating any footstep behind them as a sighting.
+- Fixed the SCP-087 release key being put away when selected, so it could never be used.
+- Fixed chairs on the wrong side of, or facing away from, the desks in SCP-084's and SCP-085's rooms.
+- Fixed SCP-082's hats sitting too low on his head, and his cape and epaulettes sitting inside or sticking out of him.
+- Fixed the drawing on SCP-085's easel being behind the easel's frame.
+- Fixed the filing cabinets, bookcase, side table, microfiche reader, water cooler, lamp and calculator in SCP-086's office facing the wrong way.
+- Fixed SCP-085 repeating the same note about another document on every page.
+- Fixed being able to see up through the office floor from SCP-087's second landing.
+- Fixed the screen going black when backing into the end wall of some of SCP-087's landings.
+- Fixed SCP-088 not fitting inside his glass case.
+- Fixed SCP-082 and SCP-084 sliding without walking, or walking strangely.
+- Fixed the right-hand wall of the top of the stairs in SCP-079's room being missing, which let the player see out of the room and fall out of the map.
+- Fixed guards in Heavy Containment and the Entrance Zone never moving.
+- Fixed the maintenance tunnel elevators never moving.
+- Fixed SCP-023's burning eyes lighting up doors and walls from the other side.
+- Fixed the map generator being able to place the same SCP twice: any second copy is now removed.
+- Made the plates in SCP-002's observation corridor larger.
+- Fixed SCP-060-Alpha getting stuck against guard rails and walls when its target was close by.
+- Fixed SCP-061's "no wireless devices" warning showing up in rooms nowhere near its lab.
+- Fixed loading a save giving SCP-069, SCP-027-02, SCP-039-A, SCP-052-6 and SCP-056 a second copy of themselves.
+- Fixed SCP-069's observation monitor hanging off the end of its desk, and its cell camera facing the wall.
+- Fixed Storage Area 6 (SCP-939) breaking when the game lost track of the player's room in the tunnels (after loading a save there, for one): the elevators didn't go back up, the section levers didn't open the door and the SCP-939 instances stood still.
+- Fixed SCP-939 instances not moving after loading a save.
+- Fixed one SCP-939 instance walking on the spot against a pillar at its starting point.
+- Fixed SCP-069 (and other annex people) breaking after loading a save.
+- Fixed standing in some map rooms behind SCP-057's chamber sending the player down its stairwell.
+- Fixed SCP-049 sometimes appearing in front of the player when it stepped ahead out of sight.
+- Fixed SCP-105 standing still after pulling the player through a photograph, and reaching for them again from where she stood.
+- Fixed SCP-105's arms bending the wrong way while holding her camera.
+- Fixed the Omega-7 PA announcement starting with part of Nine-Tailed Fox's announcement.
+- Fixed Class-D and other NPCs standing still facing SCP-173 for as long as they could see it, a row of them blocking the hallway.
+- Fixed recruits in the player's group walking into each other and shuffling back and forth around the player.
+- Fixed NPCs walking into walls and furniture on their way into and out of SCP rooms, and being unable to reach some SCP rooms at all.
+- Fixed SCP-070's observation room door sliding out through the corridor wall when opened.
+- Fixed a large swarm of SCP-068 copies lowering the frame rate.
+- Fixed SCP-068's copies slipping through walls, and the copies pouring out of an eaten door running into the walls beside it.
+- Fixed bands of SCP-068 copies standing still when they couldn't reach the metal they were after, or had nothing left nearby to go for.
+- Fixed the giant SCP-068 forms into walking through walls.
+- Fixed the giant SCP-068 forms into tearing apart the same door twice.
+- Fixed doors torn apart by the giant SCP-068 no longer spilling out little brown wire figures.
+- Fixed SCP-068 never going dormant while metal it could not reach was still nearby.
+- Fixed the giant SCP-068's knees bending backwards and its feet sinking into or floating above the floor.
+- Fixed the Flame Projector being put away when selected outside SCP-031's chamber, so clicking threw a punch instead of fire.
+- Fixed SCP-063 being hidden inside its cup. The cup is now glass, and the brush stands up out of it.
+- SCP-063's bathroom now has a plain hinged wooden door in place of a containment door.
+- Fixed the marks on SCP-070's cell walls flickering where two of them overlapped.
+- Fixed the backs of SCP-061's media lockers flickering at the corners.
+- Fixed the "DO NOT POWER ON" tags on SCP-062's workstations flickering against the screens.
+- Fixed the safe in SCP-063's room doing nothing when used.
+- Fixed the keycard and letter in SCP-063's safe being hidden inside the safe's walls.
+- Fixed SCP-068's box key being impossible to find.
+- Fixed NPCs being unable to find their way out of SCP rooms that have more than one room inside. They walked straight at the wall towards where they wanted to go.
+- Fixed bodies that SCP-063 or SCP-065 should have removed staying where they were.
+- Fixed the sofa and armchair in SCP-056's room facing the wall and the door.
+- Fixed a missing reference that stopped the game from building after the fire extinguisher was added.
+- Fixed the fire extinguisher doing no damage to SCP-060-Alpha.
+- Fixed the fire extinguisher's spray showing as white and black squares.
+- Fixed SCP-060-Alpha grabbing or leaping at the player through walls and closed doors.
+- Fixed SCP-030 being impossible to talk to or pick up again after being set down outside its room.
+- Fixed the P90s in the armories being impossible to load. Their magazines were spawned empty.
+- Fixed the screen going black and flickering after loading a save several times in one session. Each load left the previous map's room templates and furniture in memory until the game ran out of graphics resources.
+- Fixed MTF units standing frozen in place after reaching the end of a path.
+- Fixed MTF squads standing frozen in place when they had no one to chase. They only ever picked patrol destinations in another zone of the facility, could never find a route there, and gave up. They now patrol between nearby rooms.
+- Fixed SCP-056 attacking the player or NPCs unprovoked, most often in the form of a guard. It now only fights back against whoever attacked it.
+- Fixed SCP-056 carrying a P90 when it takes the form of a guard. It now only has a gun if it picked one up, and it keeps what it carries from one form to the next.
+- Fixed SCP-074's apple feeder floating on the wall.
+- Fixed Dr. Iwu lying partly inside the wall of SCP-074's observation room, and the player being able to push him around.
+- Fixed SCP-077's security camera facing the wall, and its monitor hanging off the edge of the cabinet.
+- Fixed black boxes on the corridor wall beside the doors to SCP-073, SCP-074 and SCP-077. Warning signs meant for the inside of those rooms were mounted on the corridor side of the wall, back to front.
+- Fixed the warning sign on SCP-075's plinth and the labels on its desiccant drums facing into the objects they were on.
+- Fixed the chairs at SCP-073's table facing away from it, and his reading terminal's desk standing in the doorway to his back room.
+- Fixed SCP-080's "30 minute limit" sign hanging over the doorway with no wall behind it.
+- Fixed SCP-077's whiteboard, floor drain and rot stains flickering.
+- Fixed debuffs from a previous game (a lost foot, frostbite, infections, curses, drowsiness and others) still being on the player after starting a new game or loading a save. Loading a save now restores only the debuffs the player had when it was saved.
+- Fixed screen overlays such as the vignette, the fly swarm and the blur looking blocky and pixelated.
+- Fixed every load adding a new P90 and magazine to each guard and MTF unit, while the old ones stayed hidden in the facility. Loading the same save many times slowed the game down more and more. Saves that have already built up these items are cleaned up when they are loaded.
+- Fixed blood and other marks in the SCP rooms being added again each time a save was loaded.
+- Fixed loading a save without going back to the main menu keeping the previous game in memory, so memory use grew and the game got slower with every load.
+- Fixed loading a save with one of SCP-105's Polaroids in it failing part-way, leaving the game half-loaded.
+- Fixed Mobile Task Force Unit Omega-7 losing its way after loading a save: its agents stood where they were saved, SCP-105 was left on her own, and the announcement played again.
+- Fixed SCP-105 getting stuck on door frames while catching up with Omega-7.
+- Fixed SCP-096 and other SCPs running into an error every frame when their route ran to its very end.
+- Fixed NPCs getting stuck against desks and other furniture in the SCP rooms.
+- Improved performance: doors and items no longer use any processing time while at rest, and NPCs check the Tesla gates more cheaply. The Entrance Zone with a full population went from around 20 fps to 60.
+- Improved performance: SCP-088's room, MTF guards unable to reach their posts and followers keeping up with a leader no longer cause frame drops with a full population.
+- Members of Mobile Task Force Unit Omega-7 (other than SCP-105) now only show up on the S-NAV Ultimate when the player is right next to them.
+- Added a god mode for testing (F6).
+
+----------------------------------------------------------------------------------
+
+v0.7 (2026-12-13)
+Save files from v0.6 are compatible with this version.
+
+- SCP-010's collar is easier to fit: it reaches further (2.3 m), goes on whoever you're facing, can go on anyone in the facility (not only the annex's own Class-D), and needs no sneaking on someone knocked out or with their hands up.
+- SCP-010's subjects now find their way to where they're sent, around corners and through doors they can open, instead of walking straight at it.
+- A dead subject's meter, or all of them once SCP-010-1 is dead or gone, now comes off the HUD.
+- A guard whose P90 has been taken now walks with empty hands at his sides.
+- The "you are here" dot on the zone maps is now purple; its words are in the key only.
+- Retook the photos on the containment labels of SCP-041, SCP-042, SCP-043, SCP-044, SCP-046, SCP-047 and SCP-048 to show their current models.
+- Remodelled SCP-041 as a long-term patient in a hospital gown. He is now hooked up to a ventilator, a heart monitor showing live vitals, a feeding pump and a pacemaker programmer.
+- The Class-D watching SCP-041's television now sits in the chair.
+- Every breaker box now has a side lever, or is worked by a CB lever beside it.
+- Remodelled SCP-042. Its paddock now has a fence, an opening gate, a shelter, feeding stocks, a well with a water sampling station, and a metal detector in the antechamber. SCP-042 now snorts, sighs, nickers and whinnies, and its hooves make sound when it walks.
+- SCP-042's model is now smoother. Its legs now bend at the knees, hocks and fetlocks, and it has more muscle, a flowing mane and tail, and better hooves. Its neck now grows out of the chest and withers, its back runs in one smooth line, and its tail comes off the croup. It now lies down to rest from time to time, forelegs folded under its chest and hind legs gathered to one side, and folds down and rolls onto its side when euthanized.
+- SCP-042's euthanasia cabinet now opens with a CB keypad, and its door swings open when unlocked.
+- Remodelled SCP-043 and gave it a glass display case.
+- Remodelled SCP-044 with a carriage, bogies, walkways, a loading platform with a ladder, and a muzzle cover lifted by a winch.
+- SCP-044 now makes a loud noise when fired, with no on-screen text.
+- Items loaded into SCP-044 now weigh what they would in real life.
+- SCP-044's shot now sounds like an explosion.
+- SCP-044's breech now has a visible chamber to load items into.
+- Climbing into SCP-044 now plays a climbing animation and fades to black, followed by an incident report.
+- SCP-044's control booth is now a concrete cube that matches the bay, with a ceiling light. Its documents now sit together on one table at the back.
+- Remodelled SCP-046's greenhouse: grow lights, misting lines, staging benches of control plants, a potting corner, a climate controller and a taped-off growing area. SCP-046 is now a holly bush with spiny leaves on twigs, berries, and grassy runners rooting across the floor. Its longest runners reach the nearest bench legs and wind up them.
+- The Class-D lying in front of SCP-046 is still breathing, slowly decaying and sinking into heaped soil. Thick, gnarled runners are wrapped over him.
+- Using SCP-046 now lays the player down on their back to fall asleep. Runners creep in over the player's view and can be heard winding around them as they drift off. If they do not wake within five minutes, the game ends with an incident report.
+- Document 046-07's filing cabinet now opens with a small Level 4 keycard reader, and its drawer slides out with the document inside.
+- Sleeping Class-D and knocked-out NPCs now breathe.
+- Remodelled SCP-047's lab: a biosafety cabinet, a microscope, a centrifuge, biohazard bins, an emergency shower, HEPA vents and a decontamination airlock. Locker 047a now stands open.
+- Entering SCP-047's lab without a hazmat suit now infects the player immediately.
+- SCP-047's quarantine cell door is now a vertical shutter, and the lab camera feed now shows on a desk mounted to the wall in the airlock.
+- Remodelled SCP-048's break room: a table with stacking chairs, a kitchen counter with a sink, coffee machine, microwave and fridge, a notice board, a clock and a sideboard.
+- SCP-048's closet door now has a whiteboard beside it with "SCP-048" scrawled on it in marker, instead of printed text over the door.
+- SCP-047's containment team is no longer spawned in. Two guards already near the chamber answer the alarm; if there are fewer than two, nobody comes.
+- Guards now know the whole facility and what opens each checkpoint: when one is in lockdown they head for its controls to lift it, and when a keycard door is above their level they fetch a card they can reach.
+- An MTF unit needs at least two of its squad beside SCP-173 to box it.
+- SCP-500-01 pills now turn up in the Keter biohazard chambers (SCP-016, SCP-020, SCP-047).
+- SCP-049 finds its way to you better: it re-plans sooner, steps past what it gets caught on, and goes around doors it cannot open.
+- The P90 is now held tilted up, so its barrel points at the crosshair.
+- The door control room (the electrical centre) is now marked on the Entrance Zone maps.
+- The lower door in the server room (room2servers2) now leads to a server maintenance room with racks and a repair bench of spare parts. If the room next door has a lower floor in the way, the door is locked instead.
+- SCP-005 now opens palm scanner doors, such as SCP-682's chamber.
+- The Entrance Zone's corridors are less straight: its rows are spaced further apart and stretches of them jog aside, so its hallways turn more. Its largest area keeps straight corridors, so its tram hub still has room.
+- Added SCP-051 ("Japanese Obstetrical Model").
+- Added SCP-052 ("Time-Traveling Train").
+- Added SCP-053 ("Young Girl").
+- Added SCP-054 ("Water Nymph").
+- Added SCP-055 ("[unknown]").
+- Added SCP-056 ("A Beautiful Person").
+- Added SCP-057.
+- Added SCP-058 ("Heart of Darkness").
+- Added SCP-059 ("Radioactive Mineral").
+- Added SCP-060 ("Infernal Occult Skeleton").
+- Added the Fire Extinguisher, Fungicide Sprayer, Griseofulvin, Silica Desiccant Pack, Door Wedge, Teddy Bear and Child's Drawing items.
+- Added two achievements: "Stand Clear of the Closing Doors" and "It Is Not Round".
+- Trying to shoot or punch an SCP that can't be hurt now counts as an attack on it, for the SCPs that react to one.
+- SCP-051's crate now has a hinged lid that swings open on rope stays, and SCP-051 has been remodelled.
+- SCP-052's station platform has been rebuilt with a tiled frieze, station mosaics, steel columns, a bench, a third rail, a signal and hanging signs, all in CB's lettering.
+- SCP-053 has been remodelled. Its paranoia is now shown as a "Paranoid" icon in the debuff row instead of a meter, and standing near SCP-053 no longer builds it; only eye contact and staying too long do.
+- SCP-054 and its fountain have been remodelled, and the spring-water tank now has legs, bands, a sight glass and a pressure gauge.
+- SCP-054's liquid nitrogen flush now visibly freezes the fountain, and holds off while SCP-054 is out of its chamber.
+- SCP-056's chamber doors now start open and SCP-056 walks out on its own; its guards are already dead. It now also changes form whenever nobody is looking at it.
+- SCP-057's moving stones and the slab that seals it now sound like grinding stone.
+
+BugFixes:
+- Fixed SCP-041's head going through the bed frame.
+- Fixed SCP-042's euthanasia kit floating in mid air.
+- Fixed being able to walk through SCP-042's fence.
+- Fixed SCP-042's water sampling readout being unreadable from the sign next to it.
+- Fixed SCP-043's plate floating in mid air.
+- Fixed SCP-044's console blocking the doorway into the control booth.
+- Fixed SCP-044's ladder not reaching the loading platform.
+- Fixed SCP-044's muzzle cover floating in mid air, and drifting up and to the left when opened.
+- Fixed being able to walk through SCP-044's muzzle.
+- Fixed SCP-044's loading door opening backwards.
+- Fixed SCP-047's security camera floating away from the ceiling.
+- Fixed SCP-048's break-room chairs facing away from the table and sitting inside it.
+- Fixed SCP-048's catalog card falling through the closet shelf to the floor.
+- Fixed SCP-041's heart monitor text spilling outside the screen.
+- Fixed SCP-042's gate swinging into its trough.
+- Fixed SCP-044's ladder passing through the walkway.
+- Fixed SCP-044's ventilation breaker, muzzle cover switch and its sign floating in mid air.
+- Fixed items used inside SCP-044's chamber being taken by other SCPs' rooms instead of its breech. Wallets, clipboards, guns and magazines can now be loaded too.
+- Fixed SCP-047's airlock monitor facing the wall.
+- Fixed SCP-048's clock floating in the doorway.
+- Fixed SCP-046's runners floating in the air.
+- Fixed SCP-044's breech handle being on the hinge side of the door.
+- Fixed keycard readers and door buttons on the other side of a wall being usable through it.
+- Fixed NPCs who know SCP-173 standing frozen in a room staring at it when it stood on the way out.
+- Fixed NPCs reacting to SCP-173 while it is hidden by the hallway event.
+- Fixed the S-NAV Navigator Ultimate running out of battery when it was not made in SCP-914 (for example by SCP-030). It never runs out now.
+- Fixed SCP-022 instances showing on the S-NAV Navigator Ultimate as orange Class-D dots. They now show red, labelled SCP-022-1.
+- SCP-038 grows its copies in a quarter of the time: an item's copy now drops after 15 seconds instead of a minute, and a copy of you grows out in 5 seconds instead of 20.
+- SCP-106's eyes now have a faint white glow, but only where it is dark: it fades out in well-lit areas, and when SCP-106 is within a few metres of you.
+- Walking into an NPC who is standing still now makes them step aside to let you past.
+- NPCs who know how SCP-173 works now back slowly out of the room while keeping their eyes on it, and close the door behind them. They step around it when it stands in the way out.
+- Picking up a keycard with a full inventory now puts it in your wallet, if you carry one with room in it.
+- The S-NAV Navigator Ultimate now labels each SCP on its screen with its number, and also shows the annex SCPs that get loose (SCP-015, SCP-017, SCP-018, SCP-019-2, SCP-003).
+- The load game list now shows each save's total playtime, and the ending screen shows the total playtime of the run.
+- Added the Medical Bag: holds up to 3 first aid kits (combine a kit with the bag, or double-click the bag to open it). A kit used from the bag heals you as normal. Found in supply storage rooms and tram hubs.
+- Added the Trifold Wallet: a black wallet with a third row of 5 pockets (15 in all). Made by refining a wallet in SCP-914 on Fine or Very Fine, or by giving SCP-030 two wallets. Whatever was in the wallets stays inside.
+- Added the Smart Wallet: refine a wallet or Trifold Wallet with a keycard inside in SCP-914 on Fine or Very Fine. It keeps the highest card and reads it at any keycard reader; the rest of the wallet's contents are set down beside it. Combine a keycard with it to change its clearance (the old card comes back out). It no longer holds anything else.
+- Wallets can now be found in supply storage rooms and tram hubs.
+- Zone maps now stand on a two-sided board in the middle of the room (or on the wall when there is no space). Each side is turned so the way you face is up, and every map has a compass.
+- Added loading screens for SCP-002 to SCP-048 (the annex SCPs), in the same style as CB's.
+- Added a SORT button to the wallet's view.
+- Added an EMPTY button under the wallet's SORT button that drops everything in the wallet on the floor.
+- Added a biohazard debuff icon while you carry a contagious infection (SCP-008, SCP-016, SCP-020, SCP-047). It turns red once you can spread it.
+- Zone map boards are slightly more common: half of all regions now get a second board, away from the first.
+- Some map boards now have a supply crate under them with 1-3 random items, from the same pool as the storage rooms and tram hubs.
+- SCP-1048-A now turns up in about a quarter as many hallways.
+- Fixed the S-NAV going blank in parts of some SCP chambers: it now centres on where you stand.
+- Fixed the zone map boards being drawn upside down (mirrored north to south), so corridors on the map turned the opposite way to the real ones. North is now up.
+- Fixed items in the supply storage room and the records archive falling through the shelves to the floor.
+- Fixed items getting stuck to the mouse when dragged out of the inventory in a second game (after QUIT TO MENU or a restart).
+- Fixed frame drops when a crowd of NPCs panics at once: route planning now has a per-frame budget.
+- Fixed small constant costs every tick from door buttons, annex click points, SCP-039's monkeys and SCP-025's glove checking every door in the facility; a slow frame can no longer snowball into several.
+- Fixed SCP-022 instances from the side walls of drawers lying out in the air past the drawer instead of on the tray.
+- Fixed NPCs lured by SCP-031's pods never being taken.
+- Fixed the tesla gate killing players standing near it: only being in the gate, or running through it while it fires, kills.
+- Fixed SCP-042's hooves being invisible, which made its legs look sunk into the floor.
+- Fixed loading a new game taking over a minute: SCP-046's plant flooded the log with mesh warnings and built collision for every leaf (load 81 s -> 15 s).
+- Fixed flickering on several new models.
+- Fixed NPCs being unable to reach the lever that lifts a checkpoint lockdown, and NPCs out of sight not climbing stairs.
+- Fixed SCP-044's control booth not being sealed at one corner.
+- Fixed SCP-1123 sitting inside its pedestal instead of on top of it.
+- Fixed the armory door sliding out through the walls when opened.
+- Fixed SCP-513 being impossible to pick up. Invisible walls in rooms no longer stop you picking up items behind them, as in CB.
+- Fixed SCP-023 not showing on the S-NAV Navigator Ultimate once it is loose. It now shows red, labelled 023.
+- Fixed SCP-079 not showing on the S-NAV Navigator Ultimate. Its computer now shows red, labelled 079.
+- Fixed SCP-023's burn marks floating in the air when the door they were on opens. They now move with the door.
+- Fixed SCP-049 being unable to hurt the player: its touch range was measured from slightly above the player, so it never got close enough.
+- Fixed dead guards sitting upright. They now lie the way the dead guard on SCP-079's stairs does.
+- Fixed a second set of closed doors behind the Gate A elevator's doors at the top, which no button opened.
+- Fixed some SCP rooms appearing twice on the same map (for example SCP-005, SCP-015 or SCP-034): a group of rooms could take an SCP that a tram hub already had.
+- Fixed SCP-051's crate and the table in its chamber floating in mid air.
+- Fixed SCP-052-6 facing away from the window.
+- Fixed SCP-054's tank valve facing the wrong way.
+- Fixed SCP-054 still moving after being frozen by the liquid nitrogen flush.
+- Fixed SCP-055's "NO GUARDS POSTED" sign covering its classification poster.
+- Fixed SCP-056 being tiny when it takes the form of a guard.
+- Fixed SCP-058's cow pen reaching through the wall into the corridor.
+- Fixed SCP-058's feeding airlock sign and valve floating in mid air, and the valve facing the wrong way.
+- Fixed SCP-058's sign being too high up to read.
+- Fixed SCP-058's maintenance countdown screen showing no text.
+- Fixed SCP-059's sign and document still giving 15 minutes as the exposure limit; it is 5.
+
+----------------------------------------------------------------------------------
+
+v0.6 (2026-12-12)
+Save files from v0.5 are compatible with this version.
+
+- Added SCP-031 ("What is Love?").
+- Added SCP-032 ("Brothers' Bride").
+- Added SCP-033 ("The Missing Number").
+- Added SCP-034 ("Obsidian Ritual Knife").
+- Added SCP-037 ("Dwarf Star").
+- Added SCP-038 ("The Everything Tree").
+- Added SCP-039 ("Proboscis Monkeys").
+- Added SCP-040 ("Evolution's Child").
+- Added SCP-041 ("Thought-Broadcasting Patient").
+- Added SCP-042 ("A Formerly Winged Horse").
+- Added SCP-043 ("The Beatle").
+- Added SCP-044 ("World War II Era Molecular-Fission Cannon").
+- Added SCP-046 ("'Predatory' Holly Bush").
+- Added SCP-047 ("Microbial Mutagen").
+- Added SCP-048 ("The Cursed SCP Number").
+- New items: Euthanasia Kit, SCP-043, SCP-048 Catalog Card and Lavender Sprig.
+- SCP-049: holding out a lavender sprig makes it hesitate for a few seconds. One sprig is in its chamber and one in an office.
+- SCP-049 goes for sick and injured people first, and sometimes kneels over the people it kills. They get up later as SCP-049-2, which only attack when shot or bumped into.
+- New items: Flame Projector and Pulped Paper.
+- The annex test wing now gives you a Level 5 keycard, SCP-500 and an S-NAV Ultimate.
+- SCPs can no longer be shot, stabbed or hit unless they are meant to be.
+- SCP-034 now has a first-person model when held, and the staff in its chamber move around the room.
+- SCP-032 now looks like a porcelain automaton, with a winding key.
+- Remodelled SCP-031, SCP-038 and SCP-039 and their chambers, and gave SCP-039's enclosure more to it.
+- SCP-039 monkeys find their way around their enclosure better and don't get stuck.
+- Documents in containment chambers now sit on a desk or shelf instead of the floor.
+- SCP-037 can now go nova if its shield fails, which ends the game.
+- SCP-039 monkeys can now be shot and punched, and killed. Hurting one turns the rest of the troop on you.
+- SCP-500 and SCP-006 now heal all wounds and cure every affliction.
+- SCP-037's coils only need one successful alignment, after which they stay locked.
+- The Pituaq Protocol now has a red countdown clock beside its button instead of text announcements.
+- SCP-038's D-9341 clone now finds its way around like other NPCs.
+- SCP-038 no longer tells you how long until it can clone again.
+- More detailed SCP-039 monkeys.
+- Every hostile SCP now has its own first-person death animation, played when its attack is the one that kills you.
+- Class-D personnel now wear a numbered designation patch on the chest and their number stencilled on the back. Lore Class-D keep their own numbers; the rest are random.
+- SCP-038 clones wear the same number as whoever touched the tree, and NPCs that touch it are cloned too.
+- SCP-038: holding an item and clicking the trunk presses it to the bark; an empty hand counts as touching it. Items dropped onto the roots are pressed too.
+- Remodelled the SCP-039 monkeys with a longer, smoother body. The troop is now three monkeys.
+- SCP-037: an alarm sounds while the shield is down until the coils are realigned. The shield is now a slotted steel shutter that rolls down over the whole window. The star crackles as it heats up.
+- SCP-037 going nova now fades from white to black and goes straight to the report.
+- SCP-037 only starts heating up once its chamber door is opened by the player or an NPC.
+- SCP-038 copies now grow out of the trunk instead of appearing from a pod.
+- SCP-038's roots now spread out across the soil around the tree.
+- SCP-034's borrowed face now gets the player past any group that would normally be hostile, including guards and Nine-Tailed Fox, until they attack.
+- NPCs carrying SCP-034 now use it too, taking the face of someone from another group and passing by that group.
+- SCP-039 monkeys now return to their enclosure after a while outside it.
+- Remodelled SCP-040's pets, SCP-040-1a, SCP-040-1c and SCP-040-1j, with breathing, walking and ear and tail movement.
+- First-person hands are no longer lit up in dark rooms.
+- First-person hands remodelled: thicker fingers, textured skin and fingernails.
+- SCP-034 is held in the right hand like a combat knife, thumb on the handle.
+- Retook the photos on the SCP containment labels.
+- SCP-035 now leaves its area once released and roams the facility like other NPCs. Each host lasts 15-20 minutes and rots as it goes.
+- SCP-035 kills guards and scientists on sight and talks Class-D into following it. Near the end of a host it may kill one of its followers, but never its second.
+- At the end of a host, SCP-035 tries to talk a follower into putting the mask on. If nobody agrees, the body dies and the mask falls to the floor.
+- SCP-035's mask on the floor draws in anyone who sees it from close by. An NPC who reaches it becomes the new host.
+- SCP-035 leaves the player alone while it has Class-D with it, and attacks when it has none. The player can fight SCP-035, and it fights back when hurt.
+- If no follower agrees to take the mask, SCP-035 forces it onto another Class-D of its group. The rest scatter in panic and keep away from every group for five minutes.
+- Loading a game is about twice as fast (34 s to 18 s on a test seed).
+- Quitting the game is now instant (it used to hang for up to two and a half minutes after the window closed).
+
+BugFixes:
+- Fixed lockers, filing cabinets, bookcases, a vending machine and breaker boxes facing the wall in the SCP-011, 016, 019, 020, 031, 037, 041, 042, 043, 044, 046, 047 and 048 chambers.
+- Fixed desks facing the wrong way in the SCP-031, 042, 043 and 046 chambers, and chairs and monitors facing away from their desks in the SCP-006, 013 and 041 chambers.
+- SCP-046's filing cabinet no longer overlaps the plant bench, and SCP-047's camera monitor now sits on the lab bench instead of floating on the wall.
+- Fixed the knife hand being built as a left hand.
+- Fixed an error when SCP-035's mask was picked up while NPCs were nearby.
+- Fixed MTF guards stacking up at one checkpoint. Guards now spread over every checkpoint and gate in the facility, and any extras patrol other rooms outside Light Containment.
+- Fixed SCP-096 walking into walls and up onto the windows in the server room.
+- Fixed SCP-096 not leaving blood on the windows when it kills the guard in room2servers.
+- Fixed the server room's buttons floating off the wall.
+- Fixed the table in the Heavy Containment equipment store not lining up with its legs.
+- Fixed the screen looking frozen (as if the mouse had stopped working) when badly wounded.
+- Fixed SCP-031 being able to pull the player through a door.
+- Fixed SCP-032's TALK button text being upside down.
+- Fixed SCP-032 having no walk cycle, and SCP-040 not crouching.
+- Fixed a floating white box in SCP-032's chamber.
+- Fixed the desk in SCP-031's chamber blocking the door.
+- Fixed SCP-034's case opening backwards.
+- Fixed the doctor in SCP-034's chamber being named "Dr_".
+- Fixed the floating sign in SCP-038's chamber.
+- Fixed SCP-039's side door not fitting its frame; the enclosure door now opens up and down so it clears the window.
+- Fixed inventory icons for new items having a whitish background instead of black.
+- Fixed SCP-031 being able to pull the player through walls.
+- Fixed the player being able to punch SCP-032.
+- Fixed SCP-038's clone having no walk animation.
+- Fixed the Pituaq Protocol having no button under its cover.
+- Fixed SCP-037's steering buttons running off the console, and their label being upside down.
+- Fixed the text on SCP-033's screen running off the screen.
+- Fixed quick load opening a save from a different seed when you hadn't saved in the current run. It now says "No saves found."
+- Fixed SCP-033 scrambling keycard readers in neighbouring chambers. It now only affects readers near you while you carry it, or its own chamber's doors.
+- Fixed SCP-037's nova fading back to the normal view after the white, which made it look like you had survived.
+- Fixed SCP-039 monkeys' limbs and inner parts showing through their bodies.
+- Fixed SCP-038 buds floating in mid-air. They now hang from the branches.
+- Fixed the front number patch being upside down on male Class-D.
+- Fixed SCP-033 still scrambling readers outside its chamber. It now only affects its own chamber's doors, and only while it is inside.
+- Fixed items dropped onto SCP-038's roots not being copied.
+- Fixed the player not dying in some deaths, such as SCP-037 going nova, if they had been sprinting just before.
+- Fixed SCP-034's case leaving a pane of glass behind when opened.
+- Fixed NPCs in SCP-034's chamber getting stuck on the display case.
+- Fixed dead SCP-039 monkeys falling over through the floor.
+- Fixed items dropped by SCP-039 monkeys sometimes being impossible to pick up.
+
+----------------------------------------------------------------------------------
+
+v0.5 (2026-12-11)
+
+- Added SCP-023 ("Black Shuck").
+- Added SCP-024 ("Game Show of Death").
+- Added SCP-025 ("Broken Wardrobe").
+- Added SCP-026 ("Afterschool Retention").
+- Added SCP-027 ("The Seed of Vermin").
+- Added SCP-028 ("Knowledge").
+- Added SCP-030 ("The Homunculus").
+- Added storage rooms: five new room types with loot on the shelves.
+- Added an armory in every zone, with P90s, magazines and vests in a cage behind a Level 4 door.
+- Added zone maps on hallway walls. Each shows its own zone, the containment chambers, checkpoints, armories and security rooms, and where you are. Click one to view it full screen.
+- The S-NAV Ultimate now shows coloured dots instead of circles, by type.
+- Added QUIT TO MENU to the pause menu.
+- Stamina lasts longer when nothing is after you.
+- NPCs find paths much faster and go single file through doorways.
+
+BugFixes:
+- Fixed SCP-173's grinding sound looping forever.
+- Fixed SCP-106's chase music playing when it wasn't chasing you.
+- Fixed the radio playing when it wasn't in your hand.
+- Fixed long messages running off the screen.
+- Fixed group leaders showing a keycard badge for a card they didn't carry.
+- Fixed NPCs getting stuck on corners and in doorways.
+- Fixed the click box on Ariel.
+
+----------------------------------------------------------------------------------
+
+v0.4 (2026-12-10)
+Save files from earlier versions are not compatible with this version.
+
+- Added SCP-021 ("Tattoo Dragon").
+- Added SCP-022 ("The Morgue").
+- The facility is now much bigger: several Light Containment, Heavy Containment and Entrance Zones joined by checkpoints, with more exits. Gates C, D, E and beyond each lead to an ending of their own. The classic map is still available (--cbmap).
+- Every room from the original appears once, spread over the zones.
+- Annex containment rooms now sit along hallways and at junctions, and some come in clusters of three of the same object class.
+- NPCs travel in groups. Leaders of three or more are marked (a sash for Class-D, a second lab coat for scientists, a helmet band for guards) and carry the group's best keycard.
+- Groups react to each other: Class-D attack scientists and other Class-D, and flee guards unless well armed. Scientists join guard escorts, and same-role groups merge.
+- NPCs learn from the dangers they run into and defend themselves to match. Groups split up and panic unless their leader knows what to do.
+- Added an advanced population panel to the new game screen (Class-D, guards and scientists, 0-30 each).
+- Much faster loading (about 10 seconds for the big facility).
+
+BugFixes:
+- Fixed messages showing an NPC's internal name instead of their role.
+- Fixed NPCs following a leader through a tesla gate getting killed by the arc.
+- Fixed the scientist leader's coat clipping through their legs.
+
+----------------------------------------------------------------------------------
+
+v0.3 (2026-12-09)
+
+- Added SCP-013 ("Blue Lady Cigarettes").
+- Added SCP-014 ("The Concrete Man").
+- Added SCP-015 ("Pipe Nightmare").
+- Added SCP-016 ("Sentient Microorganism").
+- Added SCP-017 ("Shadow Person").
+- Added SCP-018 ("Super Ball").
+- Added SCP-019 ("The Monster Pot").
+- Added SCP-020 ("Unseen Mold").
+- Annex containment rooms are now built into the facility map instead of only the test wing.
+- Added the P90 as an item you can pick up and fire, with your own arms on screen.
+- NPCs carry guns and ammunition, fire in bursts and reload. They can be knocked out or killed, leave blood behind, and can be searched.
+- New NPC faces, skins and MTF unit colours.
+- Added a Level 0 keycard.
+- Ported the lockroom's decontamination gas.
+- Added a CONTROLS tab with rebindable keys. Quick save is F5 and quick load is F9.
+
+BugFixes:
+- Fixed large frame drops caused by physics against some rooms (switched to the Jolt physics engine).
+- Fixed stutters from garbage collection.
+- Fixed SCP-173's grating sound not fading out.
+- Fixed the glass in room2testroom2 breaking before SCP-173 breaks it.
+- Fixed smoke particles drawing at a fraction of their size.
+- Fixed footsteps missing in the pocket dimension.
+- Fixed the main menu music not looping.
+
+----------------------------------------------------------------------------------
+
+v0.2 (2026-11-29)
+
+- Added the annex: new containment rooms with their own models, documents and CB-style door labels.
+- Added SCP-002 ("The Living Room").
+- Added SCP-003 ("Biological Motherboard").
+- Added SCP-004 ("The 12 Rusted Keys and the Door").
+- Added SCP-005 ("The Skeleton Key").
+- Added SCP-006 ("Fountain of Youth").
+- Added SCP-007 ("Abdominal Planet").
+- Added SCP-009 ("Red Ice").
+- Added SCP-010 ("Collars of Control").
+- Added SCP-011 ("Sentient Civil War Memorial Statue").
+- Human NPCs blink, like the player.
+
+BugFixes:
+- Fixed flickering (z-fighting) surfaces and shiny models in the annex rooms.
+- Fixed gaps between annex doors and their walls.
+
+----------------------------------------------------------------------------------
+
+v0.1 (2026-11-27)
+
+- First playable build: a full port of SCP - Containment Breach v1.3.11.
+- All rooms, props and models from the original, with the same seeded map generation.
+- The player, doors, keycards, keypads, items, inventory, documents and every item use.
+- All 74 events, including the intro, the pocket dimension, the other dimensions, the maintenance tunnels and all four endings at Gate A and Gate B.
+- Every SCP and NPC from the original, with the MTF, human NPCs, shooting and bleeding.
+- Security cameras with live screens, elevators and tesla gates.
+- Zone music, ambience and the original sounds.
+- Main menu, pause menu, settings, difficulty levels, achievements, loading screens, and save and load.
+
+BugFixes:
+- Fixed inside-out room faces.
+- Fixed inventory clicks not registering.
+- Fixed repeated bone names breaking the forest's trees.
+- Fixed SCP-173's drag sound looping during the intro, and SCP-173 leaving the balcony.
+- Fixed dead bodies standing up at the no-intro start.
+- Fixed room decals drawing at the wrong size or not at all.

@@ -19,6 +19,12 @@ namespace ScpcbD.Player;
 /// </summary>
 public partial class PlayerController : CharacterBody3D
 {
+    /// <summary>The player is D-9341 (CB lore): the number on their patch, and on any SCP-038 copy of them.</summary>
+    public const string DNumber = "9341";
+    /// <summary>Where the player is trying to walk this tick (flat, unit; zero standing): what pushes a
+    /// standing NPC aside even when its body stops the player dead (NpcHuman.Nudge).</summary>
+    public Vector3 WishDir;
+    static readonly StringName ActSprint = "sprint", ActCrouch = "crouch", ActBlink = "blink";
     const float K = Units.BlitzToMeters;
 
     public Camera3D Camera { get; private set; } = null!;
@@ -32,11 +38,13 @@ public partial class PlayerController : CharacterBody3D
     public float BlinkTimer, BlinkFreq, BlinkEffect = 1f, EyeIrritation;
     public bool Crouch;
     public float CrouchState, CurrSpeed, Shake, DropSpeed, Injuries, Bloodloss;
+    /// <summary>SCP-040's changes: BleedMult scales blood loss (thicker skin), StaminaBonus adds to the stamina cap (bigger lungs).</summary>
+    public static float BleedMult = 1f, StaminaBonus;
     public float CameraShake;
     /// <summary>CB LightBlink: the lights flicker (darkness up to LightBlink*Rnd(0.3,0.8)).</summary>
     public float LightBlink;
     /// <summary>Darkness of the screen overlay this tick (CB darkA): blinking etc.</summary>
-    public float DarkA { get; private set; }
+    public float DarkA { get; set; }
     /// <summary>How loud the player is (NPC hearing), decays each tick.</summary>
     public float PlayerSoundVolume;
     public bool Playable = true;
@@ -51,6 +59,10 @@ public partial class PlayerController : CharacterBody3D
     public float ForceMove;
     /// <summary>Walking speed multiplier (SCP annex effects set it each tick).</summary>
     public float SpeedMult = 1f;
+    /// <summary>Things that stop the player sprinting (SCP-098's cut tendon); annex modules add theirs, a new annex clears them.</summary>
+    public static readonly System.Collections.Generic.List<System.Func<bool>> SprintBlocks = new();
+    /// <summary>Wounds don't slow you (SCP-021's host: the dragon carries the pain).</summary>
+    public bool IgnoreInjurySlow;
     /// <summary>Body yaw in Blitz degrees (EntityYaw(Collider)).</summary>
     public float YawDeg { get => Mathf.RadToDeg(_yaw); set => _yaw = Mathf.DegToRad(value); }
     public float PitchDeg { get => -Mathf.RadToDeg(_pitch); set => _pitch = Mathf.Clamp(Mathf.DegToRad(-value), -1.5f, 1.5f); }
@@ -69,11 +81,22 @@ public partial class PlayerController : CharacterBody3D
     public float HealTimer;
     /// <summary>CurrCameraZoom: CameraZoom(1 + z / 400, at most 1.1), falling by one a tick.</summary>
     public float CameraZoom;
+    /// <summary>A fixed field of view (the annex label photo's zoom); null = normal.</summary>
+    public float? FovOverride;
     /// <summary>Set by SCP-106's sinkhole while it pulls you through the floor.</summary>
     public bool Sinking;
     public float BlinkEffectTimer, StaminaEffectTimer;
     /// <summary>Stamina cap from carried items (finevest in the inventory: 60).</summary>
     public System.Func<float>? StaminaCap;
+    /// <summary>A hostile NPC or SCP is after the player (GameRoot.UnderThreat).</summary>
+    public System.Func<bool>? Threatened;
+    bool _threat; int _threatEval; float _hurtSum; ulong _hurtMs;
+    /// <summary>The stamina pool: half again as big while nothing is after you (user 2026-12-12: "when not under
+    /// attack by a hostile npc or scp max stamina should be 1.5X more"); the usual 100 while something is, or
+    /// within 10 s of being hurt. The upgraded gas mask doubles it (user 2026-12-17, in place of CB's near-endless
+    /// stamina while wearing it).</summary>
+    public float MaxStamina => ((_threat ? 100f : 150f) + StaminaBonus) * (WearingGasMask == 2 ? 2f : 1f);
+    public bool UnderThreat => _threat;
     /// <summary>CB KillTimer: 0 alive, negative counting down after death (-360: death menu).</summary>
     public float KillTimer;
     /// <summary>CB FallTimer: negative while collapsing after SCP-106's grab.</summary>
@@ -130,16 +153,26 @@ public partial class PlayerController : CharacterBody3D
     /// at 100 you die.</summary>
     void UpdateBleeding()
     {
+        if (GodMode) { Injuries = Bloodloss = Infect = 0; }
+        // 0 health from a hostile's blow: the hit that takes you to 5 wounds kills outright, as that SCP's kill
+        // (user 2026-12-12: the death animations play when the SCP takes you to 0 health)
+        if (KillTimer >= 0 && Injuries >= 5f && KillingBlow) { Kill(DeathMsg); return; }
         if (Injuries > 1f)
         {
             float before = Bloodloss;
             Drinks.BlurTimer = Mathf.Max(Mathf.Max(Mathf.Sin(Mathf.DegToRad(Time.GetTicksMsec() / 100f)) * Bloodloss * 30f, Bloodloss * 2 * (2 - CrouchState)), Drinks.BlurTimer);
-            if (!ScpEffects.Protected427(this)) Bloodloss = Mathf.Min(Bloodloss + Mathf.Min(Injuries, 3.5f) / 300f, 100);
+            if (!ScpEffects.Protected427(this)) Bloodloss = Mathf.Min(Bloodloss + Mathf.Min(Injuries, 3.5f) / 300f * BleedMult, 100);
             if (before <= 60 && Bloodloss > 60) Messages.Show("You are feeling faint from the amount of blood you have lost.", 70 * 4);
         }
         if (Bloodloss > 0)
         {
-            if (Rnd(0, 200) < Mathf.Min(Injuries, 4f)) Sfx.Play2D(this, $"SFX\\Character\\D9341\\BloodDrip{Rand(0, 2)}.ogg", Rnd(0, 0.8f));
+            if (Rnd(0, 200) < Mathf.Min(Injuries, 4f))
+            {
+                // a drop of blood on the floor under you (CB: blooddrop decal 15/16, sized by the injuries)
+                var at = GlobalPosition + new Vector3(Rnd(-0.1f, 0.1f), 0, Rnd(-0.1f, 0.1f));
+                ScpcbD.World.Decals.SpawnOnFloor(this, Rand(15, 16), at, Rnd(0.03f, 0.08f) * Mathf.Min(Mathf.Max(Injuries, 0.5f), 3f));
+                Sfx.Play2D(this, $"SFX\\Character\\D9341\\BloodDrip{Rand(0, 2)}.ogg", Rnd(0, 0.8f));
+            }
             if (Bloodloss > 60) Crouch = true;
             if (Bloodloss >= 100) Kill(DeathMsg);
         }
@@ -164,7 +197,7 @@ public partial class PlayerController : CharacterBody3D
     {
         var mid = (GlobalPosition + Camera.GlobalPosition) / 2;
         var dir = (mid - shooter).Normalized();
-        var hit = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(mid, mid + dir * 2.5f * Units.BlitzToMeters, 1));
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(mid, mid + dir * 2.5f * Units.BlitzToMeters, 1));
         if (hit.Count == 0) return;
         var at = (Vector3)hit["position"]; var n = (Vector3)hit["normal"];
         var b = (at + n * 0.001f * Units.BlitzToMeters) / Units.BlitzToMeters;
@@ -181,20 +214,42 @@ public partial class PlayerController : CharacterBody3D
 
     /// <summary>Kill(): death sound, KillTimer starts, the head drops (KillAnim 0 or 1 picks the
     /// fall direction). <paramref name="neckSnap"/> turns the view 80-100 degrees like SCP-173.</summary>
+    /// <summary>Rewrites the death screen text (annex conditions, e.g. SCP-013); must be idempotent.</summary>
+    public static System.Func<string, string>? DeathFilter;
+
+    /// <summary>God mode (user 2026-12-17, for stress tests): nothing kills you, wounds, blood loss and infection
+    /// stay at 0. --god starts with it on; F6 toggles it.</summary>
+    public static bool GodMode = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--god") >= 0;
+
     public void Kill(string deathMsg, bool neckSnap = false)
     {
-        if (KillTimer < 0) return;
-        DeathMsg = deathMsg;
-        _breath?.Stop();
+        if (KillTimer < 0 || (GodMode && !_unstoppable)) return;
+        DeathMsg = DeathFilter?.Invoke(deathMsg) ?? deathMsg;
+        // the breath sound frees itself when it finishes: stopping a freed one threw and aborted the death half-way
+        // (user 2026-12-12: SCP-037's nova didn't kill them after they'd been running)
+        if (_breath != null && IsInstanceValid(_breath)) _breath.Stop();
         _killAnim = Rand(0, 1);
         Sfx.Play2D(this, "SFX\\Character\\D9341\\Damage1.ogg");
         KillTimer = Mathf.Min(-1, KillTimer);
         Playable = false;
-        if (neckSnap) _yaw += Mathf.DegToRad(Rand(0, 1) == 1 ? Rand(80, 100) : -Rand(80, 100));
+        AutoDeath(neckSnap);   // the scripted death (PlayerController.Death); Kill(msg, kind) overrides it
     }
 
     CollisionShape3D _collider = null!;
     float _yaw, _pitch;
+    /// <summary>On your back on the floor, looking at the ceiling (SCP-046); no looking about while it's set.</summary>
+    public bool Lying;
+    /// <summary>Metres added to the eye height (SCP-092's aging: a child's or an infant's view; negative = lower).</summary>
+    public float EyeOffset;
+    /// <summary>Lies down at once, the eye already at lying height and looking at <see cref="LiePitch"/> (a bed: user
+    /// 2026-12-15 "have it start at bed height instead of above the bed"), instead of sinking from standing height.</summary>
+    public void LieNow() { Lying = true; _lieT = 1; _pitch = LiePitch; }
+    /// <summary>How far (m) the lying eye sits above its usual floor-level height: the head propped on a pillow.</summary>
+    public float LieEyeRaise;
+    /// <summary>Where the eyes turn when lying: 1.5 = up at the ceiling (on the floor, in a scanner); a bed's rest
+    /// looks down the body to the foot of the bed.</summary>
+    public float LiePitch = 1.5f;
+    float _lieT;
     AudioStreamPlayer? _breath;
     static readonly System.Random Rng = new();
     static float Rnd(float a, float b) => a + (float)Rng.NextDouble() * (b - a);
@@ -206,7 +261,7 @@ public partial class PlayerController : CharacterBody3D
         _collider = new CollisionShape3D { Shape = shape };
         AddChild(_collider);
         CollisionLayer = 4; // players; rooms/props/doors are layer 1, button picks layer 2
-        CollisionMask = 1 | DoorNode.DoorLayer | 8; // NPCs are solid (CB HIT_PLAYER vs HIT_PLAYER)
+        CollisionMask = 1 | DoorNode.DoorLayer | 8 | DoorNode.PlayerOnlyLayer; // NPCs are solid (CB HIT_PLAYER vs HIT_PLAYER)
         Camera = new Camera3D { Position = new Vector3(0, 0.6f * K, 0), Near = 0.02f, Far = 120f, Fov = 74f, Current = true };
         AddChild(Camera);
         FloorMaxAngle = Mathf.DegToRad(55);
@@ -222,13 +277,22 @@ public partial class PlayerController : CharacterBody3D
         ApplyLook(0);
     }
 
+    /// <summary>Scripted moves (SCP-044's climb into the breech): no collision, position set from outside.</summary>
+    public void SetNoclip(bool on) { Noclip = on; _collider.Disabled = on; }
+
     public void SetPitch(float radians) { _pitch = Mathf.Clamp(radians, -1.5f, 1.5f); ApplyLook(0); }
 
     public override void _UnhandledInput(InputEvent e)
     {
+        if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F6 })
+        {
+            GodMode = !GodMode;
+            ScpcbD.Core.Messages.Show(GodMode ? "God mode ON (F6)" : "God mode OFF (F6)", 140);
+            return;
+        }
         if (e is InputEventMouseButton { Pressed: true } && Input.MouseMode != Input.MouseModeEnum.Captured)
             Input.MouseMode = Input.MouseModeEnum.Captured;
-        else if (e is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured)
+        else if (e is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured && !Lying)
         {
             float sens = 0.003f * ScpcbD.Core.GameSettings.MouseSensitivity / (1f + WearingVest); // the vest makes turning heavier
             _yaw -= mm.Relative.X * sens;
@@ -254,6 +318,7 @@ public partial class PlayerController : CharacterBody3D
 
     public override void _PhysicsProcess(double delta)
     {
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.PlayerController");
         long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         PhysicsBody(delta);
         if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("Player", __t);
@@ -267,22 +332,36 @@ public partial class PlayerController : CharacterBody3D
         // DeafPlayer: SCP-427's locket heals it
         if (Deaf && Scp427Using) { Deaf = false; Messages.Show("Your hearing returns.", 70 * 5); }
         ScpcbD.Core.GameSettings.SetDeaf(Deaf);
+        // not gated on Playable: SCP-061 takes your body and covering your ears is how you get it back
+        EarsCovered = KillTimer >= 0 && (Input.IsActionPressed("cover_ears") || _testEars);
+        ScpcbD.Core.GameSettings.Ears(EarsCovered, 1f / 70f);
+        if (_testEars && Engine.GetPhysicsFrames() % 70 == 0) GD.Print($"ears: covered {EarsCovered} muffle {ScpcbD.Core.GameSettings.EarMuffle:0.00} speakers {AudioServer.GetBusVolumeDb(0):0} dB, sfx muted {AudioServer.IsBusMute(1)}");
         if (Bloodloss > 0) CameraZoom = Mathf.Max(CameraZoom, (Mathf.Sin(Mathf.DegToRad(Time.GetTicksMsec() / 20f)) + 1) * Bloodloss * 0.2f);
         // CameraZoom(Camera, zoom): Blitz zoom divides the view's half-width tangent
         float zoom = Mathf.Min(1 + CameraZoom / 400f, 1.1f);
-        Camera.Fov = Mathf.RadToDeg(2 * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(74f / 2)) / zoom));
+        Camera.Fov = FovOverride ?? Mathf.RadToDeg(2 * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(ScpcbD.Core.GameSettings.Fov / 2)) / zoom));   // options: field of view (CB 74)
         CameraZoom = Mathf.Max(CameraZoom - 1, 0);
-        bool sprintKey = Input.IsActionPressed("sprint");
+        bool sprintKey = Input.IsActionPressed(ActSprint);
         var input = Playable ? Input.GetVector("move_left", "move_right", "move_forward", "move_back") : Vector2.Zero;
         if (ForceMove > 0) input = new Vector2(0, -1);
         if (IsZombie) { Crouch = false; sprintKey = false; }
+        if (SprintBlocks.Count > 0 && SprintBlocks.Exists(f => f())) sprintKey = false;   // SCP-098's cut tendon
         bool moving = input != Vector2.Zero;
 
         // ---- stamina
-        Stamina = Mathf.Min(Stamina + 0.15f * fps * (CurrSpeed > 0 ? 1f / 1.25f : 1.25f), 100f);
+        if (--_threatEval <= 0)
+        {
+            _threatEval = 10;
+            float hurt = Injuries + Bloodloss;
+            if (hurt > _hurtSum + 0.001f) _hurtMs = Time.GetTicksMsec();
+            _hurtSum = hurt;
+            _threat = (_hurtMs != 0 && Time.GetTicksMsec() - _hurtMs < 10000) || Threatened?.Invoke() == true;
+        }
+        Stamina = Mathf.Min(Stamina + 0.15f * fps * (CurrSpeed > 0 ? 1f / 1.25f : 1.25f), Mathf.Max(Stamina, MaxStamina));
+        if (Stamina > MaxStamina) Stamina = Mathf.Max(MaxStamina, Stamina - 1.5f * fps);   // something's after you: the extra drains away in a second
         if (StaminaEffectTimer > 0) StaminaEffectTimer -= fps / 70f; else StaminaEffect = 1f;
         if (StaminaCap != null) Stamina = Mathf.Min(Stamina, StaminaCap());
-        if (WearingGasMask == 2 || WearingHazmat == 2) Stamina = Mathf.Min(100, Stamina + (100f - Stamina) * 0.01f * fps);
+        if (WearingHazmat == 2 && Stamina < MaxStamina) Stamina = Mathf.Min(MaxStamina, Stamina + (MaxStamina - Stamina) * 0.01f * fps);
         if (WearingHazmat == 1) Stamina = Mathf.Min(60, Stamina);
         if (sprintKey) UpdateBreath();
 
@@ -315,7 +394,7 @@ public partial class PlayerController : CharacterBody3D
         else if (Noclip)
         {
             if (sprintKey) sprint = 2.5f;
-            else if (Input.IsActionPressed("crouch")) sprint = 0.5f;
+            else if (Input.IsActionPressed(ActCrouch)) sprint = 0.5f;
         }
 
         float temp2 = speed * sprint / (1f + CrouchState);
@@ -334,11 +413,12 @@ public partial class PlayerController : CharacterBody3D
         }
         else
         {
-            temp2 /= Mathf.Max((Injuries + 3f) / 3f, 1f);
-            if (Injuries > 0.5f) temp2 *= Mathf.Min(Mathf.Sin(Mathf.DegToRad(Shake / 2)) + 1.2f, 1f);
+            if (!IgnoreInjurySlow) temp2 /= Mathf.Max((Injuries + 3f) / 3f, 1f);
+            if (Injuries > 0.5f && !IgnoreInjurySlow) temp2 *= Mathf.Min(Mathf.Sin(Mathf.DegToRad(Shake / 2)) + 1.2f, 1f);
             CurrSpeed = moving ? Units.CurveValue(temp2, CurrSpeed, 20f) : Mathf.Max(Units.CurveValue(0f, CurrSpeed - 0.1f, 1f), 0f);
 
             var wish = moving ? (GlobalBasis * new Vector3(input.X, 0, input.Y)).Normalized() : Vector3.Zero;
+            WishDir = wish;
             var v = wish * CurrSpeed * (ForceMove > 0 ? ForceMove : 1f) * 70f * K;
             v.Y = DropSpeed * 70f * K;
             Velocity = v;
@@ -365,7 +445,7 @@ public partial class PlayerController : CharacterBody3D
         UpdateBleeding();
 
         // ---- blinking (KeyDown keeps the eyes shut)
-        if (Playable && Input.IsActionPressed("blink") && BlinkTimer < -10) BlinkTimer = -10;
+        if (Playable && Input.IsActionPressed(ActBlink) && BlinkTimer < -10) BlinkTimer = -10;
         UpdateBlink(fps);
         Sanity = Mathf.Max(-850, Sanity);
         if (Sanity < 0)
@@ -381,7 +461,16 @@ public partial class PlayerController : CharacterBody3D
         // ---- camera: MouseLook's bob (up) and injury roll
         float up = Mathf.Sin(Mathf.DegToRad(Shake)) / (20f + CrouchState * 20f) * 0.6f;
         float roll = Mathf.Clamp(Mathf.Sin(Mathf.DegToRad(Shake / 2)) * 2.5f * Mathf.Min(Injuries + 0.25f, 3f), -8f, 8f);
-        Camera.Position = new Vector3(0, (up + 0.6f - CrouchState * 0.3f) * K, 0);
+        Camera.Position = new Vector3(0, (up + 0.6f - CrouchState * 0.3f) * K + EyeOffset, 0);
+        if (Lying || _lieT > 0)
+        {
+            // lying on the back (SCP-046): the eye sinks to the floor and turns to the ceiling; getting up reverses it
+            _lieT = Mathf.Clamp(_lieT + (Lying ? 0.006f : -0.012f), 0, 1);
+            float e = Mathf.SmoothStep(0, 1, _lieT);
+            Camera.Position = Camera.Position.Lerp(new Vector3(0, -0.22f * K + LieEyeRaise, 0), e);
+            if (Lying) _pitch = Mathf.LerpAngle(_pitch, LiePitch, 0.02f);
+            roll *= 1 - e;
+        }
         ApplyLook(roll);
     }
 
@@ -389,6 +478,7 @@ public partial class PlayerController : CharacterBody3D
     void UpdateDeath(float fps)
     {
         KillTimer -= fps * 0.8f;
+        if (_dk != DeathKind.Default) { DeathUpdate(fps); return; }
         DarkA = Mathf.Max(0, Mathf.Min(Mathf.Abs(KillTimer / 400f), 1f));
         HeadDrop();
     }
@@ -443,6 +533,13 @@ public partial class PlayerController : CharacterBody3D
     public int CurrStepSFX;
     /// <summary>DeafPlayer (SCP-066's Ninth): sound effects silenced until SCP-500 or SCP-427 cures it.</summary>
     public bool Deaf;
+    /// <summary>Hands over the ears (hold the "Cover ears" bind, default H; user 2026-12-18): every sound shut out and no
+    /// SCP that works through hearing reaches you - 061's program, 092's record, 094's hum, 066's Ninth, 058's tape,
+    /// 1048-A's shriek. No hands free meanwhile: nothing held, nothing picked up or used.</summary>
+    public bool EarsCovered;
+    /// <summary>Deaf or covering: what hearing-driven effects check.</summary>
+    public bool CantHear => Deaf || EarsCovered;
+    static readonly bool _testEars = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--holdears") >= 0;   // test: ears held covered
 
     void Footstep(float sprint)
     {

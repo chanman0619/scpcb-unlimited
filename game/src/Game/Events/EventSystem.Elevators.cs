@@ -176,11 +176,29 @@ public partial class EventSystem
 
     /// <summary>room3storage: two elevators down to Storage Area 6, where three SCP-939 patrol
     /// (pivots 5-7, 10-12, 14-16); two levers open the far door; the pit below is fatal.</summary>
+    /// <summary>The player down in a room3storage's Storage Area 6: below the elevator shafts, within its pivots' span.</summary>
+    bool InStorageArea(RoomInstance r)
+    {
+        var p = PB;
+        if (p.Y + 0.3f >= -4600 * RS || p.Y < -7000 * RS) return false;
+        float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
+        foreach (var (k, o) in r.Objects)
+        {
+            if (k < 1 || k > 23 || o.Y > -4000 * RS) continue;   // the lower elevators, the 939 pivots, the levers
+            x0 = Mathf.Min(x0, o.X); x1 = Mathf.Max(x1, o.X); z0 = Mathf.Min(z0, o.Z); z1 = Mathf.Max(z1, o.Z);
+        }
+        return x0 <= x1 && p.X > x0 - 4 && p.X < x1 + 4 && p.Z > z0 - 4 && p.Z < z1 + 4;
+    }
+
     bool Room3Storage(EventInstance e)
     {
         var r = e.Room;
         _939s.TryGetValue(e, out var n);
         void Park() { if (n != null) foreach (var x in n) x.State = 66; }
+        // down in Storage Area 6 the player is this room's, whatever the room search last settled on: far below
+        // every room it can stick to another one (a save in the tunnels said "start"), and then the elevators, the
+        // section levers and the 939s all stood still (user 2026-12-16: "trapped again")
+        if (PlayerRoom != r && InStorageArea(r)) { Facility.PlayerRoom = r; PlayerRoom = r; }
         if (PlayerRoom != r) { Park(); return false; }
         e.State2 = Elevator(e, e.State2, 0, 1, 0, 1);
         e.State3 = Elevator(e, e.State3, 2, 3, 2, 3);
@@ -210,6 +228,8 @@ public partial class EventSystem
             }
             e.State = 1;
         }
+        // parked (State 66) while the player was elsewhere, or saved parked: back on patrol now the player is down here
+        foreach (var x in n) if (x.State >= 66) { x.State = 2; x.Velocity = Vector3.Zero; }
         var door = Facility.DoorFor(r.RoomDoors[4]);
         var l0 = Facility.LeverByObj.GetValueOrDefault((r, 21));
         var l1 = Facility.LeverByObj.GetValueOrDefault((r, 23));

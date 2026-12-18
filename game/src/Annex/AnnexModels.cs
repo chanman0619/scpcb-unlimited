@@ -25,11 +25,41 @@ public static class AnnexModels
     /// <summary>Item templates use 1/K scale so a model in metres stays in metres.</summary>
     public const float ItemScale = 1f / ScpcbD.Core.Units.BlitzToMeters;
 
+    /// <summary>A P90 magazine: the long smoked-plastic box that sits on top of the gun, the brass rounds showing
+    /// through it, the black feed end.</summary>
+    static void P90Mag(Node3D r)
+    {
+        var smoke = AnnexMesh.Solid(new Color(0.16f, 0.17f, 0.16f), 0.25f, 0.1f);
+        AnnexMesh.Box(r, new Vector3(0, 0.017f, 0), new Vector3(0.055f, 0.034f, 0.215f), smoke);
+        AnnexMesh.Box(r, new Vector3(0, 0.0345f, -0.005f), new Vector3(0.04f, 0.002f, 0.17f), AnnexMesh.Solid(new Color(0.62f, 0.5f, 0.22f), 0.35f, 0.7f));   // rounds seen through the top
+        AnnexMesh.Box(r, new Vector3(0, 0.019f, 0.098f), new Vector3(0.058f, 0.038f, 0.024f), AnnexMesh.Solid(new Color(0.05f, 0.05f, 0.05f), 0.7f));         // the feed end
+        AnnexMesh.Box(r, new Vector3(0, 0.019f, -0.106f), new Vector3(0.056f, 0.036f, 0.008f), AnnexMesh.Solid(new Color(0.05f, 0.05f, 0.05f), 0.7f));
+    }
+
+    /// <summary>Models that are the same every time they're built (fixed seeds, no per-instance state): built once per
+    /// run as a prototype kept off the tree, then duplicated (meshes and materials shared). Load time: a bookcase is ~200
+    /// parts, 50 ms each, 10 a game (2026-12-15).</summary>
+    static readonly HashSet<string> Same = new() { "bookcase", "desk", "bed", "console", "locker", "shelf002", "chair048", "sofa002", "armchair002", "fixture", "fixturecage" };   // fixtures: one per annex light, ~290 a game
+    static readonly Dictionary<string, Node3D> Protos = new();
+
     public static Node3D? Make(string name)
     {
+        if (Same.Contains(name))
+        {
+            if (!Protos.TryGetValue(name, out var proto) || !GodotObject.IsInstanceValid(proto)) Protos[name] = proto = MakeNew(name)!;
+            return (Node3D)proto.Duplicate();
+        }
+        return MakeNew(name);
+    }
+
+    static Node3D? MakeNew(string name)
+    {
+        using var __lp = ScpcbD.Core.LoadProf.T("Models.Make"); using var __lp2 = ScpcbD.Core.LoadProf.On ? ScpcbD.Core.LoadProf.T("M:" + name) : default;
         var root = new Node3D { Name = name };
         switch (name)
         {
+            case "p90": root.Free(); return ScpcbD.World.Guns.MakeItem();
+            case "p90mag": P90Mag(root); break;
             case "key004": Key004(root); break;
             case "key005": Key005(root); break;
             case "vial006": Vial006(root); break;
@@ -55,9 +85,13 @@ public static class AnnexModels
             case "rug002": Rug002(root); break;
             case "frame002": Frame002(root); break;
             case "desk": case "console": case "locker": case "vending": case "bed": case "bookcase": case "chesstable":
-            case "fixture": case "fixturecage": case "vent": case "breakerbox":
+            case "fixture": case "fixturecage": case "vent": case "breakerbox": case "breakerbox_plain":
+                root.Free();   // (it was left behind as an orphan node, one per desk/locker/... in every game: user 2026-12-14 load leak)
                 return AnnexEquip.Make(name);
-            default: GD.PushWarning($"AnnexModels: unknown model {name}"); return null;
+            default:
+                if (AnnexModels3.Make(name, root)) break;
+                root.Free();
+                GD.PushWarning($"AnnexModels: unknown model {name}"); return null;
         }
         return root;
     }

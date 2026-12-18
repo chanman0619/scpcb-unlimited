@@ -14,6 +14,7 @@ namespace ScpcbD.World.Npcs;
 /// </summary>
 public partial class Npc939 : CharacterBody3D
 {
+
     const float K = Units.BlitzToMeters;
 
     public PlayerController Player = null!;
@@ -35,6 +36,9 @@ public partial class Npc939 : CharacterBody3D
 
     public float Yaw { get => _yaw; set => _yaw = value; }
     public Vector3 B => new(GlobalPosition.X / K, GlobalPosition.Y / K, -GlobalPosition.Z / K);
+    NpcHuman? _tgt;
+    int _stuckT;
+    Vector3 _lastPos;
     Vector3 PB => new(Player.GlobalPosition.X / K, Player.GlobalPosition.Y / K + 0.3f, -Player.GlobalPosition.Z / K);
     public void PlaceAt(Vector3 b) { GlobalPosition = new Vector3(b.X, b.Y, -b.Z) * K; Velocity = Vector3.Zero; }
 
@@ -71,7 +75,7 @@ public partial class Npc939 : CharacterBody3D
 
     bool Visible(Vector3 a, Vector3 b)
     {
-        var q = PhysicsRayQueryParameters3D.Create(new Vector3(a.X, a.Y, -a.Z) * K, new Vector3(b.X, b.Y, -b.Z) * K, 1 | DoorNode.DoorLayer);
+        var q = ScpcbD.Core.Ray.Q(new Vector3(a.X, a.Y, -a.Z) * K, new Vector3(b.X, b.Y, -b.Z) * K, 1 | DoorNode.DoorLayer);
         return GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
     }
 
@@ -80,11 +84,16 @@ public partial class Npc939 : CharacterBody3D
 
     public override void _PhysicsProcess(double delta)
     {
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.Npc939");
+        using var __scp = NpcHuman.ScpScope();
         const float fps = 1f;
         if (Facility.PlayerRoom?.Template.Name != "room3storage") State = 66;
         if (State >= 66) { Velocity = Vector3.Zero; return; }
         var me = B; var pl = PB;
         float move = 0, prevFrame = Frame;
+        // someone it heard (user design 2026-12-10): a loud NPC, not the player
+        if (_tgt != null && (!IsInstanceValid(_tgt) || _tgt.IsDead)) _tgt = null;
+        if (_tgt != null) pl = _tgt.B + new Vector3(0, 0.3f, 0);
 
         switch (State)
         {
@@ -120,6 +129,18 @@ public partial class Npc939 : CharacterBody3D
                     if (Rand(1, 10) == 1 && !VoicePlaying) Say($"SFX\\SCP\\939\\{Voice}Lure{Rand(1, 10)}.ogg");
                 }
                 _yaw = CurveAngle(YawTo(me, w), _yaw, 20);
+                // walled off from its pivot (939-53's first leg runs into a wall here, so it walked on the spot for
+                // good; user report 2026-12-16): after 2 s pressed against the wall, on to the next pivot
+                if (IsOnWall() && me.DistanceTo(_lastPos) < 0.01f) _stuckT++; else _stuckT = 0;
+                _lastPos = me;
+                // caught on the pillar/crate corners by its start pivot: out of the player's sight it steps onto the
+                // pivot itself (in sight, it just turns for the next one)
+                if (_stuckT > 140)
+                {
+                    _stuckT = 0;
+                    if (!Visible(PB, me + new Vector3(0, 0.3f, 0))) PlaceAt(w + new Vector3(0, 0.2f, 0));
+                    d = 0;
+                }
                 if (d < 0.4f)
                 {
                     State2 += 1;
@@ -139,16 +160,22 @@ public partial class Npc939 : CharacterBody3D
                         Animate(18, 68, 0.5f);
                         if ((prevFrame < 24 && Frame >= 24) || (prevFrame < 57 && Frame >= 57))
                         {
-                            if (enemyDist < 1.5f)
+                            if (enemyDist < 1.5f && _tgt != null)
+                            {
+                                Sfx.Play3D(this, "SFX\\General\\Slash1.ogg", 10);
+                                _tgt.Hurt(Rnd(30, 45));
+                                if (_tgt.IsDead) { NpcHuman.WitnessKill(_tgt, this); _tgt = null; State = 2; }
+                            }
+                            else if (enemyDist < 1.5f)
                             {
                                 Sfx.Play2D(this, "SFX\\General\\Slash1.ogg");
-                                Player.Injuries += Rnd(1.5f, 2.5f) - Player.WearingVest * 0.5f;
+                                Player.HurtBy(DeathKind.Pounce, GlobalPosition).Injuries += Rnd(1.5f, 2.5f) - Player.WearingVest * 0.5f;
                             }
                             else SetFrame(449);
                         }
-                        if (Player.Injuries > 4.0f && Player.KillTimer >= 0)
+                        if (_tgt == null && Player.Injuries > 4.0f && Player.KillTimer >= 0)
                         {
-                            Player.Kill("\"All four (4) escaped SCP-939 specimens have been captured and recontained successfully. "
+                            Player.KillAs(DeathKind.Pounce, GlobalPosition, "\"All four (4) escaped SCP-939 specimens have been captured and recontained successfully. "
                                 + "Three (3) of them made quite a mess at Storage Area 6. A cleaning team has been dispatched.\"");
                             State = 5;
                         }
@@ -170,7 +197,7 @@ public partial class Npc939 : CharacterBody3D
                     move = CurrSpeed;
                     LastSeen -= fps;
                 }
-                else State = 2;
+                else { State = 2; _tgt = null; }
                 break;
             case 5:
                 if (Frame < 68) Animate(18, 68, 0.5f, false);
@@ -204,6 +231,22 @@ public partial class Npc939 : CharacterBody3D
             }
             Reload -= fps;
         }
+
+        // it hunts by sound: someone running or shouting nearby (people who know it walk, and keep quiet)
+        if (State < 3 && !ScpPrey.Off && Engine.GetPhysicsFrames() % 15 == 0)
+            foreach (var h in NpcHuman.All)
+            {
+                if (!IsInstanceValid(h) || h.IsDead || !h.Autonomous) continue;
+                var hb = h.B;
+                if (Mathf.Abs(hb.Y - me.Y) > 2) continue;
+                float d = hb.DistanceTo(me);
+                if (!(h.Loud && d < 7) && d >= 1.2f) continue;
+                _tgt = h;
+                Say($"SFX\\SCP\\939\\{Voice}Attack{Rand(1, 3)}.ogg");
+                State = 3; LastSeen = 10 * 7; EnemyX = hb.X; EnemyZ = hb.Z;
+                if (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--learnlog") >= 0) GD.Print($"[PREY] SCP-939 heard {h.Name} ({h.Role}) at {d:0.0}");
+                break;
+            }
 
         float ya = Mathf.DegToRad(_yaw + 90);
         Velocity = new Vector3(Mathf.Cos(ya) * move, -0.2f, -Mathf.Sin(ya) * move) * K * 70f;

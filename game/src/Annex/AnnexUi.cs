@@ -34,8 +34,16 @@ public partial class AnnexUi : CanvasLayer
     float _remoteSeen;
     System.Action<string>? _promptDone;
     public bool PromptOpen => _prompt.Visible;
+    /// <summary>The chessboard (SCP-007's games).</summary>
+    public ChessUi Chess { get; private set; } = null!;
+    public bool ChessOpen => Chess != null && Chess.Visible;
+    /// <summary>SCP-090 held up to twist (CubeUi).</summary>
+    public CubeUi Cube { get; private set; } = null!;
+    public bool CubeOpen => Cube != null && Cube.Visible;
     /// <summary>Fade to black: 0 clear .. 1 black.</summary>
     public float Fade;
+    /// <summary>Keep the screen black under the death menu (SCP-022: the player vanished, there's nothing to see).</summary>
+    public bool HoldBlack;
     float _captionTimer;
 
     public override void _Ready()
@@ -49,19 +57,45 @@ public partial class AnnexUi : CanvasLayer
         _tint.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         AddChild(_tint);
         // a vignette that creeps in from the screen edges (SCP-009's frost)
+        // smooth (user 2026-12-16: "make the screen overlays not look so pixely"): soft value noise, not blocky cells,
+        // drifting slowly so the edge breathes; the grain is per screen pixel and faint
         _vigMat = new ShaderMaterial { Shader = new Shader { Code = @"shader_type canvas_item;
 uniform vec4 tint : source_color = vec4(0.7, 0.0, 0.05, 1.0);
 uniform float amount = 0.0;
 float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
+float vnoise(vec2 p){
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(h(i), h(i + vec2(1.0, 0.0)), u.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int k = 0; k < 4; k++) { s += a * vnoise(p); p *= 2.03; a *= 0.5; } return s; }
 void fragment(){
     vec2 d = UV - 0.5; d.x *= 1.6;
     float r = length(d);
-    float edge = smoothstep(0.95 - amount * 0.85, 1.05 - amount * 0.6, r + (h(floor(UV * 90.0)) - 0.5) * 0.08 * amount);
-    COLOR = vec4(tint.rgb * (0.7 + 0.3 * h(floor(UV * 160.0))), edge * clamp(amount * 1.5, 0.0, 0.95));
+    float t = TIME * 0.05;
+    float n = fbm(UV * vec2(6.0, 3.75) + vec2(t, -t * 0.7));
+    float edge = smoothstep(0.95 - amount * 0.85, 1.25 - amount * 0.6, r + (n - 0.5) * 0.16 * amount);
+    float grain = h(FRAGCOORD.xy + fract(TIME) * 61.0);
+    float shade = 0.72 + 0.22 * fbm(UV * vec2(14.0, 8.75) - vec2(t * 0.6, t)) + 0.06 * grain;
+    COLOR = vec4(tint.rgb * shade, edge * clamp(amount * 1.5, 0.0, 0.95));
 }" } };
         _vignette = new ColorRect { Material = _vigMat, MouseFilter = Control.MouseFilterEnum.Ignore };
         _vignette.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         AddChild(_vignette);
+        // vines growing in over the view (SCP-046's sleep): the texture's blue channel holds each pixel's growth order
+        _vinesMat = new ShaderMaterial { Shader = new Shader { Code = @"shader_type canvas_item;
+uniform sampler2D vines : filter_linear;
+uniform float grow = 0.0;
+void fragment(){
+    vec4 v = texture(vines, UV);
+    float shown = smoothstep(v.b - 0.015, v.b + 0.015, grow * 1.02);
+    COLOR = vec4(v.r, v.g, v.r * 0.45, v.a * shown);
+}" } };
+        var vt = ScpcbD.Annex.AnnexMesh.Tex("vines046.png", 1, 0) is { } m && m.AlbedoTexture != null ? m.AlbedoTexture : null;
+        _vinesMat.SetShaderParameter("vines", vt);
+        _vines = new ColorRect { Material = _vinesMat, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
+        _vines.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        AddChild(_vines);
         _fade = new ColorRect { Color = new Color(0, 0, 0, 0), MouseFilter = Control.MouseFilterEnum.Ignore };
         _fade.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         AddChild(_fade);
@@ -106,6 +140,10 @@ void fragment(){
         Style(_dialogText, font, 17);
         _dialog.AddChild(_dialogText);
         AddChild(_dialog);
+        Chess = new ChessUi { Name = "Chess", TextFont = font };
+        AddChild(Chess);
+        Cube = new CubeUi { Name = "Cube090", TextFont = font };
+        AddChild(Cube);
 
         _doc = Panel(new Color(0.93f, 0.91f, 0.84f, 0.98f));
         _doc.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);
@@ -155,11 +193,40 @@ void fragment(){
     public void CloseDialog() { _dialog.Visible = false; _onPick = null; }
 
     TextureRect? _docPage;
+    AnnexPaperOverlay? _docOverlay;
 
-    /// <summary>Shows a document as a CB-style page (AnnexDocs), centred and scaled to the screen like CB's.</summary>
+
+    // the pages of the document being read: click the bottom-right corner for the next, bottom-left for the one before
+    // (user 2026-12-18: "multi layered documents that when clicked on the bottom right and left flip thru the pages")
+    readonly System.Collections.Generic.List<(Texture2D tex, string body)> _pages = new();
+    int _pageIx;
+    string _pageTitle = "";
+    AnnexPageMarks? _marks;
+
+    /// <summary>Shows a document as a CB-style page (AnnexDocs), centred and scaled to the screen like CB's; a long one (or one
+    /// with form feeds) as pages to flip through, a comic (AnnexComics.Books) as its drawn pages.</summary>
     public void ShowDocument(string title, string body)
     {
-        var tex = AnnexDocs.Render(title, body);
+        if (DocFilter != null) body = DocFilter(title, body);
+        _pages.Clear(); _pageIx = 0; _pageTitle = title;
+        if (title != "" && AnnexComics.Books.TryGetValue(title, out var book))
+        {
+            var pgs = book();
+            for (int i = 0; i < pgs.Count; i++) _pages.Add((AnnexComics.Render($"{title}#{i}", pgs[i]), ""));
+        }
+        else if (title != "")
+        {
+            var pgs = AnnexDocs.Pages(title, body);
+            for (int i = 0; i < pgs.Count; i++) _pages.Add((AnnexDocs.Render(title, pgs[i], i == 0 ? title : $"{title}\u0001{i}"), pgs[i]));
+        }
+        else _pages.Add((AnnexDocs.Render(title, body), body));
+        ShowPage();
+    }
+
+    void ShowPage()
+    {
+        var (tex, pbody) = _pages[_pageIx];
+        string title = _pageTitle;
         if (_docPage == null)
         {
             _docPage = new TextureRect { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -169,12 +236,97 @@ void fragment(){
         }
         _docPage.Texture = tex;
         _docPage.Visible = true;
+        if (_docOverlay == null) { _docOverlay = new AnnexPaperOverlay { MouseFilter = Control.MouseFilterEnum.Ignore }; _docOverlay.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect); _docPage.AddChild(_docOverlay); }
+        _docOverlay.Title = AnnexComics.Books.ContainsKey(title) ? "" : title; _docOverlay.Body = pbody; _docOverlay.Page = tex.GetSize();
+        if (_marks == null) { _marks = new AnnexPageMarks { MouseFilter = Control.MouseFilterEnum.Ignore }; _marks.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect); _docPage.AddChild(_marks); }
+        _marks.Page = tex.GetSize(); _marks.Index = _pageIx; _marks.Count = _pages.Count; _marks.QueueRedraw();
         _doc.Visible = true;
         _doc.Modulate = new Color(1, 1, 1, 0); // the old text panel stays only as the open/close state
     }
 
+    /// <summary>A picture held up to read like a document (SCP-105's thrown-away Polaroids); closed the same way.</summary>
+    public void ShowPicture(Texture2D tex, string caption)
+    {
+        ShowDocument("", "");
+        if (_docPage != null) _docPage.Texture = tex;
+        _pages[0] = (tex, "");
+        if (_marks != null) _marks.Page = tex.GetSize();
+    }
+
+    /// <summary>Where the page is drawn on screen (the TextureRect keeps the page's aspect, centred).</summary>
+    Rect2 PageRect()
+    {
+        if (_docPage == null || _pages.Count == 0) return new Rect2();
+        var pg = _pages[_pageIx].tex.GetSize();
+        var r = _docPage.GetGlobalRect();
+        float s = Mathf.Min(r.Size.X / pg.X, r.Size.Y / pg.Y);
+        var sz = pg * s;
+        return new Rect2(r.Position + (r.Size - sz) / 2, sz);
+    }
+
+    /// <summary>Test hook: straight to a page of the open document.</summary>
+    public void GoToPage(int i) { if (_pages.Count == 0) return; _pageIx = Mathf.Clamp(i, 0, _pages.Count - 1); ShowPage(); }
+
+    void Flip(int d)
+    {
+        int to = Mathf.Clamp(_pageIx + d, 0, _pages.Count - 1);
+        if (to == _pageIx) return;
+        _pageIx = to;
+        ScpcbD.World.Sfx.Play2D(this, "SFX\\Interact\\PickItem0.ogg", 0.6f);
+        ShowPage();
+    }
+
+    /// <summary>Rewrites a document as it is read (SCP-078's extra lines in the margin); reset per game.</summary>
+    public static System.Func<string, string, string>? DocFilter;
+
+    Control? _bar; ColorRect? _barFill; Label? _barText; float _barSeen;
+    /// <summary>A progress bar in the middle of the screen for this frame (SCP-078: hands that won't do it).</summary>
+    public void Progress(string text, float frac)
+    {
+        if (_bar == null)
+        {
+            _bar = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
+            _bar.SetAnchorsPreset(Control.LayoutPreset.Center);
+            _bar.Position = new Vector2(-160, 60); _bar.Size = new Vector2(320, 46);
+            var frame = new ReferenceRect { Position = new Vector2(0, 22), Size = new Vector2(320, 20), BorderWidth = 2, BorderColor = new Color(0.85f, 0.85f, 0.85f), EditorOnly = false, MouseFilter = Control.MouseFilterEnum.Ignore };
+            _barFill = new ColorRect { Position = new Vector2(3, 25), Size = new Vector2(0, 14), Color = new Color(0.85f, 0.85f, 0.85f), MouseFilter = Control.MouseFilterEnum.Ignore };
+            _barText = new Label { Position = new Vector2(0, 0), Size = new Vector2(320, 20), HorizontalAlignment = HorizontalAlignment.Center };
+            Style(_barText, _font, 14);
+            _bar.AddChild(frame); _bar.AddChild(_barFill); _bar.AddChild(_barText);
+            AddChild(_bar);
+        }
+        _barSeen = 0.15f;
+        _barText!.Text = text;
+        _barFill!.Size = new Vector2(314 * Mathf.Clamp(frac, 0, 1), 14);
+        _bar.Visible = true;
+    }
+
+    Label? _big; float _bigSeen;
+    /// <summary>Big text over the whole screen for this frame (SCP-079's ASCII X).</summary>
+    public void BigText(string text, Color color)
+    {
+        if (_big == null)
+        {
+            _big = new Label { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+            _big.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+            var mono = new SystemFont { FontNames = new[] { "Courier New", "Consolas", "monospace" } };
+            _big.AddThemeFontOverride("font", mono);
+            _big.AddThemeFontSizeOverride("font_size", 22);
+            AddChild(_big);
+        }
+        _bigSeen = 0.12f;
+        _big.Text = text;
+        _big.AddThemeColorOverride("font_color", color);
+        _big.Visible = true;
+    }
+
     /// <summary>Request a full-screen tint for this tick; the strongest request wins.</summary>
     public void Tint(Color c) { if (c.A > _tintWant.A) _tintWant = c; }
+    ShaderMaterial _vinesMat = null!;
+    ColorRect _vines = null!;
+    float _vinesWant;
+    /// <summary>Vines grown over the view, 0 none .. 1 covered; call every tick while it should show.</summary>
+    public void Vines(float grow) => _vinesWant = Mathf.Max(_vinesWant, grow);
 
     /// <summary>Request an edge vignette for this tick (0..1 how far it has crept in).</summary>
     public void Vignette(Color c, float amount) { if (amount > _vigWant) { _vigWant = amount; _vigColor = c; } }
@@ -248,10 +400,19 @@ void fragment(){
         if (ok) cb?.Invoke(_promptEdit.Text);
     }
 
-    public void Caption(string text, float seconds) { _caption.Text = text; _captionTimer = seconds; }
+    public void Caption(string text, float seconds)
+    {
+        if (Annex.PhotoMode && System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--loadshot") >= 0) return;   // no subtitles on a loading-screen shot
+        _caption.Text = text; _captionTimer = seconds;
+    }
 
     public override void _Process(double delta)
     {
+        // dead: let go of the screen before CB's death menu opens (KillTimer < -360), which is drawn
+        // under this layer (SCP-017's engulf left it black, so the death screen never showed)
+        if (Player.KillTimer < -300) { _tintWant.A = 0; _vigWant = 0; if (!HoldBlack) Fade = Mathf.Min(Fade, 0); }
+        // the black stays, but drops under the game HUD so the death menu shows on it
+        Layer = HoldBlack && Player.KillTimer < -360 ? 0 : 5;
         _tintA = Mathf.MoveToward(_tintA, _tintWant.A, (float)delta * 2.5f);
         _tint.Color = new Color(_tintWant.R, _tintWant.G, _tintWant.B, _tintA);
         _tintWant = new Color(_tintWant.R, _tintWant.G, _tintWant.B, 0);
@@ -260,8 +421,19 @@ void fragment(){
         _vigMat.SetShaderParameter("amount", _vigA);
         _vigMat.SetShaderParameter("tint", _vigColor);
         _vigWant = 0;
+        _vines.Visible = _vinesWant > 0.001f && Player.KillTimer >= -300;
+        if (_vines.Visible) _vinesMat.SetShaderParameter("grow", _vinesWant);
+        _vinesWant = 0;
+        if (_bar != null && (_barSeen -= (float)delta) <= 0) _bar.Visible = false;
+        if (_big != null && (_bigSeen -= (float)delta) <= 0) _big.Visible = false;
         if (_captionTimer > 0) _captionTimer -= (float)delta;
-        foreach (var m in _meters) { m.Seen -= (float)delta; m.Root.Visible = m.Seen > 0; }
+        // stacked up from the top of the status HUD (the debuff row above the blink meter), so they never cover it
+        for (int i = 0; i < _meters.Count; i++)
+        {
+            var m = _meters[i];
+            m.Seen -= (float)delta; m.Root.Visible = m.Seen > 0;
+            m.Root.Position = new Vector2(28, ScpcbD.Game.GameHud.StatusTop - 50 - i * 52);
+        }
         _remoteSeen -= (float)delta;
         _remote.Visible = _remoteSeen > 0;
         _caption.Modulate = new Color(1, 1, 1, Mathf.Clamp(_captionTimer, 0, 1));
@@ -273,14 +445,34 @@ void fragment(){
     {
         if (_prompt.Visible)
         {
-            if (e is InputEventKey { Pressed: true, Keycode: Key.Escape }) { ClosePrompt(false); GetViewport().SetInputAsHandled(); }
+            if (e is InputEventKey { Pressed: true, Keycode: Key.Escape } or InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right }) { ClosePrompt(false); GetViewport().SetInputAsHandled(); }
             return;
+        }
+        if (_doc.Visible && _pages.Count > 1 && e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } mb)
+        {
+            // a left click on a bottom corner turns the page; in a comic a left click anywhere reads on, the bottom-left corner
+            // goes back, and a click on the last page closes it (user 2026-12-18: "make left click go thru the comic")
+            var r = PageRect();
+            var u = (mb.Position - r.Position) / r.Size;
+            bool low = u.Y > 0.78f && u.Y <= 1.04f, left = low && u.X >= -0.04f && u.X < 0.32f, right = low && u.X > 0.68f && u.X <= 1.04f;
+            bool comic = AnnexComics.Books.ContainsKey(_pageTitle);
+            int d = left && _pageIx > 0 ? -1 : (right || comic && !left) && _pageIx < _pages.Count - 1 ? 1 : 0;
+            if (d != 0) { Flip(d); GetViewport().SetInputAsHandled(); return; }
         }
         if (_doc.Visible && (e is InputEventMouseButton { Pressed: true } || e is InputEventKey { Pressed: true, Keycode: Key.Escape }))
         {
             _doc.Visible = false;
             if (_docPage != null) _docPage.Visible = false;
             GetViewport().SetInputAsHandled();
+            return;
+        }
+        // right-click backs out of a menu (the SCP-010 remote, a conversation), like closing a document
+        if (_dialog.Visible && e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right })
+        {
+            var back = _onPick;
+            CloseDialog();
+            GetViewport().SetInputAsHandled();
+            back?.Invoke(-1);
             return;
         }
         if (!_dialog.Visible || e is not InputEventKey { Pressed: true, Echo: false } k) return;
@@ -291,5 +483,59 @@ void fragment(){
         CloseDialog();
         GetViewport().SetInputAsHandled();
         pick?.Invoke(n == -1 ? -1 : n - 1);
+    }
+}
+
+/// <summary>Draws InventoryUi.PaperOverlay over the page as the TextureRect shows it (aspect kept, centred).</summary>
+public partial class AnnexPaperOverlay : Control
+{
+    public string Title = "", Body = "";
+    public Vector2 Page = new(581, 819);
+    public override void _Process(double delta) { if (IsVisibleInTree() && ScpcbD.Game.InventoryUi.PaperOverlay != null) QueueRedraw(); }
+    public override void _Draw()
+    {
+        if (ScpcbD.Game.InventoryUi.PaperOverlay is not { } ov || Title == "" || Page.X <= 0) return;
+        float s = Mathf.Min(Size.X / Page.X, Size.Y / Page.Y);
+        var sz = Page * s;
+        ov(this, new Rect2((Size - sz) / 2, sz), Title, Body);
+    }
+}
+
+/// <summary>The page-turn marks over a document with more than one page: a turned-up corner bottom-right (next) and
+/// bottom-left (back), and "2 / 5" under the page.</summary>
+public partial class AnnexPageMarks : Control
+{
+    public Vector2 Page = new(581, 819);
+    public int Index, Count = 1;
+    public override void _Draw()
+    {
+        if (Count <= 1 || Page.X <= 0) return;
+        float s = Mathf.Min(Size.X / Page.X, Size.Y / Page.Y);
+        var sz = Page * s;
+        var r = new Rect2((Size - sz) / 2, sz);
+        float c = Mathf.Min(sz.X, sz.Y) * 0.09f;
+        var shade = new Color(0, 0, 0, 0.35f);
+        var flap = new Color(0.86f, 0.83f, 0.74f);
+        var ink = new Color(0.15f, 0.12f, 0.1f);
+        if (Index < Count - 1)
+        {
+            var br = r.End;
+            DrawColoredPolygon(new[] { br - new Vector2(c, 0), br - new Vector2(0, c), br }, new Color(0.08f, 0.08f, 0.08f, 0.9f));
+            DrawColoredPolygon(new[] { br - new Vector2(c, 0), br - new Vector2(0, c), br - new Vector2(c, c) }, flap);
+            DrawPolyline(new[] { br - new Vector2(c, 0), br - new Vector2(c, c), br - new Vector2(0, c) }, shade, 2);
+            DrawString(ThemeDB.FallbackFont, br - new Vector2(c * 0.78f, c * 0.3f), ">", HorizontalAlignment.Left, -1, (int)(c * 0.45f), ink);
+        }
+        if (Index > 0)
+        {
+            var bl = new Vector2(r.Position.X, r.End.Y);
+            DrawColoredPolygon(new[] { bl + new Vector2(c, 0), bl - new Vector2(0, c), bl }, new Color(0.08f, 0.08f, 0.08f, 0.9f));
+            DrawColoredPolygon(new[] { bl + new Vector2(c, 0), bl - new Vector2(0, c), bl + new Vector2(c, -c) }, flap);
+            DrawPolyline(new[] { bl + new Vector2(c, 0), bl + new Vector2(c, -c), bl - new Vector2(0, c) }, shade, 2);
+            DrawString(ThemeDB.FallbackFont, bl + new Vector2(c * 0.5f, -c * 0.3f), "<", HorizontalAlignment.Left, -1, (int)(c * 0.45f), ink);
+        }
+        var txt = $"{Index + 1} / {Count}";
+        var font = ThemeDB.FallbackFont;
+        var tsz = font.GetStringSize(txt, HorizontalAlignment.Left, -1, 18);
+        DrawString(font, new Vector2(r.GetCenter().X - tsz.X / 2, r.End.Y + 19), txt, HorizontalAlignment.Left, -1, 18, new Color(0.9f, 0.9f, 0.88f));
     }
 }

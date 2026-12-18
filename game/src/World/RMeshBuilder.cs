@@ -76,7 +76,11 @@ public static class RMeshBuilder
         root.AddChild(new MeshInstance3D { Name = "Visual", Mesh = arrayMesh });
 
         // ---- Collision: drawn opaque geometry + invisible collision mesh, both double-sided ----
-        foreach (var c in mesh.CollisionSurfaces) AppendFaces(c, s, collisionFaces);
+        // CB's invisible collision (hiddenMesh) blocks movement but has no pick mode, so items behind it can still be
+        // seen and picked up (user 2026-12-14: SCP-513 sits inside such a box and couldn't be picked up): its own body,
+        // marked see-through for Inventory's pick ray
+        var hiddenFaces = new List<Vector3>();
+        foreach (var c in mesh.CollisionSurfaces) AppendFaces(c, s, hiddenFaces);
         // (the static body is created at the end, once prop collision has been added)
 
         // ---- Trigger boxes ----
@@ -143,9 +147,33 @@ public static class RMeshBuilder
             var shape = new ConcavePolygonShape3D { BackfaceCollision = true };
             shape.SetFaces(collisionFaces.ToArray());
             body.AddChild(new CollisionShape3D { Shape = shape });
+            if (System.Linq.Enumerable.Contains(ScpcbD.Core.CmdArgs.All, "--logcoll")) LogCollision(root.Name, collisionFaces);
             root.AddChild(body);
         }
+        if (hiddenFaces.Count > 0)
+        {
+            var hb = new StaticBody3D { Name = "CollisionHidden" };
+            hb.SetMeta(ScpcbD.Annex.AnnexKit.SeeThroughMeta, true);
+            hb.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { BackfaceCollision = true, Data = hiddenFaces.ToArray() } });
+            root.AddChild(hb);
+        }
         return root;
+    }
+
+    /// <summary>--logcoll: triangle count, tiny/degenerate triangles and extent of a room's collision mesh.</summary>
+    static void LogCollision(string name, List<Vector3> f)
+    {
+        int tris = f.Count / 3, tiny = 0, sliver = 0;
+        var box = new Aabb(f[0], Vector3.Zero);
+        for (int i = 0; i < f.Count; i += 3)
+        {
+            box = box.Expand(f[i]).Expand(f[i + 1]).Expand(f[i + 2]);
+            float area = (f[i + 1] - f[i]).Cross(f[i + 2] - f[i]).Length() * 0.5f;
+            float longest = Mathf.Max((f[i + 1] - f[i]).Length(), Mathf.Max((f[i + 2] - f[i + 1]).Length(), (f[i] - f[i + 2]).Length()));
+            if (area < 1e-6f) tiny++;
+            else if (area / (longest * longest) < 0.002f) sliver++;
+        }
+        GD.Print($"coll {name}: {tris} tris, {tiny} degenerate, {sliver} slivers, size {box.Size}");
     }
 
     /// <summary>
@@ -190,6 +218,7 @@ public static class RMeshBuilder
         OmniRange = e.Range / 2000f * Units.BlitzToMeters * 4f,
         OmniAttenuation = 1.5f,
         ShadowEnabled = false,
+        Visible = false, // LightStreamer turns on the ones near the camera
     };
 
     static StandardMaterial3D? _spriteMat;

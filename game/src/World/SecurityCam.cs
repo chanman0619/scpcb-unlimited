@@ -52,7 +52,8 @@ public partial class SecurityCam : Node3D
         if (_cam != null)
         {
             // sc\Cam at the head, same rotation, moved 0.1 forward
-            var b = ModelBuilder.BlitzEuler(Pitch, y, 0);
+            // turned with whatever holds it (CB rooms' cameras hang off unturned nodes; an annex module's turns with the module)
+            var b = (IsInsideTree() ? GlobalBasis.Orthonormalized() : Basis.Identity) * ModelBuilder.BlitzEuler(Pitch, y, 0);
             _cam.GlobalTransform = new Transform3D(b, _head.GlobalPosition + b * new Vector3(0, 0, -0.1f * K));
         }
     }
@@ -61,7 +62,9 @@ public partial class SecurityCam : Node3D
     /// facing <paramref name="screenYaw"/>, plus the monitor model behind it.</summary>
     public void AddScreen(Node parent, Vector3 screenPos, float screenYaw, Vector2 size, float monitorScale, bool overlay = true, bool monitor = true, float zoom = 0.8f)
     {
-        _vp = new SubViewport { Size = new Vector2I(512, 512), RenderTargetUpdateMode = SubViewport.UpdateMode.Once };
+        // Disabled until the player is close and looking (_PhysicsProcess): an up-front render per camera
+        // drew the whole map once each on the first frame
+        _vp = new SubViewport { Size = new Vector2I(512, 512), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
         AddChild(_vp);
         // CameraZoom 0.8: horizontal FOV = 2 * atan(1 / 0.8)
         _cam = new Camera3D { Near = 0.05f * K, Far = 8.0f * K, KeepAspect = Camera3D.KeepAspectEnum.Width, Fov = Mathf.RadToDeg(2 * Mathf.Atan(1 / zoom)), Current = true };
@@ -102,8 +105,23 @@ public partial class SecurityCam : Node3D
     /// <summary>The screen's position, for sight checks.</summary>
     public Vector3? ScreenGlobal => _screen?.GlobalPosition;
 
+    /// <summary>Every camera in the world (SCP-023's eyes are dangerous on a live feed).</summary>
+    public static readonly System.Collections.Generic.List<SecurityCam> All = new();
+    public override void _EnterTree() => All.Add(this);
+    public override void _ExitTree() => All.Remove(this);
+    /// <summary>The feed's camera position (null: no live feed).</summary>
+    public Vector3? FeedEye => _cam?.GlobalPosition;
+    /// <summary>A point in view of this camera's live feed (screen on, in its frustum, nothing between).</summary>
+    public bool FeedShows(Vector3 p)
+    {
+        if (_cam == null || !ScreenOn || !_cam.IsPositionInFrustum(p)) return false;
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(_cam.GlobalPosition, p, 1 | DoorNode.DoorLayer));
+        return hit.Count == 0 || ((Vector3)hit["position"]).DistanceTo(p) < 0.3f;
+    }
+
     public override void _PhysicsProcess(double delta)
     {
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.SecurityCam");
         if (Turn > 0)
         {
             if (_dir == 0) { _currAngle += 0.2f; if (_currAngle > Turn * 1.3f) _dir = 1; }

@@ -25,10 +25,88 @@ public partial class GameRoot
     }
     bool _saveDeleted;
 
+    /// <summary>Quick load (F9 by default): this game's save, as LOAD GAME would open it.</summary>
+    void QuickLoad()
+    {
+        if (GameSettings.LaunchDifficulty == 3 || !HasOwnSave(out var path)) { Messages.Show("No saves found.", 70 * 4); return; }
+        GameSettings.LaunchLoad = path;
+        GameSettings.Launch = true;
+        LastSeed = null;
+        GetTree().Paused = false;
+        GetTree().ReloadCurrentScene();
+    }
+
+    /// <summary>This run's own save: same name AND same seed (user 2026-12-12: a run that hadn't saved loaded an older
+    /// save of the same name from a different seed).</summary>
+    bool HasOwnSave(out string path)
+    {
+        path = SaveData.PathFor(GameSettings.LaunchName);
+        if (GameSettings.LaunchDifficulty == 3) return false;   // Chaos: never a save to go back to
+        SaveData.Flush();
+        return FileAccess.FileExists(path) && SaveData.Read(path) is { } save && ((LastSeed ?? "") == "" || save.Seed == LastSeed);
+    }
+
+    /// <summary>Chaos never writes a save, but should one of this name be a Chaos run, it goes; another difficulty's
+    /// save that happens to share the name is left alone.</summary>
+    static void DeleteChaosSave()
+    {
+        string path = SaveData.PathFor(GameSettings.LaunchName);
+        SaveData.Flush();
+        if (FileAccess.FileExists(path) && SaveData.Read(path) is { Difficulty: 3, Cleared: false }) SaveData.Delete(GameSettings.LaunchName);
+    }
+
+    bool _savingCleared, _beaten;
+    int _ngPlus;
+
+    /// <summary>The ending (EndingScreen, once): the run is beaten - its save is written as cleared, for NEW GAME+ (every
+    /// difficulty, Chaos included: a beaten Chaos run is kept).</summary>
+    void MarkBeaten()
+    {
+        if (_beaten) return;
+        _beaten = true;
+        try { _savingCleared = true; SaveGame(); SaveData.Flush(); }
+        catch (System.Exception ex) { GD.PrintErr($"cleared save: {ex.Message}"); }
+        finally { _savingCleared = false; }
+        GD.Print($"run beaten on {ScpcbD.Core.Difficulty.Name(GameSettings.LaunchDifficulty)} (NG+{_ngPlus}): saved as cleared");
+    }
+
+    /// <summary>NEW GAME+: the cleared save's inventory into the new run's pockets (battery charge and the like kept).</summary>
+    void StartNewGamePlus(string path)
+    {
+        if (SaveData.Read(path) is not { } sd) return;
+        _ngPlus = sd.NewGamePlus + 1;
+        // the achievements earned so far come along (user 2026-12-18)
+        if (sd.Statics.TryGetValue("Achievements", out var ach)) Achievements.Deserialize(ach);
+        var byId = sd.Items.ToDictionary(i => i.Id);
+        var b = _player.GlobalPosition / Units.BlitzToMeters;
+        for (int k = 0; k < sd.Slots.Length && k < _inventory.Slots.Length; k++)
+        {
+            if (!byId.TryGetValue(sd.Slots[k], out var it)) continue;
+            var item = _facility.SpawnItem(it.Name, it.TempName, b.X, b.Y, -b.Z);
+            item.Data.Picked = true; item.Visible = false;
+            item.Data.State = it.State; item.Data.State2 = it.State2;
+            _inventory.Slots[k] = item;
+        }
+        GD.Print($"ng+: {ScpcbD.Core.Difficulty.Name(GameSettings.LaunchDifficulty)} cycle {_ngPlus}, items {string.Join(",", _inventory.Slots.Where(x => x != null).Select(x => x!.Data.TempName))}, achievements {Achievements.Count}");
+        Messages.Show($"New Game+{(_ngPlus > 1 ? " " + _ngPlus : "")}: {ScpcbD.Core.Difficulty.Name(GameSettings.LaunchDifficulty)}. You still have what you escaped with.", 70 * 6);
+    }
+
+    /// <summary>Death menu's LOAD GAME.</summary>
+    void LoadOwnSave()
+    {
+        if (!HasOwnSave(out var path)) return;
+        GameSettings.LaunchLoad = path;
+        GameSettings.Launch = true;
+        LastSeed = null;
+        GetTree().Paused = false;
+        GetTree().ReloadCurrentScene();
+    }
+
     /// <summary>KEY_SAVE (F5): the difficulty's save rule, then SaveGame.</summary>
     void TrySave()
     {
         if (GameSettings.LaunchDifficulty == 2) { Messages.Show("Saving is only done when you quit on Keter.", 70 * 4); return; }
+        if (GameSettings.LaunchDifficulty == 3) { Messages.Show("There is no saving on Chaos: one run, start to finish.", 70 * 4); return; }
         if (GameSettings.LaunchDifficulty == 1)
         {
             Messages.Show("Saving is only permitted on clickable monitors scattered throughout the facility.", 70 * 4);
@@ -52,11 +130,13 @@ public partial class GameRoot
 
     public void SaveGame()
     {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        double Lap() { double t = sw.Elapsed.TotalMilliseconds; sw.Restart(); return t; }
         var s = new SaveData
         {
             Name = GameSettings.LaunchName, Seed = LastSeed ?? "", Difficulty = GameSettings.LaunchDifficulty, Intro = _intro,
             Date = System.DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), PlayTime = _playTime,
-            Room = _facility.PlayerRoom?.Template.Name ?? "",
+            Room = _facility.PlayerRoom?.Template.Name ?? "", RoomIndex = _facility.PlayerRoom?.Index ?? -1,
             Pos = new[] { _player.GlobalPosition.X, _player.GlobalPosition.Y, _player.GlobalPosition.Z },
             Yaw = _player.YawDeg, Pitch = _player.PitchDeg,
             Player = SaveData.Snap(_player, typeof(PlayerController), false, PlayerSkip),
@@ -64,6 +144,8 @@ public partial class GameRoot
         s.Statics = SaveData.Snap(null, typeof(WorldState), true);
         foreach (var kv in SaveData.Snap(null, typeof(Drinks), true)) s.Statics["Drinks." + kv.Key] = kv.Value;
         s.Statics["RemoteDoorOn"] = DoorNode.RemoteDoorOn.ToString();
+        s.Statics["Tram"] = ScpcbD.World.TramNetwork.Save();
+        if (ScpcbD.Annex.Annex.Current is { } ax) ax.SaveAfflictions(s.Statics);   // what the annex SCPs have done to you
         s.Statics["Achievements"] = Achievements.Serialize();
         if (Scp173 != null) { s.N173 = SaveData.Snap(Scp173, Scp173.GetType(), false, NpcSkip); s.N173["pos"] = Vec(Scp173.GlobalPosition); }
         if (Scp106 != null) { s.N106 = SaveData.Snap(Scp106, Scp106.GetType(), false, NpcSkip); s.N106["pos"] = Vec(Scp106.GlobalPosition); }
@@ -83,13 +165,39 @@ public partial class GameRoot
         s.Selected = _inventory.SelectedItem?.Data.Id ?? -1;
         foreach (var dn in _facility.Doors)
             s.Doors.Add(new SaveData.DoorSave { Open = dn.Open, Locked = dn.Locked, AutoClose = dn.AutoClose, Timer = dn.Timer, TimerState = dn.TimerState });
+        double tBase = Lap();
         s.Events = _events.ExportEvents();
+        double tEv = Lap();
         s.Npcs = NpcSaves.Save(this, _events);
+        s.Statics["PackItems"] = NpcSaves.PackedIds(this);
+        double tNpc = Lap();
+        foreach (var dc in ScpcbD.World.CbDecal.Live)
+        {
+            if (!IsInstanceValid(dc) || dc.IsQueuedForDeletion() || dc.GetParent() is not { } par) continue;
+            if (InAnnexTree(par)) continue;   // the annex rebuilds its own from the seed
+            var lp = dc.Position / Units.BlitzToMeters;
+            s.Decals.Add(new SaveData.DecalSave
+            {
+                Parent = par == this ? "" : GetPathTo(par).ToString(), Id = dc.Id, Multiply = dc.Multiply,
+                X = lp.X, Y = lp.Y, Z = -lp.Z, Pitch = dc.Pitch, Yaw = dc.Yaw, Roll = dc.Roll,
+                Size = dc.Size, MaxSize = dc.MaxSize, SizeChange = dc.SizeChange, Alpha = dc.Alpha, AlphaChange = dc.AlphaChange, Timer = dc.Timer, Lifetime = dc.Lifetime,
+            });
+        }
         s.MapW = _facility.MapFound.GetLength(0); s.MapH = _facility.MapFound.GetLength(1);
+        s.Margin = ScpcbD.Sim.Map.MapGenerator.MarginW; s.Hubs = !ScpcbD.Sim.Map.MapGenerator.NoTramHubs;
         var sb = new System.Text.StringBuilder();
         foreach (var f in _facility.MapFound) sb.Append(f ? '1' : '0');
         s.MapFound = sb.ToString();
+        double tMap = Lap();
+        s.Cleared = _savingCleared; s.NewGamePlus = _ngPlus;
         s.Write();
+        if (CmdArgs.All.Any(a => a.StartsWith("--savetest=")))
+        {
+            int deep = NpcSaves.AllDeep(this).Count;
+            if (deep != s.Npcs.Count) GD.PrintErr($"save: NPC scan found {s.Npcs.Count} but the full tree has {deep}: an NPC is parented deeper than two levels");
+        }
+        if (CmdArgs.All.Contains("--savetiming") || CmdArgs.All.Any(a => a.StartsWith("--savetest=")))
+            GD.Print($"save timing: base {tBase:0.0} events {tEv:0.0} npcs {tNpc:0.0} ({s.Npcs.Count}) map {tMap:0.0} write {Lap():0.0} ms");
     }
 
     static string Vec(Vector3 v) => string.Join(";", new[] { v.X, v.Y, v.Z }.Select(f => f.ToString(System.Globalization.CultureInfo.InvariantCulture)));
@@ -102,10 +210,24 @@ public partial class GameRoot
         SaveData.Apply(_player, typeof(PlayerController), false, s.Player);
         _player.Teleport(new Vector3(s.Pos[0], s.Pos[1], s.Pos[2]), Mathf.DegToRad(s.Yaw));
         _player.PitchDeg = s.Pitch;
+        // the room the player was in: loaded deep in Storage Area 6's tunnels no room was found from the position, so
+        // room3storage's event never ran (the 939s froze, the section levers did nothing; user report 2026-12-16).
+        // Older saves only have the room's name: the nearest room of that name.
+        var rooms = _facility.Layout.Rooms;
+        var savedRoom = s.RoomIndex >= 0 ? rooms.FirstOrDefault(r => r.Index == s.RoomIndex && r.Template.Name == s.Room) : null;
+        if (savedRoom == null && s.Room != "")
+        {
+            var pb = new Vector3(s.Pos[0], s.Pos[1], -s.Pos[2]) / Units.BlitzToMeters;
+            savedRoom = rooms.Where(r => r.Template.Name == s.Room).OrderBy(r => new Vector2(r.X - pb.X, r.Z - pb.Z).Length()).FirstOrDefault();
+        }
+        if (savedRoom != null) _facility.PlayerRoom = savedRoom;
         SaveData.Apply(null, typeof(WorldState), true, s.Statics);
         SaveData.Apply(null, typeof(Drinks), true, s.Statics.Where(kv => kv.Key.StartsWith("Drinks.")).ToDictionary(kv => kv.Key[7..], kv => kv.Value));
+        if (ScpcbD.Annex.Annex.Current is { } ax) ax.LoadAfflictions(s.Statics);
         if (s.Statics.TryGetValue("RemoteDoorOn", out var rdo)) DoorNode.RemoteDoorOn = bool.Parse(rdo);
+        if (s.Statics.TryGetValue("Tram", out var tram)) ScpcbD.World.TramNetwork.Load(tram); else ScpcbD.World.TramNetwork.Reset();
         if (s.Statics.TryGetValue("Achievements", out var ach)) Achievements.Deserialize(ach);
+        Achievements.MergeKept();   // and everything earned since that save, in this playthrough
         if (Scp173 != null && s.N173.Count > 0) { SaveData.Apply(Scp173, Scp173.GetType(), false, s.N173); Scp173.GlobalPosition = Vec(s.N173["pos"]); Scp173.Velocity = Vector3.Zero; }
         if (Scp106 != null && s.N106.Count > 0) { SaveData.Apply(Scp106, Scp106.GetType(), false, s.N106); Scp106.GlobalPosition = Vec(s.N106["pos"]); }
 
@@ -116,8 +238,23 @@ public partial class GameRoot
         foreach (var n in _facility.Items.ToList()) if (!savedIds.Contains(n.Data.Id)) _facility.RemoveItem(n);
         foreach (var i in s.Items)
         {
-            if (!have.TryGetValue(i.Id, out var n))
+            // the same id in this build can be a different item (a newer build spawns things in another order): only
+            // reuse it when it is the same kind, else it took the other's name and place (user 2026-12-17: SCP-068's box
+            // key and its document came back swapped)
+            if (have.TryGetValue(i.Id, out var n) && (n.Data.Template.Name != i.Template || n.Data.TempName != i.TempName))
+            {
+                _facility.RemoveItem(n);
+                have.Remove(i.Id);
+                n = null;
+            }
+            if (n == null)
+            {
+                // run-time templates (SCP-105's Polaroids are named for their place) are made again; an item whose
+                // template is gone is left out rather than the whole load failing (2026-12-17: a Polaroid broke test 21)
+                if (ScpcbD.Sim.Items.ItemTemplates.Find(i.Template, i.TempName) == null) ScpcbD.Annex.AnnexIris105.RestoreTemplate(i.Template, i.TempName);
+                if (ScpcbD.Sim.Items.ItemTemplates.Find(i.Template, i.TempName) == null) { GD.PushWarning($"load: no item template '{i.Template}' ({i.TempName}), item left out"); continue; }
                 n = _facility.SpawnItem(i.Template, i.TempName, i.X, i.Y, i.Z, i.R, i.G, i.B, i.A);
+            }
             byId[i.Id] = n;
             var d = n.Data;
             d.Name = i.Name; d.X = i.X; d.Y = i.Y; d.Z = i.Z; d.Yaw = i.Yaw; d.State = i.State; d.State2 = i.State2;
@@ -128,7 +265,8 @@ public partial class GameRoot
         }
         foreach (var i in s.Items)
         {
-            var d = byId[i.Id].Data;
+            if (!byId.TryGetValue(i.Id, out var it)) continue;   // left out above (no template): the load used to hang here
+            var d = it.Data;
             for (int k = 0; k < d.SecondInv.Length; k++)
                 d.SecondInv[k] = k < i.SecondInv.Length && byId.TryGetValue(i.SecondInv[k], out var c) ? c.Data : null;
         }
@@ -144,21 +282,80 @@ public partial class GameRoot
             else if (!ds.Open && (dn.Open || dn.OpenState > 0)) dn.SnapClosed();
         }
         _events.ImportEvents(s.Events);
-        NpcSaves.Load(this, _events, s.Npcs);
+        NpcSaves.Load(this, _events, s.Npcs, byId, _facility.RemoveItem);
+        DropOrphanedPackItems(s, byId);
+        // decals: the saved ones in place of the freshly made map's (older saves have none: keep the map's)
+        if (s.Decals.Count > 0)
+        {
+            foreach (var dc in ScpcbD.World.CbDecal.Live.ToList()) if (!(IsInstanceValid(dc) && dc.GetParent() is { } dp && InAnnexTree(dp))) dc.QueueFree();
+            foreach (var ds in s.Decals)
+            {
+                // the annex's decals come back with its rebuilt modules; older saves had them too, and every load added
+                // a copy (user's test20 save: 5 of each annex blood decal after 4 loads, 2026-12-17)
+                if (ds.Parent == "Annex" || ds.Parent.StartsWith("Annex/")) continue;
+                Node par = ds.Parent == "" ? this : GetNodeOrNull(ds.Parent) ?? this;
+                var dc = ScpcbD.World.Decals.Spawn(par, ds.Id, new Vector3(ds.X, ds.Y, ds.Z), ds.Pitch, ds.Yaw, ds.Roll, ds.Size, ds.Alpha, ds.Multiply);
+                if (dc == null) continue;
+                dc.MaxSize = ds.MaxSize; dc.SizeChange = ds.SizeChange; dc.AlphaChange = ds.AlphaChange; dc.Timer = ds.Timer; dc.Lifetime = ds.Lifetime;
+            }
+        }
         if (s.MapW == _facility.MapFound.GetLength(0) && s.MapH == _facility.MapFound.GetLength(1) && s.MapFound.Length == s.MapW * s.MapH)
             for (int x = 0, k = 0; x < s.MapW; x++)
                 for (int z = 0; z < s.MapH; z++, k++) _facility.MapFound[x, z] = s.MapFound[k] == '1';
         Messages.Show("Game loaded.", 70 * 3);
     }
 
+    /// <summary>
+    /// After a load: pack items no NPC took back. The annex's people aren't saved (their modules rebuild them with
+    /// a fresh loadout), so their saved pack items had no owner; saves from before 2026-12-17 kept no packs at all,
+    /// and every load left each guard's and MTF unit's old P90 and magazine behind as hidden items while it made new
+    /// ones (user's test20 save: +60 items and +300 nodes per load, fps 48 -> 20 over a dozen loads in one window).
+    /// </summary>
+    void DropOrphanedPackItems(SaveData s, System.Collections.Generic.Dictionary<int, ItemNode> byId)
+    {
+        var owned = new System.Collections.Generic.HashSet<ItemNode>(GetTree().Root.FindChildren("*", "", true, false)
+            .OfType<ScpcbD.World.Npcs.ILootable>().SelectMany(l => l.LootPack));
+        foreach (var it in _inventory.Slots) if (it != null) owned.Add(it);
+        foreach (var it in _facility.Items) foreach (var c in it.Data.SecondInv) if (c != null) owned.UnionWith(_facility.Items.Where(x => x.Data == c));
+        System.Collections.Generic.IEnumerable<ItemNode> gone;
+        if (s.Statics.TryGetValue("PackItems", out var packed))
+        {
+            var ids = packed.Split(',', System.StringSplitOptions.RemoveEmptyEntries).Select(int.Parse).ToHashSet();
+            gone = byId.Where(kv => ids.Contains(kv.Key) && !owned.Contains(kv.Value)).Select(kv => kv.Value);
+        }
+        else   // older save: hidden guns and magazines nobody holds (only NPC loadouts make picked-up guns)
+            gone = _facility.Items.Where(i => i.Data.Picked && !owned.Contains(i) && (ScpcbD.World.Guns.IsGun(i.Data.TempName) || ScpcbD.World.Guns.IsMag(i.Data.TempName)));
+        var list = gone.Distinct().ToList();
+        foreach (var it in list) _facility.RemoveItem(it);
+        if (list.Count > 0) GD.Print($"load: dropped {list.Count} pack items no one holds ({string.Join(", ", list.GroupBy(i => i.Data.TempName).Select(g => $"{g.Key} x{g.Count()}"))})");
+    }
+
+    bool InAnnexTree(Node n)
+    {
+        for (var p = n; p != null && p != this; p = p.GetParent()) if (p is ScpcbD.Annex.Annex) return true;
+        return false;
+    }
+
     string SaveTestSummary() =>
         $"pos {(_player.GlobalPosition / Units.BlitzToMeters).ToString("0.0")} yaw {_player.YawDeg:0} inv [{string.Join(",", _inventory.Slots.Where(x => x != null).Select(x => x!.Data.Name))}] " +
         $"injuries {_player.Injuries:0.0} blood {_player.Bloodloss:0} blur {Drinks.BlurTimer:0} mtf {WorldState.MtfTimer:0} open doors {_facility.Doors.Count(d => d.Open)} " +
-        $"items {_facility.Items.Count} events {_events.ExportEvents().Count} 173 {(Scp173 != null ? (Scp173.GlobalPosition / Units.BlitzToMeters).ToString("0.0") : "-")} 106 state {Scp106?.State:0} found {_facility.MapFound.Cast<bool>().Count(b => b)} npcs [{string.Join(",", NpcSaves.Save(this, _events).GroupBy(n => n.Type.Split('.').Last()).Select(g => $"{g.Key}:{g.Count()}/{g.Count(x => x.Owners.Count > 0)}owned"))}]";
+        $"decals {ScpcbD.World.CbDecal.Live.Count(d => !d.IsQueuedForDeletion())} (id0 {ScpcbD.World.CbDecal.Live.Count(d => d.Id == 0 && !d.IsQueuedForDeletion())}, sum {ScpcbD.World.CbDecal.Live.Where(d => !d.IsQueuedForDeletion()).Sum(d => d.GlobalPosition.X + d.GlobalPosition.Z):0}) items {_facility.Items.Count} events {_events.ExportEvents().Count} 173 {(Scp173 != null ? (Scp173.GlobalPosition / Units.BlitzToMeters).ToString("0.0") : "-")} 106 state {Scp106?.State:0} found {_facility.MapFound.Cast<bool>().Count(b => b)} npcs [{string.Join(",", NpcSaves.Save(this, _events).GroupBy(n => n.Type.Split('.').Last()).Select(g => $"{g.Key}:{g.Count()}/{g.Count(x => x.Owners.Count > 0)}owned"))}]";
 
     /// <summary>Keter (SAVEONQUIT + permadeath): dying deletes the save.</summary>
     void UpdatePermadeath()
     {
+        // CB opens the menu once KillTimer < -360: the death menu
+        if (_player.KillTimer < -360 && WorldState.SelectedEnding == "" && _pause is { Death: false })
+        {
+            _pause.DeathMsg = _player.DeathMsg;
+            _pause.InfoDifficulty = ScpcbD.Core.Difficulty.Name(GameSettings.LaunchDifficulty);
+            _pause.InfoSave = GameSettings.LaunchName;
+            _pause.InfoSeed = LastSeed ?? "";
+            _pause.CanLoad = () => HasOwnSave(out _);
+            _pause.LoadGame = LoadOwnSave;
+            _pause.ShowDeath();
+        }
+        if (GameSettings.LaunchDifficulty == 3 && _player.KillTimer < 0 && !_saveDeleted) { _saveDeleted = true; DeleteChaosSave(); }
         if (GameSettings.LaunchDifficulty == 2 && _player.KillTimer < 0 && !_saveDeleted)
         {
             _saveDeleted = true;
@@ -170,5 +367,7 @@ public partial class GameRoot
     public void OnQuit()
     {
         if (GameSettings.LaunchDifficulty == 2 && _player.KillTimer >= 0 && SaveBlocked() == null) SaveGame();
+        // Chaos: quitting abandons the run - nothing is kept (user 2026-12-18: "quitting will erase the run")
+        if (GameSettings.LaunchDifficulty == 3) DeleteChaosSave();
     }
 }

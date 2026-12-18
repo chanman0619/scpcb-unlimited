@@ -16,10 +16,12 @@ namespace ScpcbD.Annex;
 /// </summary>
 public sealed class Scp004 : AnnexModule
 {
+    public override int EntranceKey => 1; // lore: Level 1 for access to the door, Level 4 for the keys
     public override string Number => "004";
     public override string Title => "The 12 Rusted Keys and the Door";
     public override float Width => 16f;
     public override float Depth => 16f;
+    public override Aabb? Realm => new Aabb(new Vector3(-61f, -61f, -61f), new Vector3(122f, 12f, 122f));   // measured with --annex-realms (2026-12-11)
 
     const float H = 4f;
     static readonly Vector3 DoorAt = new(-2.5f, 0, 15.85f);
@@ -42,8 +44,8 @@ public sealed class Scp004 : AnnexModule
         Shell(floor, wall, ceil, H);
         // office (x 3..8) with a doorway
         Partition(new Vector3(3, 0, 0), new Vector3(3, 0, 16), H, wall, new AnnexKit.Hole(3f, 2.4f, 0, 2.9f));
-        Kit.Light(new Vector3(-2.5f, H - 0.2f, 8), new Color(1f, 0.96f, 0.9f), 1.1f, 11);
-        Kit.Light(new Vector3(5.5f, H - 0.2f, 8), new Color(1f, 0.96f, 0.9f), 1.0f, 8);
+        Kit.Light(new Vector3(-2.5f, H - 0.15f, 8), new Color(1f, 0.96f, 0.9f), 1.1f, 11);
+        Kit.Light(new Vector3(5.5f, H - 0.15f, 8), new Color(1f, 0.96f, 0.9f), 1.0f, 8);
 
         // the barn door (SCP-004-1) against the far wall, in its own timber frame
         Model("barndoor004", DoorAt + new Vector3(0, 0, -0.05f), 0, true);
@@ -54,14 +56,14 @@ public sealed class Scp004 : AnnexModule
         Click(DoorAt + new Vector3(0.12f, 1.25f, -0.2f), 2.2f, UseDoor);
 
         // office: desk, the key locker
-        Model("desk", new Vector3(5.5f, 0, 13), 180, true);
-        Kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(5.5f, 0, 12), 0, 1f, false);
+        Model("desk", new Vector3(5.5f, 0, 13), 0, true); // knee side toward the chair (-z)
+        Kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(5.5f, 0, 12.1f), 180, 1f, false); // faces the desk
         Doc("SCP-004 Test Log, 1949", TestLog, new Vector3(5.2f, 0.85f, 13));
         Model("locker", new Vector3(7.62f, 0, 6), 90, true, 1.0f);
-        Kit.Prop("GFX\\map\\ButtonKeycard.x", new Vector3(7.33f, 1.1f, 6.55f), -90, 1f, false);
+        Kit.Prop("GFX\\map\\ButtonKeycard.x", new Vector3(7.96f, 1.1f, 6.75f), -90, 1f, false); // on the wall beside it
         Kit.Plate("KEY LOCKER\nLEVEL 4", new Vector3(7.29f, 1.72f, 6), -90, 0.45f, AnnexPlates.Style.Black);
         Click(new Vector3(7.25f, 1.1f, 6), 1.8f, OpenLocker);
-        Kit.Prop("GFX\\map\\Props\\cabinet_a.x", new Vector3(7.4f, 0, 2), -90, 1f, true);
+        Kit.Prop("GFX\\map\\Props\\cabinet_a.x", new Vector3(7.4f, 0, 2), 90, 1f, true); // drawers to the room
         Item("Level 4 Key Card", "key4", new Vector3(-6.5f, 0.05f, 3)); // for testing (annex)
 
         BuildVoid();
@@ -119,7 +121,7 @@ public sealed class Scp004 : AnnexModule
             var at = ToBlitz(m.W(new Vector3(Rnd(-m.Width / 3, m.Width / 3), 0.01f, Rnd(2, m.Depth - 2))));
             ScpcbD.World.Decals.Spawn(A, Rand(1, 2), at, 90, Rnd(0, 360), 0, Rnd(0.5f, 0.9f));
         }
-        Player.Kill("Subject D-9341 opened SCP-004-1 with key SCP-004-" + n + ". Pieces of the subject were later recovered across the site, in rooms that had been locked at the time.");
+        Player.KillAs(DeathKind.Crush, null, "Subject D-9341 opened SCP-004-1 with key SCP-004-" + n + ". Pieces of the subject were later recovered across the site, in rooms that had been locked at the time.");
     }
 
     // ---------------------------------------------------------------- the black room
@@ -128,29 +130,29 @@ public sealed class Scp004 : AnnexModule
     {
         _voidRoot = new Node3D { Name = "Void", Position = Void };
         Root.AddChild(_voidRoot);
-        var black = AnnexKit.Flat(new Color(0.05f, 0.05f, 0.05f));
+        var black = AnnexKit.Flat(new Color(0.09f, 0.085f, 0.08f)); // a touch brighter (user 2026-12-08): the floor reads at the edge of your light
         var vk = new AnnexKit(_voidRoot);
         vk.Slab(-60, -60, 60, 60, 0, black, true, 8);
         // invisible walls far out so you can't walk forever
         foreach (var (c, s) in new[] { (new Vector3(0, 5, -60), new Vector3(120, 10, 1)), (new Vector3(0, 5, 60), new Vector3(120, 10, 1)), (new Vector3(-60, 5, 0), new Vector3(1, 10, 120)), (new Vector3(60, 5, 0), new Vector3(1, 10, 120)) })
             vk.Collider(c, s);
         // the doorframe you came through, lit from above
-        var wood = AnnexKit.Mat("wood.jpg", new Color(0.4f, 0.3f, 0.22f));
-        vk.Box(new Vector3(-1.2f, 1.5f, 0), new Vector3(0.2f, 3f, 0.25f), wood);
-        vk.Box(new Vector3(1.2f, 1.5f, 0), new Vector3(0.2f, 3f, 0.25f), wood);
-        vk.Box(new Vector3(0, 3.05f, 0), new Vector3(2.6f, 0.2f, 0.25f), wood);
-        var lit = new SpotLight3D { Position = new Vector3(0, 6, 0.5f), Rotation = new Vector3(-Mathf.Pi / 2, 0, 0), SpotRange = 12, SpotAngle = 25, LightEnergy = 3 };
+        var wood = AnnexKit.Mat("wood.jpg", new Color(0.8f, 0.66f, 0.52f)); // the way back stands out (user: brighter frame)
+        vk.Box(new Vector3(-1.2f, 1.475f, 0), new Vector3(0.2f, 2.95f, 0.25f), wood); // posts stop under the lintel (no overlapping faces)
+        vk.Box(new Vector3(1.2f, 1.475f, 0), new Vector3(0.2f, 2.95f, 0.25f), wood);
+        vk.Box(new Vector3(0, 3.05f, 0), new Vector3(2.6f, 0.2f, 0.29f), wood);
+        var lit = new SpotLight3D { Position = new Vector3(0, 6, 0.5f), Rotation = new Vector3(-Mathf.Pi / 2, 0, 0), SpotRange = 12, SpotAngle = 28, LightEnergy = 5 };
         _voidRoot.AddChild(lit);
         var back = new Node3D { Position = new Vector3(0, 1.3f, 0) };
         _voidRoot.AddChild(back);
         Click(back, 2.0f, LeaveVoid);
         // SCP-004-14, a plain wooden box some distance away (only visible up close)
         _boxAt = Void + new Vector3(Rnd(-5, 5), 0, 11);
-        _voidRoot.AddChild(new OmniLight3D { Position = _boxAt - Void + new Vector3(0, 2.2f, 0), LightEnergy = 0.35f, OmniRange = 3.5f, LightColor = new Color(0.9f, 0.8f, 0.6f) });
+        _voidRoot.AddChild(new OmniLight3D { Position = _boxAt - Void + new Vector3(0, 2.2f, 0), LightEnergy = 0.55f, OmniRange = 4.5f, LightColor = new Color(0.9f, 0.8f, 0.6f) });
         Kit.Box(_boxAt + new Vector3(0, 0.45f, 0), new Vector3(1.3f, 0.9f, 0.9f), AnnexMesh.Tex("planks.png", 1f, 0.95f, 0, new Color(0.75f, 0.65f, 0.55f)));
         Kit.Box(_boxAt + new Vector3(0, 0.92f, 0), new Vector3(1.1f, 0.03f, 0.7f), AnnexMesh.Solid(new Color(0, 0, 0)), collide: false); // the open top: pitch black inside
         Click(_boxAt + new Vector3(0, 0.95f, 0), 2.2f, OpenBox);
-        _playerGlow = new OmniLight3D { LightEnergy = 0, OmniRange = 3.5f, LightColor = new Color(0.9f, 0.85f, 0.8f) };
+        _playerGlow = new OmniLight3D { LightEnergy = 0, OmniRange = 6f, LightColor = new Color(0.9f, 0.85f, 0.8f) };
         Root.AddChild(_playerGlow);
     }
 
@@ -185,7 +187,7 @@ public sealed class Scp004 : AnnexModule
     {
         if (_fadeT > 0) { _fadeT = Mathf.Max(0, _fadeT - 0.03f * ft); A.Ui.Fade = _fadeT; }
         bool inVoid = InVoid && Player.GlobalPosition.DistanceTo(W(Void)) < 120;
-        _playerGlow.LightEnergy = inVoid ? 1.2f : 0;
+        _playerGlow.LightEnergy = inVoid ? 1.7f : 0;
         if (inVoid) _playerGlow.GlobalPosition = Player.Camera.GlobalPosition + Vector3.Up * 0.3f;
         if (!inVoid || !_boxOpened) return;
         // things left in the box are lost: dropped items that land in it vanish

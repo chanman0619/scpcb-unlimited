@@ -9,3 +9,11 @@ game/.import/
 **/obj/
 *.user
 export/
+
+# Logs and local tool data
+spikes.log
+*.log
+tools/annex_assets/photos/old/
+# Piper TTS voice model (download it to regenerate voices; not ours to redistribute)
+*.onnx
+*.onnx.json

@@ -13,9 +13,37 @@ public partial class PauseMenu : Control
     public bool Open { get; private set; }
     /// <summary>Before leaving the game (Keter saves on quit).</summary>
     public System.Action? OnQuit;
+    /// <summary>The death menu (CB's DrawMenu with KillTimer &lt; 0; user 2026-12-18: "replace the restart seed screen with
+    /// the original you died screen"): YOU DIED, difficulty / save / map seed, LOAD GAME (greyed with no save, as on
+    /// Keter), QUIT TO MENU, then the death message. Esc doesn't close it.</summary>
+    public bool Death { get; private set; }
+    public System.Func<bool>? CanLoad;
+    public System.Action? LoadGame;
+    public string DeathMsg = "", InfoDifficulty = "", InfoSave = "", InfoSeed = "";
+    bool _canLoad;
+
+    public void ShowDeath()
+    {
+        if (Death) return;
+        Death = true;
+        _canLoad = CanLoad?.Invoke() ?? false;
+        if (!Open) Toggle();
+        _options = false; _achv = false;
+    }
     Texture2D? _bg;
     Font? _font;
     bool _options, _achv, _clicked, _held;
+    int _optPage;          // 0 general, 1 controls
+    string? _waitBind;     // the action waiting for its new key
+
+    /// <summary>While a binding waits, the next key or mouse-button press is the new bind (Esc cancels; see KeyBinds.Capture), and nothing else sees it.</summary>
+    public override void _Input(InputEvent e)
+    {
+        if (!Open || _waitBind == null || !KeyBinds.Capture(_waitBind, e)) return;
+        _waitBind = null;
+        GetViewport().SetInputAsHandled();
+        QueueRedraw();
+    }
     int _achvPage;
     int _dragging = -1;
     Vector2 _mouse;
@@ -32,10 +60,27 @@ public partial class PauseMenu : Control
         _font ??= ThemeDB.FallbackFont;
     }
 
+    /// <summary>Test hook (--achvtest): open on the achievements page with one's tooltip showing.</summary>
+    public int ForceTip = -1;
+    /// <summary>Test hook (--pauseoptions=page): open the menu on OPTIONS.</summary>
+    public void ShowOptions(int page)
+    {
+        if (!Open) Toggle();
+        _options = true; _optPage = page;
+        QueueRedraw();
+    }
+
+    public void ShowAchievements(int id)
+    {
+        if (!Open) Toggle();
+        _achv = true; _achvPage = id / 12; ForceTip = id;
+        QueueRedraw();
+    }
+
     public void Toggle()
     {
         Open = !Open;
-        _options = false; _achv = false;
+        _options = false; _achv = false; _waitBind = null;
         GetTree().Paused = Open;
         MouseFilter = Open ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
         Input.MouseMode = Open ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
@@ -59,12 +104,12 @@ public partial class PauseMenu : Control
         DrawString(_font, centre ? p - new Vector2(sz.X / 2, -sz.Y / 4) : p + new Vector2(0, sz.Y * 0.8f), s, HorizontalAlignment.Left, -1, px, Colors.White);
     }
 
-    bool Button(Rect2 r, string label)
+    bool Button(Rect2 r, string label, int size = 24)
     {
         DrawRect(r, Colors.White, false, 2);
         bool over = r.HasPoint(_mouse);
         if (over) DrawRect(r.Grow(-2), new Color(0.15f, 0.15f, 0.15f));
-        Txt(r.GetCenter(), label, true, 24);
+        Txt(r.GetCenter(), label, true, size);
         if (over && _clicked) { _clicked = false; Sfx.Play2D(this, @"SFX\Interact\Button.ogg"); return true; }
         return false;
     }
@@ -95,6 +140,7 @@ public partial class PauseMenu : Control
             bool on = ScpcbD.Core.Achievements.Unlocked[id];
             if ((on ? AchievementPopups.Icon(id) : AchievementPopups.Locked) is { } t) DrawTextureRect(t, r, false);
             DrawRect(r, new Color(0.2f, 0.2f, 0.2f), false, 2);
+            if (id == ForceTip) _mouse = r.GetCenter();
             if (r.HasPoint(_mouse)) { var info = ScpcbD.Core.Achievements.Info(id); tip = info.name; tipDesc = info.desc; }
         }
         Txt(new Vector2(x + w / 2, y + 330 * S), $"{ScpcbD.Core.Achievements.Count}/{ScpcbD.Core.Achievements.Max} unlocked   page {_achvPage + 1}/{pages}", true, 16);
@@ -102,10 +148,17 @@ public partial class PauseMenu : Control
         if (_achvPage < pages - 1 && Button(new Rect2(x + w - 50 * S, y + 310 * S, 50 * S, 40 * S), ">")) _achvPage++;
         if (tip != null)
         {
-            var box = new Rect2(_mouse + new Vector2(16, 16), new Vector2(380 * S, 70 * S));
+            // sized to its text, the description wrapped, kept on screen (long ones used to run out of it)
+            float bw = 420 * S, pad = 8 * S;
+            int tpx = (int)(18 * S) + 4, dpx = (int)(14 * S) + 4;
+            var tSize = _font!.GetMultilineStringSize(tip, HorizontalAlignment.Left, bw - 2 * pad, tpx);
+            var dSize = _font.GetMultilineStringSize(tipDesc ?? "", HorizontalAlignment.Left, bw - 2 * pad, dpx);
+            var box = new Rect2(_mouse + new Vector2(16, 16), new Vector2(bw, tSize.Y + dSize.Y + pad * 3));
+            var scr = GetViewportRect().Size;
+            box.Position = new Vector2(Mathf.Min(box.Position.X, scr.X - box.Size.X - 4), Mathf.Min(box.Position.Y, scr.Y - box.Size.Y - 4));
             DrawRect(box, new Color(0, 0, 0, 0.9f)); DrawRect(box, Colors.White, false, 1);
-            Txt(box.Position + new Vector2(8, 4), tip, false, 18);
-            Txt(box.Position + new Vector2(8, 34 * S), tipDesc ?? "", false, 14);
+            DrawMultilineString(_font, box.Position + new Vector2(pad, pad + tpx * 0.8f), tip, HorizontalAlignment.Left, bw - 2 * pad, tpx, -1, Colors.White);
+            DrawMultilineString(_font, box.Position + new Vector2(pad, pad * 2 + tSize.Y + dpx * 0.8f), tipDesc ?? "", HorizontalAlignment.Left, bw - 2 * pad, dpx, -1, new Color(0.85f, 0.85f, 0.85f));
         }
     }
 
@@ -118,7 +171,29 @@ public partial class PauseMenu : Control
         var at = screen / 2 - size / 2;
         if (_bg != null) DrawTextureRect(_bg, new Rect2(at, size), false);
         float x = at.X + 132 * S, y = at.Y + 122 * S, w = 430 * S, h = 60 * S;
-        Txt(new Vector2(at.X + size.X / 2, at.Y + 70 * S), _options ? "OPTIONS" : _achv ? "ACHIEVEMENTS" : "PAUSED", true, 40);
+        Txt(new Vector2(at.X + size.X / 2, at.Y + 70 * S), _options ? "OPTIONS" : _achv ? "ACHIEVEMENTS" : Death ? "YOU DIED" : "PAUSED", true, 40);
+        if (Death)
+        {
+            Txt(new Vector2(x, y - 10 * S), "Difficulty: " + InfoDifficulty);
+            Txt(new Vector2(x, y + 14 * S), "Save: " + InfoSave);
+            Txt(new Vector2(x, y + 38 * S), "Map seed: " + InfoSeed);
+            float by = y + 104 * S;
+            if (_canLoad) { if (Button(new Rect2(x, by, w, h), "LOAD GAME")) { _clicked = false; LoadGame?.Invoke(); return; } }
+            else
+            {
+                var r = new Rect2(x, by, w, h);
+                DrawRect(r, new Color(0.3f, 0.3f, 0.3f), false, 2);
+                int px = (int)(24 * S) + 4;
+                var sz = _font!.GetStringSize("LOAD GAME", HorizontalAlignment.Left, -1, px);
+                DrawString(_font, r.GetCenter() - new Vector2(sz.X / 2, -sz.Y / 4), "LOAD GAME", HorizontalAlignment.Left, -1, px, new Color(0.2f, 0.2f, 0.2f));
+            }
+            if (Button(new Rect2(x, by + 80 * S, w, h), "QUIT TO MENU")) { _clicked = false; QuitToMenu(GetTree()); return; }
+            // RowText(DeathMSG, x, y + 80, 390, 600): wrapped under the buttons
+            int dpx = (int)(19 * S) + 4;
+            DrawMultilineString(_font!, new Vector2(x, by + 80 * S + 80 * S + dpx), DeathMsg, HorizontalAlignment.Left, w, dpx, -1, Colors.White);
+            _clicked = false;
+            return;
+        }
         if (_achv)
         {
             DrawAchievements(x, y, w);
@@ -126,18 +201,77 @@ public partial class PauseMenu : Control
         }
         else if (_options)
         {
-            Txt(new Vector2(x, y), "Mouse sensitivity:");
-            GameSettings.MouseSensitivity = 0.25f + 1.75f * Slider(0, new Vector2(x + 240 * S, y), 180 * S, (GameSettings.MouseSensitivity - 0.25f) / 1.75f);
-            Txt(new Vector2(x, y + 50 * S), "Invert mouse Y-axis:");
-            var tick = new Rect2(x + 240 * S, y + 50 * S, 20 * S, 20 * S);
-            DrawRect(tick, Colors.White, GameSettings.InvertMouse);
-            if (_clicked && tick.HasPoint(_mouse)) { GameSettings.InvertMouse = !GameSettings.InvertMouse; _clicked = false; }
-            Txt(new Vector2(x, y + 100 * S), "Music volume:");
-            GameSettings.MusicVolume = Slider(1, new Vector2(x + 240 * S, y + 100 * S), 180 * S, GameSettings.MusicVolume);
-            Txt(new Vector2(x, y + 150 * S), "Sound volume:");
-            GameSettings.SoundVolume = Slider(2, new Vector2(x + 240 * S, y + 150 * S), 180 * S, GameSettings.SoundVolume);
-            GameSettings.Apply();
-            if (Button(new Rect2(x, y + 230 * S, w, h), "BACK")) { _options = false; GameSettings.Save(); }
+            // GENERAL and CONTROLS, laid out like the main menu's: one control column, rows centred
+            string[] pages = { "GENERAL", "CONTROLS", "VIDEO", "AUDIO" };
+            for (int i = 0; i < pages.Length; i++)
+            {
+                float tw = w / pages.Length;
+                var tr = new Rect2(x + i * tw, y - 10 * S, tw - 6 * S, 40 * S);
+                if (Button(tr, pages[i], 15)) { _optPage = i; _waitBind = null; }
+                if (_optPage == i) DrawRect(new Rect2(tr.Position.X + 8 * S, tr.End.Y - 7 * S, tr.Size.X - 16 * S, 3 * S), Colors.White);
+            }
+            float col = x + 290 * S, cy = y + 70 * S, cw = w - 290 * S;
+            void Label(float c, string t) => Txt(new Vector2(x, c - 12 * S), t);
+            if (_optPage == 0)
+            {
+                Label(cy, "Mouse sensitivity:");
+                GameSettings.MouseSensitivity = 0.25f + 1.75f * Slider(0, new Vector2(col, cy - 10 * S), cw, (GameSettings.MouseSensitivity - 0.25f) / 1.75f);
+                cy += 50 * S; Label(cy, "Invert mouse Y-axis:");
+                var tick = new Rect2(col, cy - 10 * S, 20 * S, 20 * S);
+                DrawRect(tick, Colors.White, false, 2);
+                if (GameSettings.InvertMouse) DrawRect(tick.Grow(-5 * S), Colors.White);
+                if (_clicked && tick.HasPoint(_mouse)) { GameSettings.InvertMouse = !GameSettings.InvertMouse; _clicked = false; }
+                if (Button(new Rect2(x, y + 260 * S, w, h), "BACK")) { _options = false; _waitBind = null; GameSettings.Save(); }
+            }
+            else if (_optPage == 3)
+            {
+                // AUDIO (user 2026-12-18: "put sound settings in the options menu")
+                float Vol(int id, float c, float v) { Txt(new Vector2(col + cw - 52 * S, c - 12 * S), $"{Mathf.RoundToInt(v * 100)}%"); return Slider(id, new Vector2(col, c - 10 * S), cw - 62 * S, v); }
+                Label(cy, "Master volume:");
+                GameSettings.MasterVolume = Vol(20, cy, GameSettings.MasterVolume);
+                cy += 50 * S; Label(cy, "Music volume:");
+                GameSettings.MusicVolume = Vol(1, cy, GameSettings.MusicVolume);
+                cy += 50 * S; Label(cy, "Sound effects:");
+                GameSettings.SoundVolume = Vol(2, cy, GameSettings.SoundVolume);
+                cy += 50 * S; Label(cy, "Mute in background:");
+                var mt = new Rect2(col, cy - 10 * S, 20 * S, 20 * S);
+                DrawRect(mt, Colors.White, false, 2);
+                if (GameSettings.MuteUnfocused) DrawRect(mt.Grow(-5 * S), Colors.White);
+                if (_clicked && mt.HasPoint(_mouse)) { GameSettings.MuteUnfocused = !GameSettings.MuteUnfocused; _clicked = false; }
+                GameSettings.Apply();
+                cy += 44 * S; Label(cy, "Cover ears: hold " + ScpcbD.Core.KeyBinds.Name(ScpcbD.Core.KeyBinds.Get("cover_ears")));
+                if (Button(new Rect2(x, y + 330 * S, w, h), "BACK")) { _options = false; _waitBind = null; GameSettings.Save(); }
+            }
+            else if (_optPage == 2)
+            {
+                bool TickBox(float c, bool on)
+                {
+                    var tb = new Rect2(col, c - 10 * S, 20 * S, 20 * S);
+                    DrawRect(tb, Colors.White, false, 2);
+                    if (on) DrawRect(tb.Grow(-5 * S), Colors.White);
+                    if (_clicked && tb.HasPoint(_mouse)) { _clicked = false; return !on; }
+                    return on;
+                }
+                // a wider value column than GENERAL's ("1280 x 720" spilled out of the box)
+                col = x + 215 * S; cw = w - 215 * S;
+                MainMenu.VideoRows(ref cy, 41 * S, Label, (c, label) => Button(new Rect2(col, c - 14 * S, cw, 28 * S), label),
+                    (id, c, v, t) => { Txt(new Vector2(col + cw - 52 * S, c - 12 * S), t); return Slider(id, new Vector2(col, c - 10 * S), cw - 62 * S, v); }, TickBox);
+                if (Button(new Rect2(x, y + 405 * S, w, h), "BACK")) { _options = false; _waitBind = null; GameSettings.Save(); }
+            }
+            else
+            {
+                cy = y + 52 * S;
+                foreach (var b in KeyBinds.All)
+                {
+                    Label(cy, b.Label + ":");
+                    bool wait = _waitBind == b.Action;
+                    if (Button(new Rect2(col, cy - 13 * S, cw, 26 * S), wait ? "Press key/button..." : KeyBinds.Name(KeyBinds.Get(b.Action))))
+                        _waitBind = wait ? null : b.Action;
+                    cy += 32 * S;
+                }
+                if (Button(new Rect2(x, cy, 150 * S, h), "DEFAULTS")) { KeyBinds.ResetDefaults(); _waitBind = null; }
+                if (Button(new Rect2(x + 170 * S, cy, w - 170 * S, h), "BACK")) { _options = false; _waitBind = null; GameSettings.Save(); }
+            }
         }
         else
         {
@@ -147,12 +281,21 @@ public partial class PauseMenu : Control
             if (Button(new Rect2(x, y + 225 * S, w, h), "QUIT TO MENU"))
             {
                 OnQuit?.Invoke();
-                GameSettings.Launch = false;
-                GetTree().Paused = false;
-                GetTree().ReloadCurrentScene();
+                QuitToMenu(GetTree());
             }
-            if (Button(new Rect2(x, y + 300 * S, w, h), "QUIT GAME")) { OnQuit?.Invoke(); GetTree().Quit(); }
+            if (Button(new Rect2(x, y + 300 * S, w, h), "QUIT GAME")) { OnQuit?.Invoke(); ScpcbD.Core.FastExit.Quit(GetTree()); }
         }
         _clicked = false;
+    }
+
+    /// <summary>QUIT TO MENU: back to the main menu whatever the game was launched with (it reloaded straight
+    /// into the same seed when launched with test arguments; user report 2026-12-11), the old seed forgotten.</summary>
+    public static void QuitToMenu(SceneTree tree)
+    {
+        GameSettings.Launch = false;
+        GameSettings.BackToMenu = true;
+        GameRoot.LastSeed = null;
+        tree.Paused = false;
+        tree.ReloadCurrentScene();
     }
 }

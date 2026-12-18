@@ -7,13 +7,14 @@ namespace ScpcbD.World.Npcs;
 /// <summary>
 /// SCP-096, ported from UpdateNPCs (NPCs.bb, Case NPCtype096). Per 70 Hz tick, Blitz units.
 /// States: 0 sitting and crying (936-1263; sometimes stands up into state 5), 1-3 triggered
-/// (get up, panic 18 s), 4 chase (run 907-935, attack 2-193 inside 2.8 units, kill inside 1),
+/// (get up, panic ~60 s - CB: 18 s), 4 chase (run 907-935, attack 2-193 inside 2.8 units, kill inside 1),
 /// 5 wandering (walk 1383-1456 / idle 423-471). Seeing its face (it faces you, it is on screen,
 /// in sight, your eyes open) triggers it. While chasing unseen it follows waypoint paths and
 /// throws doors open on the way.
 /// </summary>
 public partial class Npc096 : CharacterBody3D
 {
+
     const float K = Units.BlitzToMeters;
 
     public PlayerController Player = null!;
@@ -25,7 +26,7 @@ public partial class Npc096 : CharacterBody3D
     ulong _state3Ms;
     bool _lastSeen;
     float _yaw;
-    readonly Waypoint?[] _path = new Waypoint?[20];
+    readonly Waypoint?[] _path = new Waypoint?[21];   // Blitz WayPoints[20]: 21 slots (0..20); CB steps to 20 before resetting
 
     Node3D _obj = null!;
     ModelAnimator? _anim;
@@ -37,6 +38,75 @@ public partial class Npc096 : CharacterBody3D
     static float Rnd(float a, float b) => a + (float)Rng.NextDouble() * (b - a);
 
     public float Yaw { get => _yaw; set => _yaw = value; }
+
+    // ---- approved adjustments (user 2026-12-17): screens and photos trigger it, ~60 s panic, unstoppable, sits after a kill,
+    // and (with its annex cell in the map) it starts in its steel cube instead of CB's random rooms
+    /// <summary>Its annex cell is in the map and holds it: CB's random-room spawns (lockroom096, 096spawn, room2servers) stay off.</summary>
+    public static bool Celled;
+    public static readonly System.Collections.Generic.List<Npc096> All = new();
+    public override void _EnterTree() => All.Add(this);
+    public override void _ExitTree() => All.Remove(this);
+    float _sitT;
+    const float PanicTicks = 70 * 60;   // lore: one to two minutes (CB: 18 s)
+    // CB's 096Angered.ogg (35.8 s) was timed to CB's 18 s panic: its scream comes ~28 s in. Re-cut (tools/annex_assets/sfx096.py)
+    // into a stretched crying body and the closing tail, which starts 6.5 s before the charge so the scream lands on it
+    // (user 2026-12-17: "the audio sorta doesnt match up with 60 seconds")
+    static readonly string AngeredBody = ScpcbD.Annex.AnnexMesh.AssetPath("angered096_body.wav"), AngeredTail = ScpcbD.Annex.AnnexMesh.AssetPath("angered096_tail.wav");
+    const float TailLead = 70 * 6.5f;
+    static readonly bool Log096 = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--annexlog") >= 0;
+
+    Vector3 FaceDir { get { float ya = Mathf.DegToRad(_yaw + 90); return new Vector3(Mathf.Cos(ya), 0, -Mathf.Sin(ya)); } }
+    Vector3 HeadGlobal => GlobalPosition + Vector3.Up * 1.6f;
+
+    /// <summary>Its face is turned toward this point (within 70 degrees) with nothing in between.</summary>
+    public bool FaceToward(Vector3 eye)
+    {
+        var to = eye - HeadGlobal; to.Y = 0;
+        if (to.LengthSquared() < 0.01f || Mathf.RadToDeg(to.AngleTo(FaceDir)) > 70) return false;
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(eye, HeadGlobal, 1 | DoorNode.DoorLayer));
+        return hit.Count == 0;
+    }
+
+    /// <summary>A camera feed shows its face on a screen the player is looking at (eyes open, close enough to make it out).</summary>
+    bool SeenOnScreen()
+    {
+        if (Engine.GetPhysicsFrames() % 10 != 5) return false;
+        float bt = Player.BlinkTimer;
+        if (!(bt < -16 || bt > -6)) return false;
+        var cam = Player.Camera;
+        foreach (var sc in SecurityCam.All)
+        {
+            if (!IsInstanceValid(sc) || sc.FeedEye is not { } eye || sc.ScreenGlobal is not { } scr || !sc.ScreenOn) continue;
+            if (scr.DistanceTo(cam.GlobalPosition) > 6 || !cam.IsPositionInFrustum(scr)) continue;
+            if (!sc.FeedShows(HeadGlobal) || !FaceToward(eye)) continue;
+            var los = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(cam.GlobalPosition, scr, 1 | DoorNode.DoorLayer));
+            if (los.Count > 0 && ((Vector3)los["position"]).DistanceTo(scr) > 0.3f) continue;
+            GD.Print("[096] face seen on a monitor");
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>The player looked at a photograph with its face in it (SCP-105's Polaroids).</summary>
+    public void SeenInPicture()
+    {
+        if (State is not (0 or 5)) return;
+        Target = null;
+        if (State == 0) Trigger(1, 194); else Trigger(2, Frame >= 422 ? 677 : -1);
+        GD.Print("[096] face seen in a photograph");
+    }
+
+    /// <summary>Breaks through every door it reaches while chasing: heavy, checkpoint, gate, locked or not.</summary>
+    void BreakDoors()
+    {
+        if (Engine.GetPhysicsFrames() % 4 != 0) return;
+        foreach (var d in Facility.Doors)
+        {
+            if (!IsInstanceValid(d) || d.Open || d.GlobalPosition.DistanceTo(GlobalPosition) > 1.6f) continue;
+            d.Locked = false; d.Open = true; d.FastOpen = 1;
+            Sfx.Play3D(d, "SFX\\Door\\DoorOpenFast.ogg");
+        }
+    }
     /// <summary>n\Target: an NPC 096 goes after instead of the player (the room2servers guard).</summary>
     public NpcHuman? Target;
     public bool LastSeen { get => _lastSeen; set => _lastSeen = value; }
@@ -52,6 +122,11 @@ public partial class Npc096 : CharacterBody3D
     {
         Speed *= ScpcbD.Core.Difficulty.SpeedMult; // NPCSpeedChange
         AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = 0.26f * K } });
+        // his body above the sphere (user report 2026-12-12: "096 can walk into walls and onto anything ...
+        // he was able to walk onto the windows in the server room"): a capsule from the sphere's middle up to
+        // his head, so a ledge with glass or wall above it blocks him instead of being ridden up as a slope,
+        // and his torso can't push through walls
+        AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = 0.3f, Height = 1.7f }, Position = new Vector3(0, 0.85f, 0) });
         CollisionLayer = 8; CollisionMask = 1 | DoorNode.DoorLayer | 4; // map, doors, the player (CB HIT_PLAYER vs HIT_PLAYER)
         FloorMaxAngle = Mathf.DegToRad(60);
         var path = GamePaths.Resolve("GFX\\npcs\\scp096.b3d");
@@ -83,8 +158,15 @@ public partial class Npc096 : CharacterBody3D
             _voice.Stop();
             var s = file == "" ? null : Sfx.Get(file);
             if (s is AudioStreamOggVorbis o) { o = (AudioStreamOggVorbis)o.Duplicate(); o.Loop = true; s = o; }
+            else if (s is AudioStreamWav w && file == AngeredBody)
+            {
+                // the re-cut panic music loops back into its crying section, not the intro
+                w = (AudioStreamWav)w.Duplicate(); w.LoopMode = AudioStreamWav.LoopModeEnum.Forward;
+                w.LoopBegin = (int)(20.5f * w.MixRate); w.LoopEnd = (int)(w.GetLength() * w.MixRate); s = w;
+            }
             _voice.Stream = s;
             if (s != null) _voice.Play();
+            if (Log096 && file != "") GD.Print($"[096] music {System.IO.Path.GetFileName(file)} at panic {State2 / 70:0.0}s");
         }
         if (_voice.Playing) _voice.VolumeDb = Mathf.LinearToDb(Mathf.Max(1f - dist / range, 0.0001f));
     }
@@ -94,7 +176,7 @@ public partial class Npc096 : CharacterBody3D
 
     bool Visible(Vector3 a, Vector3 b)
     {
-        var q = PhysicsRayQueryParameters3D.Create(new Vector3(a.X, a.Y, -a.Z) * K, new Vector3(b.X, b.Y, -b.Z) * K, 1 | DoorNode.DoorLayer);
+        var q = ScpcbD.Core.Ray.Q(new Vector3(a.X, a.Y, -a.Z) * K, new Vector3(b.X, b.Y, -b.Z) * K, 1 | DoorNode.DoorLayer);
         return GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
     }
 
@@ -115,6 +197,16 @@ public partial class Npc096 : CharacterBody3D
         return bt < -16 || bt > -6;
     }
 
+    /// <summary>Someone of the population looking it in the face (not one who knows better).</summary>
+    NpcHuman? NpcSawFace()
+    {
+        if (ScpPrey.Off || Engine.GetPhysicsFrames() % 10 != 0) return null;
+        float ya = Mathf.DegToRad(_yaw + 90);
+        var h = NpcHuman.SeesFaceOf(this, new Vector3(Mathf.Cos(ya), 0, -Mathf.Sin(ya)));
+        if (h != null && (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--preylog") >= 0 || System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--learnlog") >= 0)) GD.Print($"[PREY] {h.Name} ({h.Role}) saw SCP-096's face");
+        return h;
+    }
+
     void Trigger(int newState, float frame)
     {
         Sfx.Play2D(this, "SFX\\SCP\\096\\Triggered.ogg");
@@ -126,14 +218,18 @@ public partial class Npc096 : CharacterBody3D
 
     public override void _PhysicsProcess(double delta)
     {
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.Npc096");
+        using var __scp = NpcHuman.ScpScope();
         const float fps = 1f;
         var me = B; var pl = PB;
         float dist = me.DistanceTo(pl);
         float move = 0;
+        if (_sitT > 0) _sitT -= fps;
 
         switch (State)
         {
             case 0:
+                if (dist >= 8 && NpcSawFace() is { } h0) { Target = h0; Trigger(1, 194); break; }
                 if (dist < 8)
                 {
                     ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A096);
@@ -147,14 +243,16 @@ public partial class Npc096 : CharacterBody3D
                     {
                         Animate(936, 1263, 0.1f);
                         if (State3 < 70 * 6) State3 += fps;
-                        else State3 = Rand(1, 5) == 1 ? -1 : 70 * Rand(0, 3);
+                        else State3 = _sitT <= 0 && Rand(1, 5) == 1 ? -1 : 70 * Rand(0, 3);
                     }
-                    if (FaceSeen(90, me + new Vector3(0, 0.25f, 0))) { Trigger(1, 194); }
+                    if (FaceSeen(90, me + new Vector3(0, 0.25f, 0))) { Target = null; Trigger(1, 194); }
+                    else if (NpcSawFace() is { } h) { Target = h; Trigger(1, 194); }
                 }
+                if (State == 0 && SeenOnScreen()) { Target = null; Trigger(1, 194); }
                 break;
 
             case 1: case 2: case 3:
-                Voice("SFX\\Music\\096Angered.ogg", 10, dist);
+                Voice(State == 3 && State2 > PanicTicks - TailLead ? AngeredTail : AngeredBody, 10, dist);
                 if (State == 1)
                 {
                     if (Frame < 312) { Animate(193, 311, 0.3f, false); if (Frame > 310.9f) { State = 2; SetFrame(737); } }
@@ -169,7 +267,7 @@ public partial class Npc096 : CharacterBody3D
                 else
                 {
                     State2 += fps;
-                    if (State2 > 70 * 18)
+                    if (State2 > PanicTicks)
                     {
                         Animate(823, 847, Speed * 8, false);
                         if (Frame > 846.9f) { State = 4; Voice("", 1, 0); }
@@ -179,6 +277,7 @@ public partial class Npc096 : CharacterBody3D
                 break;
 
             case 4:
+                BreakDoors();
                 if (Target != null && !IsInstanceValid(Target)) Target = null;
                 if (Target != null) { pl = Target.B; dist = me.DistanceTo(pl); }
                 else Voice("SFX\\SCP\\096\\Scream.ogg", 7.5f, dist);
@@ -211,7 +310,18 @@ public partial class Npc096 : CharacterBody3D
                                 CurrSpeed = 0;
                                 Sfx.Play2D(this, "SFX\\Character\\D9341\\Damage5.ogg");
                                 Player.CameraShake = 30;
-                                Player.Kill("A large amount of blood found in [DATA REDACTED]. DNA indentified as Subject D-9341. Most likely [DATA REDACTED] by SCP-096.");
+                                Player.KillAs(DeathKind.Rage, GlobalPosition, "A large amount of blood found in [DATA REDACTED]. DNA indentified as Subject D-9341. Most likely [DATA REDACTED] by SCP-096.");
+                            }
+                            else if (Target.Autonomous && !Target.IsDead)
+                            {
+                                // someone of the population who saw its face (user design 2026-12-10)
+                                CurrSpeed = 0;
+                                ScpPrey.Kill(Target, this, "SFX\\SCP\\096\\Scream.ogg", "saw SCP-096's face");
+                                // it sits down where it is for several minutes, crying, then goes docile again
+                                Target = null; State = 0; State2 = 0; State3 = 0; SetFrame(936);
+                                _sitT = 70 * Rnd(150, 300);
+                                Voice("", 1, 0);
+                                if (_chase != null) { _chase.QueueFree(); _chase = null; }
                             }
                             else CurrSpeed = 0;
                             _yaw = YawTo(me, pl);
@@ -269,6 +379,7 @@ public partial class Npc096 : CharacterBody3D
                 break;
 
             case 5:
+                if (dist >= 16 && NpcSawFace() is { } h5) { Target = h5; Trigger(2, Frame >= 422 ? 677 : -1); break; }
                 if (dist < 16)
                 {
                     if (dist < 4) ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A096);
@@ -313,9 +424,11 @@ public partial class Npc096 : CharacterBody3D
                     else Animate(312, 422, 0.3f, false);
 
                     if (FaceSeen(55, new Vector3(me.X, pl.Y + 5.8f * 0.2f - 0.25f, me.Z)))
-                        Trigger(2, Frame >= 422 ? 677 : -1);
+                    { Target = null; Trigger(2, Frame >= 422 ? 677 : -1); }
+                    else if (NpcSawFace() is { } h) { Target = h; Trigger(2, Frame >= 422 ? 677 : -1); }
                 }
                 else Voice("", 1, 0);
+                if (State == 5 && SeenOnScreen()) { Target = null; Trigger(2, Frame >= 422 ? 677 : -1); }
                 break;
         }
 

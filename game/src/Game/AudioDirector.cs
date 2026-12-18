@@ -38,6 +38,8 @@ public partial class AudioDirector : Node3D
     public int EventMusic = -1;
     /// <summary>Set by the ending screen (Ending, Credits); wins over everything else.</summary>
     public static int ForcedMusic = -1;
+    /// <summary>The next change of track cuts straight over instead of fading the old one out (the credits).</summary>
+    public static bool SnapMusic;
     int _nowPlaying = -1;
     float _currVolume, _musicVolume = 0.5f;
     AudioStreamPlayer _music = null!;
@@ -71,6 +73,8 @@ public partial class AudioDirector : Node3D
     /// <summary>UpdateRooms' PlayerZone: 0 light, 1 heavy, 2 entrance (by the player's z cell).</summary>
     int PlayerZone()
     {
+        // the multi-zone map: the zone of the room you're in (rows no longer mean zones)
+        if (Facility.Layout.MultiZone && Facility.PlayerRoom is { Zone: >= 1 and <= 3 } pr) return pr.Zone - 1;
         float z = -Player.GlobalPosition.Z / K / 8f;
         if (z < 7 - 1) return 2;
         if (z < 13 - 1) return 1;
@@ -79,13 +83,14 @@ public partial class AudioDirector : Node3D
 
     public override void _PhysicsProcess(double delta)
     {
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.AudioDirector");
         string room = Facility.PlayerRoom?.Template.Name ?? "";
         int zone = PlayerZone();
 
         // ---- ShouldPlay
         _musicVolume = ScpcbD.Core.GameSettings.MusicVolume;
         ShouldPlay = Mathf.Min(zone, 2);
-        if (Scp106 != null && Scp106.State <= 0 && !Scp106.Idle && room != "gatea") ShouldPlay = Scp106.State > -10 ? 66 : 10;
+        if (Scp106 != null && Scp106.State <= 0 && !Scp106.Idle && room != "gatea" && (Scp106.ChasesPlayer || Scp106.PlayerDistance < 12)) ShouldPlay = Scp106.State > -10 ? 66 : 10;
         if (EventMusic >= 0) ShouldPlay = EventMusic;
         if (ForcedMusic >= 0) ShouldPlay = ForcedMusic;
         UpdateMusic();
@@ -121,7 +126,8 @@ public partial class AudioDirector : Node3D
     {
         if (_nowPlaying != ShouldPlay)
         {
-            _currVolume = Mathf.Max(_currVolume - 1f / 250f, 0);
+            _currVolume = SnapMusic ? 0 : Mathf.Max(_currVolume - 1f / 250f, 0);
+            SnapMusic = false;
             if (_currVolume == 0)
             {
                 _music.Stop();
@@ -145,21 +151,23 @@ public partial class AudioDirector : Node3D
         if (_music.Playing) _music.VolumeDb = Mathf.LinearToDb(Mathf.Max(_currVolume, 0.0001f));
     }
 
+    readonly HashSet<Node3D> _live = new();
+    readonly List<Node3D> _gone = new();
+
     void UpdateEmitters()
     {
         var pg = Player.GlobalPosition;
         var p = new Vector3(pg.X, pg.Y, -pg.Z) / K;
-        var live = new HashSet<Node3D>();
+        var live = _live; live.Clear();
         foreach (var (r, node) in Facility.RoomNodes)
         {
             if (Mathf.Abs(r.X - p.X) >= 16 || Mathf.Abs(r.Z - p.Z) >= 16) continue;
-            var ents = node.GetNodeOrNull<Node3D>("Entities");
-            if (ents == null) continue;
-            foreach (var c in ents.GetChildren())
+            foreach (var ent in Facility.Entities(r))
             {
-                if (c is not Node3D m || !m.HasMeta("kind") || (string)m.GetMeta("kind") != "soundemitter") continue;
-                int id = (int)m.GetMeta("sound_id");
-                float range = (float)m.GetMeta("range");
+                if (ent.Kind != "soundemitter" || !IsInstanceValid(ent.Node)) continue;
+                var m = ent.Node;
+                int id = ent.SoundId;
+                float range = ent.Range;
                 if (id <= 0 || id > _roomAmbience.Count || range <= 0) continue;
                 float dist = m.GlobalPosition.DistanceTo(pg) / K;
                 if (dist >= range) continue;
@@ -174,11 +182,13 @@ public partial class AudioDirector : Node3D
                     m.AddChild(pl);
                     pl.Play();
                     _emitters[m] = pl;
+                    if (System.Linq.Enumerable.Contains(ScpcbD.Core.CmdArgs.All, "--logaudio")) GD.Print($"emitter start: id {id} range {range:0.0} dist {dist:0.0} in {m.GetParent()?.GetParent()?.Name}");
                 }
                 pl.VolumeDb = Mathf.LinearToDb(Mathf.Max(1f - dist / range, 0.0001f)); // LoopSound2: linear to the range
             }
         }
-        foreach (var (m, pl) in new List<KeyValuePair<Node3D, AudioStreamPlayer3D>>(_emitters))
-            if (!live.Contains(m)) { pl.QueueFree(); _emitters.Remove(m); }
+        _gone.Clear();
+        foreach (var (m, pl) in _emitters) if (!live.Contains(m)) _gone.Add(m);
+        foreach (var m in _gone) { _emitters[m].QueueFree(); _emitters.Remove(m); }
     }
 }

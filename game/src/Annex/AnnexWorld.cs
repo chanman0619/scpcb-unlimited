@@ -1,0 +1,284 @@
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using ScpcbD.Core;
+using ScpcbD.World;
+using ScpcbD.World.Npcs;
+
+namespace ScpcbD.Annex;
+
+/// <summary>
+/// The facility as the annex SCPs see it once they're out of their rooms (user request 2026-12-09:
+/// map-wide behaviour, NPCs included): who's alive and where, how dark a spot is, a route over the
+/// facility's waypoints, and a step that slides along walls. All positions are global.
+/// </summary>
+public static class AnnexWorld
+{
+    const float K = Units.BlitzToMeters;
+
+    // ---------------------------------------------------------------- the living
+
+    /// <summary>A living target: the player (Npc null) or an NPC.</summary>
+    public readonly record struct Prey(Vector3 At, NpcHuman? Npc);
+
+    /// <summary>Everyone alive: the player and the facility's people (the knocked out count; the dead don't).</summary>
+    public static IEnumerable<Prey> Living(Annex a, bool player = true)
+    {
+        if (player && a.Player.KillTimer >= 0) yield return new Prey(a.Player.GlobalPosition, null);
+        foreach (var h in NpcHuman.All)
+            if (GodotObject.IsInstanceValid(h) && !h.IsDead && h.Visible && h.IsInsideTree()) yield return new Prey(h.GlobalPosition, h);
+    }
+
+    /// <summary>The floor under someone's feet: the player's origin is 0.3 Blitz units + 5 cm up, an NPC's 0.64 m.</summary>
+    public static float FeetY(Prey p) => p.Npc == null ? p.At.Y - 0.3f * K - 0.05f : p.At.Y - 0.64f;
+
+    /// <summary>The nearest living thing to 'from' within 'max' metres (same floor), or null.</summary>
+    public static Prey? Nearest(Annex a, Vector3 from, float max, System.Func<Prey, bool>? ok = null)
+    {
+        Prey? best = null; float bd = max;
+        foreach (var p in Living(a))
+        {
+            if (Mathf.Abs(p.At.Y - from.Y) > 3) continue;
+            if (ok != null && !ok(p)) continue;
+            float d = new Vector2(p.At.X - from.X, p.At.Z - from.Z).Length();
+            if (d < bd) { bd = d; best = p; }
+        }
+        return best;
+    }
+
+    // ---------------------------------------------------------------- light
+
+    sealed class Lamp { public Light3D L = null!; public Vector3 At; public float Range, Power; }
+    static readonly Dictionary<(int, int), List<Lamp>> _lamps = new();
+    static Node? _litFor;
+    const float Cell = 8f;
+
+    /// <summary>Every light in the facility and the annex halls (not inside modules: those have
+    /// their own), bucketed by 8 m cells. Built once, the first time it's asked.</summary>
+    static void Index(Annex a)
+    {
+        if (_litFor == a) return;
+        _litFor = a; _lamps.Clear();
+        void Walk(Node n, bool annex)
+        {
+            if (n is Light3D l && n is not DirectionalLight3D)
+            {
+                float range = l is OmniLight3D o ? o.OmniRange : l is SpotLight3D sp ? sp.SpotRange : 0;
+                var c = l.LightColor;
+                float power = l.LightEnergy * (c.R + c.G + c.B) / 3f;
+                if (range > 0.5f && power > 0.05f)
+                {
+                    var lamp = new Lamp { L = l, At = l.GlobalPosition, Range = range, Power = power };
+                    int x0 = Mathf.FloorToInt((lamp.At.X - range) / Cell), x1 = Mathf.FloorToInt((lamp.At.X + range) / Cell);
+                    int z0 = Mathf.FloorToInt((lamp.At.Z - range) / Cell), z1 = Mathf.FloorToInt((lamp.At.Z + range) / Cell);
+                    for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++)
+                    {
+                        if (!_lamps.TryGetValue((x, z), out var list)) _lamps[(x, z)] = list = new List<Lamp>();
+                        list.Add(lamp);
+                    }
+                }
+            }
+            foreach (var ch in n.GetChildren())
+            {
+                // module interiors light themselves (017's lamps): skip them
+                if (annex && ch is Node3D n3 && a.Modules.Exists(m => m.Root == n3)) continue;
+                Walk(ch, annex);
+            }
+        }
+        Walk(a.Facility, false);
+        Walk(a, true);
+        int n = 0; foreach (var v in _lamps.Values) n += v.Count;
+        // how lit the walkable facility is (waypoints, at chest height): tells what "dark" means here
+        var lv = new List<float>();
+        try { foreach (var w in a.Facility.GetWaypointGraph(Space(a)).All) lv.Add(LightAt(a, w.G3 + Vector3.Up)); } catch { }
+        lv.Sort();
+        string pct = lv.Count == 0 ? "-" : string.Join(" ", new[] { 0.1f, 0.25f, 0.5f, 0.75f, 0.9f }.Select(q => $"p{q * 100:0}={lv[(int)(q * (lv.Count - 1))]:0.00}"));
+        GD.Print($"AnnexWorld: {n} light-cell entries indexed; light at waypoints {pct}");
+    }
+
+    /// <summary>How lit a spot is: ~0 pitch dark, ~1 a lamp right overhead. Lights switched off or
+    /// broken don't count.</summary>
+    /// <summary>Where SCP-030's UV lamp is (the player carrying one), or null.</summary>
+    public static Vector3? UvAt;
+
+    public static float LightAt(Annex a, Vector3 at)
+    {
+        Index(a);
+        float sum = 0;
+        if (UvAt is { } uv && uv.DistanceTo(at) < 4f) { float f = 1 - uv.DistanceTo(at) / 4f; sum += 0.8f * f * f; }
+        if (!_lamps.TryGetValue((Mathf.FloorToInt(at.X / Cell), Mathf.FloorToInt(at.Z / Cell)), out var list)) return sum;
+        foreach (var l in list)
+        {
+            if (!GodotObject.IsInstanceValid(l.L) || !l.L.Visible || !l.L.IsVisibleInTree()) continue;
+            float d = l.At.DistanceTo(at);
+            if (d >= l.Range) continue;
+            float f = 1 - d / l.Range;
+            sum += l.Power * f * f;
+        }
+        return sum;
+    }
+
+    /// <summary>Smashes the nearest light within r of 'at' (SCP-018). True if one went out.</summary>
+    public static bool BreakLight(Annex a, Vector3 at, float r)
+    {
+        Index(a);
+        if (!_lamps.TryGetValue((Mathf.FloorToInt(at.X / Cell), Mathf.FloorToInt(at.Z / Cell)), out var list)) return false;
+        Lamp? best = null; float bd = r;
+        foreach (var l in list) { if (!GodotObject.IsInstanceValid(l.L) || !l.L.Visible) continue; float d = l.At.DistanceTo(at); if (d < bd) { bd = d; best = l; } }
+        if (best == null) return false;
+        best.L.Visible = false;
+        // its glowing sprite (CB light sprites sit beside the light in the room mesh)
+        if (best.L.GetParent() is Node3D par)
+            foreach (var ch in par.GetChildren())
+                if (ch is Sprite3D s && s.GlobalPosition.DistanceTo(best.At) < 0.6f) s.Visible = false;
+        Sfx.Play3D(best.L.GetParent() as Node3D ?? a, "SFX\\General\\GlassBreak.ogg", 12, 0.7f);
+        return true;
+    }
+
+    // ---------------------------------------------------------------- moving
+
+    static PhysicsDirectSpaceState3D Space(Annex a) => a.GetWorld3D().DirectSpaceState;
+
+    /// <summary>Floor height under 'at' (within 3 m down, 1 m up), or at.Y.</summary>
+    public static float Floor(Annex a, Vector3 at)
+    {
+        var hit = Space(a).IntersectRay(Ray.Q(at + Vector3.Up * 1f, at + Vector3.Down * 3f, 1));
+        return hit.Count > 0 ? ((Vector3)hit["position"]).Y : at.Y;
+    }
+
+    /// <summary>One step of 'dist' from 'at' toward 'to', at knee height 'h': blocked by a wall or a
+    /// shut door, it slides along it instead. Keeps the floor under it.</summary>
+    public static Vector3 Step(Annex a, Vector3 at, Vector3 to, float dist, float h = 0.3f, float radius = 0.25f)
+    {
+        var dir = new Vector3(to.X - at.X, 0, to.Z - at.Z);
+        float len = dir.Length();
+        if (len < 0.001f) return at;
+        dir /= len;
+        float step = Mathf.Min(dist, len);
+        var space = Space(a);
+        var from = at + Vector3.Up * h;
+        var hit = space.IntersectRay(Ray.Q(from, from + dir * (step + radius), 1 | DoorNode.DoorLayer));
+        if (hit.Count > 0)
+        {
+            var n = (Vector3)hit["normal"]; n.Y = 0;
+            if (n.LengthSquared() < 0.01f) return at;
+            n = n.Normalized();
+            var slide = dir - n * dir.Dot(n);
+            if (slide.LengthSquared() < 0.01f) return at;
+            slide = slide.Normalized();
+            var hit2 = space.IntersectRay(Ray.Q(from, from + slide * (step + radius), 1 | DoorNode.DoorLayer));
+            if (hit2.Count > 0) return at;
+            dir = slide;
+        }
+        var p = at + dir * step;
+        p.Y = Floor(a, p);
+        return p;
+    }
+
+    /// <summary>A route over the facility's waypoints from 'from' to 'to' (global points, 'to'
+    /// last); doors on the way must pass 'door' (e.g. open, for things that can't work a handle).
+    /// Straight to 'to' when it's off the network (the annex) or close.</summary>
+    /// <summary>Nothing solid on the straight walk between two points (at knee and at chest height).</summary>
+    public static bool Clear(Annex a, Vector3 from, Vector3 to)
+    {
+        var space = Space(a);
+        foreach (float h in new[] { 0.3f, 1.0f })
+            if (space.IntersectRay(Ray.Q(from + Vector3.Up * h, to with { Y = to.Y + h }, 1)).Count > 0) return false;
+        return true;
+    }
+
+    public static List<Vector3> Route(Annex a, Vector3 from, Vector3 to, System.Func<DoorNode, bool> door)
+    {
+        var straight = new List<Vector3> { to };
+        // close and nothing in the way: straight there. A rail, a pit edge or a wall between them (HCZ catwalks, user
+        // 2026-12-16: 060-Alpha stuck against the guard rails) goes over the waypoints like any long walk
+        if (from.DistanceTo(to) < 5 && Clear(a, from, to)) return straight;
+        WaypointGraph g;
+        try { g = a.Facility.GetWaypointGraph(Space(a)); } catch { return straight; }
+        if (g.All.Count == 0) return straight;
+        Waypoint? Near(Vector3 p)
+        {
+            Waypoint? best = null; float bd = 10 * 10;
+            foreach (var w in g.All) { if (Mathf.Abs(w.G3.Y - p.Y) > 3) continue; float d = w.G3.DistanceSquaredTo(p); if (d < bd) { bd = d; best = w; } }
+            return best;
+        }
+        var s = Near(from); var e = Near(to);
+        if (s == null || e == null || s == e) return straight;
+        bool Pass(Waypoint w) => w.Door == null || a.Facility.DoorFor(w.Door) is not { } dn || door(dn);
+        var cost = new Dictionary<Waypoint, float> { [s] = 0 };
+        var parent = new Dictionary<Waypoint, Waypoint>();
+        var open = new PriorityQueue<Waypoint, float>();
+        open.Enqueue(s, 0);
+        int n = 0;
+        while (open.Count > 0 && n++ < 4000)
+        {
+            var w = open.Dequeue();
+            if (w == e) break;
+            for (int i = 0; i < Waypoint.MaxLinks; i++)
+            {
+                var c = w.Connected[i];
+                if (c == null || !Pass(c)) continue;
+                float nc = cost[w] + w.Dist[i];
+                if (cost.TryGetValue(c, out var old) && old <= nc) continue;
+                cost[c] = nc; parent[c] = w;
+                open.Enqueue(c, nc + c.G3.DistanceTo(e.G3) / K);
+            }
+        }
+        if (!parent.ContainsKey(e)) return straight;
+        var path = new List<Vector3> { to };
+        for (var w = e; w != s; w = parent[w]) path.Insert(0, w.G3);
+        return path;
+    }
+
+    /// <summary>Something that walks the facility after a goal: re-plans every couple of seconds or
+    /// when the goal moves away, follows the points, slides along walls between them.</summary>
+    public sealed class Walker
+    {
+        public List<Vector3> Path = new();
+        float _replan;
+        Vector3 _planned;
+        public System.Func<DoorNode, bool> Door = d => d.Open;
+
+        /// <summary>Moves 'at' toward 'goal' by 'dist' metres. 'canStep' may veto a step (017: into light).</summary>
+        public Vector3 Advance(Annex a, Vector3 at, Vector3 goal, float dist, float ft, System.Func<Vector3, bool>? canStep = null)
+        {
+            _replan -= ft;
+            if (_replan <= 0 || Path.Count == 0 || _planned.DistanceTo(goal) > 3)
+            {
+                _replan = 70 * 2;
+                _planned = goal;
+                Path = Route(a, at, goal, Door);
+            }
+            while (Path.Count > 1 && new Vector2(Path[0].X - at.X, Path[0].Z - at.Z).Length() < 0.6f) Path.RemoveAt(0);
+            if (Path.Count == 0) return at;
+            var next = Step(a, at, Path[0], dist);
+            if (canStep != null && !canStep(next)) return at;
+            return next;
+        }
+    }
+
+    /// <summary>The map room at 'at', or failing that (an annex hall, a module) the nearest one within 'max' metres.</summary>
+    public static ScpcbD.Sim.Map.RoomInstance? NearestRoom(Annex a, Vector3 at, float max = 20)
+    {
+        if (a.Facility.RoomAt(at) is { } r) return r;
+        ScpcbD.Sim.Map.RoomInstance? best = null; float bd = max;
+        foreach (var o in a.Facility.Layout.Rooms)
+        {
+            var c = new Vector3(o.X * K, o.Y * K, -o.Z * K);
+            if (Mathf.Abs(c.Y - at.Y) > 3) continue;
+            float d = new Vector2(c.X - at.X, c.Z - at.Z).Length();
+            if (d < bd) { bd = d; best = o; }
+        }
+        return best;
+    }
+
+    // ---------------------------------------------------------------- module doors
+
+    /// <summary>Just inside a module's front door (local).</summary>
+    public static readonly Vector3 DoorInside = new(0, 0, 0.9f);
+    /// <summary>Just outside it (local).</summary>
+    public static readonly Vector3 DoorOutside = new(0, 0, -1.3f);
+
+    /// <summary>Whether the module's front door is open (things that can't work doors need that).</summary>
+    public static bool FrontOpen(AnnexModule m) => m.Entrance == null || m.Entrance.Open;
+}

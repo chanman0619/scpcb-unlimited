@@ -1,13 +1,226 @@
-# SCPCB-D
+<p align="center"><img src="docs/images/logo.png" alt="SCP - Containment Breach Unlimited" width="620"></p>
 
-SCP - Containment Breach v1.3.11 rebuilt in **Godot 4.7 (.NET / C#)**. The long-term goal is a
-containment room and gameplay for every SCP on the wiki, designed to support multiplayer.
+<p align="center"><b>SCP - Containment Breach v1.3.11, rebuilt in Godot 4 (C#), with a much bigger facility,
+85 new SCPs, a living population of staff and Class-D, and new ways to play.</b></p>
 
-Licensing: the original game and its source are CC BY-SA 3.0 (Regalis11/scpcb), and so is
-SCP Wiki content. This project follows the same license, and every wiki article used must
-credit its authors.
+<p align="center">
+<img src="docs/images/gallery/main-menu.jpg" alt="Main menu" width="400">
+<img src="docs/images/gallery/scp097.jpg" alt="SCP-097" width="400">
+<img src="docs/images/gallery/multizone-map.jpg" alt="The multi-zone facility" width="400">
+</p>
 
-## Layout
+## Install
+
+1. **Get the original game.** SCP - Containment Breach v1.3.11 is free from [scpcbgame.com](https://www.scpcbgame.com/).
+   Unlimited loads the original models, textures and sounds from it.
+2. **Put it next to the project.** Put the `SCP - Containment Breach v1.3.11` folder in the repository root,
+   next to `game/`. Alternatively, set the `SCPCB_DATA` environment variable to wherever it is.
+3. **Install the tools:**
+   - [Godot 4.7.2 .NET (mono)](https://godotengine.org/download/windows/)
+   - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+4. **Build and run:**
+   ```powershell
+   git clone <this repository>
+   cd <repository>/game
+   dotnet build
+   Godot_v4.7.2-stable_mono_win64.exe --path .
+   ```
+   For a desktop shortcut, point it at the Godot exe with the arguments `--path "<repository>\game"`.
+   Use `game/assets/icon.ico` as its icon.
+
+## Major features
+
+- **85 new SCPs.** Each has a containment room built from its article's containment procedures. Most come with readable documents, NPC interactions and its own way out of containment.
+- **A bigger facility.** The map is made of several Light, Heavy and Entrance Zone regions, joined by checkpoints, with tram hubs, signs and zone maps. Several gates lead out.
+- **A living population.**
+  - Class-D, scientists, guards and MTF are in groups with leaders who know parts of the map.
+  - They try to escape through the facility and fight each other.
+  - They learn how to deal with the SCPs they meet.
+- **Stealth.** Guards have a view cone and hearing. They shoot on sight, so crouching and sneaking matter.
+- **Weapons and combat.** Guns, melee and knockouts. Every NPC can be looted.
+- **New difficulty: Chaos.** It is harder than Keter, and every hostile SCP breaks out at the start. There is no saving: one run, start to finish.
+- **New Game+.** Beat the game to carry your inventory and achievements into a new facility on the next difficulty up.
+- **Cover your ears.** Hold H to shut out all sound and resist SCPs that work through hearing.
+- **New screens:**
+  - the original death screen
+  - the credits, with every article author
+  - an audio options page
+  - new achievements for beating each difficulty
+
+## New SCPs
+
+<details>
+<summary>All 85 new SCPs (click to expand)</summary>
+
+| SCP | Title |
+|---|---|
+| SCP-002 | The Living Room |
+| SCP-003 | Biological Motherboard |
+| SCP-004 | The 12 Rusted Keys and the Door |
+| SCP-005 | Skeleton Key |
+| SCP-006 | Fountain of Youth |
+| SCP-007 | Abdominal Planet |
+| SCP-009 | Red Ice |
+| SCP-010 | Collars of Control |
+| SCP-011 | Sentient Civil War Memorial Statue |
+| SCP-013 | Blue Lady Cigarettes |
+| SCP-014 | The Concrete Man |
+| SCP-015 | Pipe Nightmare |
+| SCP-016 | Sentient Microorganism |
+| SCP-017 | Shadow Person |
+| SCP-018 | Super Ball |
+| SCP-019 | The Monster Pot |
+| SCP-020 | Unseen Mold |
+| SCP-021 | Tattoo Dragon |
+| SCP-022 | The Morgue |
+| SCP-023 | Black Shuck |
+| SCP-024 | Game Show of Death |
+| SCP-025 | Broken Wardrobe |
+| SCP-026 | Afterschool Retention |
+| SCP-027 | The Vermin God |
+| SCP-028 | Knowledge |
+| SCP-030 | The Homunculus |
+| SCP-031 | What is Love? |
+| SCP-032 | Brothers' Bride |
+| SCP-033 | The Missing Number |
+| SCP-034 | Obsidian Ritual Knife |
+| SCP-037 | Dwarf Star |
+| SCP-038 | The Everything Tree |
+| SCP-039 | Proboscis Monkeys |
+| SCP-040 | Evolution's Child |
+| SCP-041 | Thought-Broadcasting Patient |
+| SCP-042 | A Formerly Winged Horse |
+| SCP-043 | The Beatle |
+| SCP-044 | World War II Era Molecular-Fission Cannon |
+| SCP-046 | "Predatory" Holly Bush |
+| SCP-047 | Microbial Mutagen |
+| SCP-048 | The Cursed SCP Number |
+| SCP-051 | Japanese Obstetrical Model |
+| SCP-052 | Time-Traveling Train |
+| SCP-053 | Young Girl |
+| SCP-054 | Water Nymph |
+| SCP-055 | [unknown] |
+| SCP-056 | A Beautiful Person |
+| SCP-057 | The Daily Grind |
+| SCP-058 | Heart of Darkness |
+| SCP-059 | Radioactive Mineral |
+| SCP-060 | Infernal Occult Skeleton |
+| SCP-061 | Auditory Mind Control |
+| SCP-062 | "Quantum" Computer |
+| SCP-063 | "The World's Best TothBrush" |
+| SCP-064 | Flawed von Neumann Structure |
+| SCP-065 | Destroyed Organic Catalyst |
+| SCP-067 | The Artist's Pen |
+| SCP-068 | The Wire Figure |
+| SCP-069 | Second Chance |
+| SCP-070 | Iron Wings |
+| SCP-072 | The Foot of the Bed |
+| SCP-073 | "Cain" |
+| SCP-074 | Quantum Woodlouse |
+| SCP-075 | Corrosive Snail |
+| SCP-076 | "Able" |
+| SCP-077 | Rot Skull |
+| SCP-078 | Guilt |
+| SCP-080 | Dark Form |
+| SCP-081 | Spontaneous Combustion Virus |
+| SCP-082 | "Fernand" the Cannibal |
+| SCP-084 | Static Tower |
+| SCP-085 | Hand-drawn: "Cassy" |
+| SCP-086 | The Administrator |
+| SCP-087 | The Stairwell |
+| SCP-088 | The Lizard King |
+| SCP-090 | Apocorubik's Cube |
+| SCP-091 | Nostalgia |
+| SCP-092 | "The Best of The 5th Dimension" |
+| SCP-093 | Red Sea Object |
+| SCP-094 | Miniature Event Horizon |
+| SCP-095 | The Atomic Adventures of Ronnie Ray-Gun |
+| SCP-097 | Old Fairgrounds |
+| SCP-098 | Bladed Crabs |
+| SCP-099 | The Portrait |
+| SCP-105 | "Iris" |
+
+</details>
+
+### Reworked SCPs
+
+These SCPs were already in the original game and have been reworked closer to their articles:
+
+- **SCP-008:**
+  - A dementia stage late in the infection.
+  - Gunfire can't stop SCP-008-1.
+  - The outbreak spreads to the guards it attacks.
+  - SCP-006 also cures it.
+- **SCP-012:**
+  - Light is the trigger: it is safe while the room is dark.
+  - Night vision is immune.
+  - Puppets and Class-D get pulled in too.
+- **SCP-035:** once freed, it roams as a second "player" with its own inventory, and trades or fights.
+- **SCP-049:**
+  - Lavender makes it hesitate.
+  - It goes for the sick first and turns corpses into SCP-049-2.
+- **SCP-066:**
+  - "Are you Eric?" changes how it treats you.
+  - New effects, and a gift if you play its notes right.
+- **SCP-079:**
+  - You can talk to it through a terminal.
+  - You can let it out into the security network, or pull its plug.
+- **SCP-096:**
+  - It lives in its own airtight cell.
+  - A photo or camera feed of its face triggers it.
+  - It is truly unstoppable.
+
+## Gallery
+
+<p align="center">
+<img src="docs/images/gallery/scp007.jpg" alt="SCP-007" width="400">
+<img src="docs/images/gallery/scp011.jpg" alt="SCP-011" width="400">
+<img src="docs/images/gallery/scp014.jpg" alt="SCP-014" width="400">
+</p>
+<p align="center">
+<img src="docs/images/gallery/scp021.jpg" alt="SCP-021" width="400">
+<img src="docs/images/gallery/scp023.jpg" alt="SCP-023" width="400">
+<img src="docs/images/gallery/scp024-studio.jpg" alt="SCP-024" width="400">
+</p>
+<p align="center">
+<img src="docs/images/gallery/scp026-dream.jpg" alt="SCP-026" width="400">
+<img src="docs/images/gallery/scp030.jpg" alt="SCP-030" width="400">
+<img src="docs/images/gallery/scp042.jpg" alt="SCP-042" width="400">
+</p>
+<p align="center">
+<img src="docs/images/gallery/scp046.jpg" alt="SCP-046" width="400">
+<img src="docs/images/gallery/scp054.jpg" alt="SCP-054" width="400">
+<img src="docs/images/gallery/scp062.jpg" alt="SCP-062" width="400">
+</p>
+<p align="center">
+<img src="docs/images/gallery/scp072.jpg" alt="SCP-072" width="400">
+<img src="docs/images/gallery/scp074.jpg" alt="SCP-074" width="400">
+<img src="docs/images/gallery/scp078.jpg" alt="SCP-078" width="400">
+</p>
+<p align="center">
+<img src="docs/images/gallery/scp082.jpg" alt="SCP-082" width="400">
+<img src="docs/images/gallery/scp009.jpg" alt="SCP-009" width="400">
+<img src="docs/images/gallery/npc-groups.jpg" alt="An MTF group and its leader" width="400">
+</p>
+<p align="center">
+<img src="docs/images/gallery/death-screen.jpg" alt="The death screen" width="400">
+<img src="docs/images/gallery/credits.jpg" alt="The credits" width="400">
+<img src="docs/images/gallery/audio-options.jpg" alt="Audio options" width="400">
+</p>
+
+## Changelog
+
+The full version history is in **[Changelog.txt](Changelog.txt)**, written in the original game's format.
+
+## Credits and license
+
+- **The original game:** SCP - Containment Breach is by Regalis11 and the Undertow Games team ([source](https://github.com/Regalis11/scpcb)).
+- **The SCPs:** they are based on works of the [SCP Foundation](https://scp-wiki.wikidot.com/) community. Every article and its authors are listed in the in-game credits, and in `game/assets/credits.txt`.
+- **License:** the game, its source and SCP Wiki content are licensed under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/), and so is this project.
+
+## Developer notes
+
+### Layout
 
 | Path | What |
 |---|---|
@@ -23,7 +236,7 @@ credit its authors.
 | `reference/scpcb-src/` | Upstream Blitz3D source (git-ignored; `git clone https://github.com/Regalis11/scpcb`) |
 | `SCP - Containment Breach v1.3.11/` | Original install (git-ignored); assets are loaded from here at runtime |
 
-## Running
+### Running
 
 Requires the Godot 4.7.2 .NET build and the .NET 8 SDK.
 
@@ -35,15 +248,23 @@ Godot_v4.7.2-stable_mono_win64.exe --path . -- --seed=d9341
 
 Controls (CB defaults): WASD move, Shift sprint, Ctrl crouch (toggle), Space blink (hold to keep
 the eyes shut), click buttons and items, Tab inventory (drag to move or drop, double-click to
-use), right-click to put the held item away, R restart the seed after death.
+use), right-click to put the held item away, H cover your ears. Dying opens the death menu (load or quit).
 Debug: N noclip, F2 debug view, F3 fog.
 
 Options after `--`: `--seed=<text>` (random if omitted), `--spawn=<room>` (default: CB's start
 spot), `--topdown`, `--items`, `--give=key3,nav:S-NAV 310 Navigator`, `--no173`, `--no106`.
+Performance: every debug launch appends frame spikes to `spikes.log` (HITCH/LOW/STAT lines, F8 = MARK; `--no-spikelog` turns it off,
+`python tools/spikes_summary.py --last` summarises). `--slidebench=x,y,z[;...]` times NPC collision moves at Blitz points,
+`--logcoll` prints each room's collision triangle stats, `--profev` gives per-NPC timers. Allocation hunting: `--allocprobe[=s]`
+(top allocated types to `allocprobe.log`), `--allocbisect` (pauses each script type in turn, writes the drop to `allocbisect.log`). Physics runs on Jolt (Godot Physics
+took up to 400 ms for one NPC move against some room meshes).
+
 Test hooks used for scripted screenshots: `--screenshot=<png> --shotframe=<n>`, `--usedoor`,
 `--openinv`, `--hold=<slot>`, `--dblclick=<slot>`, `--dragout=<slot>`, `--look=<deg>`, `--pick`,
 `--goto-item=<name>`, `--goto-door=<n>`, `--keypad[=code|right]`, `--173near`, `--blinkat=<n>`,
 `--log173`, `--tesla`, `--infect=<0..100>`, `--radiochn=<1..5>`, `--ride=<door>:<obj>`, `--049near [--zombie]`, `--mtfnear`, `--log939`, `--log049`, `--logcp`, `--unlockexits`, `--remotedoor=off`, `--log079`, `--logend`, `--nukeoff`, `--contained106`, `--femurtest[=fail|talk]`, `--914test=<setting>`, `--log012`, `--log205`, `--open205`, `--walktest=<x>,<z>,<yaw>[,<feetY>]`, `--obj-view=<n>:<dx>:<dz>[:<feetY>]`, `--obj-view=<n>:<dx>:<dz>`, `--logprops`, `--wear=gas|nv`, `--106now`, `--waypoints`, `--096near`, `--intro173[=trigger]`.
+
+Guns and NPC combat (2026-12-09): the P90 is an item (`p90`, State = magazine, State2 = spare rounds). Guards spawn with a Level 3 card and a P90, scientists with a Level 2 card (LCZ) or 3 (elsewhere), Nine-Tailed Fox with a Level 4 card, a first aid kit and a P90, all searchable on the body. Double-click the P90 to hold it (LMB fire, R reload, RMB put away). NPCs knock out at 25 health and die at 0, close doors behind them and vary their routes. Test hooks: `--gun[=fireFrame[,rounds]]` (a P90 in hand, auto-fire), `--gunat=human|mtf` (target 4 m ahead), `--gunlog`, `--gunside` (gun in profile), `--gunprofile`, `--bigholes`, `--injuries=<n>` (bleeding), `--bones`, `--collardebug`, `--annex-test=010:crouchview|standview`, `--npcclimb`, `--tesla=<units>`, `--goto-event=<name>`, `--970walk [--970start=<0..1>] [--970back]` (with `--goto-event=room2storage`: auto-walk SCP-970's loop, logs each wrap), `--punchtest [--punchhold]` (two Class-D fight in front of you; the loser carries a Level 3 card to be looted), `--teslanpc [--teslarash]` (six Class-D sent through the nearest tesla gate; `--teslarash` makes them all rush it; `--poplog` logs `[TESLA]` lines). `--routetest=<room>|event=<name>:x,z:x,z` (an NPC walks between two room-local points; `--routerole=scientist|guard`, `--route049` drops SCP-049 6 m ahead of it to watch it flee), `--doorpair` (lockroom interlock check). Annex clusters and the overlap pass (2026-12-09): MapGenerator.PlaceAnnex first builds one cluster per zone with 2+ modules: a 6 m wide annex hallway (1-3 cells) off a spare CB corridor, ending in a 12 m hub hall with pillars; modules hang off the hub's sides and the hallway's (annex/AnnexHall.cs builds the cells: full-size hallway links, 4x3 m portals to modules, a door wall with an "SCP ANNEX" sign onto the CB room, SCP-NNN plates over portals, the zone's name in hubs). Hall cells are not CB rooms: CB's counts and named rooms don't see them (clusters keep off EZ corners, where room2ccont reaches past its cell). A module with no spot gets a winding hallway (up to 6 cells) off a spare corridor or an annex hall (HallRescue). After CB's rooms are placed, CompensateAnnex moves any module that runs into a CB room to free space reached by new hallway cells (its old cell becomes a hallway so CB's doorway still leads on) and places modules that still had no room. `--annex-mapcheck` reports hubs, hall cells, moved and rescued modules; `--annex-noclusters` turns clusters off; `--goto-annex=hub|hall|entrance|outside` starts at a cluster. Annex branch points (2026-12-09): when an Entrance Zone module finds no spare corridor to hang off, MapGenerator.AddBranchPoint pushes one of the zone's dead ends a cell further out (or round a corner); the cell it leaves becomes an uncounted annex corridor that modules may branch off (up to 4 per module). `--annex-mapcheck` reports them. SCP-013 (EZ, Level 2): records office with a washbasin mirror (a live reflection: `AnnexMirror`) and a camera whose feed is on the desk, and the Level 2 vault with the carton (click for a cigarette), a book of matches and Rivers' evidence shelf. Smoking one (needs the matches) makes every mirror and security feed show the Blue Lady where you stand (`Reflection`, render layer 19, hidden from the player's own camera), with occasional hair lines and rewritten death reports; permanent. Test hooks: `--annex-test=013:smoke|mirror|feed`, `--mirrordump=<png>`, `--reflog`. SCP-014 to SCP-020 (2026-12-09): 014 (LCZ, L2) Robert in his armchair, the gramophone to wind (he talks only while it plays; a cheered-up Robert hints at a nearby room), a camera feed on the desk; 015 (HCZ, L3) wrong pipes of flesh/bone/glass out of a maintenance room wall, growing unwatched, bursting (8 random contents) when you sprint or use an item nearby or touch one, sealant canisters cap them; 016 (HCZ, L4) cold lab with airlock showers: blood-contact infection, stages, one stress mutation, Code Sigma panel (a guard who shoots the infected), cured by 500/006; 017 (HCZ, L4) shadow person in an acrylic cage under 8 arc lamps that fail one by one: your shadow on it kills, out of the cage it drifts after you through the dark, spare lamps (hold one, click a dead lamp) reseal it; 018 (HCZ, L3) the super ball loose in its chamber, faster every bounce (~40 s to 40 m/s), hurts by speed (death text gives the real impact speed), breaks lights and the booth glass, goo stops it, pick it up and throw it; 019 (HCZ, L4) the vase on the grate: packs of SCP-019-2 (shootable, `IShootable`; some half transparent without NVG), incinerator button (30 min quiet), cooling panel slows the waves, an item in the vase floods them out; 020 (HCZ, L4) BRA-12: mold only on cameras (render layer 18, culled from the player's camera), spore level with stages, decon shower, readout, Dr. Rossi in his steamy office pulls a scalpel (`NpcHuman.AttackPlayer(berserk)`, `PunchInjury`). Test hooks: `--annex-test=014:silent|wind|talk`, `015:burstN|grow`, `016:touch|late|sigma|cure|mutate`, `017:dark|relight|shadow|lamp`, `018:fast|settle|hitNN`, `019:wave|fire|opendoor`, `020:spores|late|knife|cure`. A zone now gets up to 3 clusters, and a module that finds no spot in its own zone spills into the next (HCZ -> LCZ -> EZ; mapcheck reports the count). `--goto-annex=hub:NNN` starts in the hub SCP-NNN hangs off. The `--annex` test corridor holds only the batch under test (`Annex.TestBatch`, now 014-020); `--annex-set=all` or `--annex-set=002,005` builds others, and a module named by `--annex=NNN`, `--annex-test`, `--annex-photo` or `--annex-shots` is always added. The corridor has no NPCs (only those inside SCP rooms); `--annex-pop` brings back its old test population (two Class-D, a guard, two scientists). NPCs fall into SCP-106's sinkholes (Class-D walk in, scientists and guards steer round), everyone runs from roaming hostile SCPs (173, 106, 096, 049, 008/zombies, 939, 966), and NPCs press linked doors (checkpoints, lockrooms) properly so the interlock stays in step.
 
 ```powershell
 # room / model viewer (PgUp/PgDn cycle rooms; --model shows one model, --frame=N poses it)
@@ -59,7 +280,7 @@ the child process's output, so runs look like they hang.
 The game finds the original data via `--data=<dir>`, the `SCPCB_DATA` env var, or a
 `SCP - Containment Breach v1.3.11` folder next to the project/executable.
 
-## SCP annex (new SCPs, test wing)
+### SCP annex (new SCPs, test wing)
 
 New SCPs from `docs/scp-registry.md` are built in a separate test wing first (map integration comes
 later). Start it with `--annex` (implies `--no173 --no106`; add `--annex-scps` to keep them), or
@@ -92,13 +313,35 @@ later). Start it with `--annex` (implies `--no173 --no106`; add `--annex-scps` t
   breaker boxes, light fixtures, vents, HCZ pipes) is in `AnnexModels2.cs`.
 - Human NPCs blink (`NpcHuman.BlinkTimer`); a collared puppet holding a stare keeps SCP-173 frozen except
   while it blinks, and its blink meter shows above the player's.
+- Out in the facility (2026-12-09, `Annex/AnnexWorld.cs`, `World/Npcs/NpcHuman.Annex.cs`): annex SCPs
+  reach past their rooms and act on the facility's people. `AnnexWorld` gives them the living (player and
+  NPCs), a light level from the map's lamps (`--annex-lightscan` logs its spread over the waypoints), a
+  route over CB's waypoints through open doors and a wall-sliding step. `NpcHuman.AddThreat` registers a
+  loose annex thing: NPCs see it, run from it if hostile, and armed guards shoot at it if it's shootable
+  (`[SHOOTSCP]`); `NpcHuman.Hurt`/`Vanish`/`ShootAt` are the hooks. 014: a nearby Class-D or researcher
+  winds the run-down gramophone. 015: every 4-7 min, unwatched, a knot of pipes grows out of a wall of a
+  nearby room (pipe rooms and tunnels first, up to 6); out there they burst for anyone running past, NPCs
+  hurt by the contents. 016: NPCs catch it (the cold room, blood contact with carriers or their bodies,
+  contact with an infected player; at the breach a nearby worker may already carry it), cough, bleed and
+  die on the player's timeline; guards shoot anyone coughing blood. 017: out of its cage, it leaves through
+  an open front door after the nearest living thing, moving only through dark (light < 0.06), engulfing
+  NPCs without trace; relighting the cell calls it home. 018: outside its room it hits NPCs by speed (32+
+  m/s kills), smashes the map's lights, and NPCs run from it when it's fast. 019: SCP-019-2 hunt the
+  nearest living thing out through open doors and across the map, bite NPCs, and come back in after
+  prey. 020: spores escape once the front door has stood open 20 s, spread room to room every 2.5-4 min
+  (up to 10) and with heavy carriers; anyone breathing them takes a dose (player at a third of the lab
+  rate), at 75% NPCs turn on whoever is nearest, at 100% they collapse. `--poplog` logs `[014]`..`[020]`.
+  Checkpoints: an NPC stopped by a checkpoint in lockdown reads its monitor (`[MONITOR]`), searches rooms
+  it hasn't been in for the control room (room2sl's lever for checkpoint1, SCP-008's lid for checkpoint2),
+  works it (`[CONTROL]`), and goes back; NPCs on both sides of an interlocked pair take turns (4 s).
+  Extra test hooks: `--cp-lockdown`, `--annex-test=015:spread`, `016:npc`, `017:loose`, `019:loose`, `020:spread`.
 - Test hooks: `--annexlog` (state every ~second), `--annex-ft=<n>` (speed up module time),
   `--annex-test=NNN:arg` (scripted actions, e.g. `004:key7`, `003:fix`, `009:touch`, `010:follow`),
   `--annex-doorsize` (prints CB's door frame bounds), `--annex-show=model[:scale[:y[:yaw]]],...` (model
   showroom), `--annex-photo=NNN` (frames the label photo), `--annex-doc=<name>` (opens a document),
   `--annex-opendoors`, `--annex-platetest=<path>` (dumps plate textures).
 
-## What is ported
+### What is ported
 
 - Map: CreateMap, FillRoom (doors, locks, codes, buttons, items, every random draw), the
   SCP-860 forest's draws, InitNewGame's tail and InitEvents, all on the bit-exact Blitz RNG.
@@ -161,7 +404,7 @@ later). Start it with `--annex` (implies `--no173 --no106`; add `--annex-scps` t
 - SCP-008 infection (UpdateInfect): overlay, voices, messages, the observation-room ending; SCP-500 cures it.
 - Audio: zone music, SCP-106 music, ambient stingers, room sound emitters, door/item/NPC sounds.
 
-## Parity notes
+### Parity notes
 
 - Simulation runs at 70 physics ticks/s, CB's `FPSfactor` base, so CB constants port 1:1.
 - Room shading reproduces DX7 fixed-function blending in gamma space:

@@ -23,7 +23,9 @@ namespace ScpcbD.Annex;
 /// </summary>
 public sealed class Scp011 : AnnexModule
 {
+    public override int EntranceKey => 2; // lore: maintenance document 2/011
     public override string Number => "011";
+    public override string ObjectClass => "Safe";
     public override string Title => "Sentient Civil War Memorial Statue";
     public override string Zone => "EZ";
     public override float Width => 20f;
@@ -40,6 +42,7 @@ public sealed class Scp011 : AnnexModule
     Npc106? _106;
     bool _own106;
     float _emergeIn = 70 * Rnd(40, 75), _reload = 70 * 2, _flashT, _grind, _yawSpoken, _barkT;
+    bool _forceAim; // test hook: step down and raise the musket with no target
     float _yaw, _raise, _down; // _down: 0 on the plinth, 1 stepped down beside it; statue yaw (local degrees, 0 = facing the entrance), musket raise 0..1
     bool _rampage, _wasRampage, _goodShot;
     int _talks, _shots;
@@ -91,12 +94,12 @@ public sealed class Scp011 : AnnexModule
         Statue(granite);
 
         // caretakers' corner by the door: desk, cleaning cart, documents, the label
-        Model("desk", new Vector3(-7.4f, 0, 1.4f), 90, true);
+        Model("desk", new Vector3(-7.4f, 0, 1.4f), -90, true); // knee side toward the room (+x), back to the wall
         Kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(-6.6f, 0, 1.4f), 90, 1f, false);
         Doc("Document SCP-011", DocText, new Vector3(-7.4f, 0.8f, 1.1f));
         Doc("Maintenance Brief #011-1", BriefText, new Vector3(-7.35f, 0.8f, 1.75f));
         Doc("Caretaker's Note", NoteText, new Vector3(-2.3f, 0.47f, 3.2f));
-        Model("locker", new Vector3(-9.6f, 0, 3.4f), 90, true);
+        Model("locker", new Vector3(-9.6f, 0, 3.4f), -90, true);
         Kit.Plate("MEMORIAL PARK\nSTAFF RECREATION", new Vector3(2.9f, 2.0f, 0.264f), 0, 0.9f, AnnexPlates.Style.White);
         Kit.Plate("PLEASE DO NOT FEED\nTHE BIRDS", new Vector3(8.6f, 1.6f, 9.2f), 180, 0.55f, AnnexPlates.Style.Caution);
 
@@ -108,7 +111,7 @@ public sealed class Scp011 : AnnexModule
         if (_106 == null)
         {
             _own106 = true;
-            _106 = new Npc106 { Name = "SCP-106 (011)", Player = Player, Facility = Facility, ProcessMode = Node.ProcessModeEnum.Pausable, State = 999999 };
+            _106 = new Npc106 { Name = "SCP-106 (011)", Player = Player, Facility = Facility, ProcessMode = Node.ProcessModeEnum.Pausable, State = 999999, HuntsPeople = false };
             if (root != null) _106.OnCatch = root.MoveToPocketDimension;
             A.GetParent().AddChild(_106);
             _106.B = new Vector3(0, -30, 0);
@@ -180,6 +183,7 @@ public sealed class Scp011 : AnnexModule
         var path = GamePaths.Resolve("GFX\\npcs\\classd.b3d");
         var body = ModelBuilder.Instantiate(path) ?? new Node3D();
         if (ModelBuilder.GetData(path) is { } md && ModelAnimator.For(body, md) is { } anim) anim.SetFrame(215);
+        SetupArms(body);
         var stone = new StandardMaterial3D { AlbedoTexture = TextureCache.Load(AssetPath("granite.png")), AlbedoColor = new Color(0.92f, 0.92f, 0.9f), Uv1Scale = new Vector3(3, 3, 1) };
         MatteShading(stone);
         void Paint(Node n)
@@ -209,8 +213,10 @@ public sealed class Scp011 : AnnexModule
         // cartridge box and belt
         Box(_statue, new Vector3(0.17f, 0.98f, 0.12f), new Vector3(0.14f, 0.11f, 0.06f), stone);
         Box(_statue, new Vector3(0, 1.0f, 0), new Vector3(0.42f, 0.05f, 0.27f), stone);
-        // the musket on a shoulder pivot: at rest it stands by his right foot, raised it points ahead
-        _musket = new Node3D { Name = "Musket", Position = new Vector3(0.26f, 1.42f, -0.05f) };
+        // the musket: at rest it stands by his right foot (butt on the stone, his right hand on the
+        // barrel); raised, it points ahead with the butt in his right shoulder and his left hand under
+        // the barrel. (His right is the statue's -x: the body model is turned 180°.)
+        _musket = new Node3D { Name = "Musket", Position = MusketRest };
         _statue.AddChild(_musket);
         Cyl(_musket, new Vector3(0, -0.15f, 0), 0.014f, 1.05f, stone, null, 10);           // barrel (pointing up along +y)
         Box(_musket, new Vector3(0, -0.85f, 0.02f), new Vector3(0.05f, 0.55f, 0.08f), stone); // stock
@@ -221,6 +227,77 @@ public sealed class Scp011 : AnnexModule
         _flash = new OmniLight3D { LightColor = new Color(1f, 0.8f, 0.5f), LightEnergy = 0, OmniRange = 9 };
         _muzzle.AddChild(_flash);
         // the plinth's top carries the kicked-up dust of his footsteps
+    }
+
+    // ---------------------------------------------------------------- arms on the musket
+
+    // musket pivot (statue space): the barrel runs along the node's +y, the butt is 1.17 m below it
+    static readonly Vector3 MusketRest = new(-0.30f, 1.17f, -0.06f);
+    static readonly Vector3 MusketAim = new(-0.15f, 1.50f, -1.10f);
+    Skeleton3D? _sk;
+    int _rUp = -1, _rFore, _rHand, _rTwist, _lUp = -1, _lFore, _lHand, _lTwist;
+    readonly Dictionary<int, Quaternion> _armBase = new();
+
+    /// <summary>Finds the Biped arm bones of the statue's body and remembers their posed rotations.</summary>
+    void SetupArms(Node body)
+    {
+        _sk = FindSkeleton(body);
+        if (_sk == null) return;
+        int B(string n) => _sk.FindBone(n);
+        _rUp = B("Bip01_R_UpperArm"); _rFore = B("Bip01_R_Forearm"); _rHand = B("Bip01_R_Hand"); _rTwist = B("Bip01_RUpArmTwist");
+        _lUp = B("Bip01_L_UpperArm"); _lFore = B("Bip01_L_Forearm"); _lHand = B("Bip01_L_Hand"); _lTwist = B("Bip01_LUpArmTwist");
+        foreach (int b in new[] { _rUp, _rFore, _rTwist, _lUp, _lFore, _lTwist }) if (b >= 0) _armBase[b] = _sk.GetBonePoseRotation(b);
+    }
+
+    static Skeleton3D? FindSkeleton(Node n)
+    {
+        if (n is Skeleton3D s) return s;
+        foreach (var c in n.GetChildren()) if (FindSkeleton(c) is { } f) return f;
+        return null;
+    }
+
+    /// <summary>Hands on the musket: the right hand always (barrel at rest, stock wrist raised), the
+    /// left hand under the barrel as it comes up. Two-bone IK on the statue's own arm bones.</summary>
+    void UpdateArms(float raise)
+    {
+        if (_sk == null || _rUp < 0 || _lUp < 0) return;
+        foreach (var (b, q) in _armBase) _sk.SetBonePoseRotation(b, q);
+        var right = _musket.ToGlobal(new Vector3(0.05f, Mathf.Lerp(-0.24f, -0.70f, raise), 0.02f));
+        var left = _musket.ToGlobal(new Vector3(0, -0.22f, 0.03f));
+        var st = _statue.GlobalBasis;
+        ArmIK(_rUp, _rFore, _rHand, _rTwist, right, st * new Vector3(-1f, -1f, 0.4f), 1f);
+        ArmIK(_lUp, _lFore, _lHand, _lTwist, left, st * new Vector3(0.6f, -1f, 0.2f), raise);
+    }
+
+    void ArmIK(int up, int fore, int hand, int twist, Vector3 targetWorld, Vector3 poleWorld, float weight)
+    {
+        if (weight <= 0.001f || _sk == null) return;
+        var inv = _sk.GlobalTransform.AffineInverse();
+        var U = _sk.GetBoneGlobalPose(up); var F = _sk.GetBoneGlobalPose(fore); var H = _sk.GetBoneGlobalPose(hand);
+        var T = H.Origin.Lerp(inv * targetWorld, weight);
+        var pole = (inv.Basis * poleWorld).Normalized();
+        float a = U.Origin.DistanceTo(F.Origin), b = F.Origin.DistanceTo(H.Origin);
+        var toT = T - U.Origin;
+        float d = Mathf.Clamp(toT.Length(), 0.05f * (a + b), (a + b) * 0.999f);
+        var dir = toT.Normalized();
+        float cosA = Mathf.Clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), sinA = Mathf.Sqrt(1 - cosA * cosA);
+        var perp = pole - dir * pole.Dot(dir);
+        if (perp.LengthSquared() < 1e-6f) perp = dir.Cross(Vector3.Up);
+        perp = perp.Normalized();
+        var E = U.Origin + dir * a * cosA + perp * a * sinA;
+        var q1 = new Quaternion((F.Origin - U.Origin).Normalized(), (E - U.Origin).Normalized());
+        SetGlobalRot(up, q1 * U.Basis.GetRotationQuaternion());
+        if (twist >= 0) SetGlobalRot(twist, q1 * _sk.GetBoneGlobalPose(twist).Basis.GetRotationQuaternion());
+        F = _sk.GetBoneGlobalPose(fore); H = _sk.GetBoneGlobalPose(hand);
+        var q2 = new Quaternion((H.Origin - F.Origin).Normalized(), (T - F.Origin).Normalized());
+        SetGlobalRot(fore, q2 * F.Basis.GetRotationQuaternion());
+    }
+
+    void SetGlobalRot(int bone, Quaternion g)
+    {
+        int p = _sk!.GetBoneParent(bone);
+        var pg = p >= 0 ? _sk.GetBoneGlobalPose(p).Basis.GetRotationQuaternion() : Quaternion.Identity;
+        _sk.SetBonePoseRotation(bone, (pg.Inverse() * g).Normalized());
     }
 
     // ---------------------------------------------------------------- behaviour
@@ -244,7 +321,7 @@ public sealed class Scp011 : AnnexModule
         if (_rampage && !_wasRampage)
         {
             Sound("SFX\\SCP\\173\\StoneDrag.ogg", _statue.Position + Vector3.Up, 14);
-            Say("A grinding of stone: the statue turns on its plinth and brings its musket up.", 5);
+            SayNear(_statue, "A grinding of stone: the statue turns on its plinth and brings its musket up.", 5);
             _goodShot = false;
         }
         if (!_rampage && _wasRampage && _shots > 0) _goodShot = true;
@@ -260,20 +337,23 @@ public sealed class Scp011 : AnnexModule
         if (Mathf.Abs(step) > 0.5f && _grind <= 0) { Sound("SFX\\SCP\\173\\StoneDrag.ogg", _statue.Position + Vector3.Up, 12, 0.6f); _grind = 70 * 1.4f; }
         // he steps down off the plinth to fight (and back up when it's over): a hop with a thud
         float wasDown = _down;
-        bool wantDown = _rampage || _raise > 0.05f;
+        bool aiming = _rampage || _forceAim;
+        bool wantDown = aiming || _raise > 0.05f;
         if (wantDown || _raise <= 0.05f) _down = Mathf.MoveToward(_down, wantDown ? 1 : 0, 0.022f * ft);
         if ((wasDown < 1 && _down >= 1) || (wasDown > 0 && _down <= 0)) { Sound("SFX\\SCP\\173\\StoneDrag.ogg", _statue.Position, 14); Player.CameraShake = Mathf.Max(Player.CameraShake, 1.5f); }
         var top = Base + new Vector3(0, PlinthTop, 0);
         _statue.Position = top.Lerp(StepDown, _down) + Vector3.Up * (Mathf.Sin(_down * Mathf.Pi) * 0.6f);
-        _raise = Mathf.MoveToward(_raise, _rampage && _down >= 1 ? 1 : 0, 0.02f * ft);
-        _musket.RotationDegrees = new Vector3(90 * _raise, 0, 0);
-        _musket.Position = new Vector3(0.26f - 0.08f * _raise, 1.42f, -0.05f);
+        _raise = Mathf.MoveToward(_raise, aiming && _down >= 1 ? 1 : 0, 0.02f * ft);
+        float r = Mathf.SmoothStep(0, 1, _raise);
+        _musket.RotationDegrees = new Vector3(-90 * r, 0, 0);
+        _musket.Position = MusketRest.Lerp(MusketAim, r);
+        UpdateArms(r);
 
         if (_rampage)
         {
             _reload -= ft;
             _barkT -= ft;
-            if (_barkT <= 0) { Say(Barks[Rand(0, Barks.Length - 1)], 4); _barkT = 70 * Rnd(7, 12); }
+            if (_barkT <= 0) { SayNear(_statue, Barks[Rand(0, Barks.Length - 1)], 4); _barkT = 70 * Rnd(7, 12); }
             if (_reload <= 0 && _raise > 0.95f && Mathf.Abs(diff) < 6) Fire();
         }
         if (_flashT > 0) { _flashT -= ft; _flash.LightEnergy = Mathf.Max(0, _flashT / 6f) * 6f; }
@@ -338,7 +418,7 @@ public sealed class Scp011 : AnnexModule
         bool clear = true;
         if (t > 0)
         {
-            var q = PhysicsRayQueryParameters3D.Create(from, chest, 1, new Godot.Collections.Array<Rid> { Player.GetRid() });
+            var q = ScpcbD.Core.Ray.Q(from, chest, 1, new Godot.Collections.Array<Rid> { Player.GetRid() });
             clear = Player.GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
         }
         if (Log) GD.Print($"SCP-011 shot: muzzle {L(from):0.00} 106 {L(target):0.00} t {t:0.0} off {off:0.00} clear {clear}");
@@ -350,7 +430,7 @@ public sealed class Scp011 : AnnexModule
         else
         {
             // the ball strikes something past 106: a puff of dust there
-            var q = PhysicsRayQueryParameters3D.Create(from + dir * 0.5f, from + dir * 40f, 1, new Godot.Collections.Array<Rid> { Player.GetRid() });
+            var q = ScpcbD.Core.Ray.Q(from + dir * 0.5f, from + dir * 40f, 1, new Godot.Collections.Array<Rid> { Player.GetRid() });
             var hit = Player.GetWorld3D().DirectSpaceState.IntersectRay(q);
             if (hit.Count > 0)
             {
@@ -425,10 +505,16 @@ public sealed class Scp011 : AnnexModule
     public override void Test(string arg)
     {
         if (arg == "106") Emerge();
+        else if (arg == "aim") _forceAim = true;
+        else if (arg == "bones")
+        {
+            void V(Node x) { if (x is Skeleton3D sk) for (int i = 0; i < sk.GetBoneCount(); i++) GD.Print($"[bone] {i} {sk.GetBoneName(i)} parent {sk.GetBoneParent(i)} rest {sk.GetBoneRest(i).Origin} global {sk.GetBoneGlobalPose(i).Origin}"); foreach (var c in x.GetChildren()) V(c); }
+            V(_statue);
+        }
         else Talk();
     }
 
-    static readonly bool Log = OS.GetCmdlineUserArgs().Contains("--annexlog");
+    static readonly bool Log = ScpcbD.Core.CmdArgs.All.Contains("--annexlog");
     public override string Describe() =>
         $"106 {(_106 == null ? "-" : _106.State > 0 ? $"under {_106.State / 70:0}s" : "up")} emerge {_emergeIn / 70:0}s rampage {_rampage} shots {_shots}";
 }

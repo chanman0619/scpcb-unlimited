@@ -301,6 +301,6 @@ public partial class EventSystem
     }
 
     bool Visible(Vector3 a, Vector3 b) =>
-        GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(new Vector3(a.X, a.Y, -a.Z) * K, new Vector3(b.X, b.Y, -b.Z) * K, 1 | DoorNode.DoorLayer,
+        GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(new Vector3(a.X, a.Y, -a.Z) * K, new Vector3(b.X, b.Y, -b.Z) * K, 1 | DoorNode.DoorLayer,
             new Godot.Collections.Array<Rid> { Player.GetRid() })).Count == 0;
 }

@@ -19,9 +19,24 @@ public sealed class SaveData
 {
     public int Version = 1;
     public string Name = "", Seed = "", Date = "", Room = "";
+    /// <summary>The player's room (its index in the layout; -1 in older saves): far below a room's centre, as in
+    /// Storage Area 6's tunnels, it can't be found again from the position alone.</summary>
+    public int RoomIndex = -1;
     public int Difficulty;
     public bool Intro;
+    /// <summary>The game was beaten in this run (user 2026-12-18): the load list offers NEW GAME+ instead of LOAD -
+    /// a fresh facility one difficulty up (Chaos stays Chaos), the inventory carried over.</summary>
+    public bool Cleared;
+    /// <summary>How many New Game+ cycles this run is on (0: the first time through).</summary>
+    public int NewGamePlus;
     public double PlayTime;
+
+    /// <summary>"1h 05m 12s" / "12m 30s": the total time played, for the load list and the ending.</summary>
+    public static string FormatPlayTime(double seconds)
+    {
+        var t = System.TimeSpan.FromSeconds(System.Math.Max(0, seconds));
+        return t.TotalHours >= 1 ? $"{(int)t.TotalHours}h {t.Minutes:00}m {t.Seconds:00}s" : $"{t.Minutes}m {t.Seconds:00}s";
+    }
     public float[] Pos = new float[3];
     public float Yaw, Pitch;
     public Dictionary<string, string> Player = new(), Statics = new(), N173 = new(), N106 = new();
@@ -31,7 +46,11 @@ public sealed class SaveData
     public List<DoorSave> Doors = new();
     public List<EventSave> Events = new();
     public List<NpcSaves.NpcSave> Npcs = new();
+    public List<DecalSave> Decals = new();
     public int MapW, MapH;
+    /// <summary>The map's layout options (-1: a save from before they were saved).</summary>
+    public int Margin = -1;
+    public bool Hubs;
     public string MapFound = "";
 
     public sealed class ItemSave
@@ -48,6 +67,16 @@ public sealed class SaveData
     {
         public bool Open, Locked, AutoClose;
         public float Timer, TimerState;
+    }
+
+    /// <summary>A decal: its parent (path from the game root), local Blitz position and CB angles, and its
+    /// UpdateDecals state.</summary>
+    public sealed class DecalSave
+    {
+        public string Parent = "";
+        public int Id;
+        public bool Multiply;
+        public float X, Y, Z, Pitch, Yaw, Roll, Size, MaxSize, SizeChange, Alpha, AlphaChange, Timer, Lifetime;
     }
 
     public sealed class EventSave
@@ -70,15 +99,41 @@ public sealed class SaveData
         return s == "" ? "untitled" : s;
     }
 
+    /// <summary>The save being written in the background, if any.</summary>
+    static System.Threading.Tasks.Task _pending = System.Threading.Tasks.Task.CompletedTask;
+
+    /// <summary>Waits for a background write to finish (before reading, listing or quitting).</summary>
+    public static void Flush()
+    {
+        try { _pending.Wait(); }
+        catch (System.AggregateException e) { GD.PrintErr($"save write failed: {e.InnerException?.Message}"); }
+    }
+
+    /// <summary>
+    /// Serializes and writes on a worker thread (it took ~30 ms on the main one). This object is
+    /// built fresh by SaveGame and never touched again, so the thread owns it. The file is written
+    /// to a .tmp first and renamed, so a quit mid-write never leaves a half save.
+    /// </summary>
     public void Write()
     {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
         DirAccess.MakeDirRecursiveAbsolute(Dir);
-        using var f = FileAccess.Open(PathFor(Name), FileAccess.ModeFlags.Write);
-        f?.StoreString(JsonSerializer.Serialize(this, Json));
+        string path = ProjectSettings.GlobalizePath(PathFor(Name));
+        double a = sw.Elapsed.TotalMilliseconds;
+        Flush();
+        double b = sw.Elapsed.TotalMilliseconds;
+        _pending = System.Threading.Tasks.Task.Run(() =>
+        {
+            string tmp = path + ".tmp";
+            System.IO.File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+            System.IO.File.Move(tmp, path, true);
+        });
+        if (ScpcbD.Core.CmdArgs.All.Contains("--savetiming")) GD.Print($"write timing: dir {a:0.0} flush {b - a:0.0} start {sw.Elapsed.TotalMilliseconds - b:0.0} ms");
     }
 
     public static SaveData? Read(string path)
     {
+        Flush();
         if (!FileAccess.FileExists(path)) return null;
         using var f = FileAccess.Open(path, FileAccess.ModeFlags.Read);
         try { return JsonSerializer.Deserialize<SaveData>(f.GetAsText(), Json); }
@@ -96,7 +151,7 @@ public sealed class SaveData
         return list.OrderByDescending(x => x.Item2.Date).ToList();
     }
 
-    public static void Delete(string name) => DirAccess.RemoveAbsolute(PathFor(name));
+    public static void Delete(string name) { Flush(); DirAccess.RemoveAbsolute(PathFor(name)); }
 
     // ---------------------------------------------------------------- reflection snapshots
 

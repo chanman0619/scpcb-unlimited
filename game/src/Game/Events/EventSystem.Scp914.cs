@@ -1,3 +1,4 @@
+using ScpcbD.Player;
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
@@ -123,7 +124,7 @@ public partial class EventSystem
                     if (setting == "rough")
                     {
                         _914Machine?.Stop();
-                        Player.Kill("\"A heavily mutilated corpse found inside the output booth of SCP-914. DNA testing identified the corpse as Class D Subject D-9341. "
+                        Player.KillAs(DeathKind.Crush, null, "\"A heavily mutilated corpse found inside the output booth of SCP-914. DNA testing identified the corpse as Class D Subject D-9341. "
                             + "The subject had obviously been \"refined\" by SCP-914 on the \"Rough\" setting, but we are still confused as to how he "
                             + "ended up inside the intake booth and who or what wound the key.\"");
                     }
@@ -175,14 +176,29 @@ public partial class EventSystem
         {
             string[][] items = { new[] { "Level 1 Key Card", "key1" }, new[] { "Gas Mask", "gasmask" }, new[] { "S-NAV 300 Navigator", "nav" },
                                  new[] { "9V Battery", "bat" }, new[] { "Radio Transceiver", "radio" }, new[] { "First Aid Kit", "firstaid" } };
-            for (int i = 0; i < items.Length; i++) Facility.SpawnItem(items[i][0], items[i][1], o2.X + (i % 3 - 1) * 0.15f, o2.Y, o2.Z + (i / 3 - 0.5f) * 0.15f);
+            // --914items=Name:temp,Name:temp (two wallets, the first holding a keycard)
+            if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--914items=")) is { } il)
+                items = il[11..].Split(',').Select(x => x.Split(':')).ToArray();
+            var made = new System.Collections.Generic.List<ItemNode>();
+            for (int i = 0; i < items.Length; i++) made.Add(Facility.SpawnItem(items[i][0], items[i][1], o2.X + (i % 3 - 1) * 0.15f, o2.Y, o2.Z + (i / 3 - 0.5f) * 0.15f));
+            bool cards = ScpcbD.Core.CmdArgs.All.Contains("--914cards");   // a Level 1 and a Level 3 card in the first wallet
+            if ((made.Count >= 2 || cards) && made[0].Data.InvSlots > 0)
+            {
+                var card = Facility.SpawnItem("Level 3 Key Card", "key3", o2.X, o2.Y, o2.Z);
+                card.Data.Picked = true; card.Visible = false; made[0].Data.SecondInv[cards ? 1 : 0] = card.Data;
+                if (cards)
+                {
+                    var low = Facility.SpawnItem("Level 1 Key Card", "key1", o2.X, o2.Y, o2.Z);
+                    low.Data.Picked = true; low.Visible = false; made[0].Data.SecondInv[0] = low.Data;
+                }
+            }
             _914KnobRoll = setting switch { "rough" => 90, "coarse" => 40, "fine" => -40, "very fine" => -90, _ => 0 };
             e.State = 1;
             return $"started on {setting}";
         }
         var outB = Facility.Items.Where(it => IsInstanceValid(it) && !it.Data.Picked && new Vector2(B(it.GlobalPosition).X - o3.X, B(it.GlobalPosition).Z - o3.Z).Length() < 1.2f);
         var inB = Facility.Items.Where(it => IsInstanceValid(it) && !it.Data.Picked && new Vector2(B(it.GlobalPosition).X - o2.X, B(it.GlobalPosition).Z - o2.Z).Length() < 1.2f);
-        return $"914 state {e.State:0} setting {KnobSetting(Mathf.Wrap(_914KnobRoll, 0, 360))} | intake: {string.Join(", ", inB.Select(i => i.Data.Name))} | output: {string.Join(", ", outB.Select(i => $"{i.Data.Name} ({i.Data.TempName})"))}";
+        return $"914 state {e.State:0} setting {KnobSetting(Mathf.Wrap(_914KnobRoll, 0, 360))} | intake: {string.Join(", ", inB.Select(i => i.Data.Name))} | output: {string.Join(", ", outB.Select(i => $"{i.Data.Name} ({i.Data.TempName}{(i.Data.InvSlots > 0 ? $", {i.Data.InvSlots} pockets holding [{string.Join("; ", ScpcbD.Player.Inventory.Contents(i.Data).Select(c => c.Name))}]" : "")})"))}";
     }
 
     // ---------------------------------------------------------------- Use914
@@ -216,8 +232,13 @@ public partial class EventSystem
         RemoveWorldItem(item);
     }
 
+    /// <summary>An annex item's own 914 result (SCP-085's pad comes out blank): return true when handled. Cleared per
+    /// game by Annex.ResetHooks.</summary>
+    public static System.Func<ItemNode, string, bool>? Annex914;
+
     void Use914(ItemNode item, string setting, Vector3 at)
     {
+        if (Annex914?.Invoke(item, setting) == true) { MoveItem(item, at); return; }
         var d = item.Data;
         bool destroy = setting is "rough" or "coarse";
         switch (d.Template.Name)
@@ -238,6 +259,25 @@ public partial class EventSystem
                 else if (setting == "1:1") MoveItem(item, at);
                 else if (setting == "fine") Swap914(item, "Heavy Ballistic Vest", "finevest", at);
                 else Swap914(item, "Bulky Ballistic Vest", "veryfinevest", at);
+                break;
+            case "Wallet": case "Trifold Wallet":
+                // fine or very fine with a keycard inside: a Smart Wallet that reads the best card; the rest is set down
+                if (setting is "fine" or "very fine" && ScpcbD.Player.Inventory.Contents(d).Where(ScpcbD.Player.Inventory.IsCard)
+                        .OrderByDescending(ScpcbD.Player.Inventory.CardLevel).FirstOrDefault() is { } best)
+                {
+                    var sw = Make914("Smart Wallet", "smartwallet", at);
+                    sw.Data.SecondInv[0] = best;
+                    ScpcbD.Player.Inventory.MergeContents(sw.Data, ScpcbD.Player.Inventory.Contents(d).Where(c => c != best).ToList(), Facility.Items, at);
+                    RemoveWorldItem(item);
+                }
+                // fine or very fine: a Trifold Wallet, a third row of pockets, with what was in it (user 2026-12-14)
+                else if (setting is "fine" or "very fine" && d.Template.Name == "Wallet")
+                {
+                    var tri = Make914("Trifold Wallet", "wallet", at);
+                    ScpcbD.Player.Inventory.MergeContents(tri.Data, ScpcbD.Player.Inventory.Contents(d).ToList(), Facility.Items, at);
+                    RemoveWorldItem(item);
+                }
+                else MoveItem(item, at);
                 break;
             case "Clipboard":
                 if (destroy) Destroy914(item, at, 7, 0.12f);
@@ -291,7 +331,7 @@ public partial class EventSystem
                 else if (setting == "fine") Swap914(item, "Small First Aid Kit", "finefirstaid", at);
                 else Swap914(item, "Strange Bottle", "veryfinefirstaid", at);
                 break;
-            case "Level 1 Key Card": case "Level 2 Key Card": case "Level 3 Key Card": case "Level 4 Key Card": case "Level 5 Key Card": case "Key Card":
+            case "Level 0 Key Card": case "Level 1 Key Card": case "Level 2 Key Card": case "Level 3 Key Card": case "Level 4 Key Card": case "Level 5 Key Card": case "Key Card":
                 if (destroy) { Destroy914(item, at, 0, 0.07f); break; }
                 if (setting == "1:1") { Swap914(item, "Playing Card", "misc", at); break; }
                 if (setting == "very fine") { bool omni = OmniRoll(); Swap914(item, omni ? "Key Card Omni" : "Mastercard", omni ? "key6" : "misc", at); break; }
@@ -299,10 +339,11 @@ public partial class EventSystem
                 int of = ScpcbD.Core.Difficulty.Other;
                 switch (d.Template.Name)
                 {
+                    case "Level 0 Key Card": Swap914(item, "Level 1 Key Card", "key1", at); break;
                     case "Level 1 Key Card": if (of != 0 && Rand(of == 1 ? 5 : 4) == 1) Swap914(item, "Mastercard", "misc", at); else Swap914(item, "Level 2 Key Card", "key2", at); break;
                     case "Level 2 Key Card": if (of != 0 && Rand(of == 1 ? 4 : 3) == 1) Swap914(item, "Mastercard", "misc", at); else Swap914(item, "Level 3 Key Card", "key3", at); break;
-                    case "Level 3 Key Card": if (Rand(of switch { 0 => 10, 1 => 15, _ => 20 }) == 1) Swap914(item, "Level 4 Key Card", "key4", at); else Swap914(item, "Playing Card", "misc", at); break;
-                    case "Level 4 Key Card": if (of != 0 && Rand(of == 1 ? 4 : 3) == 1) Swap914(item, "Mastercard", "misc", at); else Swap914(item, "Level 5 Key Card", "key5", at); break;
+                    case "Level 3 Key Card": if (Level4Roll(of)) Swap914(item, "Level 4 Key Card", "key4", at); else Swap914(item, "Playing Card", "misc", at); break;
+                    case "Level 4 Key Card": if (Level5Fails(of)) Swap914(item, "Mastercard", "misc", at); else Swap914(item, "Level 5 Key Card", "key5", at); break;
                     case "Level 5 Key Card": { bool omni = OmniRoll(); Swap914(item, omni ? "Key Card Omni" : "Mastercard", omni ? "key6" : "misc", at); break; }
                     default: RemoveWorldItem(item); break;
                 }
@@ -433,5 +474,26 @@ public partial class EventSystem
     }
 
     /// <summary>The Key Card Omni roll: Rand(0, (MAXACHIEVEMENTS-1)*(3|4|5) - (achieved-1)*3) = 0.</summary>
+    /// <summary>How far through the achievements the player is, 0..1 (the keycard odds below scale with it, as the Omni
+    /// roll does: user 2026-12-14).</summary>
+    static float AchievementShare => ScpcbD.Core.Achievements.Max > 0 ? Mathf.Clamp((float)ScpcbD.Core.Achievements.Count / ScpcbD.Core.Achievements.Max, 0, 1) : 0;
+
+    /// <summary>Level 3 on "fine" -> Level 4: CB's 1 in 10 / 15 / 20 (by difficulty) with no achievements, improving
+    /// to 1 in 2 / 3 / 4 with all of them (otherwise a playing card).</summary>
+    bool Level4Roll(int of)
+    {
+        int den = of switch { 0 => 10, 1 => 15, _ => 20 };
+        den = Mathf.Max(2, Mathf.RoundToInt(den * (1 - 0.8f * AchievementShare)));
+        return Rand(den) == 1;
+    }
+
+    /// <summary>Level 4 on "fine" -> Level 5, or a Mastercard: a 1 in 4 / 4 / 3 failure (by difficulty) with no
+    /// achievements, falling to none with all of them.</summary>
+    bool Level5Fails(int of)
+    {
+        float p = (of >= 2 ? 1f / 3 : 0.25f) * (1 - AchievementShare);
+        return Rand(1000) <= Mathf.RoundToInt(p * 1000);
+    }
+
     bool OmniRoll() => Rand(0, (37 - 1) * (3 + ScpcbD.Core.Difficulty.Other) - (ScpcbD.Core.Achievements.Count - 1) * 3) == 0;
 }

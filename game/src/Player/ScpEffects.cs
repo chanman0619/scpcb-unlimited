@@ -70,8 +70,7 @@ public static class ScpEffects
         if (!Playing(_427b)) _427b = Sfx.Play2D(p, @"SFX\SCP\427\Transform.ogg");
         if (Rnd(0, 200) < 2)
         {
-            var at = p.GlobalPosition / Units.BlitzToMeters;
-            Decals.Spawn(p.GetParent(), 20, new Vector3(at.X + Rnd(-0.05f, 0.05f), at.Y + 0.005f, -at.Z + Rnd(-0.05f, 0.05f)), 90, Rng.Next(0, 360), 0, Rnd(0.03f, 0.08f) * 2);
+            Decals.SpawnOnFloor(p, 20, p.GlobalPosition + new Vector3(Rnd(-0.1f, 0.1f), 0, Rnd(-0.1f, 0.1f)), Rnd(0.03f, 0.08f) * 2);
             Sfx.Play2D(p, $"SFX\\Character\\D9341\\BloodDrip{Rng.Next(0, 3)}.ogg", Rnd(0, 0.8f));
             Drinks.BlurTimer = 800;
         }

@@ -30,6 +30,8 @@ public sealed class ModelAnimator
 
     ModelAnimator(Skeleton3D sk, Track[] tracks, int frames) { _skeleton = sk; _tracks = tracks; FrameCount = frames; }
 
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModelNode, Track[]> TrackCache = new();
+
     /// <summary>Animator for a model instance (null if it has no skinned mesh).</summary>
     public static ModelAnimator? For(Node3D instance, ModelData data)
     {
@@ -37,6 +39,9 @@ public sealed class ModelAnimator
         if (meshNode == null || mi == null) return null;
         var sk = mi.GetNodeOrNull<Skeleton3D>("Skeleton");
         if (sk == null) return null;
+        // the key tracks depend only on the model data: built once per model, shared (read-only) by every instance
+        // (load time 2026-12-15: ~4 ms an NPC, ~100 NPCs a game)
+        if (TrackCache.TryGetValue(meshNode, out var cached)) return new ModelAnimator(sk, cached, data.AnimFrames);
         var bones = ModelBuilder.CollectBones(meshNode);
         var tracks = new Track[bones.Count];
         for (int b = 0; b < bones.Count; b++)
@@ -59,6 +64,7 @@ public sealed class ModelAnimator
             }
             tracks[b] = t;
         }
+        TrackCache.AddOrUpdate(meshNode, tracks);
         return new ModelAnimator(sk, tracks, data.AnimFrames);
     }
 
@@ -119,6 +125,9 @@ public sealed class ModelAnimator
     }
 
     /// <summary>SetAnimTime(entity, frame).</summary>
+    /// <summary>Forces the next SetFrame to pose every bone again (after bones were overridden in code).</summary>
+    public void Invalidate() => Frame = -1;
+
     public void SetFrame(float frame)
     {
         if (frame == Frame) return;

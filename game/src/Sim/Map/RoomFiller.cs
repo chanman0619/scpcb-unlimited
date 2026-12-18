@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using ScpcbD.Formats;
 using ScpcbD.Sim.Items;
@@ -86,12 +87,81 @@ public sealed class RoomFiller
 
     // ---------------------------------------------------------------- FillRoom
 
+    /// <summary>The new storage rooms (StorageRoomSpecs): 1-3 weighted items on distinct shelf spots, and
+    /// waypoints down the aisle (no .rmesh to carry any). Room-local metres to Blitz: halved, z flipped.</summary>
+    void FillStorage(float x, float y, float z)
+    {
+        string name = r.Template.Name;
+        if (StorageRoomSpecs.IsArmory(name))
+        {
+            // the Level 4 door in the partition wall (its middle, at the room's z centre), angle 90: in a wall along z
+            float wx = (StorageRoomSpecs.ArmoryWallX + StorageRoomSpecs.ArmoryWallT / 2) / 2;
+            Door(r.Zone, x + wx, y, z, 90, false, 0, StorageRoomSpecs.ArmoryKey);
+            foreach (var (iname, temp, at) in StorageRoomSpecs.ArmoryStock(name))
+            {
+                var it = Item(iname, temp, x + at.X / 2, y + at.Y / 2, z - at.Z / 2);
+                // stored unloaded, the magazines full: spawned at 0 rounds, a magazine had nothing to load and the
+                // guns could never be used (user 2026-12-14: "the p90's in the armory cannot be loaded")
+                if (temp == ScpcbD.World.Guns.Mag) it.State = ScpcbD.World.Guns.P90Mag;
+            }
+            for (int k = -1; k <= 1; k++) r.Waypoints.Add(new Vector3(x - 0.75f / 2, y + 66 * RS, z + k * 2.6f));
+            return;
+        }
+        var spots = new List<Vector3>(StorageRoomSpecs.Spots(name));
+        var loot = StorageRoomSpecs.Loot(name);
+        int total = 0; foreach (var l in loot) total += l.w;
+        int n = Rand(StorageRoomSpecs.MinItems, StorageRoomSpecs.MaxItems);
+        for (int i = 0; i < n && spots.Count > 0 && total > 0; i++)
+        {
+            var s = spots[Rand(0, spots.Count - 1)]; spots.Remove(s);
+            int pick = Rand(1, total), acc = 0;
+            foreach (var (iname, temp, w) in loot)
+            {
+                acc += w;
+                if (pick > acc) continue;
+                Item(iname, temp, x + s.X / 2, y + s.Y / 2, z - s.Z / 2);
+                break;
+            }
+        }
+        for (int k = -1; k <= 1; k++) r.Waypoints.Add(new Vector3(x, y + 66 * RS, z + k * 2.6f));
+    }
+
+    /// <summary>A tram hub's loot (its first cell only: the hall is one room's): 3-5 weighted items on distinct spots,
+    /// TramHubSpecs' canonical metres turned to the hub's track side, about the hub's middle (8 units south-east of this
+    /// cell). Its floor points come from the waypoint graph's floor sampler, like the SCP rooms'.</summary>
+    void FillTramHub(float x, float y, float z)
+    {
+        var (_, track, _, q) = TramHubSpecs.Parse(r.Template.Name);
+        if (q != 0) return;
+        float yaw = TramHubSpecs.Yaw(track), c = MathF.Cos(yaw), s = MathF.Sin(yaw);
+        float hx = x + 4, hz = z + 4;   // the hub's middle in Blitz units (the next cell east and south share it)
+        var spots = new List<Vector3>(TramHubSpecs.LootSpots);
+        int total = 0; foreach (var l in TramHubSpecs.Loot) total += l.w;
+        int n = Rand(3, 5);
+        for (int i = 0; i < n && spots.Count > 0; i++)
+        {
+            var p = spots[Rand(0, spots.Count - 1)]; spots.Remove(p);
+            // canonical hub-local metres -> real (rotated about +y) -> Blitz (halved, z flipped)
+            float gx = p.X * c + p.Z * s, gz = -p.X * s + p.Z * c;
+            int pick = Rand(1, total), acc = 0;
+            foreach (var (iname, temp, w) in TramHubSpecs.Loot)
+            {
+                acc += w;
+                if (pick > acc) continue;
+                Item(iname, temp, hx + gx / 2, y + p.Y / 2 + 0.02f, hz - gz / 2);
+                break;
+            }
+        }
+    }
+
     public void Fill(MapGenerator gen, RoomInstance room)
     {
         r = room;
         float x = r.X, y = r.Y, z = r.Z;
         DoorInstance d, d2;
         ItemInstance it;
+        if (StorageRoomSpecs.Is(r.Template.Name)) { FillStorage(x, y, z); return; }
+        if (TramHubSpecs.Is(r.Template.Name)) { FillTramHub(x, y, z); return; }
         switch (r.Template.Name)
         {
             case "room860":
@@ -126,6 +196,12 @@ public sealed class RoomFiller
                     BtnRotate(d2, 0, 90, true);
                     NoButton(d2, 1);
                     d.LinkedDoor = d2; d2.LinkedDoor = d;
+                    if (!locked)
+                    {
+                        // CB's two decontamination gas vents in the ceiling (CreateEmitter, type 0)
+                        Obj(10, x - 175 * RS, 370 * RS, z + 656 * RS);
+                        Obj(11, x - 655 * RS, 370 * RS, z + 240 * RS);
+                    }
                     break;
                 }
 
@@ -169,6 +245,9 @@ public sealed class RoomFiller
                         BtnPos(d, 1, x + 1456 * RS, d.ButtonPos[1].Y, z - 208 * RS);
                         // CB stores this on gateaentrance (r2\Objects[1]); kept here so it moves with gatea
                         Obj(100, x + 1848 * RS, y + 240 * RS, z - 64 * RS);
+                        // once: the multi-zone map has a gateaentrance per later gate (C, D...), all riding up to this
+                        // one cabin; a door each stacked doors in the cabin, only one of which the ride opened (user 2026-12-14)
+                        break;
                     }
                 }
                 // Gate A ending (UpdateEndings "gatea")
@@ -295,6 +374,7 @@ public sealed class RoomFiller
             case "room2testroom2":
                 Obj(0, x - 640 * RS, 0.5f, z - 912 * RS);
                 Obj(1, x - 669 * RS, 0.5f, z - 16 * RS);
+                Obj(2, x - 632 * RS, 224 * RS, z - 208 * RS); // the observation window's glass
                 r.RoomDoors[0] = d = Door(r.Zone, x - 240 * RS, 0, z + 640 * RS, 90, false, 0, 1);
                 d.AutoClose = false; d.Open = false;
                 d = Door(r.Zone, x - 512 * RS, 0, z + 384 * RS, 0, false, 0);
@@ -436,6 +516,10 @@ public sealed class RoomFiller
                     d.AutoClose = false; d.Open = true;
                     BtnPos(d, 1, x + 224 * RS, 0.7f, z + 480 * RS);
                     BtnPos(d, 0, x + 304 * RS, 0.7f, z + 832 * RS);
+                    // the elevator cabins at room level (CB's r\Objects[2]/[4]); the tunnel-level ones (3/5) come from the
+                    // tunnel generator. Without these neither elevator ever ran (user 2026-12-16)
+                    Obj(2, x + 552 * RS, 240 * RS, z + 656 * RS);
+                    Obj(4, x - 552 * RS, 240 * RS, z - 656 * RS);
                     r.RoomDoors[2] = d = Door(r.Zone, x - 264 * RS, 0, z - 656 * RS, 90, true, 3);
                     d.AutoClose = false; d.Open = true;
                     BtnPos(d, 0, x - 224 * RS, 0.7f, z - 480 * RS);
@@ -1076,6 +1160,14 @@ public sealed class RoomFiller
                 it = Item("Night Vision Goggles", "nvgoggles", x + 56.0154f * RS, y - 648 * RS, z + 749.638f * RS);
                 it.State = 200;
                 it.Yaw = r.Angle + Rand(245); // RotateEntity(collider, 0, r\angle + Rand(245), 0)
+                // the server maintenance room behind the lower door (World/ServerBasement; Godot metres there, x/2, -z/2
+                // here): spare parts on its bench, and waypoints so NPCs can go in
+                Item("9V Battery", "bat", x - 3.03f, y - 2.53f, z - 5.25f);
+                if (Rand(2) == 1) Item("9V Battery", "bat", x - 3.0f, y - 2.53f, z - 5.45f);
+                if (Rand(3) == 1) Item("S-NAV 300 Navigator", "nav", x - 3.03f, y - 2.53f, z - 5.75f);
+                else Item("Radio Transceiver", "radio", x - 3.03f, y - 2.53f, z - 5.75f);
+                if (Rand(4) == 1) Item("Level 3 Key Card", "key3", x - 3.0f, y - 2.53f, z - 6.15f);
+                foreach (float wz in new[] { 4.6f, 5.6f, 6.6f }) r.Waypoints.Add(new Vector3(x - 1.99f, y - 3.0f + 66 * RS, z - wz));
                 break;
 
             case "room3pit":
@@ -1201,6 +1293,7 @@ public sealed class RoomFiller
                 Item("First Aid Kit", "firstaid", x - 506 * RS, y + 192 * RS, z - 322 * RS);
                 Item("Syringe", "syringe", x - 333 * RS, y + 100 * RS, z + 97.3f * RS);
                 Item("Syringe", "syringe", x - 340 * RS, y + 100 * RS, z + 52.3f * RS);
+                Item("Insulin Ampoule", "insulin081", x - 336 * RS, y + 100 * RS, z + 75f * RS);   // SCP-081's stage 1-2 treatment (with 081 in the map, 2026-12-17)
                 r.RoomDoors[0] = Door(r.Zone, x - 264 * RS, y - 0 * RS, z + 640 * RS, 90, false, 0, 3);
                 Obj(1, x - 762 * RS, y, z - 346 * RS);
                 Obj(2, x - 762 * RS + 126 * RS, y, z - 346 * RS);

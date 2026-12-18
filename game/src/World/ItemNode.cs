@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using Godot;
 using ScpcbD.Core;
@@ -34,9 +35,28 @@ public partial class ItemNode : Node3D
         Model = ModelBuilder.Instantiate(GamePaths.Resolve(t.ObjPath)) ?? new Node3D();
         Model.Scale = Vector3.One * t.Scale * Units.BlitzToMeters;
         AddChild(Model);
+        SeatStaticProp();
         if (t.TexPath != "" || t.Color != null) ApplyOverride(Model, t);
         if (t.TempName == "cup") AddLiquid();
         SyncFromData();
+    }
+
+    /// <summary>
+    /// SCP-1123's skull (HGIB_Skull1.b3d) is a Source-engine export: its root node sits 83 units up and every vertex is
+    /// skinned to a lone "static_prop" bone. Blitz's LoadMesh ignores both, so in CB it rests on its pedestal; kept,
+    /// they drew it inside the pedestal (user 2026-12-14). Unskinned, unshifted, its lowest point on the surface.
+    /// </summary>
+    void SeatStaticProp()
+    {
+        if (Model is not MeshInstance3D mi || mi.Skin == null || mi.Mesh == null) return;
+        var sk = mi.FindChildren("*", "Skeleton3D", true, false).OfType<Skeleton3D>().FirstOrDefault();
+        if (sk == null || sk.GetBoneCount() != 1 || sk.GetBoneName(0) != "static_prop") return;
+        mi.Skin = null; mi.Skeleton = new NodePath();
+        float lo = float.MaxValue;
+        for (int s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
+            foreach (var v in (Vector3[])mi.Mesh.SurfaceGetArrays(s)[(int)Mesh.ArrayType.Vertex]) lo = Mathf.Min(lo, v.Y);
+        // the item's origin is 0.01 Blitz units above what it lies on (CB's EntityRadius 0.01)
+        mi.Position = new Vector3(0, -lo * mi.Scale.Y - 0.01f * Units.BlitzToMeters, 0);
     }
 
     /// <summary>CreateItem's cup: a copy of cupliquid.x tinted r,g,b with alpha |a| (fullbright when a &lt; 0).</summary>
@@ -109,11 +129,23 @@ public partial class ItemNode : Node3D
         Data.X = b.X; Data.Y = b.Y; Data.Z = -b.Z;
     }
 
-    public void Wake() => _restTicks = 0;
+    /// <summary>Falls again from the next tick (it sleeps while carried or at rest).</summary>
+    public void Wake() { _restTicks = 0; if (!IsPhysicsProcessing()) SetPhysicsProcess(true); }
+
+    // an item carried or lying still doesn't tick (700 items at 70 Hz re-checking the floor under them every half
+    // second were most of the per-tick script calls: 2026-12-17 perf pass); anything that moves it - a drop, a
+    // throw, SCP-914, a module putting it somewhere, the floor it lies on moving - wakes it through the engine's
+    // transform notification, which costs nothing while it lies still
+    public override void _Ready() => SetNotifyTransform(true);
+    public override void _Notification(int what)
+    {
+        if (what == NotificationTransformChanged) Wake();
+    }
 
     public override void _PhysicsProcess(double delta)
     {
-        if (Data.Picked) return;
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.ItemNode");
+        if (Data.Picked) { SetPhysicsProcess(false); return; }   // dropping it moves it, which wakes it
         if (_restTicks > 0) { _restTicks--; return; }
 
         float k = Units.BlitzToMeters;
@@ -121,21 +153,24 @@ public partial class ItemNode : Node3D
         Data.DropSpeed -= 0.0004f;
         float dy = Data.DropSpeed;
         var from = GlobalPosition + Vector3.Up * 0.02f * k;
-        var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(from, GlobalPosition + Vector3.Up * (dy - 0.01f) * k, MapMask));
+        var hit = space.IntersectRay(ScpcbD.Core.Ray.Q(from, GlobalPosition + Vector3.Up * (dy - 0.01f) * k, MapMask));
         if (hit.Count > 0)
         {
-            // Collided with the map: rest on it (radius 0.01).
-            GlobalPosition = (Vector3)hit["position"] + Vector3.Up * 0.01f * k;
+            // Collided with the map: rest on it (radius 0.01). Already lying there: asleep until something moves it.
+            var rest = (Vector3)hit["position"] + Vector3.Up * 0.01f * k;
+            bool still = rest.DistanceSquaredTo(GlobalPosition) < 1e-6f && Data.XSpeed == 0 && Data.ZSpeed == 0;
+            if (!still) GlobalPosition = rest;   // (setting it unchanged would wake it again)
             Data.DropSpeed = Data.XSpeed = Data.ZSpeed = 0;
             _restTicks = 35;
+            if (still) { SyncToData(); SetPhysicsProcess(false); return; }
         }
         else
         {
             // ShouldEntitiesFall: only fall if there is ground somewhere below (LinePick 10 units).
-            var below = space.IntersectRay(PhysicsRayQueryParameters3D.Create(GlobalPosition, GlobalPosition + Vector3.Down * 10f * k, MapMask));
+            var below = space.IntersectRay(ScpcbD.Core.Ray.Q(GlobalPosition, GlobalPosition + Vector3.Down * 10f * k, MapMask));
             if (below.Count > 0)
                 GlobalPosition += new Vector3(Data.XSpeed, dy, -Data.ZSpeed) * k;
-            else { Data.DropSpeed = Data.XSpeed = Data.ZSpeed = 0; _restTicks = 35; }
+            else { Data.DropSpeed = Data.XSpeed = Data.ZSpeed = 0; _restTicks = 35; SyncToData(); SetPhysicsProcess(false); return; }   // nothing below: stays put
         }
         SyncToData();
     }

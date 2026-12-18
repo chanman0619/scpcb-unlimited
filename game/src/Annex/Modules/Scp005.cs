@@ -5,7 +5,7 @@ namespace ScpcbD.Annex;
 
 /// <summary>
 /// SCP-005 "The Skeleton Key" (Unknown Author; image Brian Uhreen). EZ Safe-class storage office:
-/// a display case behind a Level 3 door, the document and the lost-pass sign-out clipboard. The
+/// a display case behind a Level 4 door, the document and the lost-pass sign-out clipboard. The
 /// key opens any keycard door like an Omni card; keypad locks count as disguised locks and open
 /// half the time; it never opens lockdown/sealed doors; lockers and vending machines refuse it
 /// deadpan. On SCP-004's door it opens safely into the -7 room. This module also has a test
@@ -13,7 +13,9 @@ namespace ScpcbD.Annex;
 /// </summary>
 public sealed class Scp005 : AnnexModule
 {
+    public override int EntranceKey => 2; // no level in the article: Safe, Level 2; removing it needs Level 4
     public override string Number => "005";
+    public override string ObjectClass => "Safe";
     public override string Title => "The Skeleton Key";
     public override string Zone => "EZ";
     public override float Width => 14f;
@@ -35,15 +37,15 @@ public sealed class Scp005 : AnnexModule
         // vault (x -7..-1, z 8..14) behind an L3 door; test closets on the right
         Partition(new Vector3(-hw, 0, 8), new Vector3(-1, 0, 8), H, wall, new AnnexKit.Hole(3f - Annex.DoorHoleW / 2, Annex.DoorHoleW, 0, Annex.DoorHoleH));
         Partition(new Vector3(-1, 0, 8), new Vector3(-1, 0, 14), H, wall);
-        Door(new Vector3(-4, 0, 8), 0, keycard: 3);
-        Kit.Plate("SAFE-CLASS STORAGE\nLEVEL 3", new Vector3(-4, 2.92f, 7.866f), 180, 0.7f, AnnexPlates.Style.Black);
+        Door(new Vector3(-4, 0, 8), 0, keycard: 4); // lore: removal needs a Level 4's approval
+        Kit.Plate("SAFE-CLASS STORAGE\nLEVEL 4", new Vector3(-4, 2.92f, 7.866f), 180, 0.7f, AnnexPlates.Style.Black);
         // right side: a keypad closet and a sealed (lockdown) closet
         Partition(new Vector3(2, 0, 8), new Vector3(hw, 0, 8), H, wall,
             new AnnexKit.Hole(1.5f - Annex.DoorHoleW / 2, Annex.DoorHoleW, 0, Annex.DoorHoleH));
         Partition(new Vector3(2, 0, 8), new Vector3(2, 0, 14), H, wall);
         Door(new Vector3(3.5f, 0, 8), 0, code: "7291");
         Kit.Plate("STORE ROOM", new Vector3(3.5f, 2.92f, 7.866f), 180, 0.6f, AnnexPlates.Style.Black);
-        Door(new Vector3(hw - 0.05f, 0, 1.6f), 90, locked: true, pocket: 0); // set against the wall: nothing behind it
+        Door(new Vector3(hw - 0.05f, 0, 1.6f), 90, locked: true, pocket: 0, mirrorButton: 0, noButton: 1); // set against the wall: nothing behind it, so no reader outside (AnnexSeat 2026-12-11)
         Kit.Plate("SEALED\nLOCKDOWN", new Vector3(hw - 0.03f, 2.85f, 1.6f), -90, 0.5f, AnnexPlates.Style.Danger);
         Kit.Light(new Vector3(0, H - 0.15f, 4), new Color(1f, 0.97f, 0.9f), 1.1f, 10);
         Kit.Light(new Vector3(-4, H - 0.15f, 11), new Color(1f, 0.97f, 0.9f), 0.9f, 7);
@@ -58,11 +60,11 @@ public sealed class Scp005 : AnnexModule
         Kit.Plate("SCP-005", new Vector3(-4, 0.78f, 12.145f), 180, 0.26f, AnnexPlates.Style.Steel);
         // office: desk with the document and the sign-out clipboard, a vending machine
         Model("desk", new Vector3(0, 0, 5), 180, true);
-        Kit.Prop("GFX\\map\\Props\\monitor.x", new Vector3(0.5f, 0.78f, 5.15f), 180, 1f, false);
-        Kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(0, 0, 5.9f), 180, 1f, false);
+        Kit.Prop("GFX\\map\\Props\\monitor.x", new Vector3(0.5f, 0.78f, 4.85f), 0, 1f, false); // screen toward the chair
+        Kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(0, 0, 5.9f), 0, 1f, false); // faces the desk
         Doc("Document SCP-005", DocText, new Vector3(-0.5f, 0.85f, 5));
         Doc("Lost Pass Sign-Out Sheet", SignOut, new Vector3(0.15f, 0.85f, 4.85f));
-        Item("Level 3 Key Card", "key3", new Vector3(-0.2f, 0.85f, 5.2f)); // annex test card
+        Item("Level 4 Key Card", "key4", new Vector3(-0.2f, 0.85f, 5.2f)); // annex test card
         Model("vending", new Vector3(-6.5f, 0, 3), -90, true);
 
         Click(new Vector3(-6.05f, 1.2f, 3), 1.8f, Vending);
@@ -73,7 +75,7 @@ public sealed class Scp005 : AnnexModule
 
     const string DocText =
         "Item #: SCP-005\nObject Class: Safe\n\n" +
-        "Special Containment Procedures: SCP-005 is kept in a display case in a Level 3 Safe-class storage room. " +
+        "Special Containment Procedures: SCP-005 is kept in a display case in a Safe-class storage room. Removing it from containment requires the approval of at least one Level 4 staff member. " +
         "Its use requires the approval of two Level 4 personnel and must be signed out.\n\n" +
         "Description: SCP-005 is an ornate key. It opens any lock it is held up to, mechanical or electronic, " +
         "including keycard readers. Keypad locks are less reliable: the key appears to find a hidden keyhole about " +

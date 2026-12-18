@@ -40,13 +40,13 @@ public partial class EventSystem : Node3D
     void SnapToFloor(NpcHuman h)
     {
         var b = h.B;
-        var down = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(Units.FromBlitz(b.X, b.Y, b.Z), Units.FromBlitz(b.X, b.Y - 4, b.Z), 1));
+        var down = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(Units.FromBlitz(b.X, b.Y, b.Z), Units.FromBlitz(b.X, b.Y - 4, b.Z), 1));
         if (down.Count > 0) h.PlaceAt(b with { Y = ((Vector3)down["position"]).Y / K + (h.Type == NpcHuman.Kind.Guard ? 0.2f : 0.32f) });
     }
 
     Vector3 Obj(EventInstance e, int i) { var o = e.Room.Objects[i]; return new Vector3(o.X, o.Y, o.Z); }
 
-    Npc096 Spawn096(Vector3 b)
+    public Npc096 Spawn096(Vector3 b)
     {
         if (Scp096 == null)
         {
@@ -58,7 +58,9 @@ public partial class EventSystem : Node3D
     }
 
     readonly List<EventInstance> _events = new();
+    public int CountFor(ScpcbD.Sim.Map.RoomInstance r) => _events.Count(x => x.Room == r);
     public EventInstance? Find(string name) => _events.Find(x => x.Name == name);
+    public EventInstance? Find(string name, ScpcbD.Sim.Map.RoomInstance room) => _events.Find(x => x.Name == name && x.Room == room);
     readonly Dictionary<EventInstance, Node3D> _visuals = new();
     public RoomInstance? PlayerRoom { get; private set; }
     static readonly System.Random Rng = new();
@@ -66,21 +68,30 @@ public partial class EventSystem : Node3D
     static float Rnd(float a, float b = 0) => a + (float)Rng.NextDouble() * (b - a);
     const float RS = 8f / 2048f, K = Units.BlitzToMeters;
 
-    public static readonly bool Profile = OS.GetCmdlineUserArgs().Contains("--profev");
+    public static readonly bool Profile = ScpcbD.Core.Prof.On;
     public static readonly Dictionary<string, double> ProfileTimes = new();
-    public static bool DebugTesla = OS.GetCmdlineUserArgs().Contains("--tesla");
+    public static bool DebugTesla = ScpcbD.Core.CmdArgs.All.Any(a => a == "--tesla" || a.StartsWith("--tesla="));
     public static readonly HashSet<string> Ported = new() { "lockroom173", "room2doors173", "testroom173", "room2offices3", "room2tesla", "pocketdimension", "lockroom096", "096spawn", "room1archive", "room2trick", "682roar", "room3door", "room2poffices2", "room2pit", "room2pit106", "room2closets", "room2elevator", "room2elevator2", "room3tunnel", "toiletguard", "buttghost", "room2servers", "alarm", "checkpoint", "room2fan", "room2offices2", "008", "room049", "room2nuke", "room3storage", "room2sl", "room2ccont", "room079", "exit1", "gateaentrance", "gatea", "room106", "914", "room012", "room205", "pj", "room2cafeteria", "1048a", "medibay", "room1162", "room_gw", "room966", "room035", "room2offices035", "room1123", "coffin", "coffin106", "room2storage", "room860", "room1lifts", "room2tunnel", "dimension1499", "173", "room3pitduck", "room3pit1048", "room3servers", "room4", "tunnel2smoke", "tunnel2", "tunnel106", "106victim", "106sinkhole", "endroom106", "room2pipes106", "testroom", "room4tunnels", "room2gw_b", "room2scps2", "room2shaft" };
+
+    /// <summary>The live event system (NPCs work the facility's controls through it).</summary>
+    public static EventSystem? Current;
 
     public override void _Ready()
     {
+        Current = this;
+        TeslaGates.Clear();
+        Sinkholes.Clear();
         _events.AddRange(Facility.Init.Events);
         InitZoneProps();
         ScpcbD.Player.Inventory.Touch1123 = Touch1123;
         ScpcbD.Player.Inventory.Toggle1499 = Toggle1499;
         ScpcbD.Player.Inventory.Ring513 = () => { if (Npc5131.Current == null) SpawnNpc<Npc5131>(Vector3.Zero, "SCP-513-1"); };
         Announcements.Parent = this;
-        if (OS.GetCmdlineUserArgs().Contains("--tesla"))
+        if (ScpcbD.Core.CmdArgs.All.Contains("--logevents"))
+            foreach (var e in _events) GD.Print($"event {e.Name} @ {e.Room.Template.Name}#{e.Room.Index} ({e.Room.X:0},{e.Room.Z:0})");
+        if (ScpcbD.Core.CmdArgs.All.Contains("--tesla"))
             foreach (var e in _events) if (e.Name == "room2tesla") GD.Print($"event {e}: objects {e.Room.Objects.Count} obj2 {(e.Room.Objects.TryGetValue(2, out var o) ? o.ToString() : "-")}");
+            foreach (var r in Facility.Layout.Rooms) if (r.Template.Name.StartsWith("room2tesla")) GD.Print($"tesla room {r.Template.Name}#{r.Index} ({r.GridX},{r.GridY}): events [{string.Join(",", _events.Where(x => x.Room == r).Select(x => x.Name))}]");
     }
 
     Vector3 PB => B(Player.GlobalPosition);
@@ -96,9 +107,10 @@ public partial class EventSystem : Node3D
 
     public override void _PhysicsProcess(double delta)
     {
-        Facility.UpdatePlayerRoom(Player.GlobalPosition);
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.EventSystem");
+        using (ScpcbD.Core.LoadProf.T("EV.UpdatePlayerRoom")) Facility.UpdatePlayerRoom(Player.GlobalPosition);
         PlayerRoom = Facility.PlayerRoom;
-        TunnelPlayerRoom();
+        using (ScpcbD.Core.LoadProf.T("EV.TunnelPlayerRoom")) TunnelPlayerRoom();
         if (Audio != null) Audio.EventMusic = -1;
         if (Interaction != null) Interaction.EventHand = null;
         DoorNode.PlayerInRoom2Elevator = PlayerRoom?.Template.Name == "room2elevator";
@@ -114,7 +126,10 @@ public partial class EventSystem : Node3D
         {
             var e = _events[i];
             if (surface && e.Name is not ("exit1" or "gatea")) continue;
+            if (NoEvent.Contains(e.Name)) continue;
             long t0 = Profile ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+            using var __ev = ScpcbD.Core.LoadProf.On ? ScpcbD.Core.LoadProf.T("EV." + e.Name) : default;
+            using var __scp = NpcHuman.ScpScope();   // the map's events are SCP code (tesla gates, 008, 012...)
             bool remove;
             try
             {
@@ -206,12 +221,13 @@ public partial class EventSystem : Node3D
             if (Profile) { ProfileTimes[e.Name] = ProfileTimes.GetValueOrDefault(e.Name) + (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; }
             if (remove) RemoveEvent(e);
         }
-        TimeCheckpointMonitors();
-        UpdateInfect();
-        Dementia008();
-        Outbreak008();
-        UpdateMtf();
-        UpdateExplosion();
+        using (ScpcbD.Core.LoadProf.T("EV.TimeCheckpointMonitors")) TimeCheckpointMonitors();
+        using (ScpcbD.Core.LoadProf.T("EV.UpdateInfect")) UpdateInfect();
+        using (ScpcbD.Core.LoadProf.T("EV.Dementia008")) Dementia008();
+        using (ScpcbD.Core.LoadProf.T("EV.Outbreak008")) Outbreak008();
+        using (ScpcbD.Core.LoadProf.T("EV.UpdateGasVents")) UpdateGasVents();
+        using (ScpcbD.Core.LoadProf.T("EV.UpdateMtf")) UpdateMtf();
+        using (ScpcbD.Core.LoadProf.T("EV.UpdateExplosion")) UpdateExplosion();
         if (Interaction != null) Interaction.PressedDoor = null;
     }
 
@@ -272,6 +288,7 @@ public partial class EventSystem : Node3D
             var o0 = e.Room.Objects[0];
             if (B(Scp173.GlobalPosition).DistanceTo(new Vector3(o0.X, o0.Y, o0.Z)) > 5.0f) return true;
             Sfx.Play3D(Scp173, "SFX\\General\\GlassBreak.ogg");
+            if (_glass.TryGetValue(e.Room, out var pane)) pane.Visible = false;
             Scp173.PlaceAt(new Vector3(o1.X, 0.5f, o1.Z));
             return true;
         }
@@ -280,6 +297,7 @@ public partial class EventSystem : Node3D
 
     bool Lockroom096(EventInstance e)
     {
+        if (Npc096.Celled) return true;   // it starts in its annex cell instead (user 2026-12-17)
         if (PlayerRoom != e.Room) return false;
         if (Scp096 == null)
         {
@@ -294,6 +312,7 @@ public partial class EventSystem : Node3D
     /// it stays dormant until that event is ported.</summary>
     bool Spawn096Event(EventInstance e)
     {
+        if (Npc096.Celled) return true;   // it starts in its annex cell instead (user 2026-12-17)
         float dist = Dist(e.Room);
         var pl = PB;
         if (dist < 15)
@@ -431,9 +450,9 @@ public partial class EventSystem : Node3D
         float d = Dist(e.Room);
         if (d >= 8 || d <= 0 || !e.Room.Objects.TryGetValue(6, out var o6)) return false;
         var cam = Player.Camera.GlobalPosition;
-        bool seen173 = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(Scp173.GlobalPosition, cam, 1 | DoorNode.DoorLayer)).Count == 0;
+        bool seen173 = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(Scp173.GlobalPosition, cam, 1 | DoorNode.DoorLayer)).Count == 0;
         var g6 = new Vector3(o6.X, o6.Y, -o6.Z) * K;
-        bool seen6 = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(g6, cam, 1 | DoorNode.DoorLayer)).Count == 0;
+        bool seen6 = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(g6, cam, 1 | DoorNode.DoorLayer)).Count == 0;
         if (!seen173 && !seen6) { Scp173.PlaceAt(new Vector3(o6.X, 0.5f, o6.Z)); return true; }
         return false;
     }
@@ -581,6 +600,8 @@ public partial class EventSystem : Node3D
         n.ChangeTexture(0);
         n.Yaw = e.Room.Angle - 80;
         n.SetFrame(19); n.State = 8;
+        // the dead janitor carries a Level 0 keycard (user request 2026-12-09)
+        ScpcbD.World.Npcs.Population.Give(n, "Level 0 Key Card", "key0");
         return true;
     }
 
@@ -756,7 +777,7 @@ public partial class EventSystem : Node3D
                             }
                         }
                     }
-                    bool gSees = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(g.GlobalPosition, Player.GlobalPosition, 1 | DoorNode.DoorLayer)).Count == 0;
+                    bool gSees = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(g.GlobalPosition, Player.GlobalPosition, 1 | DoorNode.DoorLayer)).Count == 0;
                     if (trig == "173scene_end" && gSees) { g.State = 1; g.State3 = 1; }
                     else if (g.State == 1 && !gSees) { g.State = 0; g.State3 = 0; }
                     if (g.State == 1) exitDoor.Open = true;
@@ -811,8 +832,32 @@ public partial class EventSystem : Node3D
     AudioStreamPlayer3D? _pump, _generator;
     ulong _serverVoiceUntil;
 
+    /// <summary>096 tearing the guard apart sprays the server-room windows (CB 1.3.11 has this commented
+    /// out; user 2026-12-12: put it back): blood on both faces of the glass at x -198, every 140 units
+    /// along it, and pools round where he died.</summary>
+    void ServerBlood(Sim.Map.RoomInstance r, Vector3 guardB)
+    {
+        float c = Mathf.Cos(Mathf.DegToRad(r.Angle)), sn = Mathf.Sin(Mathf.DegToRad(r.Angle));
+        for (int i = 0; i <= 6; i++)
+        {
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 at = r.Angle == 0 || r.Angle == 180
+                    ? new Vector3(r.X - Rnd(197, 199) * c * RS, r.Y + 1.0f, r.Z + 140f * (i - 3) * RS)
+                    : new Vector3(r.X + 140f * (i - 3) * RS, r.Y + 1.0f, r.Z - Rnd(197, 199) * sn * RS - Rnd(0.001f, 0.003f));
+                Decals.Spawn(this, Rand(2, 3), at, 0, r.Angle + 90 * side, Rnd(0, 360), Rnd(0.8f, 0.85f))?.Grow(0.001f);
+            }
+            Decals.Spawn(this, Rand(2, 3), new Vector3(guardB.X + Rnd(-2, 2), r.Y + Rnd(0.001f, 0.003f), guardB.Z + Rnd(-2, 2)), 90, Rnd(0, 360), 0, Rnd(0.5f, 0.7f));
+        }
+        GD.Print($"[room2servers] blood on the windows (room angle {r.Angle})");
+    }
+
+    /// <summary>--noevent=a,b: events that never run (test hook: look at a room without its event).</summary>
+    static readonly HashSet<string> NoEvent = ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--noevent=")) is { } ne ? ne[10..].Split(',').ToHashSet() : new();
+
     bool Room2Servers(EventInstance e)
     {
+        if (Npc096.Celled) return true;   // it starts in its annex cell instead (user 2026-12-17)
         var n = Npcs(e);
         var r = e.Room;
         var d0 = Facility.DoorFor(r.RoomDoors[0]); var d1 = Facility.DoorFor(r.RoomDoors[1]);
@@ -876,7 +921,7 @@ public partial class EventSystem : Node3D
                         if (e.State > 70 * 15) { g.State = 14; g.FindPath(new Vector3(sb.X, 0.4f, sb.Z)); g.PathTimer = 300; }
                         else g.Yaw = YawTo(gb, sb);
                     }
-                    if (GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(g.GlobalPosition, s.GlobalPosition, 1 | DoorNode.DoorLayer)).Count == 0)
+                    if (GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(g.GlobalPosition, s.GlobalPosition, 1 | DoorNode.DoorLayer)).Count == 0)
                     {
                         if (Facility.DoorFor(r.RoomDoors[2]) is { } d2) d2.Open = false;
                         g.State = 13;
@@ -911,6 +956,7 @@ public partial class EventSystem : Node3D
                     Sfx.Play2D(this, "SFX\\Character\\Guard\\096ServerRoom2.ogg");
                     _serverVoiceUntil = Time.GetTicksMsec() + 8000;
                     s.CurrSpeed = 0;
+                    ServerBlood(r, g.B);
                     s.State = 5;
                     s.Target = null;
                     g.QueueFree(); n[0] = null;
@@ -1015,9 +1061,12 @@ public partial class EventSystem : Node3D
     bool PocketDimension(EventInstance e)
     {
         var r = e.Room;
-        if (PlayerRoom != r) { e.State = e.State2 = e.State3 = 0; e.Str = "0"; return false; }
+        if (PlayerRoom != r) { e.State = e.State2 = e.State3 = 0; e.Str = "0"; if (Player.CurrStepSFX == 1) Player.CurrStepSFX = 0; return false; }
         var p = PB;
         Player.Injuries += 0.00005f;
+        // CB's pocket dimension footsteps (StepPD) everywhere but the pillar room's floor; never ported
+        // (user report 2026-12-09: no PD walking sounds)
+        Player.CurrStepSFX = p.Y < 2000 * RS || p.Y > 2608 * RS ? 1 : 0;
         if (Audio != null) Audio.EventMusic = (p.Y < 2000 * RS || e.State3 == 0 || p.Y > 2608 * RS) ? 3 : 0;
         if (e.State == 0) e.State = 0.1f;
         e.State += 1;
@@ -1087,7 +1136,7 @@ public partial class EventSystem : Node3D
                     if (dist < 100 * RS && Player.KillTimer >= 0)
                     {
                         Sfx.Play2D(this, "SFX\\Room\\PocketDimension\\Impact.ogg");
-                        Player.Kill("In addition to the decomposed appearance typical of SCP-106's victims, the body exhibits injuries that have not been observed before: massive skull fracture, three broken ribs, fractured shoulder and multiple heavy lacerations.");
+                        Player.KillAs(DeathKind.Crush, null, "In addition to the decomposed appearance typical of SCP-106's victims, the body exhibits injuries that have not been observed before: massive skull fracture, three broken ribs, fractured shoulder and multiple heavy lacerations.");
                     }
                 }
                 if (PdThrone(e, p, o8)) return false;
@@ -1113,7 +1162,7 @@ public partial class EventSystem : Node3D
                 else if (Player.KillTimer >= 0)
                 {
                     Sfx.Play2D(this, "SFX\\Horror\\Horror8.ogg");
-                    Player.Kill("In addition to the decomposed appearance typical of the victims of SCP-106, the subject seems to have suffered multiple heavy fractures to both of his legs.");
+                    Player.KillAs(DeathKind.Crush, null, "In addition to the decomposed appearance typical of the victims of SCP-106, the subject seems to have suffered multiple heavy fractures to both of his legs.");
                 }
             }
         }
@@ -1197,7 +1246,7 @@ public partial class EventSystem : Node3D
                 else if (Player.KillTimer >= 0)
                 {
                     Sfx.Play2D(this, "SFX\\Horror\\Horror8.ogg");
-                    Player.Kill("In addition to the decomposed appearance typical of the victims of SCP-106, the subject seems to have suffered multiple heavy fractures to both of his legs.");
+                    Player.KillAs(DeathKind.Crush, null, "In addition to the decomposed appearance typical of the victims of SCP-106, the subject seems to have suffered multiple heavy fractures to both of his legs.");
                 }
             }
         }
@@ -1259,19 +1308,117 @@ public partial class EventSystem : Node3D
         t.HumChn = Sfx.Play3D(t.Hum, file, 4.0f, 0.5f);
     }
 
+    /// <summary>Inside the tesla gate's arc: within ~100 units of the plane through the three pivots
+    /// (the gate), and between its ends. Blitz coordinates.</summary>
+    static readonly bool TeslaLog = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--poplog") >= 0;
+
+    /// <summary>How far either side of the gate's plane the discharge kills: the gate itself, its frame depth plus a
+    /// body (user 2026-12-13: standing near it, not in it, killed; CB's 250 units reached ~2 m out). A runner who
+    /// crosses the plane while it fires is caught by <see cref="TeslaCrossed"/> instead of a wide zone.</summary>
+    const float TeslaHalfArc = 64 * RS;
+
+    static float TeslaAlong(Sim.Map.RoomInstance r, Vector3 p)
+    {
+        var a = r.Objects[0]; var b = r.Objects[1]; var c = r.Objects[2];
+        var across = new Vector2(b.X - a.X, b.Z - a.Z).Normalized();
+        return new Vector2(p.X - c.X, p.Z - c.Z).Dot(new Vector2(-across.Y, across.X));   // signed, through the gate
+    }
+
+    bool InTeslaArc(Sim.Map.RoomInstance r, Vector3 p)
+    {
+        var a = r.Objects[0]; var b = r.Objects[1]; var c = r.Objects[2];
+        var across = new Vector2(b.X - a.X, b.Z - a.Z).Normalized();
+        float side = Mathf.Abs(new Vector2(p.X - c.X, p.Z - c.Z).Dot(across));   // across the corridor
+        return Mathf.Abs(TeslaAlong(r, p)) < TeslaHalfArc && side < 400 * RS;
+    }
+
+    /// <summary>The player's side of each gate last frame (updated every frame the gate runs): stepping from one side
+    /// to the other while it fires means passing through the arc, however fast.</summary>
+    readonly Dictionary<EventInstance, float> _teslaSide = new();
+    bool TeslaCrossed(EventInstance e, Vector3 p)
+    {
+        var r = e.Room;
+        float now = TeslaAlong(r, p);
+        var a = r.Objects[0]; var b = r.Objects[1]; var c = r.Objects[2];
+        float side = Mathf.Abs(new Vector2(p.X - c.X, p.Z - c.Z).Dot(new Vector2(b.X - a.X, b.Z - a.Z).Normalized()));
+        bool crossed = _teslaSide.TryGetValue(e, out var was) && Mathf.Sign(was) != Mathf.Sign(now)
+                       && Mathf.Abs(was - now) < 300 * RS && side < 400 * RS;   // a step through it, not a teleport
+        _teslaSide[e] = now;
+        return crossed;
+    }
+
+    /// <summary>
+    /// The tesla gates as NPCs see them (user design 2026-12-09: NPCs set the gates off, wait for
+    /// the discharge and cross in the recharge, and die in the arc when they get the timing wrong).
+    /// Godot metres: Centre of the arc, Along the corridor through it, HalfArc its half thickness.
+    /// </summary>
+    public sealed class TeslaGate
+    {
+        public EventInstance E = null!;
+        public Vector3 Centre, Along;
+        public float HalfArc, TriggerRadius;
+        /// <summary>0 idle, 1..40 winding up, 41..69 firing, 70..150 recharging.</summary>
+        public int State => (int)E.State;
+        public bool Charging => State is >= 1 and < 70;
+    }
+    public static readonly List<TeslaGate> TeslaGates = new();
+
+    TeslaGate TeslaFor(EventInstance e)
+    {
+        foreach (var g in TeslaGates) if (g.E == e) return g;
+        var r = e.Room;
+        var a = r.Objects[0]; var b = r.Objects[1]; var c = r.Objects[2];
+        var across = new Vector3(b.X - a.X, 0, -(b.Z - a.Z)).Normalized();
+        var tg = new TeslaGate
+        {
+            E = e, Centre = Units.FromBlitz(c.X, r.Y, c.Z), Along = across.Cross(Vector3.Up).Normalized(),
+            HalfArc = TeslaHalfArc * K, TriggerRadius = 300 * RS * K,
+        };
+        TeslaGates.Add(tg);
+        return tg;
+    }
+
+    // the live, autonomous NPCs' positions (Godot and Blitz units), read once a physics frame for every tesla gate
+    // (each gate read every NPC's position each frame: ~3 ms a frame with many gates; fps log 2026-12-16)
+    readonly List<(NpcHuman h, Vector3 g, Vector3 b)> _teslaNpcs = new();
+    ulong _teslaNpcsFrame = ulong.MaxValue;
+    List<(NpcHuman h, Vector3 g, Vector3 b)> TeslaNpcs()
+    {
+        ulong f = Engine.GetPhysicsFrames();
+        if (f == _teslaNpcsFrame) return _teslaNpcs;
+        _teslaNpcsFrame = f;
+        _teslaNpcs.Clear();
+        foreach (var h in NpcHuman.All)
+        {
+            if (!h.Autonomous || h.IsDead || h.KnockedOut > 0) continue;
+            var g = h.GlobalPosition;
+            _teslaNpcs.Add((h, g, new Vector3(g.X / K, g.Y / K, -g.Z / K)));   // = h.B
+        }
+        return _teslaNpcs;
+    }
+
     bool Room2Tesla(EventInstance e)
     {
         var r = e.Room;
         if (!r.Objects.ContainsKey(3)) return false;
+        var gate = TeslaFor(e);
+        // people near the gate (it runs for them even with the player far away)
+        bool npcNear = false;
+        var npcs = TeslaNpcs();
+        foreach (var n in npcs)
+            if (n.g.DistanceSquaredTo(gate.Centre) < 36) { npcNear = true; break; }
+        // and for SCP-106 coming through after someone (an NPC leading it there: user design 2026-12-10)
+        if (Scp106 is { } n106 && n106.State <= -10 && n106.GlobalPosition.DistanceTo(gate.Centre) < 8) npcNear = true;
         float dist = Dist(r);
-        if (dist > 12 && !_visuals.ContainsKey(e)) return false; // nothing to show or hear yet
+        if (dist > 12 && !npcNear && !_visuals.ContainsKey(e)) return false; // nothing to show or hear yet
         var t = Tesla(e);
         var p = PB;
         if (DebugTesla && dist < 3 && Engine.GetPhysicsFrames() % 20 == 0) GD.Print($"tesla dbg {e}: dist {dist:0.00} p {p} state {e.State} d2 {Dist2D(p, r.Objects[2]):0.00}");
         bool temp = !(e.State2 > 70 * 3.5f && e.State2 < 70 * 90);
+        bool crossedNow = TeslaCrossed(e, p);   // every frame, so the side is never stale
         ulong ms = Time.GetTicksMsec();
 
-        if (temp && p.Y > r.Y && p.Y < 4.0f)
+        if (temp && ((p.Y > r.Y && p.Y < 4.0f) || npcNear))
         {
             if (e.State == 0)
             {
@@ -1292,16 +1439,32 @@ public partial class EventSystem : Node3D
                     }
                 }
                 else t.Light.Visible = false;
+                // an NPC walking up to it sets it off the same way
+                if (e.State == 0)
+                {
+                    var o0 = r.Objects[0]; var o1 = r.Objects[1]; var o2 = r.Objects[2];
+                    foreach (var (h, hg, hb) in npcs)
+                    {
+                        if (hg.DistanceSquaredTo(gate.Centre) > 64) continue;   // (only those near this gate: 130 NPCs x 54 gates)
+                        bool close = Mathf.Abs(hb.Y - r.Y) < 2 && (Dist2D(hb, o0) < 300 * RS || Dist2D(hb, o1) < 300 * RS || Dist2D(hb, o2) < 300 * RS);
+                        if (!close) continue;
+                        PlayTesla(t, "SFX\\Room\\Tesla\\WindUp.ogg");
+                        e.State = 1;
+                        if (DebugTesla) GD.Print($"tesla {e}: set off by {h.Name}");
+                        break;
+                    }
+                }
                 // SCP-106 walking through the gate sets it off and is driven away for 10-13 minutes
-                if (Scp106 is { } s106 && s106.State < -10 && e.State == 0)
+                if (Scp106 is { } s106 && s106.State <= -10 && e.State == 0)
                     for (int i = 0; i <= 2; i++)
                         if (Dist2D(s106.B, r.Objects[i]) < 300 * RS && Player.KillTimer >= 0)
                         {
+                            if (TeslaLog || System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--learnlog") >= 0) GD.Print($"tesla {e}: SCP-106 walked into it (player {dist:0.0} away)");
                             PlayTesla(t, "SFX\\Room\\Tesla\\WindUp.ogg");
                             t.Light.Visible = false;
                             e.State = 1;
                             s106.State = 70 * 60 * Rand(10, 13);
-                            ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.Tesla);
+                            if (dist < 8) ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.Tesla);
                             break;
                         }
             }
@@ -1322,13 +1485,28 @@ public partial class EventSystem : Node3D
                     }
                     if (e.State < 70)
                     {
-                        if (Player.KillTimer >= 0)
-                            for (int i = 0; i <= 2; i++)
-                                if (Dist2D(p, r.Objects[i]) < 250 * RS)
-                                {
-                                    Player.CameraShake = 1.0f;
-                                    Player.Kill("Subject D-9341 killed by the Tesla gate at [REDACTED].");
-                                }
+                        // user design 2026-12-09: CB kills within 250 units of any of the three pivots (about a
+                        // metre out into the corridor); here only standing in the arc itself kills
+                        if (DebugTesla && e.State == 42) GD.Print($"tesla {e}: discharge, player {TeslaAlong(r, p) / RS:0} units from the gate plane, in arc {InTeslaArc(r, p)}");
+                        if (Player.KillTimer >= 0 && (InTeslaArc(r, p) || crossedNow))
+                        {
+                            Player.CameraShake = 1.0f;
+                            Player.Kill("Subject D-9341 killed by the Tesla gate at [REDACTED].");
+                        }
+                        // SCP-106 caught in the discharge (led into it while it fires): driven off the same way
+                        if (Scp106 is { } z106 && z106.State <= -10 && Mathf.Abs(z106.B.Y - r.Y) < 2 && InTeslaArc(r, z106.B))
+                        {
+                            if (TeslaLog || System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--learnlog") >= 0) GD.Print($"tesla {e}: SCP-106 caught in the arc (player {dist:0.0} away)");
+                            z106.State = 70 * 60 * Rand(10, 13);
+                            if (dist < 8) ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.Tesla);
+                        }
+                        // anyone else standing in the arc
+                        foreach (var h in NpcHuman.All)
+                        {
+                            if (h.IsDead || Mathf.Abs(h.B.Y - r.Y) > 2 || !InTeslaArc(r, h.B)) continue;
+                            h.Die();
+                            if (DebugTesla || TeslaLog) GD.Print($"tesla {e}: killed {h.Name}");
+                        }
                         t.Beam.Visible = false;
                         t.Light.Visible = false;
                         if (Rand(5) < 5)

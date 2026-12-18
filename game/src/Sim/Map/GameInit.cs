@@ -28,6 +28,8 @@ public sealed class GameInit
 
     /// <summary>SelectedDifficulty\aggressiveNPCs (0 on Safe/Euclid, 1 on Keter).</summary>
     public int AggressiveNpcs;
+    /// <summary>Chaos: the aggressive event odds scaled past Keter's (1 otherwise).</summary>
+    public float AggroScale = 1;
 
     readonly MapGenerator g;
     readonly FacilityLayout map;
@@ -35,9 +37,9 @@ public sealed class GameInit
 
     GameInit(MapGenerator gen, FacilityLayout layout) { g = gen; map = layout; }
 
-    public static GameInit Run(MapGenerator gen, FacilityLayout layout, bool introEnabled, int aggressiveNpcs = 0)
+    public static GameInit Run(MapGenerator gen, FacilityLayout layout, bool introEnabled, int aggressiveNpcs = 0, float aggroScale = 1)
     {
-        var gi = new GameInit(gen, layout) { AggressiveNpcs = aggressiveNpcs };
+        var gi = new GameInit(gen, layout) { AggressiveNpcs = aggressiveNpcs, AggroScale = aggroScale };
         gi.RunInternal(introEnabled);
         return gi;
     }
@@ -64,6 +66,12 @@ public sealed class GameInit
 
         StartTurn = R.Rand(160, 200);
         InitEvents();
+        // the multi-zone map has a gate per entrance zone (A, B, C...): CreateEvent gives only the first
+        // room of each name its event, so every other gate room gets its own (C and on share the Gate A
+        // surface; there is one exit1, Gate B)
+        foreach (var r in map.Rooms)
+            if (r.Template.Name is "gateaentrance" or "exit1" && !HasEvent(r))
+                Events.Add(new EventInstance { Name = r.Template.Name, Room = r });
         // InitNewGame, after InitEvents: the warhead lever counts as on, room106's state, and
         // SCP-079 starts with the light containment checkpoint locked (room2sl's lever up).
         foreach (var e in Events)
@@ -113,7 +121,7 @@ public sealed class GameInit
 
     void InitEvents()
     {
-        int ag = AggressiveNpcs;
+        float ag = AggressiveNpcs * AggroScale;
         CreateEvent("173", "173", 0);
         CreateEvent("alarm", "start", 0);
         CreateEvent("pocketdimension", "pocketdimension", 0);
@@ -121,7 +129,7 @@ public sealed class GameInit
         if (R.Rand(3) < 3) CreateEvent("lockroom173", "lockroom", 0);
         CreateEvent("lockroom173", "lockroom", 0, 0.3f + 0.5f * ag);
         CreateEvent("room2trick", "room2", 0, 0.15f);
-        CreateEvent("1048a", "room2", 0, 1.0f);
+        CreateEvent("1048a", "room2", 0, 0.25f);   // was 1.0 (every free room2): far too many bears on the big map (user 2026-12-13)
         CreateEvent("room2storage", "room2storage", 0);
         CreateEvent("lockroom096", "lockroom2", 0);
         CreateEvent("endroom106", "endroom", R.Rand(0, 1));

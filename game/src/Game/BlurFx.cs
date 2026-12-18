@@ -12,6 +12,10 @@ namespace ScpcbD.Game;
 public partial class BlurFx : TextureRect
 {
     public static float BlurVolume;
+    /// <summary>CB caps it at 0.95: each new frame then shows at 5 %, and heavy bleeding (whose blur peaks at the
+    /// cap for seconds at a time) left the view looking frozen however the mouse moved (user report 2026-12-12:
+    /// "if the player is wounded enough they can no longer move the mouse"). 0.85: still a heavy smear.</summary>
+    const float MaxBlur = 0.85f;
     SubViewport _copy = null!;
     TextureRect _copyRect = null!;
 
@@ -33,8 +37,8 @@ public partial class BlurFx : TextureRect
     {
         // CB updates this once per rendered frame with FPSfactor; the timer itself runs in Drinks.Tick
         float fps = (float)delta * 70f;
-        BlurVolume = Mathf.Min(BlurVolume + (0 - BlurVolume) / Mathf.Max(20f / Mathf.Max(fps, 0.0001f), 1f), 0.95f);
-        if (Drinks.BlurTimer > 0) BlurVolume = Mathf.Max(Mathf.Min(0.95f, Drinks.BlurTimer / 1000f), BlurVolume);
+        BlurVolume = Mathf.Min(BlurVolume + (0 - BlurVolume) / Mathf.Max(20f / Mathf.Max(fps, 0.0001f), 1f), MaxBlur);
+        if (Drinks.BlurTimer > 0) BlurVolume = Mathf.Max(Mathf.Min(MaxBlur, Drinks.BlurTimer / 1000f), BlurVolume);
         bool on = BlurVolume > 0.01f;
         Visible = on;
         _copy.RenderTargetUpdateMode = on ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;

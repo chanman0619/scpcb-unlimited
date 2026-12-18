@@ -1,3 +1,4 @@
+using ScpcbD.Player;
 using Godot;
 using ScpcbD.Core;
 
@@ -194,7 +195,7 @@ public partial class Npc860 : NpcBasic
                     Player.DeathMsg = "";
                     CurrSpeed = Units.CurveValue(0, CurrSpeed, 5);
                     Animate(451, 493, 0.5f, false);
-                    if (prev < 461 && Frame >= 461) { if (Player.KillTimer >= 0) Player.Kill(""); Sfx.Play2D(this, "SFX\\General\\Slash1.ogg"); }
+                    if (prev < 461 && Frame >= 461) { if (Player.KillTimer >= 0) Player.KillAs(DeathKind.Lift, GlobalPosition, ""); Sfx.Play2D(this, "SFX\\General\\Slash1.ogg"); }
                     if (prev < 476 && Frame >= 476) Sfx.Play2D(this, "SFX\\General\\Slash2.ogg");
                     if (prev < 486 && Frame >= 486) Sfx.Play2D(this, "SFX\\General\\Slash2.ogg");
                 }

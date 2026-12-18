@@ -46,7 +46,7 @@ public static partial class AnnexMeshX
         }
         st.Index();
         st.GenerateNormals();
-        return st.Commit();
+        return AnnexMesh.Keep(st);
     }
 
     /// <summary>A hexagonal crystal: a prism with a pointed tip, base at the origin, growing along +y.</summary>
@@ -70,7 +70,7 @@ public static partial class AnnexMeshX
             V(t0, u0, 0.7f); V(top, (u0 + u1) / 2, 1); V(t1, u1, 0.7f);
         }
         st.GenerateNormals();   // per-face facets (vertices aren't shared)
-        return st.Commit();
+        return AnnexMesh.Keep(st);
     }
 
     /// <summary>A flat, irregular puddle: noisy outline, slightly domed, with a thin edge.</summary>
@@ -101,7 +101,7 @@ public static partial class AnnexMeshX
             V(inner[i]); V(rim[j]); V(rim[i]);
         }
         st.GenerateNormals();
-        return st.Commit();
+        return AnnexMesh.Keep(st);
     }
 
     /// <summary>A cluster of red ice shards growing out of a point (tilted outward, mixed sizes).</summary>

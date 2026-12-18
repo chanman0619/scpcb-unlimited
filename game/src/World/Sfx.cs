@@ -18,7 +18,8 @@ public static class Sfx
     {
         if (Cache.TryGetValue(cbPath, out var s)) return s;
         var abs = GamePaths.Resolve(cbPath);
-        s = System.IO.File.Exists(abs) ? AudioStreamOggVorbis.LoadFromFile(abs) : null;
+        // .wav: our own synthesised sounds (an absolute path, e.g. assets/annex)
+        s = !System.IO.File.Exists(abs) ? null : abs.EndsWith(".wav", System.StringComparison.OrdinalIgnoreCase) ? AudioStreamWav.LoadFromFile(abs) : AudioStreamOggVorbis.LoadFromFile(abs);
         if (s == null) GD.PushWarning($"Sound not found: {cbPath}");
         return Cache[cbPath] = s;
     }

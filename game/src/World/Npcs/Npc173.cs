@@ -41,6 +41,8 @@ public partial class Npc173 : CharacterBody3D
     Node3D _obj = null!;
     readonly List<Vector3> _boxCorners = new();
     AudioStreamPlayer3D _drag = null!;
+    float _winX, _winZ, _winT, _winTicks, _winVol;
+    static readonly bool DragLog = System.Environment.GetEnvironmentVariable("DRAG173") == "1";   // the drag's movement window
     static readonly System.Random Rng = new();
     static int Rand(int a, int b = 1) { if (a > b) (a, b) = (b, a); return Rng.Next(a, b + 1); }
     static float Rnd(float a, float b = 0) => a + (float)Rng.NextDouble() * (b - a);
@@ -83,14 +85,17 @@ public partial class Npc173 : CharacterBody3D
 
         _drag = new AudioStreamPlayer3D
         {
-            Stream = Sfx.Get("SFX\\SCP\\173\\StoneDrag.ogg"),
+            // its own copy: setting Loop on the cached stream made every one-shot StoneDrag in the game loop
+            // forever (the room2closets scare attaches two to 173: the grating looped while it stood still,
+            // user reports 2026-12-10/11)
+            Stream = Sfx.Get("SFX\\SCP\\173\\StoneDrag.ogg")?.Duplicate() as AudioStream,
             MaxDistance = 10f * K, UnitSize = 3f, AttenuationFilterCutoffHz = 20500f, VolumeDb = -80,
         };
         if (_drag.Stream is AudioStreamOggVorbis ogg) ogg.Loop = true;
         AddChild(_drag);
     }
 
-    static Aabb MeshAabb(Node3D n)
+    public static Aabb MeshAabb(Node3D n)
     {
         Aabb box = default; bool any = false;
         void Visit(Node3D node, Transform3D t)
@@ -105,12 +110,18 @@ public partial class Npc173 : CharacterBody3D
     Vector3 B => GlobalPosition / K * new Vector3(1, 1, -1);      // Blitz position of the collider
     Vector3 PB => Player.GlobalPosition / K * new Vector3(1, 1, -1);
 
-    void SetBlitzPos(Vector3 b) => GlobalPosition = new Vector3(b.X, b.Y, -b.Z) * K;
+    void SetBlitzPos(Vector3 b)
+    {
+        GlobalPosition = new Vector3(b.X, b.Y, -b.Z) * K;
+    }
 
     /// <summary>PositionEntity(Curr173\Collider, x, y, z) + ResetEntity, in Blitz units.</summary>
     public void PlaceAt(Vector3 blitz) { SetBlitzPos(blitz); DropSpeed = 0; Velocity = Vector3.Zero; }
 
     public bool ModelInView() => InView();
+    readonly ScpPrey _prey = new("173");
+    /// <summary>A clear line from it to a point (Godot metres).</summary>
+    bool VisibleTo(Vector3 g) => GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(GlobalPosition, g, 1 | DoorNode.DoorLayer)).Count == 0;
     /// <summary>Someone other than the player is watching it (SCP annex: a collared puppet holding a stare).</summary>
     public static System.Func<Npc173, bool>? WatchedByOthers;
     /// <summary>HideEntity/ShowEntity Curr173\obj.</summary>
@@ -129,20 +140,22 @@ public partial class Npc173 : CharacterBody3D
     /// <summary>EntityVisible(collider, player collider): nothing on the map layer in between.</summary>
     bool Visible()
     {
-        var q = PhysicsRayQueryParameters3D.Create(GlobalPosition, Player.GlobalPosition, 1 | DoorNode.DoorLayer);
+        var q = ScpcbD.Core.Ray.Q(GlobalPosition, Player.GlobalPosition, 1 | DoorNode.DoorLayer);
         return GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
     }
 
     /// <summary>Debug: what blocks 173's line of sight to the player, or "" when clear.</summary>
     public string SightBlocker()
     {
-        var q = PhysicsRayQueryParameters3D.Create(GlobalPosition, Player.GlobalPosition, 1 | DoorNode.DoorLayer);
+        var q = ScpcbD.Core.Ray.Q(GlobalPosition, Player.GlobalPosition, 1 | DoorNode.DoorLayer);
         var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
         return hit.Count == 0 ? "" : ((Node)(GodotObject)hit["collider"]).GetPath() + " @" + ((Vector3)hit["position"] / K).ToString("0.00");
     }
 
     public override void _PhysicsProcess(double delta)
     {
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.Npc173");
+        using var __scp = NpcHuman.ScpScope();
         if (IsDead && CollisionLayer != 0) CollisionLayer = 0; // CB EntityType HIT_DEAD: only the map
         long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         PhysicsBody(delta);
@@ -155,9 +168,21 @@ public partial class Npc173 : CharacterBody3D
         if (Idle == 3) return;
         var me = B; var pl = PB;
         float dist = me.DistanceTo(pl);
+        // the nearest person, the player counted (user design 2026-12-10)
+        float playerDist = dist;
+        var prey = Idle == 0 ? _prey.Pick(me, playerDist, 12) : null;
+        if (prey != null) { pl = prey.B; dist = me.DistanceTo(pl); }
+        _branch = Idle == 0 ? "?" : Idle == 2 ? "boxed" : "idle"; _logSees = false; _logCanMove = false;
         State3 = 1;
         Vector3 move = Vector3.Zero; // Blitz units this tick
 
+        if (Idle != 0 && _drag.Playing)
+        {
+            // idle (an event holding it, after a kill, boxed): the drag fades out instead of looping on
+            State = Mathf.Max(0, State - fps / 20f);
+            _drag.VolumeDb = Mathf.LinearToDb(Mathf.Max(State, 0.0001f));
+            if (State <= 0) _drag.Stop();
+        }
         if (Idle < 2)
         {
             if (IdleTimer > 0.1f) { Idle = 1; IdleTimer = Mathf.Max(IdleTimer - fps, 0.1f); }
@@ -169,26 +194,45 @@ public partial class Npc173 : CharacterBody3D
                 float soundVol = 0;
                 if (dist < 15)
                 {
-                    if (dist < 10 && Visible()) { temp = true; EnemyX = pl.X; EnemyY = pl.Y; EnemyZ = pl.Z; }
-                    soundVol = Mathf.Clamp(new Vector2(me.X - _prevX, me.Z - _prevZ).Length() * 2.5f, 0, 1);
+                    if (dist < 10 && (prey == null ? Visible() : VisibleTo(prey.GlobalPosition))) { temp = true; EnemyX = pl.X; EnemyY = pl.Y; EnemyZ = pl.Z; }
+                    // the grating follows real movement: pressed against a door or wall the collider still
+                    // jitters a little every tick, which kept the drag looping (user report 2026-12-10)
+                    // ...and pressed against a wall while chasing, it jitters back and forth by more than that, so
+                    // the drag looped while it stood still (user report 2026-12-11, 173.log 18:19:03): judge the
+                    // NET movement over a quarter second instead, where the jitter cancels out
+                    float moved = new Vector2(me.X - _prevX, me.Z - _prevZ).Length();
+                    if (moved > 2f) { _winX = me.X; _winZ = me.Z; _winT = 0; _winTicks = 0; _winVol = 0; }   // a teleport
+                    _winT += (float)GetPhysicsProcessDeltaTime(); _winTicks += fps;
+                    if (_winT >= 0.25f)
+                    {
+                        float net = new Vector2(me.X - _winX, me.Z - _winZ).Length() / Mathf.Max(_winTicks, 0.001f);   // per tick
+                        _winVol = net < 0.03f ? 0 : Mathf.Clamp(net * 2.5f, 0, 1);
+                        _winX = me.X; _winZ = me.Z; _winT = 0; _winTicks = 0;
+                    }
+                    soundVol = _winVol;
                     _drag.VolumeDb = Mathf.LinearToDb(Mathf.Max(State, 0.0001f));
                     if (!_drag.Playing) _drag.Play();
                     _prevX = me.X; _prevZ = me.Z;
                     float bt = Player.BlinkTimer;
-                    if ((bt < -16 || bt > -6) && InView()) canMove = false;
+                    if ((bt < -16 || bt > -6) && InView() && (prey == null || (playerDist < 15 && Visible()))) canMove = false;
                 }
                 else if (_drag.Playing) _drag.Stop();
-                if (canMove && WatchedByOthers?.Invoke(this) == true) canMove = false;
+                if (canMove && WatchedByOthers?.Invoke(this) == true) { canMove = false; _branch = "watched-by-puppet"; }
+                // anyone looking at it holds it too (NPCs who know it stare it down on purpose)
+                if (canMove && (dist < 15 || playerDist < 15) && NpcHuman.Watching(this)) { canMove = false; _branch = "watched-by-npc"; }
+                _logSees = temp; _logCanMove = canMove;
+                if (DragLog && Engine.GetPhysicsFrames() % 10 == 0) GD.Print($"drag173 f{Engine.GetPhysicsFrames()} cachedLoop={(Sfx.Get("SFX\\SCP\\173\\StoneDrag.ogg") as AudioStreamOggVorbis)?.Loop} ownLoop={(_drag.Stream as AudioStreamOggVorbis)?.Loop} {_branch} canMove={canMove} at {me.ToString("0.000")} st {State:0.000} win {_winVol:0.000} vol {(_drag.Playing ? _drag.VolumeDb.ToString("0.0") : "off")}");
 
                 if (!canMove)
                 {
-                    if (dist < 3.5f && Time.GetTicksMsec() - _lastSeen > 60000 && temp)
+                    if (_branch == "?") _branch = "frozen";
+                    if (prey == null && dist < 3.5f && Time.GetTicksMsec() - _lastSeen > 60000 && temp)
                     {
                         Sfx.Play2D(this, $"SFX\\Horror\\Horror{Rand(3, 4)}.ogg");
                         _lastSeen = Time.GetTicksMsec();
                     }
                     if (dist < 1.5f && Rand(700) == 1) Sfx.Play3D(_obj, $"SFX\\SCP\\173\\Rattle{Rand(0, 2) + 1}.ogg");
-                    if (dist < 1.5f && LastDist > 2.0f && temp)
+                    if (prey == null && dist < 1.5f && LastDist > 2.0f && temp)
                     {
                         int[] stings = { 1, 2, 9, 10, 14 };
                         Sfx.Play2D(this, $"SFX\\Horror\\Horror{stings[Rand(5) - 1]}.ogg");
@@ -198,6 +242,7 @@ public partial class Npc173 : CharacterBody3D
                 }
                 else if (dist > 50)
                 {
+                    _branch = "far";
                     if (Rand(70) == 1)
                         foreach (var w in Facility.Waypoints)
                         {
@@ -208,6 +253,10 @@ public partial class Npc173 : CharacterBody3D
                 }
                 else if (dist > 15f * 0.8f)
                 {
+                    // not walking here (it only jumps closer now and then): the grating fades, or the
+                    // last volume kept looping on while it stood still (user report 2026-12-09)
+                    State = Units.CurveValue(0, State, 3);
+                    _branch = "hopping-waypoints";
                     if (Rand(70) == 1) TeleportCloser();
                 }
                 else
@@ -217,8 +266,16 @@ public partial class Npc173 : CharacterBody3D
 
                     if (temp)
                     {
-                        if (dist < 0.65f)
+                        if (dist < 0.65f && prey != null)
                         {
+                            _branch = "kill-npc";
+                            ScpPrey.Kill(prey, this, $"SFX\\SCP\\173\\NeckSnap{Rand(0, 2) + 1}.ogg", "neck snapped");
+                            EnemyX = EnemyY = EnemyZ = 0;
+                        }
+                        else if (dist < 0.65f)
+                        {
+                            _branch = "kill";
+                            LogLine($"t={Time.GetTicksMsec() / 1000.0:0.0} KILL ATTEMPT dist {dist:0.00} killTimer {Player.KillTimer:0} room {Facility.PlayerRoom?.Template.Name ?? "-"}");
                             if (Player.KillTimer >= 0)
                             {
                                 string room = Facility.PlayerRoom?.Template.Name ?? "";
@@ -237,10 +294,12 @@ public partial class Npc173 : CharacterBody3D
                         {
                             _yaw = YawTo(pl.X - me.X, pl.Z - me.Z);
                             move += Forward() * Speed * fps;
+                            _branch = "chasing";
                         }
                     }
                     else if (EnemyX != 0)
                     {
+                        _branch = "to-last-seen";
                         if (new Vector2(me.X - EnemyX, me.Z - EnemyZ).Length() > 0.5f)
                         {
                             _yaw = YawTo(EnemyX - me.X, EnemyZ - me.Z);
@@ -251,6 +310,7 @@ public partial class Npc173 : CharacterBody3D
                     }
                     else
                     {
+                        _branch = "wandering";
                         if (Rand(400) == 1) _yaw = Rnd(360);
                         move += Forward() * Speed * fps;
                     }
@@ -294,6 +354,7 @@ public partial class Npc173 : CharacterBody3D
         var after = B;
         if (after.Y > 0.35f) SetBlitzPos(new Vector3(after.X, 0.35f, after.Z));
         Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0);
+        LogTick(B.DistanceTo(PB));
     }
 
     /// <summary>Blitz yaw facing the (x, z) direction (PointEntity / AlignToVector).</summary>
@@ -333,6 +394,14 @@ public partial class Npc173 : CharacterBody3D
                 var bp = d.Data.ButtonPos[i];
                 if (Mathf.Abs(me.X - bp.X) < 0.5f && Mathf.Abs(me.Z - bp.Z) < 0.5f)
                 {
+                    // CB: a pivot at the collider + 0.5 up, moved Speed*0.6 toward the button, must
+                    // EntityPick the button within 0.5: the button within reach and nothing in between
+                    var eye = me + new Vector3(0, 0.5f, 0);
+                    var to = new Vector3(bp.X, bp.Y, bp.Z) - eye;
+                    if (to.Length() > 0.5f + Speed * 0.6f) continue;
+                    var ge = new Vector3(eye.X, eye.Y, -eye.Z) * K; var gb = new Vector3(bp.X, bp.Y, -bp.Z) * K;
+                    var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(ge, ge + (gb - ge) * 0.9f, 1 | DoorNode.DoorLayer));
+                    if (hit.Count > 0) continue;
                     Sfx.Play3D(this, "SFX\\Door\\DoorOpen173.ogg");
                     d.Use(null, false);
                     return;

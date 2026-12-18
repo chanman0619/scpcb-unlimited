@@ -285,14 +285,19 @@ public partial class EventSystem
         if (n == null)
         {
             // a body falls out of the ceiling
-            n = SpawnHuman(NpcHuman.Kind.ClassD, new Vector3(e.Room.X, 900 * RS, e.Room.Z));
+            // CB spawns it at 900 (above the 800 ceiling) and Blitz's one-sided collision lets it fall
+            // through; our room collision is double-sided, so start it just under the ceiling instead
+            n = SpawnHuman(NpcHuman.Kind.ClassD, new Vector3(e.Room.X, e.Room.Y + 700 * RS, e.Room.Z));
             n.Yaw = Rnd(0, 360);
             n.ChangeTexture(5);
             n.State = 6;
+            // a Level 2 keycard on him, found by searching the body (user request 2026-12-09)
+            ScpcbD.World.Npcs.Population.Give(n, "Level 2 Key Card", "key2");
             _victims[e] = n;
             Sfx.Play2D(this, "SFX\\Horror\\Horror0.ogg");
             Sfx.Play3D(n, "SFX\\SCP\\106\\Decay2.ogg", 15);
         }
+        if (ScpcbD.Core.CmdArgs.All.Contains("--logevents") && Engine.GetPhysicsFrames() % 30 == 0) GD.Print($"106victim s{e.State:0} body at {n.B} visible {n.Visible} dead {n.IsDead} state {n.State} frame {n.Frame:0.0} player {PB}");
         if (n.B.Y > 0.35f)
         {
             n.Animate(1, 10, 0.12f, false);
@@ -319,8 +324,20 @@ public partial class EventSystem
     }
 
     AudioStreamPlayer3D? _sinkholeLoop;
+    /// <summary>Where SCP-106's corrosion has eaten through the floor (Godot centre of each hole): NPCs fall in too.</summary>
+    public static readonly List<Vector3> Sinkholes = new();
+    readonly HashSet<EventInstance> _sinkholeKnown = new();
+
     bool Sinkhole106(EventInstance e)
     {
+        if (e.State >= 1 && _sinkholeKnown.Add(e))
+        {
+            var c = Units.FromBlitz(e.Room.X, e.Room.Y, e.Room.Z);
+            Sinkholes.Add(c);
+            // a loaded game from before decals were saved: the hole is there but its mark isn't
+            if (!CbDecal.Live.Any(d => d.Id == 0 && IsInstanceValid(d) && new Vector2(d.GlobalPosition.X - c.X, d.GlobalPosition.Z - c.Z).Length() < 2f * Units.BlitzToMeters))
+                Decals.Spawn(this, 0, new Vector3(e.Room.X, 0.01f, e.Room.Z), 90, Rand(360), 0, 2.5f);
+        }
         if (e.State == 0)
         {
             Decals.Spawn(this, 0, new Vector3(e.Room.X + Rnd(-0.5f, 0.5f), 0.01f, e.Room.Z + Rnd(-0.5f, 0.5f)), 90, Rand(360), 0, 2.5f);
@@ -393,6 +410,8 @@ public partial class EventSystem
                 LoopAt(ref loop, n, "SFX\\Character\\Janitor\\Idle.ogg", 15, 1);
                 _eventLoops[e] = loop;
             }
+            // out of earshot: the janitor's calling stops (it used to loop on at its last volume wherever the player went)
+            else if (_eventLoops.GetValueOrDefault(e) is { } far && IsInstanceValid(far) && far.Playing) far.Stop();
         }
         else if (e.State == 2)
         {
@@ -544,7 +563,7 @@ public partial class EventSystem
         {
             var o2 = Obj(e, 2);
             DeadGuard(o2 + new Vector3(0, 0.5f, 0), YawTo(o2, RoomB(e)), 288);
-            _gwSteam = Smoke.Emit(this, Obj(e, 0), new Vector3(-Mathf.Sin(Mathf.DegToRad(e.Room.Angle - 90)), 0.86f, Mathf.Cos(Mathf.DegToRad(e.Room.Angle - 90))), 0.01f, 0.004f, 10, 0, "GFX\\smoke2.png");
+            _gwSteam = Smoke.Emit(this, Obj(e, 0), new Vector3(-Mathf.Sin(Mathf.DegToRad(e.Room.Angle - 90)), 0.86f, Mathf.Cos(Mathf.DegToRad(e.Room.Angle - 90))), 0.01f, 0.004f, 10, 0, Smoke.SmokeWhite); // steam: CB particle image 6
             e.State = 1;
         }
         if (_gwSteam != null) _gwSteam.Emitting = true;

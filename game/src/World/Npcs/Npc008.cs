@@ -1,3 +1,4 @@
+using ScpcbD.Player;
 using Godot;
 using ScpcbD.Core;
 
@@ -95,8 +96,8 @@ public partial class Npc008 : NpcBasic
                     if (B.DistanceTo(PB) < 1.1f && DeltaYawToPlayer() <= 60)
                     {
                         Sfx.Play2D(this, $"SFX\\Character\\D9341\\Damage{Rand(6, 9)}.ogg");
-                        Player.Injuries += Rnd(0.4f, 1.0f);
-                        Player.Infect += 1 + ScpcbD.Core.Difficulty.Aggressive;
+                        Player.HurtBy(DeathKind.Zombie, GlobalPosition).Injuries += Rnd(0.4f, 1.0f);
+                        Player.Infect += 1 + ScpcbD.Core.Difficulty.Aggro;
                         Player.DeathMsg = "Subject D-9341. Cause of death: multiple lacerations and severe blunt force trauma caused by [DATA EXPUNGED], who was infected with SCP-008. Said subject was located by Nine-Tailed Fox and terminated.";
                     }
                 }

@@ -11,6 +11,7 @@ namespace ScpcbD.World.Npcs;
 /// </summary>
 public abstract partial class NpcBasic : CharacterBody3D
 {
+
     protected const float K = Units.BlitzToMeters, RS = 8f / 2048f;
     public PlayerController Player = null!;
     public Facility Facility = null!;
@@ -27,7 +28,7 @@ public abstract partial class NpcBasic : CharacterBody3D
     protected bool AlwaysGravity;
     /// <summary>Set by Tick for this tick when the NPC is out of range and doesn't move.</summary>
     protected bool Dormant;
-    protected readonly Waypoint?[] Path = new Waypoint?[20];
+    protected readonly Waypoint?[] Path = new Waypoint?[21];   // Blitz WayPoints[20]: 21 slots
     protected static readonly System.Random Rng = new();
     static readonly System.Collections.Generic.Dictionary<string, Node3D?> Protos = new();
     protected static int Rand(int a, int b) => Rng.Next(System.Math.Min(a, b), System.Math.Max(a, b) + 1);
@@ -89,7 +90,7 @@ public abstract partial class NpcBasic : CharacterBody3D
     protected static float WrapAngle(float a) => Mathf.Wrap(a, 0, 360);
 
     protected bool Visible(Vector3 a, Vector3 b) =>
-        GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(new Vector3(a.X, a.Y, -a.Z) * K, new Vector3(b.X, b.Y, -b.Z) * K, 1 | DoorNode.DoorLayer,
+        GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(new Vector3(a.X, a.Y, -a.Z) * K, new Vector3(b.X, b.Y, -b.Z) * K, 1 | DoorNode.DoorLayer,
             new Godot.Collections.Array<Rid> { GetRid(), Player.GetRid() })).Count == 0;
 
     protected bool InView(Vector3 b) => Player.Camera.IsPositionInFrustum(new Vector3(b.X, b.Y, -b.Z) * K);
@@ -184,6 +185,7 @@ public abstract partial class NpcBasic : CharacterBody3D
 
     public override void _PhysicsProcess(double delta)
     {
+        using var __pp = ScpcbD.Core.LoadProf.T("PP.NpcBasic");
         long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         PhysicsBody(delta);
         if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("NpcBasic", __t);

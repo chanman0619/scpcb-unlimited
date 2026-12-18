@@ -17,6 +17,7 @@ uniform bool has_lightmap = true;
 uniform float diffuse_mul = 2.0;
 uniform vec3 ambient = vec3(0.0); // AmbientLightRooms(value) / 255; normally 0
 uniform bool diffuse_uv2 = false;  // a lone texture in slot 0 samples UV set 1
+instance uniform float light_mul = 1.0; // a room's lights switched off (SCP-012's switch)
 global uniform int debug_view;     // 0 lit, 1 diffuse only, 2 lightmap only (F2 in dev tools)
 
 vec3 srgb_to_linear(vec3 c) {
@@ -27,7 +28,7 @@ void fragment() {
 	vec4 d = texture(diffuse_tex, diffuse_uv2 ? UV2 : UV);
 	vec3 vc = COLOR.rgb; // raw bytes / 255, passed through unconverted
 	vec3 light = has_lightmap ? vc * ambient * 2.0 + texture(lightmap_tex, UV2).rgb : vc;
-	vec3 c = light * d.rgb * diffuse_mul;
+	vec3 c = light * light_mul * d.rgb * diffuse_mul;
 	if (debug_view == 1) c = d.rgb;
 	else if (debug_view == 2) c = light;
 	ALBEDO = srgb_to_linear(clamp(c, 0.0, 1.0));

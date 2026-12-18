@@ -32,6 +32,13 @@ public partial class EventSystem
     static readonly string[] TunnelMeshes = { "mt1", "mt2", "mt2c", "mt3", "mt4", "mt_elevator", "mt_generator" };
     readonly Dictionary<string, Node3D?> _tunnelProtos = new();
 
+    // the tunnel pieces' prototypes live outside the tree: freed with the scene (they were orphaned on every load)
+    public override void _ExitTree()
+    {
+        foreach (var p in _tunnelProtos.Values) if (p != null && IsInstanceValid(p)) p.Free();
+        _tunnelProtos.Clear();
+    }
+
     bool InTunnels(EventInstance e, Vector3 b) =>
         b.Y >= 8 && b.Y <= 12 && b.X >= e.Room.X - 6 && b.X <= e.Room.X + 2 * GridSz + 6 && b.Z >= e.Room.Z - 6 && b.Z <= e.Room.Z + 2 * GridSz + 6;
 
