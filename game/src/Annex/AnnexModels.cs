@@ -20,7 +20,7 @@ public static class AnnexModels
         _hooked = true;
         ScpcbD.World.ModelBuilder.Procedural = name => Make(name);
         ScpcbD.World.TextureCache.Procedural = name =>
-            name.StartsWith("icon:comicbook") && int.TryParse(name[14..], out int cid) ? AnnexComics.CoverTex(cid)   // a comic's icon is its cover
+            name.StartsWith("icon:comicbook") && int.TryParse(name[14..], out int cid) ? AnnexComics.IconTex(cid)   // a comic's icon is its cover, icon-sized
             : name.StartsWith("icon:") ? AnnexIcons.Get(name[5..]) : null;
     }
 

@@ -3,6 +3,18 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.14 (2026-12-19)
+Save files from v0.13 are compatible with this version: they keep the facility layout they were made with.
+
+- A controller is now picked up as soon as it's plugged in, and can be used to get around the menus: the D-pad or left stick jumps between buttons, left and right move sliders, and A presses.
+- Added a GAMEPAD page to the options: shows the controller found, and has settings to turn it off, change the look sensitivity and cursor speed, invert looking up and down, set the stick deadzone, and choose whether sprint toggles or is held.
+- Controller buttons can now be rebound (OPTIONS > GAMEPAD > REBIND): use, fire, put away, right click, crouch, inventory, blink, cover ears, sprint, pause, quick save and quick load. Quick save and quick load can now be done from a controller.
+
+BugFixes:
+- Fixed comic books filling the screen in the inventory instead of fitting in their slot.
+
+----------------------------------------------------------------------------------
+
 v0.13 (2026-12-19)
 Save files from v0.12 are compatible with this version: they keep the facility layout they were made with.
 

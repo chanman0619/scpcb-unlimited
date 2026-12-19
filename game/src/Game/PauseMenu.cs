@@ -116,6 +116,7 @@ public partial class PauseMenu : Control
 
     bool Button(Rect2 r, string label, int size = 24)
     {
+        Gamepad.Target(r);
         DrawRect(r, Colors.White, false, 2);
         bool over = r.HasPoint(_mouse);
         if (over) DrawRect(r.Grow(-2), new Color(0.15f, 0.15f, 0.15f));
@@ -124,9 +125,21 @@ public partial class PauseMenu : Control
         return false;
     }
 
+    bool Tick(Vector2 p, bool on)
+    {
+        var tb = new Rect2(p, new Vector2(20, 20) * S);
+        Gamepad.Target(tb);
+        DrawRect(tb, Colors.White, false, 2);
+        if (on) DrawRect(tb.Grow(-5 * S), Colors.White);
+        if (_clicked && tb.HasPoint(_mouse)) { _clicked = false; return !on; }
+        return on;
+    }
+
     float Slider(int id, Vector2 p, float width, float value)
     {
         var bar = new Rect2(p, new Vector2(width, 20 * S));
+        Gamepad.Target(bar, true);
+        value = Gamepad.Nudge(bar, _mouse, value);
         DrawRect(bar, Colors.White, false, 2);
         DrawRect(new Rect2(p.X + value * width - 4 * S, p.Y - 4 * S, 8 * S, 28 * S), Colors.White);
         if (_clicked && bar.Grow(6 * S).HasPoint(_mouse)) { _dragging = id; _clicked = false; }
@@ -242,12 +255,12 @@ public partial class PauseMenu : Control
         else if (_options)
         {
             // GENERAL and CONTROLS, laid out like the main menu's: one control column, rows centred
-            string[] pages = { "GENERAL", "CONTROLS", "VIDEO", "AUDIO" };
+            string[] pages = { "GENERAL", "CONTROLS", "VIDEO", "AUDIO", "GAMEPAD" };
             for (int i = 0; i < pages.Length; i++)
             {
                 float tw = w / pages.Length;
                 var tr = new Rect2(x + i * tw, y - 10 * S, tw - 6 * S, 40 * S);
-                if (Button(tr, pages[i], 15)) { _optPage = i; _waitBind = null; }
+                if (Button(tr, pages[i], 12)) { _optPage = i; _waitBind = null; MainMenu.PadBindsOpen = false; Gamepad.Capturing = null; }
                 if (_optPage == i) DrawRect(new Rect2(tr.Position.X + 8 * S, tr.End.Y - 7 * S, tr.Size.X - 16 * S, 3 * S), Colors.White);
             }
             float col = x + 290 * S, cy = y + 70 * S, cw = w - 290 * S;
@@ -257,10 +270,7 @@ public partial class PauseMenu : Control
                 Label(cy, "Mouse sensitivity:");
                 GameSettings.MouseSensitivity = 0.25f + 1.75f * Slider(0, new Vector2(col, cy - 10 * S), cw, (GameSettings.MouseSensitivity - 0.25f) / 1.75f);
                 cy += 50 * S; Label(cy, "Invert mouse Y-axis:");
-                var tick = new Rect2(col, cy - 10 * S, 20 * S, 20 * S);
-                DrawRect(tick, Colors.White, false, 2);
-                if (GameSettings.InvertMouse) DrawRect(tick.Grow(-5 * S), Colors.White);
-                if (_clicked && tick.HasPoint(_mouse)) { GameSettings.InvertMouse = !GameSettings.InvertMouse; _clicked = false; }
+                GameSettings.InvertMouse = Tick(new Vector2(col, cy - 10 * S), GameSettings.InvertMouse);
                 if (Button(new Rect2(x, y + 260 * S, w, h), "BACK")) { _options = false; _waitBind = null; GameSettings.Save(); }
             }
             else if (_optPage == 3)
@@ -274,24 +284,32 @@ public partial class PauseMenu : Control
                 cy += 50 * S; Label(cy, "Sound effects:");
                 GameSettings.SoundVolume = Vol(2, cy, GameSettings.SoundVolume);
                 cy += 50 * S; Label(cy, "Mute in background:");
-                var mt = new Rect2(col, cy - 10 * S, 20 * S, 20 * S);
-                DrawRect(mt, Colors.White, false, 2);
-                if (GameSettings.MuteUnfocused) DrawRect(mt.Grow(-5 * S), Colors.White);
-                if (_clicked && mt.HasPoint(_mouse)) { GameSettings.MuteUnfocused = !GameSettings.MuteUnfocused; _clicked = false; }
+                GameSettings.MuteUnfocused = Tick(new Vector2(col, cy - 10 * S), GameSettings.MuteUnfocused);
                 GameSettings.Apply();
                 cy += 44 * S; Label(cy, "Cover ears: hold " + ScpcbD.Core.KeyBinds.Name(ScpcbD.Core.KeyBinds.Get("cover_ears")));
                 if (Button(new Rect2(x, y + 330 * S, w, h), "BACK")) { _options = false; _waitBind = null; GameSettings.Save(); }
             }
+            else if (_optPage == 4 && MainMenu.PadBindsOpen)
+            {
+                col = x + 215 * S; cw = w - 215 * S;
+                cy = y + 48 * S;
+                MainMenu.PadBindRows(ref cy, 27 * S, Label, (c, label) => Button(new Rect2(col, c - 11 * S, cw, 22 * S), label, 13),
+                    (c, s, inCol) => Txt(new Vector2(x, c - 10 * S), s, false, 12, w));
+                if (Button(new Rect2(x, y + 405 * S, w / 2 - 5 * S, h), "DEFAULTS", 18)) { Gamepad.ResetBinds(); Gamepad.Capturing = null; }
+                if (Button(new Rect2(x + w / 2 + 5 * S, y + 405 * S, w / 2 - 5 * S, h), "DONE", 18)) { MainMenu.PadBindsOpen = false; Gamepad.Capturing = null; GameSettings.Save(); }
+            }
+            else if (_optPage == 4)
+            {
+                col = x + 215 * S; cw = w - 215 * S;
+                cy = y + 58 * S;
+                MainMenu.GamepadRows(ref cy, 38 * S, Label, (c, label) => Button(new Rect2(col, c - 14 * S, cw, 28 * S), label, 16),
+                    (id, c, v, t) => { Txt(new Vector2(col + cw - 52 * S, c - 12 * S), t); return Slider(id, new Vector2(col, c - 10 * S), cw - 62 * S, v); },
+                    (c, on) => Tick(new Vector2(col, c - 10 * S), on), (c, s, inCol) => Txt(new Vector2(inCol ? col : x, c - 12 * S), inCol ? MainMenu.Clip(s, 16) : s, false, inCol ? 16 : 13, inCol ? cw : w));
+                if (Button(new Rect2(x, y + 405 * S, w, h), "BACK")) { _options = false; _waitBind = null; GameSettings.Save(); }
+            }
             else if (_optPage == 2)
             {
-                bool TickBox(float c, bool on)
-                {
-                    var tb = new Rect2(col, c - 10 * S, 20 * S, 20 * S);
-                    DrawRect(tb, Colors.White, false, 2);
-                    if (on) DrawRect(tb.Grow(-5 * S), Colors.White);
-                    if (_clicked && tb.HasPoint(_mouse)) { _clicked = false; return !on; }
-                    return on;
-                }
+                bool TickBox(float c, bool on) => Tick(new Vector2(col, c - 10 * S), on);
                 // a wider value column than GENERAL's ("1280 x 720" spilled out of the box)
                 col = x + 215 * S; cw = w - 215 * S;
                 MainMenu.VideoRows(ref cy, 41 * S, Label, (c, label) => Button(new Rect2(col, c - 14 * S, cw, 28 * S), label),

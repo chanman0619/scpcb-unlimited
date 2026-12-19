@@ -27,11 +27,33 @@ public static class AnnexComics
     /// <summary>Comic items by name: their pages, built when the comic is opened (lost issues change with the run).</summary>
     public static readonly Dictionary<string, Func<List<Page>>> Books = new();
 
-    public static void Reset() => Books.Clear();
+    public static void Reset()
+    {
+        Books.Clear();
+        foreach (var (vp, _) in Icons.Values) if (GodotObject.IsInstanceValid(vp)) vp.QueueFree();   // a new run's issues differ
+        Icons.Clear();
+    }
 
     /// <summary>Comic titles by a number (the item model and icon paths carry the number, not the title).</summary>
     static readonly List<string> Ids = new();
     public static int Id(string title) { int i = Ids.IndexOf(title); if (i < 0) { Ids.Add(title); i = Ids.Count - 1; } return i; }
+    /// <summary>The comic's inventory icon: its cover scaled into 64 x 64 like CB's item icons (user 2026-12-19: "in the
+    /// inventory menu the comics spill out largely" - the icon was the whole 581 x 819 page, drawn at its own size).</summary>
+    public static Texture2D IconTex(int id)
+    {
+        if (Icons.TryGetValue(id, out var have) && GodotObject.IsInstanceValid(have.vp)) return have.tex;
+        var vp = new SubViewport { Size = new Vector2I(64, 64), Disable3D = true, TransparentBg = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+        var cover = CoverTex(id);
+        float h = 60, w = h * Size.X / Size.Y;
+        vp.AddChild(new ColorRect { Color = new Color(0, 0, 0, 0.85f), Position = new Vector2((64 - w) / 2 + 1, 3), Size = new Vector2(w, h) });   // a shadow
+        vp.AddChild(new TextureRect { Texture = cover, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, Position = new Vector2((64 - w) / 2, 2), Size = new Vector2(w, h) });
+        if (Engine.GetMainLoop() is SceneTree tree) tree.Root.CallDeferred(Node.MethodName.AddChild, vp);
+        var tex = vp.GetTexture();
+        Icons[id] = (vp, tex);
+        return tex;
+    }
+    static readonly Dictionary<int, (SubViewport vp, Texture2D tex)> Icons = new();
+
     /// <summary>The comic's cover as drawn in the reader (its first page); the plain cover art while it has no pages.</summary>
     public static Texture2D CoverTex(int id)
     {

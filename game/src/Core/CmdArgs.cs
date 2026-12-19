@@ -10,7 +10,7 @@ public static class CmdArgs
 
     /// <summary>Switches that choose how the game plays rather than set up a test: with only these the
     /// game still opens on the main menu and loads through the loading screen.</summary>
-    static readonly string[] Options = { "--multizone", "--cbmap", "--no-spikelog", "--menu", "--annexlog", "--update", "--update-noinstall", "--fakeinstall" };
+    static readonly string[] Options = { "--multizone", "--cbmap", "--no-spikelog", "--menu", "--annexlog", "--update", "--update-noinstall", "--fakeinstall", "--padmenutest", "--padbinds" };
 
     /// <summary>No test arguments: a plain launch (the menu, the loading screen, quit to menu).</summary>
     public static readonly bool Plain = System.Linq.Enumerable.All(All, a => System.Array.IndexOf(Options, a) >= 0

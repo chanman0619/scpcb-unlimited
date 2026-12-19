@@ -671,7 +671,7 @@ public partial class GameRoot : Node3D
             GetViewport().SetInputAsHandled();
             return;
         }
-        if ((e is InputEventKey { Pressed: true, Echo: false } or InputEventMouseButton { Pressed: true }) && _pause is { Open: false })   // a quick save/load bound to a mouse button too
+        if ((e is InputEventKey { Pressed: true, Echo: false } or InputEventMouseButton { Pressed: true } or InputEventAction { Pressed: true }) && _pause is { Open: false })   // a quick save/load bound to a mouse button or a pad button too
         {
             if (e.IsAction("quick_save")) { TrySave(); return; }
             if (e.IsAction("quick_load")) { QuickLoad(); return; }
@@ -1300,6 +1300,18 @@ public partial class GameRoot : Node3D
             GD.Print($"render: draws {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} objects {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalObjectsInFrame)} prims {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame)} nodes {Performance.GetMonitor(Performance.Monitor.ObjectNodeCount)} proc {Performance.GetMonitor(Performance.Monitor.TimeProcess)*1000:0.00}ms phys {Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess)*1000:0.00}ms");
         if (_inMenu)
         {
+            // --padmenutest (with --menu --menushot): the D-pad steps through the main menu and A clicks
+            if (ScpcbD.Core.CmdArgs.All.Contains("--padmenutest"))
+            {
+                void Pad(JoyButton b, bool down) => Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = b, Pressed = down, Device = 0 });
+                int f = _frames + 1;
+                if (f is 30 or 40 or 50) Pad(JoyButton.DpadDown, true);
+                if (f is 32 or 42 or 52) { Pad(JoyButton.DpadDown, false); GD.Print($"padmenu: cursor at {GetViewport().GetMousePosition()}"); }
+                if (f == 60) Pad(JoyButton.DpadUp, true);
+                if (f == 62) { Pad(JoyButton.DpadUp, false); GD.Print($"padmenu: up -> cursor at {GetViewport().GetMousePosition()}"); }
+                if (f == 70) Pad(JoyButton.A, true);
+                if (f == 72) Pad(JoyButton.A, false);
+            }
             // --menu --menushot=<png>: screenshot the menu (optionally on a tab) and quit
             if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--menushot=")) is { } ms && ++_frames == 90)
             {
@@ -2162,6 +2174,23 @@ public partial class GameRoot : Node3D
                 case 230: GD.Print($"padtest Start: paused {_pause?.Open} tree paused {GetTree().Paused}"); break;
             }
         }
+        // --padbindtest: crouch rebound to B through the capture (a simulated press), then B crouches; binds reset after
+        if (ScpcbD.Core.CmdArgs.All.Contains("--padbindtest"))
+        {
+            void Pad(JoyButton b, bool down) => Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = b, Pressed = down, Device = 0 });
+            switch (_frames)
+            {
+                case 120: ScpcbD.Core.Gamepad.Capturing = "crouch"; break;
+                case 125: Pad(JoyButton.B, true); break;
+                case 127: Pad(JoyButton.B, false); break;
+                case 130: GD.Print($"padbind: crouch={ScpcbD.Core.Gamepad.ButtonName(ScpcbD.Core.Gamepad.Get("crouch"))} back={ScpcbD.Core.Gamepad.ButtonName(ScpcbD.Core.Gamepad.Get("back"))} capturing={ScpcbD.Core.Gamepad.Capturing ?? "-"} crouched={_player.Crouch}"); break;
+                case 140: Pad(JoyButton.B, true); break;
+                case 142: Pad(JoyButton.B, false); break;
+                case 150: GD.Print($"padbind: after B crouched={_player.Crouch}"); Pad(JoyButton.X, true); break;
+                case 152: Pad(JoyButton.X, false); break;
+                case 160: GD.Print($"padbind: after X (now unbound) crouched={_player.Crouch}"); ScpcbD.Core.Gamepad.ResetBinds(); break;
+            }
+        }
         if (ScpcbD.Core.CmdArgs.All.Contains("--invtest2") && _frames == 90)
         {
             ItemNode Give(string name, string temp) { var b = _player.GlobalPosition / Units.BlitzToMeters; var it = _facility.SpawnItem(name, temp, b.X, b.Y, -b.Z); it.Data.Picked = true; it.Visible = false; int f = System.Array.IndexOf(_inventory.Slots, null); if (f >= 0) _inventory.Slots[f] = it; return it; }
@@ -2331,7 +2360,7 @@ public partial class GameRoot : Node3D
             GD.Print("quitmenu: reloading");
             OnQuit(); PauseMenu.QuitToMenu(GetTree());
         }
-        if (_frames == 60 && ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--pauseoptions=")) is { } po) _pause?.ShowOptions(int.Parse(po[15..]));
+        if (_frames == 60 && ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--pauseoptions=")) is { } po) { _pause?.ShowOptions(int.Parse(po[15..])); if (ScpcbD.Core.CmdArgs.All.Contains("--padbinds")) MainMenu.PadBindsOpen = true; }
         // --leadershot: a Class-D, a scientist and an MTF in a row ahead of the player wearing leader
         // marks with level 2 / 4 / omni badges (look-test of LeaderMarks)
         if (ScpcbD.Core.CmdArgs.All.Contains("--leadershot") && Scp173 != null)

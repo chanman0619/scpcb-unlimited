@@ -55,6 +55,7 @@ public partial class MainMenu : Control
         if (System.Linq.Enumerable.FirstOrDefault(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--menutab=")) is { } t) _tab = int.Parse(t[10..]);
         if (System.Linq.Enumerable.FirstOrDefault(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--optpage=")) is { } op) _optPage = int.Parse(op[10..]);
         if (System.Linq.Enumerable.Contains(ScpcbD.Core.CmdArgs.All, "--menucontrols")) _optPage = 1;
+        if (System.Linq.Enumerable.Contains(ScpcbD.Core.CmdArgs.All, "--padbinds")) PadBindsOpen = true;   // screenshot hook
         // the update check (user 2026-12-19): --update (the Start menu's "Check for updates" shortcut) opens the
         // UPDATE page and checks now; otherwise one quiet check per run, if the GENERAL option is on
         if (System.Linq.Enumerable.Contains(ScpcbD.Core.CmdArgs.All, "--update")) { _tab = 5; Updater.Check(); }
@@ -100,8 +101,10 @@ public partial class MainMenu : Control
         return sb.ToString();
     }
 
+    static readonly bool PadMenuLog = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--padmenutest") >= 0;
     public override void _GuiInput(InputEvent e)
     {
+        if (PadMenuLog && (e is InputEventMouseButton || e is InputEventMouseMotion mm0 && mm0.Relative.LengthSquared() > 25)) GD.Print($"padmenu: menu got {e.GetType().Name} at {(e as InputEventMouse)!.Position}" + (e is InputEventMouseButton b0 ? $" {b0.ButtonIndex} {b0.Pressed}" : ""));
         if (e is InputEventMouseMotion mm) _mouse = mm.Position;
         // the UPDATE page's change list scrolls with the wheel (clamped where it's drawn)
         if (_tab == 5 && e is InputEventMouseButton { Pressed: true } wb)
@@ -161,21 +164,22 @@ public partial class MainMenu : Control
         else DrawRect(inner, Colors.Black);
     }
 
-    void Text(Vector2 p, string s, bool big = false, bool centre = false, Color? c = null)
+    void Text(Vector2 p, string s, bool big = false, bool centre = false, Color? c = null, int px = 0)
     {
         var f = big ? _fontBig! : _font!;
-        int size = (int)((big ? 58 : 19) * S) + 4;
+        int size = px > 0 ? (int)(px * S) + 4 : (int)((big ? 58 : 19) * S) + 4;
         var sz = f.GetStringSize(s, HorizontalAlignment.Left, -1, size);
         var at = centre ? p - new Vector2(sz.X / 2, -sz.Y / 4) : p + new Vector2(0, sz.Y * 0.8f);
         DrawString(f, at, s, HorizontalAlignment.Left, -1, size, c ?? Colors.White);
     }
 
-    bool Button(Rect2 r, string label, bool big = true)
+    bool Button(Rect2 r, string label, bool big = true, int px = 0)
     {
+        Gamepad.Target(r);
         Frame(r);
         bool over = r.HasPoint(_mouse);
         if (over) DrawRect(r.Grow(-3 * S), new Color(0.12f, 0.12f, 0.12f));
-        Text(r.GetCenter(), label, big, true);
+        Text(r.GetCenter(), label, big, true, null, px);
         if (over && _clicked) { _clicked = false; Sfx.Play2D(this, @"SFX\Interact\Button.ogg"); return true; }
         return false;
     }
@@ -221,6 +225,7 @@ public partial class MainMenu : Control
     bool Tick(Vector2 p, bool on)
     {
         var r = new Rect2(p, new Vector2(20, 20) * S);
+        Gamepad.Target(r);
         Frame(r);
         if (on) DrawRect(r.Grow(-5 * S), Colors.White);
         if (r.HasPoint(_mouse) && _clicked) { _clicked = false; Sfx.Play2D(this, @"SFX\Interact\Button.ogg"); return !on; }
@@ -230,6 +235,8 @@ public partial class MainMenu : Control
     float Slider(int id, Vector2 p, float width, float value)
     {
         var bar = new Rect2(p, new Vector2(width, 20 * S));
+        Gamepad.Target(bar, true);
+        value = Gamepad.Nudge(bar, _mouse, value);
         DrawRect(bar, Colors.White, false, 2);
         float x = p.X + value * width;
         DrawRect(new Rect2(x - 4 * S, p.Y - 4 * S, 8 * S, 28 * S), Colors.White);
@@ -365,15 +372,16 @@ public partial class MainMenu : Control
     /// menu looks offset" - the tick box overlapped its label and the rows didn't line up).</summary>
     void OptionsTab(float x, float y, float w)
     {
-        string[] pages = { "GENERAL", "CONTROLS", "VIDEO", "AUDIO" };
+        string[] pages = { "GENERAL", "CONTROLS", "VIDEO", "AUDIO", "GAMEPAD" };
         for (int i = 0; i < pages.Length; i++)
         {
-            var tr = new Rect2(x + i * 150 * S, y, 140 * S, 40 * S);
-            if (Button(tr, pages[i], false)) { _optPage = i; _waitBind = null; }
+            float tw = Mathf.Min(150 * S, w / pages.Length);
+            var tr = new Rect2(x + i * tw, y, tw - 6 * S, 40 * S);
+            if (Button(tr, pages[i], false, 14)) { _optPage = i; _waitBind = null; PadBindsOpen = false; Gamepad.Capturing = null; }
             if (_optPage == i) DrawRect(new Rect2(tr.Position.X + 8 * S, tr.End.Y - 7 * S, tr.Size.X - 16 * S, 3 * S), Colors.White);
         }
         y += 55 * S;
-        float h = _optPage == 0 ? 180 * S : _optPage == 2 ? 430 * S : _optPage == 3 ? 345 * S : 510 * S;
+        float h = _optPage == 0 ? 180 * S : _optPage == 2 ? 430 * S : _optPage == 3 ? 345 * S : _optPage == 4 ? (PadBindsOpen ? 510 * S : 385 * S) : 510 * S;
         Frame(new Rect2(x, y, w, h));
         float col = x + 330 * S, row = 50 * S;
         // a row's label, top-aligned so its centre is cy
@@ -412,6 +420,23 @@ public partial class MainMenu : Control
             Text(new Vector2(x + 25 * S, cy + 32 * S), "work through sound (key: CONTROLS).", false, false, grey);
             return;
         }
+        if (_optPage == 4 && PadBindsOpen)
+        {
+            float by = y + 28 * S;
+            PadBindRows(ref by, 33 * S, Label, (cy, label) => Button(new Rect2(col, cy - 13 * S, 200 * S, 26 * S), label, false, 15),
+                (cy, s, inCol) => Text(new Vector2(x + 25 * S, cy - 12 * S), s, false, false, new Color(0.6f, 0.6f, 0.6f), 14));
+            if (Button(new Rect2(x + 25 * S, by + 8 * S, 160 * S, 32 * S), "DEFAULTS", false, 15)) { Gamepad.ResetBinds(); Gamepad.Capturing = null; }
+            if (Button(new Rect2(x + 200 * S, by + 8 * S, 160 * S, 32 * S), "DONE", false, 15)) { PadBindsOpen = false; Gamepad.Capturing = null; GameSettings.Save(); }
+            return;
+        }
+        if (_optPage == 4)
+        {
+            float gy = y + 40 * S;
+            GamepadRows(ref gy, row - 8 * S, Label, (cy, label) => Button(new Rect2(col, cy - 16 * S, 200 * S, 32 * S), label, false),
+                (id, cy, v, t) => { Text(new Vector2(col + 165 * S, cy - 12 * S), t); return Slider(id, new Vector2(col, cy - 10 * S), 150 * S, v); },
+                (cy, on) => Tick(new Vector2(col, cy - 10 * S), on), (cy, s, inCol) => Text(new Vector2(inCol ? col : x + 25 * S, cy - 12 * S), inCol ? Clip(s, 13) : s, false, false, inCol ? Colors.White : new Color(0.6f, 0.6f, 0.6f), inCol ? 0 : 14));
+            return;
+        }
         if (_optPage == 2)
         {
             float vy = y + 40 * S;
@@ -431,6 +456,52 @@ public partial class MainMenu : Control
         if (Button(new Rect2(x + 25 * S, ky, 160 * S, 34 * S), "DEFAULTS", false)) { KeyBinds.ResetDefaults(); _waitBind = null; }
         Text(new Vector2(x + 200 * S, ky + 6 * S), "Esc cancels. Mouse 3/4/5 can be bound.", false, false, new Color(0.6f, 0.6f, 0.6f));
     }
+
+    /// <summary>The GAMEPAD page's rows (shared with the pause menu; user 2026-12-19: "add controller settings to the
+    /// options menu"): the controller found, on/off, look and cursor speed, invert, deadzone, sprint mode, the layout.</summary>
+    public static void GamepadRows(ref float cy, float row, System.Action<float, string> label, System.Func<float, string, bool> cycle,
+        System.Func<int, float, float, string, float> slider, System.Func<float, bool, bool> tick, System.Action<float, string, bool> note)
+    {
+        label(cy, "Controller:");
+        note(cy, (Gamepad.Connected ? Gamepad.DeviceName : "none found"), true);
+        cy += row; label(cy, "Use controller:");
+        bool on = tick(cy, GameSettings.PadEnabled);
+        if (on != GameSettings.PadEnabled) { GameSettings.PadEnabled = on; Gamepad.ApplyMap(); }
+        cy += row; label(cy, "Look speed:");
+        GameSettings.PadLookSens = Mathf.Snapped(0.25f + 2.75f * slider(30, cy, (GameSettings.PadLookSens - 0.25f) / 2.75f, $"{GameSettings.PadLookSens * 100:0}%"), 0.05f);
+        cy += row; label(cy, "Invert look Y:");
+        GameSettings.PadInvertY = tick(cy, GameSettings.PadInvertY);
+        cy += row; label(cy, "Cursor speed:");
+        GameSettings.PadCursorSpeed = Mathf.Snapped(0.25f + 2.75f * slider(31, cy, (GameSettings.PadCursorSpeed - 0.25f) / 2.75f, $"{GameSettings.PadCursorSpeed * 100:0}%"), 0.05f);
+        cy += row; label(cy, "Deadzone:");
+        float dz = Mathf.Snapped(0.05f + 0.35f * slider(32, cy, (GameSettings.PadDeadzone - 0.05f) / 0.35f, $"{GameSettings.PadDeadzone * 100:0}%"), 0.01f);
+        if (!Mathf.IsEqualApprox(dz, GameSettings.PadDeadzone)) { GameSettings.PadDeadzone = dz; Gamepad.ApplyMap(); }
+        cy += row; label(cy, "Sprint (L3):");
+        if (cycle(cy, GameSettings.PadSprintToggle ? "Toggle" : "Hold")) GameSettings.PadSprintToggle = !GameSettings.PadSprintToggle;
+        cy += row; label(cy, "Buttons:");
+        if (cycle(cy, "REBIND...")) { PadBindsOpen = true; Gamepad.Capturing = null; }
+        cy += row;   // (no button guide here: the binds can change - REBIND lists them)
+    }
+
+    /// <summary>OPTIONS > GAMEPAD > REBIND: the list of pad actions (shared with the pause menu).</summary>
+    public static bool PadBindsOpen;
+
+    /// <summary>The pad's rebind rows: click one, then press a button on the controller (Start cancels).</summary>
+    public static void PadBindRows(ref float cy, float row, System.Action<float, string> label, System.Func<float, string, bool> cycle,
+        System.Action<float, string, bool> note)
+    {
+        foreach (var b in Gamepad.Binds)
+        {
+            label(cy, b.Label + ":");
+            bool wait = Gamepad.Capturing == b.Id;
+            if (cycle(cy, wait ? "Press a button..." : Gamepad.ButtonName(Gamepad.Get(b.Id)))) Gamepad.Capturing = wait ? null : b.Id;
+            cy += row;
+        }
+        note(cy, Gamepad.Connected ? "Start cancels. The D-pad moves through menus." : "No controller found: plug one in to bind.", false);
+        cy += row;
+    }
+
+    public static string Clip(string s, int n) => s.Length <= n ? s : s[..(n - 1)] + "...";
 
     /// <summary>The VIDEO page's rows (shared with the pause menu): a click on a value steps it to the next one.</summary>
     public static void VideoRows(ref float cy, float row, System.Action<float, string> label, System.Func<float, string, bool> cycle,

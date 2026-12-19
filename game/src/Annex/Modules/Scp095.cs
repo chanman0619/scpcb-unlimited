@@ -196,6 +196,11 @@ public sealed partial class Scp095 : AnnexModule
                 for (int i = 0; i < LostTitles.Length; i++) Item(IssueName(i), "adoc", new Vector3(-1.2f + (i % 5) * 0.5f, 0.1f, 2.2f + (i / 5) * 0.5f));
                 Player.Teleport(W(new Vector3(-0.2f, 0, 1.0f)), Mathf.DegToRad(RootYawDeg + 180)); Player.PitchDeg = 50;   // looking down at them
                 break;
+            case "inv":   // comics in the inventory, open (their icons)
+                for (int i = 0; i < 4; i++) Inv.PickItem(Item(IssueName(i), "adoc", PlayerLocal + Vector3.Up));
+                Inv.PickItem(Item(Originals[0].name, "adoc", PlayerLocal + Vector3.Up));
+                if (!Inv.InvOpen) Inv.ToggleInventory();
+                break;
             case "key": Item("Filing Cabinet Key", "key095", PlayerLocal + new Vector3(0, 0.3f, 0)); break;
             case "office": Player.Teleport(W(new Vector3(0, 0, 2.2f)), Mathf.DegToRad(RootYawDeg + 180)); break;
         }

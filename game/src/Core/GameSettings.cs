@@ -15,6 +15,9 @@ public static class GameSettings
     /// <summary>Silence everything while the game's window isn't focused (AUDIO page).</summary>
     public static bool MuteUnfocused;
     public static bool InvertMouse, IntroEnabled = true;
+    /// <summary>Gamepad options (OPTIONS > GAMEPAD; src/Core/Gamepad.cs).</summary>
+    public static bool PadEnabled = true, PadInvertY, PadSprintToggle = true;
+    public static float PadLookSens = 1f, PadCursorSpeed = 1f, PadDeadzone = 0.18f;
     /// <summary>Ask GitHub for a newer release when the main menu opens (GENERAL page; Core/Updater).</summary>
     public static bool CheckUpdates = true;
 
@@ -141,6 +144,13 @@ public static class GameSettings
         KeyBinds.Load(cfg);
         MouseSensitivity = (float)cfg.GetValue("controls", "mouse_sensitivity", 1f);
         InvertMouse = (bool)cfg.GetValue("controls", "invert_mouse", false);
+        PadEnabled = (bool)cfg.GetValue("gamepad", "enabled", true);
+        Gamepad.LoadBinds(cfg);
+        PadInvertY = (bool)cfg.GetValue("gamepad", "invert_y", false);
+        PadSprintToggle = (bool)cfg.GetValue("gamepad", "sprint_toggle", true);
+        PadLookSens = Mathf.Clamp((float)cfg.GetValue("gamepad", "look_sensitivity", 1f), 0.25f, 3f);
+        PadCursorSpeed = Mathf.Clamp((float)cfg.GetValue("gamepad", "cursor_speed", 1f), 0.25f, 3f);
+        PadDeadzone = Mathf.Clamp((float)cfg.GetValue("gamepad", "deadzone", 0.18f), 0.05f, 0.4f);
         MusicVolume = (float)cfg.GetValue("audio", "music_volume", 0.5f);
         SoundVolume = (float)cfg.GetValue("audio", "sound_volume", 1f);
         MasterVolume = (float)cfg.GetValue("audio", "master_volume", 1f);
@@ -169,6 +179,13 @@ public static class GameSettings
         var cfg = new ConfigFile();
         cfg.SetValue("controls", "mouse_sensitivity", MouseSensitivity);
         cfg.SetValue("controls", "invert_mouse", InvertMouse);
+        cfg.SetValue("gamepad", "enabled", PadEnabled);
+        Gamepad.SaveBinds(cfg);
+        cfg.SetValue("gamepad", "invert_y", PadInvertY);
+        cfg.SetValue("gamepad", "sprint_toggle", PadSprintToggle);
+        cfg.SetValue("gamepad", "look_sensitivity", PadLookSens);
+        cfg.SetValue("gamepad", "cursor_speed", PadCursorSpeed);
+        cfg.SetValue("gamepad", "deadzone", PadDeadzone);
         cfg.SetValue("audio", "music_volume", MusicVolume);
         cfg.SetValue("audio", "sound_volume", SoundVolume);
         cfg.SetValue("audio", "master_volume", MasterVolume);
