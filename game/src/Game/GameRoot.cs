@@ -46,6 +46,9 @@ public partial class GameRoot : Node3D
         // a named handler, taken off again in _ExitTree: the lambda this was kept every game scene alive after it left
         // (its facility, events, meshes: +43 MB managed per load in one window, user 2026-12-17)
         ScpcbD.Core.FastExit.BeforeExit += OnFastExit;
+        // --menustart: as if the menu's NEW GAME > START was pressed (blank seed, settings' intro choice), loading screen and all (test)
+        bool menuStart = ScpcbD.Core.CmdArgs.All.Contains("--menustart");
+        if (menuStart && !_built) { GameSettings.Launch = true; GameSettings.LaunchSeed = ""; GameSettings.LaunchLoad = ""; GameSettings.LaunchName = "menustart"; }
         // Launched plainly (no test arguments) and not from the menu's START: show the main menu.
         if ((ScpcbD.Core.CmdArgs.Plain || GameSettings.BackToMenu) && !GameSettings.Launch)
         {
@@ -60,7 +63,7 @@ public partial class GameRoot : Node3D
         // From the menu (no test arguments): CB's loading screen first, the world built behind it
         var lsArg = ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--loadscreen="));
         if (lsArg != null) GameSettings.Launch = true;
-        if (GameSettings.Launch && (ScpcbD.Core.CmdArgs.Plain || GameSettings.BackToMenu || lsArg != null) && !_built)
+        if (GameSettings.Launch && (ScpcbD.Core.CmdArgs.Plain || GameSettings.BackToMenu || lsArg != null || menuStart) && !_built)
         {
             _loading = true;
             var lay = new CanvasLayer { Layer = 100 };
@@ -164,6 +167,10 @@ public partial class GameRoot : Node3D
             : !ScpcbD.Core.CmdArgs.All.Contains("--cbmap") || ScpcbD.Core.CmdArgs.All.Any(a => a.StartsWith("--multizone-mapcheck=") || a.StartsWith("--zonemap-labelcheck="));
         // a save regenerates the map it was made on: its margin and tram hubs, or (older saves) whichever
         // margin gives its width
+        // the layout: a save keeps the one it was made on (layout 2, clusters + loops, from 2026-12-18; --layout1 for the old one)
+        ScpcbD.Sim.Map.MapGenerator.LayoutVersion = load != null ? load.Layout
+            : ScpcbD.Core.CmdArgs.All.Contains("--layout1") || System.Environment.GetEnvironmentVariable("LAYOUT") == "1" ? 1
+            : System.Environment.GetEnvironmentVariable("LAYOUT") == "2" ? 2 : ScpcbD.Sim.Map.MapGenerator.CurrentLayout;   // layout 3 (rings) from 2026-12-18
         if (load != null)
         {
             if (load.Margin >= 0) { ScpcbD.Sim.Map.MapGenerator.MarginW = load.Margin; ScpcbD.Sim.Map.MapGenerator.NoTramHubs = !load.Hubs; }
@@ -271,7 +278,12 @@ public partial class GameRoot : Node3D
         _interaction.OpenKeypad = (d, b) => _keypad.Open(d, b);
 
         ScpcbD.Core.LoadTimer.Mark("hud");
-        var room = _facility.FindRoom(spawn) ?? _facility.FindRoom("start") ?? _facility.Layout.Rooms[0];
+        // --spawn=shz / --spawn=lqz (layout 3 test): a plain room in the first Super Heavy / Living Quarter Zone
+        int wantKind = spawn == "shz" ? ScpcbD.Sim.Map.MapGenerator.KindShz : spawn == "lqz" ? ScpcbD.Sim.Map.MapGenerator.KindLqz : -1;
+        var kindRoom = wantKind < 0 ? null : _facility.Layout.Rooms.FirstOrDefault(r => r.Y == 0 && r.Region >= 0 && _facility.Layout.Regions[r.Region].Kind == wantKind
+            && r.Template.Shape == ScpcbD.Formats.RoomShape.Room2 && r.Template.Name.StartsWith("room2") && !ScpcbD.Sim.Map.MapGenerator.IsAnnex(r.Template)
+            && !ScpcbD.Sim.Map.StorageRoomSpecs.Is(r.Template.Name));
+        var room = kindRoom ?? _facility.FindRoom(spawn) ?? _facility.FindRoom("start") ?? _facility.Layout.Rooms[0];
         var node = _facility.RoomNodes[room];
         var marker = node.GetNode("Entities").GetChildren().OfType<Marker3D>()
             .FirstOrDefault(m => (string)m.GetMeta("kind") == "playerstart");
@@ -351,7 +363,7 @@ public partial class GameRoot : Node3D
         ScpcbD.World.ZoneMaps.CrateLog = ScpcbD.Core.CmdArgs.All.Contains("--zonemaplog");
         if (ScpcbD.Core.CmdArgs.All.Contains("--stealthtest")) AddChild(new ScpcbD.World.Npcs.StealthTest { Name = "StealthTest", Player = _player });
         AddChild(new ScpcbD.World.ZoneMaps { Name = "ZoneMaps", Facility = _facility, Player = _player, Interaction = _interaction, Seed = seed, ProcessMode = ProcessModeEnum.Pausable });
-        if (!(GameSettings.Launch && GameSettings.LaunchLoad != "")) ScpcbD.World.TramNetwork.Reset();   // a new game: the line locked, every hub dark (a load restores them before this)
+        if (!(GameSettings.Launch && GameSettings.LaunchLoad != "")) { ScpcbD.World.TramNetwork.Reset(); ScpcbD.Game.NavWaypoints.Reset(); }   // a new game: the line locked, every hub dark (a load restores them before this)
         if (_facility.Layout.TramHubs.Count > 0) AddChild(new ScpcbD.World.TramNetwork { Name = "TramNetwork", Facility = _facility, Player = _player, Interaction = _interaction, ProcessMode = ProcessModeEnum.Pausable });
         ScpcbD.Core.LoadTimer.Mark("npcs+events");
         // the post-breach population (a loaded game replaces it with the saved NPCs)
@@ -628,7 +640,7 @@ public partial class GameRoot : Node3D
             GetTree().Quit();
             return;
         }
-        while (!_loadScreen.Done) await Frames(1);
+        for (int f = 0; !_loadScreen.Done && !(ScpcbD.Core.CmdArgs.All.Contains("--menustart") && f > 300); f++) await Frames(1);
         tree.Paused = false;
         Input.MouseMode = Input.MouseModeEnum.Captured;
         _loadScreen.GetParent().QueueFree();
@@ -1300,7 +1312,8 @@ public partial class GameRoot : Node3D
                 Name = "SlideBench",
                 Points = sb[13..].Split(';').Select(t => t.Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray()).Select(v => new Vector3(v[0], v[1], v[2])).ToList(),
             });
-        _atmo.FogFar = _player.WearingNightVision > 0 ? 30f : 6f; // CameraFogFar = 30 with goggles on
+        // CameraFogFar = 30 with goggles on; tram stations fog like every other room (user 2026-12-18)
+        _atmo.FogFar = _player.WearingNightVision > 0 ? 30f : 6f;
         if (_useDoorTest) UseDoorTest();
         if (_dblSlot >= 0 && _frames >= 10 && _frames <= 90 && (_frames >= 20 || ScpcbD.Core.CmdArgs.All.Contains("--sortfirst"))) DoubleClickTest();
         if (_frames == 4 && (_gotoItem != null || _gotoDoor >= 0)) GotoTest();
@@ -1714,6 +1727,7 @@ public partial class GameRoot : Node3D
             GD.Print($"leaflet: {string.Join(" ", _facility.Items.Where(i => i.Data.Name.Contains("Leaflet")).Select(i => $"{i.Data.Name} at ({i.Data.X:0.00},{i.Data.Y:0.00},{i.Data.Z:0.00}) node {i.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} picked {i.Data.Picked} inWorldList {_inventory.WorldItems.Contains(i)}"))} closest {_inventory.ClosestItem?.Data.Name ?? "-"}");
             GD.Print($"intro fps {Engine.GetFramesPerSecond()} draws {Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame)} prims {Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame)} phys {Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000:0}ms t={_frames}: r ({ein.Room.X},{ein.Room.Z}) ulgrin {_events.IntroGuard?.B} st {_events.IntroGuard?.State} room {_facility.PlayerRoom?.Template.Name} s {ein.State:0} s2 {ein.State2} s3 {ein.State3:0.0} at {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} yaw {_player.YawDeg:0} pitch {_player.PitchDeg:0} kill {_player.KillTimer:0} msg '{Messages.Text}'");
         }
+        if (System.Environment.GetEnvironmentVariable("BODYLOG") == "1" && _frames % 140 == 0 && _events.Find("173") is { } ebl) _events.LogIntroBodies($"t{_frames} s{ebl.State:0} s2 {ebl.State2}");
         if (ScpcbD.Core.CmdArgs.All.Contains("--introauto") && _events.Find("173") is { } eia && eia.State2 == 0)
         {
             const float rs = 8f / 2048f;
@@ -2566,6 +2580,41 @@ public partial class GameRoot : Node3D
             Scp173.Idle = 0;
             if (_events.Find("alarm") is { } alarmEv) { alarmEv.State = Mathf.Max(alarmEv.State, 2000); alarmEv.State2 = 1; Scp173.ModelVisible = true; } // past the opening scene
             if (_frames % 20 == 0) GD.Print($"173front t={_frames}: set to {Scp173.GlobalPosition / Units.BlitzToMeters} player {_player.GlobalPosition / Units.BlitzToMeters} inst {Scp173.GetInstanceId()} count {GetTree().Root.FindChildren("*", "Npc173", true, false).Count}");
+        }
+        // --173corner: in each corner corridor, the player stands in one arm looking at the bend and 173 is set on a grid
+        // round it; counts where the old middle-only sight check and the whole-body one disagree (user 2026-12-18)
+        if (ScpcbD.Core.CmdArgs.All.Contains("--173corner") && Scp173 != null && _frames == 60)
+        {
+            if (_events.Find("alarm") is { } alarmEv) { alarmEv.State = Mathf.Max(alarmEv.State, 2000); alarmEv.State2 = 1; }
+            Scp173.ModelVisible = true; _player.BlinkTimer = 100;
+            int inv = 0, oldS = 0, nowS = 0, fixedN = 0, lostN = 0, rooms = 0;
+            float kk = Units.BlitzToMeters;
+            foreach (var cr in _facility.Layout.Rooms.Where(r => r.Template.Name is "room2c" or "room2c2" && r.Y == 0).Take(12))
+            {
+                rooms++;
+                var c = Units.FromBlitz(cr.X, 0.3f, cr.Z);
+                for (int i = 0; i < 4; i++)
+                {
+                    float yw = i * Mathf.Pi / 2; var dir = new Vector3(-Mathf.Sin(yw), 0, -Mathf.Cos(yw));
+                    var stand = c - dir * 2.6f * kk;
+                    var fl = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(stand + Vector3.Up * 1.5f, stand + Vector3.Down * 3, 1));
+                    if (fl.Count == 0) continue;
+                    if (GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(c + Vector3.Up, stand + Vector3.Up, 1)).Count > 0) continue;   // not an arm
+                    _player.Teleport((Vector3)fl["position"], yw);
+                    _player.ForceUpdateTransform(); _player.Camera.ForceUpdateTransform();
+                    for (float ox = -3.2f; ox <= 3.2f; ox += 0.2f)
+                        for (float oz = -3.2f; oz <= 3.2f; oz += 0.2f)
+                        {
+                            Scp173.GlobalPosition = c + new Vector3(ox, 0, oz) * kk;
+                            Scp173.ForceUpdateTransform();
+                            var (iv, o, n) = Scp173.SightTest();
+                            if (!iv) continue;
+                            inv++; if (o) oldS++; if (n) nowS++; if (n && !o) fixedN++; if (o && !n) lostN++;
+                        }
+                }
+            }
+            GD.Print($"173corner: {rooms} corner rooms; 173 on screen at {inv} spots: seen by the old check {oldS}, by the new {nowS}; partly hidden spots now caught {fixedN}, spots the new check misses that the old saw {lostN}");
+            GetTree().Quit();
         }
         if (ScpcbD.Core.CmdArgs.All.Contains("--173blink") && Scp173 != null && _frames > 60)
         {

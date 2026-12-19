@@ -463,9 +463,12 @@ public sealed class Scp070 : AnnexModule
         if (Log) GD.Print($"[070] waking ({why})");
     }
 
+    Vector3? _cafe;
     Vector3 Cafeteria()
     {
-        if (A.InGrid && Facility.FindRoom("room2cafeteria") is { } r && Facility.RoomNodes.TryGetValue(r, out var n)) return n.GlobalPosition;
+        // looked up once (a name search over every room, every tick, was most of his cost on the big map)
+        if (_cafe is { } c) return c;
+        if (A.InGrid && Facility.FindRoom("room2cafeteria") is { } r && Facility.RoomNodes.TryGetValue(r, out var n)) return (_cafe = n.GlobalPosition).Value;
         return W(new Vector3(0, 0, -2.6f));   // the --annex test wing: out in the corridor
     }
 
@@ -747,6 +750,8 @@ public sealed class Scp070 : AnnexModule
 
     // ---------------------------------------------------------------- tick
 
+    public override System.Collections.Generic.IEnumerable<Vector3>? CoastBodies => GodotObject.IsInstanceValid(_body) ? new[] { _body.GlobalPosition } : System.Array.Empty<Vector3>();   // think-rate LOD: checked to run on elapsed time
+
     public override void Tick(float ft)
     {
         if (Annex.PhotoMode) return;
@@ -769,7 +774,7 @@ public sealed class Scp070 : AnnexModule
         }
         else _pinTotal = Mathf.Max(0, _pinTotal - ft * 0.5f);
         // hostile SCPs that come for him are torn apart
-        if (_st != St.Sedated && Engine.GetPhysicsFrames() % 15 == 0 && Root.GetParent()?.GetParent() is Node gr)
+        if (_st != St.Sedated && Engine.GetPhysicsFrames() % 16 == 0 && Root.GetParent()?.GetParent() is Node gr)
             foreach (var z in gr.GetChildren().OfType<NpcZombie>())
                 if (!z.IsDead && z.GlobalPosition.DistanceTo(_body.GlobalPosition) < 3.5f) { z.TakeBullet(999); SayNear(z.GlobalPosition, "SCP-070's chains snap out and take the thing apart.", 4); }
         switch (_st)

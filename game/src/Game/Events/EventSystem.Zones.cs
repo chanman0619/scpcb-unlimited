@@ -274,7 +274,9 @@ public partial class EventSystem
         if (PlayerRoom == r)
         {
             // the zone stinger when the player passes through the gate
-            if (e.State2 == 0 && PB.Z < r.Z)
+            // (layout 3: a checkpoint turned sideways has its higher zone east or west: cpSide +1 / -1)
+            bool past = r.Extra.TryGetValue("cpSide", out var cs) && cs is int side ? (side > 0 ? PB.X > r.X : PB.X < r.X) : PB.Z < r.Z;
+            if (e.State2 == 0 && past)
             {
                 Sfx.Play2D(this, r.Template.Name == "checkpoint1" ? "SFX\\Ambient\\ToZone2.ogg" : "SFX\\Ambient\\ToZone3.ogg");
                 e.State2 = 1;

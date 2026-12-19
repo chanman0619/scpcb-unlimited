@@ -687,6 +687,27 @@ public partial class EventSystem
         }
     }
 
+    /// <summary>BODYLOG=1: how far each intro body's feet are off the floor under it.</summary>
+    public void LogIntroBodies(string tag)
+    {
+        if (System.Environment.GetEnvironmentVariable("BODYSHOT") is { Length: > 0 } dir) { System.IO.Directory.CreateDirectory(dir); GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(dir, tag.Split(' ')[0] + ".png")); }
+        for (int i = 0; i <= 4; i++)
+            if (_in[i] is { } n && IsInstanceValid(n))
+            {
+                var g = n.GlobalPosition;
+                var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(g + Vector3.Up * 0.3f, g + Vector3.Down * 5f, 1));
+                string gap = hit.Count > 0 ? (g.Y - ((Vector3)hit["position"]).Y).ToString("0.00") + "m" : "none";
+                float lowBone = float.MaxValue;
+                foreach (var sk in n.FindChildren("*", "Skeleton3D", true, false))
+                {
+                    var skel = (Skeleton3D)sk;
+                    for (int bi = 0; bi < skel.GetBoneCount(); bi++) lowBone = Mathf.Min(lowBone, (skel.GlobalTransform * skel.GetBoneGlobalPose(bi)).Origin.Y);
+                }
+                string boneGap = hit.Count > 0 && lowBone < float.MaxValue ? (lowBone - ((Vector3)hit["position"]).Y).ToString("0.00") + "m" : "-";
+                GD.Print($"bodylog {tag} in[{i}] {n.Type} st {n.State} fr {n.Frame:0} grav {n.Gravity} floor {n.IsOnFloor()} drop {n.DropSpeed:0.000} gap {gap} lowest bone {boneGap} mask {n.CollisionMask}");
+            }
+    }
+
     /// <summary>Back out of the chamber: SCP-173 takes the guard on the balcony and goes up the vent,
     /// and you're in the start room's chamber.</summary>
     void Vent(EventInstance e, NpcHuman balcony)
@@ -738,7 +759,13 @@ public partial class EventSystem
                 PutPlayer(x + (pc.X - r.X), y + pc.Y + 0.4f, z + (pc.Z - r.Z));
                 Player.DropSpeed = 0;
                 for (int i = 0; i <= 2; i++)
-                    if (_in[i] is { } n) n.PlaceAt(new Vector3(x + (n.B.X - r.X), y + n.B.Y + 0.4f, z + (n.B.Z - r.Z)));
+                    if (_in[i] is { } n)
+                    {
+                        n.PlaceAt(new Vector3(x + (n.B.X - r.X), y + n.B.Y + 0.4f, z + (n.B.Z - r.Z)));
+                        // CB drops them from there; ours hung in the air (user 2026-12-18, after the intro): set them on
+                        // the floor and keep them there, as the no-intro start does
+                        if (n.State == 6 || n.State == 8) { SnapToFloor(n); n.Gravity = false; }
+                    }
                 balcony.State = 8;
                 if (_events.Find(x2 => x2.Name == "alarm" && x2.Room == start) is { } alarm)
                 {

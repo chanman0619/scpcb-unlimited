@@ -168,6 +168,7 @@ public sealed partial class MapGenerator
     {
         var it = Items.Create(name, tempName, x, y, z, Rng, cr, cg, cb, ca);
         if (parented && room != null && InFillRoom) { it.Room = room; it.LocalToRoom = true; }
+        else if (room != null && InFillRoom) it.FollowRoom = room;
         return it;
     }
     public bool IntroEnabled = true;
@@ -208,7 +209,7 @@ public sealed partial class MapGenerator
 
     static int RoundInt(float f) => (int)MathF.Round(f, MidpointRounding.ToEven);
     int T(int x, int y) => _t[x, y];
-    int M1(int x, int y) => Math.Min(_t[x, y], 1);
+    int M1(int x, int y) => x < 0 || y < 0 || x >= _t.GetLength(0) || y >= _t.GetLength(1) ? 0 : Math.Min(_t[x, y], 1);   // edge-safe (annex on the map edge, mapcheck 2026-12-18)
 
     /// <summary>The zone type of a cell (0 light, 1 heavy, 2 entrance): by row on CB's map, by
     /// region on the multi-zone map (-1 outside every region).</summary>
@@ -776,6 +777,12 @@ public sealed partial class MapGenerator
         }
         foreach (var it in Items.Items)
         {
+            if (it.FollowRoom is { } fr)
+            {
+                it.X += fr.X - fr.FillX; it.Y += fr.Y - fr.FillY; it.Z += fr.Z - fr.FillZ;
+                it.FollowRoom = null;
+                continue;
+            }
             if (!it.LocalToRoom || it.Room == null) continue;
             var p = Xf(it.Room, new Vector3(it.X, it.Y, it.Z));
             it.X = p.X; it.Y = p.Y; it.Z = p.Z;
@@ -859,6 +866,16 @@ public sealed partial class MapGenerator
     }
 
     /// <summary>CreateDoor's layout-relevant part, including its unconditional Rand(8) draw.</summary>
+    /// <summary>Layout 3: may this annex SCP stand in a region of this kind on this attempt? A SHZ SCP: a Super Heavy Zone
+    /// first, plain heavy containment second. An LQZ SCP: a Living Quarter Zone first, any other after. Nothing else
+    /// goes into either.</summary>
+    static bool KindFits(AnnexSpec s, int kind, int attempt)
+    {
+        if (IsShzSpec(s)) return attempt == 0 ? kind == KindShz : kind == KindNormal;
+        if (IsLqzSpec(s)) return attempt == 0 ? kind == KindLqz : kind != KindShz;
+        return kind == KindNormal;
+    }
+
     public DoorInstance CreateDoor(int level, float x, float y, float z, float angle, RoomInstance? room,
         bool open = false, int big = 0, int keycard = 0, string code = "", bool useCollisionMesh = false)
     {
@@ -983,6 +1000,18 @@ public sealed partial class MapGenerator
         if (AnnexSpecs.Count == 0) return;
         var rng = new Random(BlitzRandom.SeedFromString(seed) ^ 0x0A11E8 ^ (AnnexSalt * 7919));
         var used = new HashSet<(int, int)>();
+        // layout 3: a gate room stands alone out on the map's edge (its big room reaches about two cells round it)
+        if (MultiZone && HasKinds)
+            foreach (var g in _regions.Where(g => g.GateCell.x >= 0))
+                for (int ax = -2; ax <= 2; ax++) for (int ay = -2; ay <= 2; ay++)
+                {
+                    int qx = g.GateCell.x + ax, qy = g.GateCell.y + ay;
+                    if (qx >= 0 && qy >= 0 && qx <= W + 1 && qy <= H + 1 && _t[qx, qy] == 0) used.Add((qx, qy));
+                }
+        // layout 3: an SHZ link stays a chamber with a door at each end: nothing may be laid beside it
+        foreach (var (gx, gy) in _shzGate)
+            foreach (var (dx, dy) in Dirs4)
+                if (_t[gx + dx, gy + dy] == 0) used.Add((gx + dx, gy + dy));
         // cells CB fills after the grid: the pocket dimension and the intro room
         used.Add((W - 1, H - 1)); used.Add((1, H - 1));
         // the start room (CB's first ROOM1 in creation order) reaches far beyond its cell: keep away
@@ -990,11 +1019,12 @@ public sealed partial class MapGenerator
         for (int y = H - 1; y >= 1 && start.x < 0; y--)
             for (int x = 1; x <= W - 2; x++)
                 if (_t[x, y] == 1 && (!MultiZone || RegionAt(x, y) == 0)) { start = (x, y); break; }
+        if (MultiZone && StartCell.x >= 0) start = StartCell;   // layout 2: the start's region isn't always region 0 (mapcheck 2026-12-18)
         // its real bounds (Blitz units), turned like the generator will turn it (toward its corridor)
         var startMin = new Vector2(start.x * 8 - 4, start.y * 8 - 4); var startMax = startMin + new Vector2(8);
         if (start.x > 0 && _templates.Find(t => t.Name == "start") is { } st0 && _extents(st0) is { } se)
         {
-            float ang = _t[start.x, start.y + 1] != 0 ? 180 : _t[start.x - 1, start.y] != 0 ? 270 : _t[start.x + 1, start.y] != 0 ? 90 : 0;
+            float ang = M1(start.x, start.y + 1) != 0 ? 180 : M1(start.x - 1, start.y) != 0 ? 270 : M1(start.x + 1, start.y) != 0 ? 90 : 0;
             var a = TFormVector(se.min, ang); var b = TFormVector(se.max, ang);
             startMin = Vector2.Min(new Vector2(a.X, a.Z), new Vector2(b.X, b.Z)) + new Vector2(start.x * 8, start.y * 8) - new Vector2(1);
             startMax = Vector2.Max(new Vector2(a.X, a.Z), new Vector2(b.X, b.Z)) + new Vector2(start.x * 8, start.y * 8) + new Vector2(1);
@@ -1041,11 +1071,14 @@ public sealed partial class MapGenerator
             if (NoClusters) break;
             // one cluster a zone, of exactly three SCPs of one object class (user design 2026-12-10:
             // most annex rooms stand alone off the halls and junctions); the biggest class first
-            var classes = order.Where(a => a.Zone == zone && !clustered.Contains(a.Number)).GroupBy(a => a.Class).Where(g => g.Count() >= 3)
+            // (layout 3: a cluster is of one region kind too, rooted in a region of that kind: SHZ, LQZ or plain)
+            bool kindsC = MultiZone && HasKinds;
+            int KG(AnnexSpec a) => !kindsC ? 0 : IsShzSpec(a) ? KindShz : IsLqzSpec(a) ? KindLqz : KindNormal;
+            var classes = order.Where(a => a.Zone == zone && !clustered.Contains(a.Number)).GroupBy(a => (a.Class, KG(a))).Where(g => g.Count() >= 3)
                 .OrderByDescending(g => g.Count()).ThenBy(_ => rng.Next()).Select(g => g.Key).ToList();
-            foreach (var cls in classes)
+            foreach (var (cls, kg) in classes)
             {
-            var zs = order.Where(a => a.Zone == zone && a.Class == cls && !clustered.Contains(a.Number)).OrderBy(_ => rng.Next()).ToList(); // which three: the seed's pick
+            var zs = order.Where(a => a.Zone == zone && a.Class == cls && KG(a) == kg && !clustered.Contains(a.Number)).OrderBy(_ => rng.Next()).ToList(); // which three: the seed's pick
             int bestKey = -1;
             (int x, int y) bestAt = default; int bdx = 0, bdy = 0;
             List<(int, int)>? bestChain = null;
@@ -1055,6 +1088,7 @@ public sealed partial class MapGenerator
                 {
                     int tn = _t[nx, ny];
                     if (tn == 0 || tn == 255 || (nx, ny) == start || used.Contains((nx, ny)) || ZoneAt(nx, ny) != zone) continue;
+                    if (kindsC && KindAt(nx, ny) != kg) continue;
                     bool straight = tn == 2 && (M1(nx + 1, ny) + M1(nx - 1, ny) == 2 || M1(nx, ny + 1) + M1(nx, ny - 1) == 2);
                     bool stub = _stubZone.TryGetValue((nx, ny), out int sz) && sz == zone + 1 && tn is 2 or 3;
                     if (!stub && !((straight && r2[zone] > NeedR2[zone] && R3Ok(zone, r3[zone] + 1)) || (tn == 3 && r3[zone] > NeedR3[zone] && R3Ok(zone, r3[zone] - 1)))) continue;
@@ -1156,7 +1190,7 @@ public sealed partial class MapGenerator
                 _map.Names[m.cx, m.cy] = AnnexPrefix + m.s.Number;
                 if (DupLog && _annexAt.Any(kv => kv.Value.spec.Number == m.s.Number && kv.Key != (m.cx, m.cy))) Godot.GD.Print($"annexdup: {m.s.Number} again at {(m.cx, m.cy)} [MapGenerator.cs:{new System.Diagnostics.StackTrace(true).GetFrame(0)?.GetFileLineNumber()}]");
                 _annexAt[(m.cx, m.cy)] = (m.s, m.dx, m.dy);
-                _annexRegion.Add(RegionAt(bestAt.x, bestAt.y));
+                _annexRegion.Add(RegionAt(bestAt.x, bestAt.y)); AnnexRegionOf[m.s.Number] = RegionAt(bestAt.x, bestAt.y);
                 EnsureAnnexTemplate(m.s);
                 clustered.Add(m.s.Number);
             }
@@ -1173,13 +1207,16 @@ public sealed partial class MapGenerator
             int zone = s.Zone;
             var nodes = new List<(int x, int y, int parent, int dx, int dy, int depth, bool cb)>();
             var seen = new HashSet<(int, int)>();
+            // (layout 3: only off a region of a kind that suits it; a hall out in a gap could lead anywhere)
+            bool kindsR = MultiZone && HasKinds;
+            bool RootKind(int x, int y) => !kindsR || (KindAt(x, y) is var k && k >= 0 && (IsShzSpec(s) ? k != KindLqz : KindFits(s, k, 1)));
             foreach (var c in _hallAt.Where(h => h.Value.Zone == zone).Select(h => h.Key))
-                nodes.Add((c.Item1, c.Item2, -1, 0, 0, 0, false));
+                if (RootKind(c.Item1, c.Item2)) nodes.Add((c.Item1, c.Item2, -1, 0, 0, 0, false));
             for (int ny = 1; ny <= H - 1; ny++)
                 for (int nx = 1; nx <= W - 2; nx++)
                 {
                     int tn = _t[nx, ny];
-                    if (tn == 0 || tn == 255 || (nx, ny) == start || used.Contains((nx, ny)) || AnnexCell(nx, ny) || ZoneAt(nx, ny) != zone) continue;
+                    if (tn == 0 || tn == 255 || (nx, ny) == start || used.Contains((nx, ny)) || AnnexCell(nx, ny) || ZoneAt(nx, ny) != zone || !RootKind(nx, ny)) continue;
                     bool straight = tn == 2 && (M1(nx + 1, ny) + M1(nx - 1, ny) == 2 || M1(nx, ny + 1) + M1(nx, ny - 1) == 2);
                     bool stub = _stubZone.TryGetValue((nx, ny), out int sz) && sz == zone + 1 && tn is 2 or 3;
                     if (stub || (straight && r2[zone] > NeedR2[zone] && R3Ok(zone, r3[zone] + 1)) || (tn == 3 && r3[zone] > NeedR3[zone] && R3Ok(zone, r3[zone] - 1)) ||
@@ -1275,7 +1312,7 @@ public sealed partial class MapGenerator
                             _map.Names[tx, ty] = AnnexPrefix + s.Number;
                             if (DupLog && _annexAt.Any(kv => kv.Value.spec.Number == s.Number && kv.Key != (tx, ty))) Godot.GD.Print($"annexdup: {s.Number} again at {(tx, ty)} [MapGenerator.cs:{new System.Diagnostics.StackTrace(true).GetFrame(0)?.GetFileLineNumber()}]");
                             _annexAt[(tx, ty)] = (s, d.Item1, d.Item2);
-                            _annexRegion.Add(RegionAt(root.x, root.y));
+                            _annexRegion.Add(RegionAt(root.x, root.y)); AnnexRegionOf[s.Number] = RegionAt(root.x, root.y);
                             EnsureAnnexTemplate(s);
                             Rescued++;
                             if (deadEnd && r1[zone] < NeedR1[zone]) AddDeadEnd(zone, r1, r2, r3, r4, used, rng);
@@ -1316,8 +1353,13 @@ public sealed partial class MapGenerator
             bool placed = false;
             // HCZ hasn't room for all its modules (002, 003, 009, 015-020): one that finds no spot in its
             // own zone, even by a rescue hallway, spills over into the next zone (its own zone first)
-            foreach (int zTry in s0.Zone switch { 1 => new[] { 1, 0, 2 }, 0 => new[] { 0, 1 }, _ => new[] { 2, 1 } })
+            // (layout 3: a SHZ SCP goes to a Super Heavy Zone, or failing that heavy containment; never further)
+            bool kinds = MultiZone && HasKinds;
+            // (an LQZ SCP: a Living Quarter Zone, then any of the Entrance Zone, then heavy containment)
+            int[] zOrder = kinds && IsShzSpec(s0) ? new[] { 1, 1 } : kinds && IsLqzSpec(s0) ? new[] { 2, 2, 1 } : s0.Zone switch { 1 => new[] { 1, 0, 2 }, 0 => new[] { 0, 1 }, _ => new[] { 2, 1 } };
+            for (int zAttempt = 0; zAttempt < zOrder.Length; zAttempt++)
             {
+            int zTry = zOrder[zAttempt];
             if (placed) break;
             var s = s0 with { Zone = zTry };
             for (int grow = 0; grow <= MaxBranchPoints && !placed; grow++)
@@ -1345,6 +1387,7 @@ public sealed partial class MapGenerator
                     {
                         int tn = _t[nx, ny];
                         if (tn == 0 || tn == 255 || (nx, ny) == start || used.Contains((nx, ny)) || ZoneAt(nx, ny) != s.Zone) continue;
+                        if (kinds && !KindFits(s0, KindAt(nx, ny), zAttempt)) continue;
                         bool straight = tn == 2 && (M1(nx + 1, ny) + M1(nx - 1, ny) == 2 || M1(nx, ny + 1) + M1(nx, ny - 1) == 2);
                         // only a spare cell of its shape: CB places its named rooms by shape and zone
                         bool ok0 = (straight && r2[s.Zone] > NeedR2[s.Zone] && R3Ok(s.Zone, r3[s.Zone] + 1)) || (tn == 3 && r3[s.Zone] > NeedR3[s.Zone] && R3Ok(s.Zone, r3[s.Zone] - 1));
@@ -1463,7 +1506,7 @@ public sealed partial class MapGenerator
                 _map.Names[p.cx, p.cy] = AnnexPrefix + s.Number;
                 if (DupLog && _annexAt.Any(kv => kv.Value.spec.Number == s.Number && kv.Key != (p.cx, p.cy))) Godot.GD.Print($"annexdup: {s.Number} again at {(p.cx, p.cy)} [MapGenerator.cs:{new System.Diagnostics.StackTrace(true).GetFrame(0)?.GetFileLineNumber()}]");
                 _annexAt[(p.cx, p.cy)] = (s, p.dx, p.dy);
-                _annexRegion.Add(RegionAt(p.nx, p.ny));
+                _annexRegion.Add(RegionAt(p.nx, p.ny)); AnnexRegionOf[s.Number] = RegionAt(p.nx, p.ny);
                 EnsureAnnexTemplate(s);
                 placed = true;
                 // CB's named dead ends need their cells: replace a dead end that became a corridor
@@ -1480,6 +1523,8 @@ public sealed partial class MapGenerator
 
     /// <summary>The region each placed module's corridor is in (multi-zone; -1 on CB's map), in placing order.</summary>
     readonly List<int> _annexRegion = new();
+    /// <summary>The region each placed annex SCP branches off (layout 3's mapcheck: SHZ/LQZ kinds).</summary>
+    public readonly Dictionary<string, int> AnnexRegionOf = new();
     /// <summary>Annex modules per region id (multi-zone), for --annex-mapcheck.</summary>
     public int AnnexInRegion(int id) => _annexRegion.Count(r => r == id);
     /// <summary>The clusters made (zone, class, SCPs), for --annex-mapcheck.</summary>
@@ -1880,10 +1925,13 @@ public sealed partial class MapGenerator
     }
 
     static bool IsCheckpointOrStart(RoomInstance r) => r.Template.Name is "checkpoint1" or "checkpoint2" or "start";
+    /// <summary>Rooms the overlap passes never swap: checkpoints and the start, and (layout 3) the gates, which belong on
+    /// the map's edge (a swap carried two inward on 40 maps in 100, 2026-12-18).</summary>
+    bool Pinned(RoomInstance r) => IsCheckpointOrStart(r) || (MultiZone && HasKinds && r.Extra.ContainsKey("gate"));
 
     void PreventRoomOverlap(RoomInstance r)
     {
-        if (r.Template.DisableOverlapCheck || IsCheckpointOrStart(r) || IsAnnex(r.Template)) return; // annex cells were chosen clear
+        if (r.Template.DisableOverlapCheck || Pinned(r) || IsAnnex(r.Template)) return; // annex cells were chosen clear
         var rooms = _map.Rooms;
 
         bool intersecting = false;
@@ -1916,7 +1964,7 @@ public sealed partial class MapGenerator
             // never an annex module or hallway (they're Room1-shaped too): swapping one put a CB dead end on a
             // hallway's cell and the hallway somewhere else (found by the full scan, 2026-12-11)
             if (r2 == r || r2.Template.DisableOverlapCheck || IsAnnex(r2.Template)) continue;
-            if (r.Template.Shape != r2.Template.Shape || r.Zone != r2.Zone || IsCheckpointOrStart(r2)) continue;
+            if (r.Template.Shape != r2.Template.Shape || r.Zone != r2.Zone || Pinned(r2)) continue;
 
             int x = RoundInt(r.X / 8f), y = RoundInt(r.Z / 8f);
             int rot = RoundInt(r.Angle);

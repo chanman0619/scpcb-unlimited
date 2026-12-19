@@ -28,7 +28,11 @@ public sealed partial class MapGenerator
         Func<int, int, bool> free, Func<int, int, bool> nearBad, HashSet<(int, int)> bigCorner, List<AnnexSpec> order, HashSet<string> placedSpecs)
     {
         if (!MultiZone || NoTramHubs) return;
-        foreach (int zone in new[] { 0, 1, 2 })
+        // layout 2 (user 2026-12-18): with the zones in clusters, a hub in every region, not one per zone type
+        // (layout 3: no hub in a Super Heavy Zone, whose only ways in are its Level 4 doors)
+        var targets = LayoutVersion >= 2 ? _regions.Where(g => g.Kind != KindShz).Select(g => (zone: g.Type, region: g.Id)).ToList()
+            : new[] { 0, 1, 2 }.Select(z => (zone: z, region: -1)).ToList();
+        foreach (var (zone, wantRegion) in targets)
         {
             TramHubPlacement? best = null; int bestScore = -1;
             bool[] bestBlock = new bool[4]; int[] bestLose = new int[6];
@@ -57,19 +61,28 @@ public sealed partial class MapGenerator
                         for (int e = 0; e < 8 && reg < 0; e++)
                         {
                             var oc = TramHubSpecs.EdgeCells(x0, y0, e).outside;
-                            if (RegionAt(oc.x, oc.y) is var ro and >= 0 && _regions[ro].Type == zone) reg = ro;
+                            if (RegionAt(oc.x, oc.y) is var ro and >= 0 && _regions[ro].Type == zone && (wantRegion < 0 || ro == wantRegion)) reg = ro;
                         }
-                    if (reg < 0 || _regions[reg].Type != zone) continue;
+                    if (reg < 0 || _regions[reg].Type != zone || (wantRegion >= 0 && reg != wantRegion)) continue;
                     bool Mine(int cx, int cy) => RegionAt(cx, cy) is var rr && (rr == reg || rr < 0);
                     bool ok = true;
                     // its cells: free, or corridor cells it takes over (a corridor through the block becomes the
                     // hub; the cells round it keep their openings, so only the taken cells leave CB's counts)
+                    // layout 3: a hub touches no Super Heavy Zone (its edges would open onto the zone's corridors)
+                    if (HasKinds && _regions[reg].Kind != KindShz)
+                    {
+                        bool nearShz = false;
+                        for (int q = 0; q < 4 && !nearShz; q++)
+                            for (int ax = -1; ax <= 1 && !nearShz; ax++) for (int ay = -1; ay <= 1 && !nearShz; ay++)
+                                nearShz = KindAt(x0 + q % 2 + ax, y0 + q / 2 + ay) == KindShz;
+                        if (nearShz) continue;
+                    }
                     var blockCarved = new bool[4];
                     int[] lose = new int[6];
                     for (int q = 0; q < 4 && ok; q++)
                     {
                         int cx = x0 + q % 2, cy = y0 + q / 2;
-                        if (!Mine(cx, cy) || nearBad(cx, cy) || bigCorner.Contains((cx, cy)) || (cx, cy) == start) { ok = false; break; }
+                        if (!Mine(cx, cy) || nearBad(cx, cy) || (!HasKinds && bigCorner.Contains((cx, cy))) || (cx, cy) == start) { ok = false; break; }
                         if (_t[cx, cy] == 0) { if (!free(cx, cy)) ok = false; continue; }
                         if (used.Contains((cx, cy)) || _t[cx, cy] == 255 || _fixedName.ContainsKey((cx, cy)) || AnnexCell(cx, cy) || HubCell(cx, cy)) { ok = false; break; }
                         blockCarved[q] = true;
@@ -122,6 +135,9 @@ public sealed partial class MapGenerator
                             for (int ib = ia + 1; ib < empties.Count; ib++)
                             {
                                 int ea = empties[ia], eb = empties[ib];
+                                // layout 3: never a heavy-door block on a side wall's track half (canonical 3 and 6): it
+                                // stood over the trench's end, walling the line off (user 2026-12-18: "uncrossable")
+                                if (LayoutVersion >= 3 && (TramHubSpecs.Canonical(ea, track) is 3 or 6 || TramHubSpecs.Canonical(eb, track) is 3 or 6)) continue;
                                 var stubs = empties.Where(e => e != ea && e != eb).ToList();
                                 var hubCells = new HashSet<(int, int)> { (x0, y0), (x0 + 1, y0), (x0, y0 + 1), (x0 + 1, y0 + 1) };
                                 var claimed = new HashSet<(int, int)>(hubCells);
@@ -152,12 +168,15 @@ public sealed partial class MapGenerator
                                     foreach (var sp in specs)
                                     {
                                         if (taken.Contains(sp.Number)) continue;
+                                        // layout 3: a hub's SCPs suit its region's kind (no SHZ ones: their zone has no hub)
+                                        if (HasKinds && (IsShzSpec(sp) || !KindFits(sp, _regions[reg].Kind, 1))) continue;
                                         var cells = ModuleCells(sp, o.x, o.y, dx, dy);
                                         bool mOk = true;
                                         foreach (var (qx, qy) in cells)
                                         {
                                             if (qx < 1 || qy < 1 || qx > W || qy > H) { mOk = false; break; } // a cell in from the edge: rooms look at their neighbours
                                             if (!free(qx, qy) || claimed.Contains((qx, qy)) && (qx, qy) != o || nearBad(qx, qy) || bigCorner.Contains((qx, qy))) { mOk = false; break; }
+                                            if (HasKinds && RegionAt(qx, qy) is var mr && mr >= 0 && mr != reg) { mOk = false; break; }   // not into another region
                                             foreach (var (ox, oy) in Dirs4)
                                             {
                                                 var q = (qx + ox, qy + oy);
@@ -191,7 +210,7 @@ public sealed partial class MapGenerator
                             }
                     }
                 }
-            if (best == null || bestDoors == null || bestMods == null) { TramHubsUnplaced.Add(TramHubSpecs.ZoneLabel(zone)); continue; }
+            if (best == null || bestDoors == null || bestMods == null) { TramHubsUnplaced.Add(wantRegion >= 0 ? _regions[wantRegion].Label : TramHubSpecs.ZoneLabel(zone)); continue; }
 
             // ---- lay it
             var h = best;
@@ -282,6 +301,15 @@ public sealed partial class MapGenerator
                     d.ButtonYaw[0] = toHall < 0 ? ang : 180 + ang;
                     d.ButtonPos[1] = at + RotY(new Vector3(-1.88f / 2, 0.7f, -toHall * 1.0f / 2), ang);
                     d.ButtonYaw[1] = 90 + ang;
+                }
+                else if (MapGenerator.LayoutVersion >= 2)
+                {
+                    // the hall's wall stands 0.5 m deep round a plain doorway now (World/TramHub.cs, so the halves have
+                    // somewhere to slide): the hall side's button out on that block's face, not buried in it (user 2026-12-18)
+                    var hubMid = new Vector3(h.X0 * 8 + 4, 0, h.Y0 * 8 + 4);
+                    float toHall = Vector3.Dot(RotY(new Vector3(0, 0, 1), ang), hubMid - new Vector3(x, 0, z)) > 0 ? 1 : -1;
+                    int hb = toHall > 0 ? 1 : 0;   // CreateDoor's buttons sit at local z -0.1 (0) and +0.1 (1)
+                    d.ButtonPos[hb] = new Vector3(x, 0, z) + RotY(new Vector3(hb == 0 ? 0.6f : -0.6f, 0.7f, toHall * 0.32f), ang);
                 }
                 if (room != null)
                 {

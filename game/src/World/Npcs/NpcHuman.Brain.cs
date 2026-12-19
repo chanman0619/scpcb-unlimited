@@ -279,6 +279,10 @@ public partial class NpcHuman
         Fear = Mathf.Clamp(Fear - 0.04f, 0, 100);
         if (Health < MaxHealth && Health > 0) Health = Mathf.Min(MaxHealth, Health + 0.003f);
 
+        // think-rate LOD (stress test 2026-12-18, user-approved): out of view and over 45 m from the player, two ticks in
+        // three only coast - timers count, the route is walked at the current pace - and the third thinks and acts in full.
+        // Never for SCPs or Omega-7 (SCP-105 thinks over long distances: user 2026-12-18), nor mid-fight or at a tesla gate
+        if (Coasting()) { CoastTick(ref move); return; }
         bool __p = ScpcbD.Core.Prof.On; long __t0 = __p ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         MapTick();
         if (--_thinkTimer <= 0) { _thinkTimer = 10; Perceive(); if (__p) { ScpcbD.Core.Prof.Add("(npc perceive)", __t0); __t0 = System.Diagnostics.Stopwatch.GetTimestamp(); } Decide(); if (__p) { ScpcbD.Core.Prof.Add("(npc decide)", __t0); __t0 = System.Diagnostics.Stopwatch.GetTimestamp(); } }
@@ -756,6 +760,23 @@ public partial class NpcHuman
     }
 
     // ---------------------------------------------------------------- acting
+
+    static readonly bool NoLod = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--nolod") >= 0;
+    bool Coasting()
+    {
+        if (NoLod || CamSeen || ScpTag != "" || ScpcbD.Annex.AnnexOmega7.IsMember(this)) return false;
+        if (_goal is Goal.Fight or Goal.Shoot or Goal.Counter || _tesla != null || _lunge > 0) return false;
+        if (P.DistanceSquaredTo(PlayerPos) < NearPlayer * NearPlayer) return false;
+        return (Engine.GetPhysicsFrames() + GetInstanceId()) % 3 != 0;
+    }
+    void CoastTick(ref float move)
+    {
+        if (_thinkTimer > 1) _thinkTimer--;   // (a decision falling due waits for the next full tick)
+        if (_heardT > 0) _heardT--;
+        float mv = Mathf.Max(0, CurrSpeed);
+        if (mv > 0 && _route.Count > 0) FarMove(mv);
+        move = 0;
+    }
 
     void Act(ref float move)
     {
@@ -1678,6 +1699,7 @@ public partial class NpcHuman
     public void Die()
     {
         if (IsDead || Undying || (ScpProof && ScpActing > 0)) return;   // no SCP kills it
+        if (System.Environment.GetEnvironmentVariable("DEATHLOG") == "1") GD.Print($"deathlog: {Name} ({Role}) dies at {GlobalPosition} in {Facility?.RoomAt(GlobalPosition)?.Template.Name ?? "?"}\n{System.Environment.StackTrace}");
         Health = 0; IsDead = true; KnockedOut = 0; CurrSpeed = 0; _route.Clear(); _goal = Goal.Idle; Surrendered = false;
         ShowLid();   // eyes shut
         // fall over from the first frame of the fall (user report 2026-12-09: from a standing frame the
@@ -1926,9 +1948,19 @@ public partial class NpcHuman
     /// </summary>
     public bool PuppetWalk(Vector3 goal)
     {
-        if (_route.Count == 0 || _routeGoal.DistanceTo(goal) > 1.5f || --_puppetReplan <= 0)
+        // stress test 2026-12-18: puppets re-planned nearly every tick - standing at their goal (an empty route asked for
+        // a new one) or trailing a moving target (it moved 1.5 m) - 5400 route searches in 12 rooms, 18 fps. Arrived: no
+        // search. A moving target: the route's last point follows it, a fresh search at most every 20 ticks
+        ulong now = Engine.GetPhysicsFrames();
+        if (_route.Count == 0 && new Vector2(goal.X - P.X, goal.Z - P.Z).Length() < 0.8f) { CurrSpeed = 0.016f; return true; }
+        bool moved = _routeGoal.DistanceTo(goal) > 1.5f;
+        // SCP-105 keeps re-planning as she always did: she works over long distances (user 2026-12-18)
+        bool throttle = ScpTag != "105";
+        if (throttle && moved && _route.Count > 0 && now - _puppetPlanAt < 20) { _route[^1] = goal; _routeGoal = goal; moved = false; }
+        if (throttle && _route.Count == 0 && now - _puppetPlanAt < 20) { _route.Add(goal); _routeGoal = goal; }
+        if (_route.Count == 0 || moved || --_puppetReplan <= 0)
         {
-            _puppetReplan = 70;
+            _puppetReplan = 70; _puppetPlanAt = now;
             // the route search deferred (this tick's budget spent): keep the route it has rather than a straight line
             // through the walls (2026-12-17 playtest: SCP-105 pressed into a door frame on a straight line to her lead)
             bool deferred = _plansThisTick >= 12 && _planTick == Engine.GetPhysicsFrames();
@@ -1941,7 +1973,7 @@ public partial class NpcHuman
         CurrSpeed = 0.016f;   // Walk's snag check only counts time spent trying to move
         return Walk() > 0 || _route.Count == 0;
     }
-    int _puppetReplan;
+    int _puppetReplan; ulong _puppetPlanAt;
 
     Vector3 _deadEndGoal; ulong _deadEndUntil;
     static readonly string[] NavByKeys = System.Enum.GetNames(typeof(Goal)).Select(g => "(nav by " + g + ")").ToArray();

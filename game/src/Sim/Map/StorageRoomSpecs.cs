@@ -112,7 +112,7 @@ public static class StorageRoomSpecs
     /// <summary>What may lie there: (name, item template, weight).</summary>
     public static (string name, string temp, int w)[] Loot(string name) => name switch
     {
-        Racks => new[] { ("9V Battery", "bat", 6), ("First Aid Kit", "firstaid", 3), ("Medical Bag", "medbag", 1), ("Gas Mask", "gasmask", 2), ("Radio Transceiver", "radio", 2), ("S-NAV 300 Navigator", "nav", 1), ("Night Vision Goggles", "nvgoggles", 1) },
+        Racks => new[] { ("9V Battery", "bat", 6), ("First Aid Kit", "firstaid", 3), ("Medical Bag", "medbag", 1), ("Gas Mask", "gasmask", 2), ("Radio Transceiver", "radio", 2), ("S-NAV 300 Navigator", "nav", 1), ("S-NAV 310 Navigator", "nav", 1), ("Night Vision Goggles", "nvgoggles", 1) },
         Lockers => new[] { ("Quarter", "25ct", 5), ("Empty Cup", "emptycup", 3), ("Wallet", "wallet", 2), ("9V Battery", "bat", 3), ("Level 1 Key Card", "key1", 2), ("ReVision Eyedrops", "eyedrops", 2), ("Ballistic Vest", "vest", 1) },
         Hazmat => new[] { ("Gas Mask", "gasmask", 5), ("Hazmat Suit", "hazmatsuit", 2), ("First Aid Kit", "firstaid", 3), ("Medical Bag", "medbag", 2), ("Syringe", "syringe", 2) },
         Equip => new[] { ("9V Battery", "bat", 6), ("Radio Transceiver", "radio", 3), ("S-NAV 300 Navigator", "nav", 2), ("Night Vision Goggles", "nvgoggles", 2), ("Ballistic Vest", "vest", 1) },

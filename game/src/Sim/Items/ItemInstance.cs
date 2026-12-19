@@ -26,6 +26,9 @@ public sealed class ItemInstance
     /// <summary>Room it was placed in by FillRoom (parented: follows the room's final turn).</summary>
     public ScpcbD.Sim.Map.RoomInstance? Room;
     internal bool LocalToRoom;
+    /// <summary>An unparented FillRoom item (CB placed it in world space, unturned): it still moves with its room when
+    /// the generator shifts the room after filling (the intro leaflet was left in the void on seed ggggg, 2026-12-18).</summary>
+    internal ScpcbD.Sim.Map.RoomInstance? FollowRoom;
     /// <summary>HideEntity'd at creation (e.g. the SCP-1048-A report meant for the clipboard).</summary>
     public bool Hidden;
 

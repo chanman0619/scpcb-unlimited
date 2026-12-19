@@ -51,6 +51,8 @@ public sealed class SaveData
     /// <summary>The map's layout options (-1: a save from before they were saved).</summary>
     public int Margin = -1;
     public bool Hubs;
+    /// <summary>The multi-zone generator's layout version (MapGenerator.LayoutVersion); 1 for saves from before it was saved.</summary>
+    public int Layout = 1;
     public string MapFound = "";
 
     public sealed class ItemSave

@@ -123,7 +123,7 @@ public static class TramHubSpecs
 
     public static readonly (string name, string temp, int w)[] Loot =
     {
-        ("9V Battery", "bat", 6), ("Radio Transceiver", "radio", 3), ("S-NAV 300 Navigator", "nav", 2), ("First Aid Kit", "firstaid", 3),
+        ("9V Battery", "bat", 6), ("Radio Transceiver", "radio", 3), ("S-NAV 300 Navigator", "nav", 2), ("S-NAV 310 Navigator", "nav", 1), ("First Aid Kit", "firstaid", 3),
         ("Gas Mask", "gasmask", 2), ("Level 2 Key Card", "key2", 2), ("Level 3 Key Card", "key3", 1), ("Quarter", "25ct", 4),
         ("Cup", "cup", 2), ("Ballistic Vest", "vest", 1), ("Empty Cup", "emptycup", 2), ("Night Vision Goggles", "nvgoggles", 1),
         ("Wallet", "wallet", 2), ("Medical Bag", "medbag", 1),   // user 2026-12-14

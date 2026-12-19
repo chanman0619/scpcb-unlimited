@@ -343,6 +343,7 @@ public static partial class Population
             }
         }
         NavSteps += steps;
+        if (ScpcbD.Core.Prof.Detail) ScpcbD.Core.Prof.Times["(nav coarse k)"] = ScpcbD.Core.Prof.Times.GetValueOrDefault("(nav coarse k)") + steps / 1000.0;
         _areaGen++;
         if (found) { for (int v = b; v >= 0; v = _par[v]) _areaStamp[x.Area[v]] = _areaGen; }
         else foreach (int v in _reached) _areaStamp[x.Area[v]] = _areaGen;
@@ -362,7 +363,7 @@ public static partial class Population
         while (_open.TryDequeue(out int u, out float pri))
         {
             if (steps++ > limit) break;
-            if (u == b) { NavSteps += steps; return true; }
+            if (u == b) { NavSteps += steps; if (ScpcbD.Core.Prof.Detail) ScpcbD.Core.Prof.Times["(nav fine k)"] = ScpcbD.Core.Prof.Times.GetValueOrDefault("(nav fine k)") + steps / 1000.0; return true; }
             if (_cost[u] + x.W[u].B.DistanceTo(bg) < pri - 0.001f) continue;
             var wu = x.W[u];
             for (int k = 0; k < x.Nb[u].Length; k++)
@@ -378,6 +379,7 @@ public static partial class Population
             }
         }
         NavSteps += steps;
+        if (ScpcbD.Core.Prof.Detail) ScpcbD.Core.Prof.Times["(nav fine fail k)"] = ScpcbD.Core.Prof.Times.GetValueOrDefault("(nav fine fail k)") + steps / 1000.0;
         return false;
     }
 

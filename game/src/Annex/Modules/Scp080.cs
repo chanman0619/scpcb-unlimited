@@ -648,6 +648,8 @@ void fragment(){
         if (Log) GD.Print($"[080] fed {name}");
     }
 
+    public override System.Collections.Generic.IEnumerable<Vector3>? CoastBodies => GodotObject.IsInstanceValid(_form) ? new[] { _form.GlobalPosition } : System.Array.Empty<Vector3>();   // think-rate LOD: checked to run on elapsed time
+
     public override void Tick(float ft)
     {
         if (Annex.PhotoMode) { _form.GlobalPosition = W(RoomCentre + new Vector3(0.3f, 0, 0.8f)); _g = _form.GlobalPosition; PlaceShadows(0); return; }

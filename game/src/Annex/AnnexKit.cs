@@ -134,7 +134,7 @@ public sealed class AnnexKit
     }
 
     /// <summary>A solid textured box: all six faces plus a collider.</summary>
-    public Node3D Box(Vector3 center, Vector3 size, Material mat, float tile = 2f, bool collide = true, Node3D? parent = null, float yawDeg = 0)
+    public Node3D Box(Vector3 center, Vector3 size, Material mat, float tile = 2f, bool collide = true, Node3D? parent = null, float yawDeg = 0, bool aligned = false)
     {
         using var __lp = ScpcbD.Core.LoadProf.T("Kit.Box");
         var holder = new Node3D { Position = center, Rotation = new Vector3(0, Mathf.DegToRad(yawDeg), 0) };
@@ -145,12 +145,41 @@ public sealed class AnnexKit
         // normals and UVs exactly as six Quad() calls gave them
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
+        if (aligned)
+        {
+            // textured as the room's walls are (user 2026-12-18: "make the wall textures line up"): from the module's
+            // origin, not the box's centre, the sides running horizontally like a wall's, so a block standing against
+            // a wall carries its bands and strips straight on
+            var rot = new Basis(Vector3.Up, Mathf.DegToRad(yawDeg));
+            void AQ(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+            {
+                var n = (b - a).Cross(d - a).Normalized();
+                var nw = rot * n;
+                Vector2 UV(Vector3 p)
+                {
+                    var w = rot * p + center;
+                    if (Mathf.Abs(nw.Y) > 0.5f) return new Vector2(w.X / tile, w.Z / tile);
+                    var u = Vector3.Up.Cross(nw).Normalized();
+                    return new Vector2(w.Dot(u) / tile, -w.Y / tile);
+                }
+                void V(Vector3 p) { st.SetNormal(n); st.SetUV(UV(p)); st.AddVertex(p); }
+                V(a); V(c); V(b); V(a); V(d); V(c);
+            }
+            AQ(P(-1, 1, -1), P(1, 1, -1), P(1, 1, 1), P(-1, 1, 1));
+            AQ(P(-1, -1, 1), P(1, -1, 1), P(1, -1, -1), P(-1, -1, -1));
+            AQ(P(-1, -1, 1), P(-1, 1, 1), P(1, 1, 1), P(1, -1, 1));
+            AQ(P(1, -1, -1), P(1, 1, -1), P(-1, 1, -1), P(-1, -1, -1));
+            AQ(P(1, -1, 1), P(1, 1, 1), P(1, 1, -1), P(1, -1, -1));
+            AQ(P(-1, -1, -1), P(-1, 1, -1), P(-1, 1, 1), P(-1, -1, 1));
+        }
+        else {
         QuadInto(st, P(-1, 1, -1), P(1, 1, -1), P(1, 1, 1), P(-1, 1, 1), tile);   // top
         QuadInto(st, P(-1, -1, 1), P(1, -1, 1), P(1, -1, -1), P(-1, -1, -1), tile); // bottom
         QuadInto(st, P(-1, -1, 1), P(-1, 1, 1), P(1, 1, 1), P(1, -1, 1), tile);   // +z
         QuadInto(st, P(1, -1, -1), P(1, 1, -1), P(-1, 1, -1), P(-1, -1, -1), tile); // -z
         QuadInto(st, P(1, -1, 1), P(1, 1, 1), P(1, 1, -1), P(1, -1, -1), tile);   // +x
         QuadInto(st, P(-1, -1, -1), P(-1, 1, -1), P(-1, 1, 1), P(-1, -1, 1), tile); // -x
+        }
         holder.AddChild(new MeshInstance3D { Mesh = AnnexMesh.Keep(st), MaterialOverride = mat });
         if (collide)
         {

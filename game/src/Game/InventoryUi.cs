@@ -23,11 +23,26 @@ public partial class InventoryUi : Control
 
     int _mouseSlot = Outside;
     bool _mouseDown;
-    ulong _lastClickMs;
+    // a double click is two quick taps on the same item: press and release in one slot, not held, not dragged
+    // (user report 2026-12-18: pressing to drag an item out of the wallet/medical bag/bandolier used it, because
+    // any press within 800 ms of the last one counted, on any slot)
+    ulong _lastTapMs, _pressMs;
+    int _lastTapSlot = -100, _pressSlot;
+    Vector2 _lastTapPos, _pressPos;
+    const ulong TapMaxMs = 350, DoubleGapMs = 400;
+    const float TapMaxMove = 8f;
+
+    NavWaypointDialog? _wpDialog;
+    string? _navHeld;   // the S-NAV in hand last frame (its view resets when it's put away)
+    Vector2 _navCentre; Rect2 _navClip;   // the last drawn S-NAV screen (for waypoints: its middle)
 
     public override void _Ready()
     {
         ProcessMode = ProcessModeEnum.Always;
+        _wpDialog = new NavWaypointDialog { Name = "NavWaypointDialog" };
+        CallDeferred(Node.MethodName.AddSibling, _wpDialog);
+        NavWaypoints.RequestPlace = PlaceWaypoint;
+        Inv.NavUi = this;
         // Must cover the screen to receive clicks (SetAnchorsPreset alone left it 0x0).
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Ignore;
@@ -156,6 +171,7 @@ public partial class InventoryUi : Control
     public override void _Process(double delta)
     {
         MouseFilter = Inv.InvOpen ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
+        NavInput((float)delta);
         var screen = GetViewportRect().Size;
         if (Size != screen) { Position = Vector2.Zero; Size = screen; }
         QueueRedraw();
@@ -185,8 +201,10 @@ public partial class InventoryUi : Control
         {
             _mouseDown = true;
             ulong now = Time.GetTicksMsec();
-            bool doubleClick = now - _lastClickMs < 800;
-            _lastClickMs = now;
+            bool doubleClick = _mouseSlot != Outside && _mouseSlot == _lastTapSlot && now - _lastTapMs < DoubleGapMs
+                && mb.Position.DistanceTo(_lastTapPos) <= TapMaxMove * 2;
+            _lastTapSlot = -100;   // used up: a third click starts over
+            _pressMs = now; _pressSlot = _mouseSlot; _pressPos = mb.Position;
             if (_mouseSlot == Outside || Inv.SelectedItem != null) return;
             var item = At(_mouseSlot);
             if (item == null) return;
@@ -212,6 +230,12 @@ public partial class InventoryUi : Control
         }
 
         // Release: drop outside, move to an empty slot, or try to combine.
+        if (_mouseDown)
+        {
+            ulong rel = Time.GetTicksMsec();
+            bool tap = _mouseSlot == _pressSlot && rel - _pressMs <= TapMaxMs && mb.Position.DistanceTo(_pressPos) <= TapMaxMove;
+            if (tap) { _lastTapSlot = _pressSlot; _lastTapMs = rel; _lastTapPos = mb.Position; }
+        }
         _mouseDown = false;
         var sel = Inv.SelectedItem;
         if (sel == null) return;
@@ -406,6 +430,75 @@ public partial class InventoryUi : Control
     /// <summary>Grid cells the S-NAV never draws (SCP-055's room: "the S-NAV never shows it").</summary>
     public static readonly System.Collections.Generic.HashSet<(int, int)> NavHidden = new();
 
+    /// <summary>An S-NAV in hand and switched on (and the game running): the arrow keys pan its map (user 2026-12-18).</summary>
+    ItemNode? HeldNav() => !Inv.InvOpen && Inv.SelectedItem is { } s && s.Data.TempName is "nav" or "navigator"
+        && (s.Data.State > 0 || s.Data.Template.Name == "S-NAV Navigator Ultimate") ? s : null;
+
+    void NavInput(float dt)
+    {
+        var nav = HeldNav();
+        string? held = nav?.Data.Name;
+        if (held != _navHeld)
+        {
+            NavWaypoints.ResetView(); _navHeld = held;
+            // NAVTEST=zoom,panX,panZ (test): that view, and two waypoints near the player
+            if (nav != null && System.Environment.GetEnvironmentVariable("NAVTEST") is { } nt)
+            {
+                var f = nt.Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                NavWaypoints.Zoom = f[0]; NavWaypoints.Pan = new Vector2(f[1], f[2]);
+                var pb = Inv.Player.GlobalPosition / Units.BlitzToMeters;
+                NavWaypoints.All.Add(new NavWaypoints.Waypoint { X = pb.X + 8, Z = -pb.Z + 4, Y = pb.Y, Colour = 3, Name = "SAFE ROOM" });
+                NavWaypoints.All.Add(new NavWaypoints.Waypoint { X = pb.X - 60, Z = -pb.Z - 30, Y = pb.Y, Colour = 0, Name = "096" });
+            }
+        }
+        if (nav == null || GetTree().Paused || _wpDialog?.IsOpen == true) return;
+        // arrows, unless one is bound to something else (KeyBinds are physical keys)
+        bool Free(Key k) => !KeyBinds.All.Any(b => KeyBinds.Get(b.Action) == (long)k);
+        var d = Vector2.Zero;
+        if (Free(Key.Left) && Input.IsPhysicalKeyPressed(Key.Left)) d.X -= 1;
+        if (Free(Key.Right) && Input.IsPhysicalKeyPressed(Key.Right)) d.X += 1;
+        if (Free(Key.Up) && Input.IsPhysicalKeyPressed(Key.Up)) d.Y += 1;
+        if (Free(Key.Down) && Input.IsPhysicalKeyPressed(Key.Down)) d.Y -= 1;
+        if (d != Vector2.Zero) NavWaypoints.Pan += d * dt * 40f / NavWaypoints.Zoom;   // Blitz units a second
+        if (Free(Key.Home) && Input.IsPhysicalKeyPressed(Key.Home)) NavWaypoints.Pan = Vector2.Zero;
+    }
+
+    /// <summary>The mouse wheel with an S-NAV out: zoom (true when it was used).</summary>
+    public bool NavWheel(bool up)
+    {
+        if (HeldNav() == null) return false;
+        NavWaypoints.Zoom = Mathf.Clamp(NavWaypoints.Zoom * (up ? 1.15f : 1f / 1.15f), NavWaypoints.MinZoom, NavWaypoints.MaxZoom);
+        return true;
+    }
+
+    /// <summary>Right click with a 310/Ultimate out: a waypoint at the screen's middle, or the one already there edited.</summary>
+    bool PlaceWaypoint()
+    {
+        var nav = HeldNav();
+        if (nav == null || _wpDialog == null || _wpDialog.IsOpen || !NavWaypoints.HasWaypoints(nav.Data.Template.Name)) return false;
+        var pb = Inv.Player.GlobalPosition / Units.BlitzToMeters;
+        float vx = pb.X + NavWaypoints.Pan.X, vz = -pb.Z + NavWaypoints.Pan.Y;
+        float s = 3f * NavWaypoints.Zoom;
+        var near = NavWaypoints.All.Where(w => Mathf.Abs(w.Y - pb.Y) < 3f).OrderBy(w => new Vector2(w.X - vx, w.Z - vz).Length())
+            .FirstOrDefault(w => new Vector2(w.X - vx, w.Z - vz).Length() * s < 12f);
+        Sfx.Play2D(this, "SFX\\Interact\\Button.ogg", 0.5f);
+        if (near != null) { _wpDialog.Open(near, false); return true; }
+        var wp = new NavWaypoints.Waypoint { X = vx, Z = vz, Y = pb.Y, Colour = NavWaypoints.All.Count % NavWaypoints.Palette.Length, Name = $"WP {NavWaypoints.All.Count + 1}" };
+        _wpDialog.Open(wp, true);
+        return true;
+    }
+
+    /// <summary>A texture stretched into a rectangle and cut to the S-NAV's screen.</summary>
+    void ClippedRect(Texture2D? tex, Rect2 dst0, Rect2 clip)
+    {
+        if (tex == null) return;
+        var dst = dst0.Intersection(clip);
+        if (dst.Size.X <= 0 || dst.Size.Y <= 0) return;
+        var ts = tex.GetSize();
+        var src = new Rect2((dst.Position - dst0.Position) / dst0.Size * ts, dst.Size / dst0.Size * ts);
+        DrawTextureRectRegion(tex, dst, src);
+    }
+
     void DrawNavigator(Vector2 screen, ItemNode sel)
     {
         var img = TextureCache.LoadMasked(GamePaths.Resolve(sel.Data.Template.ImgPath), 255, 0, 255);
@@ -431,35 +524,72 @@ public partial class InventoryUi : Control
 
         var layout = Facility.Layout;
         var pb = Inv.Player.GlobalPosition / Units.BlitzToMeters;
-        float rx = room?.X ?? pb.X, rz = room?.Z ?? -pb.Z;
-        int px = (int)Mathf.Floor((rx + 8) / 8f + 0.5f), pz = (int)Mathf.Floor((rz + 8) / 8f + 0.5f);
-        float cx = x - 12 + (((pb.X - 4f) + 8f) % 8f) * 3, cy = y + 12 - (((-pb.Z - 4f) + 8f) % 8f) * 3;
+        // the view (user 2026-12-18): the screen's middle at the player plus the pan, Zoom x CB's 3 px a unit;
+        // east draws to the left and north up, as CB's map
+        float zoom = NavWaypoints.Zoom, sc = 3f * zoom, tile = 24f * zoom;
+        float vx = pb.X + NavWaypoints.Pan.X, vz = -pb.Z + NavWaypoints.Pan.Y;
+        Vector2 Scr(float bx, float bz) => new(x - (bx - vx) * sc, y + (bz - vz) * sc);
         var clip = new Rect2(xx + 80, yy + 70, 270, 230);
+        _navCentre = new Vector2(x, y); _navClip = clip;
         int W = layout.Width, H = layout.Height;
         bool Cell(int gx, int gz) => gx >= 0 && gz >= 0 && gx <= W && gz <= H && layout.Grid[gx, gz] > 0 && !NavHidden.Contains((gx, gz));
-        for (int x2 = Mathf.Max(0, px - 6); x2 <= Mathf.Min(W, px + 6); x2++)
-            for (int z2 = Mathf.Max(0, pz - 6); z2 <= Mathf.Min(H, pz + 6); z2++)
+        // cell g's middle is at Blitz g * 8: the generator builds grid cell (x, y)'s room at (x * 8, y * 8), and MapFound
+        // marks floor(X / 8). (This drew cell g at (g - 1) * 8, CB's navigator maths without the +8 its player cell
+        // carries: the whole map sat one cell south-east of the truth - user 2026-12-18 "the S-NAV map database is way off")
+        int pcx = Mathf.RoundToInt(vx / 8f), pcz = Mathf.RoundToInt(vz / 8f);
+        int reach = Mathf.CeilToInt(150f / tile) + 1;
+        // which floor (user 2026-12-18: "work with multiple levels"): the room grid is the facility's main floor; anywhere
+        // else - off the grid (the intro area), above or below it (stairs, basements), the maintenance tunnels - the map is
+        // sketched from the walking network at the player's own height
+        var proom = Facility.PlayerRoom;
+        bool onGrid = proom != null && proom.Y == 0 && Mathf.Abs(pb.Y - proom.Y) < 1.0f
+            && proom.GridX >= 0 && proom.GridY >= 0 && proom.GridX <= W && proom.GridY <= H && layout.Grid[proom.GridX, proom.GridY] > 0;
+        string level = onGrid ? "" : proom?.Template.Name == "room2tunnel" && pb.Y >= 7 ? "MAINTENANCE TUNNELS"
+            : pb.Y > 1.0f ? "UPPER LEVEL" : pb.Y < -1.0f ? "LOWER LEVEL" : "LOCAL AREA";
+        if (System.Environment.GetEnvironmentVariable("NAVDBG") == "1" && Time.GetTicksMsec() % 2000 < 20)
+        {
+            var pr = Facility.PlayerRoom;
+            string G(int gx, int gz) => gx >= 0 && gz >= 0 && gx <= W && gz <= H ? layout.Grid[gx, gz].ToString() : "-";
+            GD.Print($"navdbg: player blitz ({vx:0.0},{vz:0.0}) cell ({pcx},{pcz}) grid {G(pcx, pcz)} | +1,+1 {G(pcx + 1, pcz + 1)} -1,-1 {G(pcx - 1, pcz - 1)}; room {pr?.Template.Name} at ({pr?.X},{pr?.Z}) grid ({pr?.GridX},{pr?.GridY}) names {layout.Names[Mathf.Clamp(pcx, 0, W), Mathf.Clamp(pcz, 0, H)]}");
+        }
+        if (!onGrid) NavSketch(Scr, clip, pb, full, sc, ink);
+        else
+        for (int x2 = Mathf.Max(0, pcx - reach); x2 <= Mathf.Min(W, pcx + reach); x2++)
+            for (int z2 = Mathf.Max(0, pcz - reach); z2 <= Mathf.Min(H, pcz + reach); z2++)
             {
                 if (!Cell(x2, z2) || !(full || Facility.MapFound[x2, z2])) continue;
-                var at = new Vector2(cx + (px - 1 - x2) * 24 - 12, cy - (pz - 1 - z2) * 24 - 12);
+                var mid = Scr(x2 * 8f, z2 * 8f);
+                var r = new Rect2(mid - new Vector2(tile / 2, tile / 2), new Vector2(tile, tile));
                 // CB draws the map into a buffer and copies the 270x230 screen out of it, so the cells on the
-                // screen's edge show cut off; skipping every cell not wholly inside (as before, user report
-                // 2026-12-12: "doesn't load the surrounding map very well") left only a small patch
-                if (!Cell(x2 + 1, z2)) Clipped(_nav[3], at, clip);
-                if (!Cell(x2 - 1, z2)) Clipped(_nav[1], at, clip);
-                if (!Cell(x2, z2 - 1)) Clipped(_nav[0], at, clip);
-                if (!Cell(x2, z2 + 1)) Clipped(_nav[2], at, clip);
+                // screen's edge show cut off (user report 2026-12-12: "doesn't load the surrounding map very well")
+                if (!Cell(x2 + 1, z2)) ClippedRect(_nav[3], r, clip);
+                if (!Cell(x2 - 1, z2)) ClippedRect(_nav[1], r, clip);
+                if (!Cell(x2, z2 - 1)) ClippedRect(_nav[0], r, clip);
+                if (!Cell(x2, z2 + 1)) ClippedRect(_nav[2], r, clip);
             }
         DrawRect(clip, ink, false, 1);
         if (Time.GetTicksMsec() % 1000 > 300)
         {
             if (!full) DrawString(_font ?? ThemeDB.FallbackFont, new Vector2(x - width / 2 + 10, y - height / 2 + 10 + 14), "MAP DATABASE OFFLINE", HorizontalAlignment.Left, -1, 14, ink);
+            if (level != "") DrawString(_font ?? ThemeDB.FallbackFont, new Vector2(clip.Position.X + 4, clip.Position.Y + (full ? 14 : 30)), level, HorizontalAlignment.Left, -1, 12, ink);
             float yaw = Mathf.RadToDeg(Inv.Player.Rotation.Y) - 90;
-            Vector2 P(float a, float r) => new(x + Mathf.Cos(Mathf.DegToRad(a)) * r, y - Mathf.Sin(Mathf.DegToRad(a)) * r);
+            var me = Scr(pb.X, -pb.Z);
+            Vector2 P(float a, float r) => new(me.X + Mathf.Cos(Mathf.DegToRad(a)) * r, me.Y - Mathf.Sin(Mathf.DegToRad(a)) * r);
             var a1 = P(yaw, 6); var a2 = P(yaw - 140, 5); var a3 = P(yaw + 140, 5);
-            DrawLine(a1, a2, ink); DrawLine(a1, a3, ink); DrawLine(a2, a3, ink);
+            if (clip.HasPoint(me)) { DrawLine(a1, a2, ink); DrawLine(a1, a3, ink); DrawLine(a2, a3, ink); }
+            else { var e = EdgePoint(me, clip); DrawCircle(e, 3f, ink); }   // panned away: a dot on the screen's edge toward you
         }
-        if (name == "S-NAV Navigator Ultimate") NavDots(x, y, clip, pb);
+        if (name == "S-NAV Navigator Ultimate") NavDots(Scr, clip, pb);
+        if (full)
+        {
+            DrawWaypoints(Scr, clip, pb);
+            if (NavWaypoints.Pan != Vector2.Zero)   // the middle, where a right click puts a waypoint
+            {
+                DrawLine(new Vector2(x - 6, y), new Vector2(x + 6, y), ink); DrawLine(new Vector2(x, y - 6), new Vector2(x, y + 6), ink);
+            }
+        }
+        if (zoom != 1f || NavWaypoints.Pan != Vector2.Zero)
+            DrawString(_font ?? ThemeDB.FallbackFont, new Vector2(clip.Position.X + 4, clip.End.Y - 5), $"x{zoom:0.0}" + (NavWaypoints.Pan != Vector2.Zero ? "  HOME: RECENTRE" : ""), HorizontalAlignment.Left, -1, 12, ink);
         if (sel.Data.State <= 100)
         {
             float bx = x - width / 2 + 196, by = y - height / 2 + 10;
@@ -468,13 +598,53 @@ public partial class InventoryUi : Control
         }
     }
 
+    /// <summary>The map off the main floor: the walking network's links at the player's height (within 1.2 units) drawn as
+    /// corridors. The plain S-NAV (database offline) shows only what's within 12 units, as it would scan.</summary>
+    void NavSketch(System.Func<float, float, Vector2> scr, Rect2 clip, Vector3 pb, bool full, float sc, Color ink)
+    {
+        var graph = ScpcbD.World.Npcs.Population.GraphFor(Inv.Player);
+        if (graph == null) return;
+        float view = 200f / sc + 4f, w = Mathf.Max(2f, 1.1f * sc);
+        float bz0 = -pb.Z;
+        int drawn = 0;
+        foreach (var a in graph.All)
+        {
+            if (Mathf.Abs(a.B.Y - pb.Y) > 1.2f) continue;
+            float dx = a.B.X - pb.X, dz = a.B.Z - bz0;
+            if (Mathf.Abs(dx) > view + NavWaypoints.Pan.Length() || Mathf.Abs(dz) > view + NavWaypoints.Pan.Length()) continue;
+            if (!full && dx * dx + dz * dz > 144) continue;
+            var pa = scr(a.B.X, a.B.Z);
+            foreach (var c in a.Connected)
+            {
+                if (c == null || c.GetHashCode() < a.GetHashCode() || Mathf.Abs(c.B.Y - pb.Y) > 1.2f) continue;
+                if (ClipSeg(pa, scr(c.B.X, c.B.Z), clip) is { } seg) { DrawLine(seg.a, seg.b, ink, w); drawn++; }
+            }
+        }
+        if (drawn == 0) DrawString(_font ?? ThemeDB.FallbackFont, new Vector2(clip.GetCenter().X - 40, clip.GetCenter().Y + 30), "NO MAP DATA", HorizontalAlignment.Left, -1, 12, ink);
+    }
+
+    /// <summary>A segment cut to a rectangle (Liang-Barsky), or null if it misses.</summary>
+    static (Vector2 a, Vector2 b)? ClipSeg(Vector2 a, Vector2 b, Rect2 r)
+    {
+        float t0 = 0, t1 = 1; var d = b - a;
+        bool Edge(float p, float q)
+        {
+            if (Mathf.Abs(p) < 1e-6f) return q >= 0;
+            float t = q / p;
+            if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; }
+            return true;
+        }
+        if (!Edge(-d.X, a.X - r.Position.X) || !Edge(d.X, r.End.X - a.X) || !Edge(-d.Y, a.Y - r.Position.Y) || !Edge(d.Y, r.End.Y - a.Y)) return null;
+        return (a + d * t0, a + d * t1);
+    }
+
     System.Collections.Generic.List<Node3D> _navNpcs = new();
     ulong _navNpcsAt;
 
     /// <summary>The S-NAV Ultimate's life signs (user 2026-12-12, in place of CB's range circles): a dot for
     /// everyone on the screen, red hostile SCPs, orange Class-D, dark blue MTF/guards, light blue scientists,
     /// green harmless SCPs. 3 px per unit, east to the left as the map is drawn.</summary>
-    void NavDots(float x, float y, Rect2 clip, Vector3 pb)
+    void NavDots(System.Func<float, float, Vector2> scr, Rect2 clip, Vector3 pb)
     {
         if (Time.GetTicksMsec() - _navNpcsAt > 500 || _navNpcs.Count == 0)
         {
@@ -502,7 +672,7 @@ public partial class InventoryUi : Control
             if (!t.IsActive || !t.Hostile || !t.Node.IsVisibleInTree() || OmegaHidden(t.Node)) continue;
             var tb = t.Node.GlobalPosition / Units.BlitzToMeters;
             if (Mathf.Abs(tb.Y - pb.Y) > 3f) continue;
-            var ta = new Vector2(x - (tb.X - pb.X) * 3, y + (-tb.Z + pb.Z) * 3);
+            var ta = scr(tb.X, -tb.Z);
             if (!clip.HasPoint(ta)) continue;
             DrawCircle(ta, 3.5f, Colors.Black);
             DrawCircle(ta, 2.6f, red);
@@ -538,7 +708,7 @@ public partial class InventoryUi : Control
             if (c == null) continue;
             var nb = n.GlobalPosition / Units.BlitzToMeters;
             if (Mathf.Abs(nb.Y - pb.Y) > 3f) continue; // another floor
-            var at = new Vector2(x - (nb.X - pb.X) * 3, y + (-nb.Z + pb.Z) * 3);
+            var at = scr(nb.X, -nb.Z);
             if (!clip.HasPoint(at)) continue;
             DrawCircle(at, 3.5f, Colors.Black);
             DrawCircle(at, 2.6f, c.Value);
@@ -565,6 +735,41 @@ public partial class InventoryUi : Control
     }
 
     Font? _navBold;
+
+    /// <summary>Where the line from the screen's middle toward p leaves the screen (a bit inside).</summary>
+    static Vector2 EdgePoint(Vector2 p, Rect2 clip)
+    {
+        var c = clip.GetCenter(); var d = p - c;
+        float tx = d.X == 0 ? float.MaxValue : (clip.Size.X / 2 - 5) / Mathf.Abs(d.X), ty = d.Y == 0 ? float.MaxValue : (clip.Size.Y / 2 - 5) / Mathf.Abs(d.Y);
+        return c + d * Mathf.Min(1, Mathf.Min(tx, ty));
+    }
+
+    /// <summary>The waypoints (310 and Ultimate): a diamond in its colour with its name; off the screen, a small one on the
+    /// edge pointing at it; set on another floor, hollow.</summary>
+    void DrawWaypoints(System.Func<float, float, Vector2> scr, Rect2 clip, Vector3 pb)
+    {
+        var font = _navBold ?? _font ?? ThemeDB.FallbackFont;
+        foreach (var w in NavWaypoints.All)
+        {
+            var c = NavWaypoints.Palette[w.Colour].c;
+            var p = scr(w.X, w.Z);
+            bool inside = clip.HasPoint(p);
+            if (!inside) p = EdgePoint(p, clip);
+            float r = inside ? 6f : 4f;
+            var pts = new[] { p + new Vector2(0, -r), p + new Vector2(r, 0), p + new Vector2(0, r), p + new Vector2(-r, 0) };
+            var outline = new[] { p + new Vector2(0, -r - 1.5f), p + new Vector2(r + 1.5f, 0), p + new Vector2(0, r + 1.5f), p + new Vector2(-r - 1.5f, 0) };
+            DrawColoredPolygon(outline, Colors.Black);
+            bool sameFloor = Mathf.Abs(w.Y - pb.Y) < 3f;
+            if (sameFloor) DrawColoredPolygon(pts, c);
+            else { DrawPolyline(new[] { pts[0], pts[1], pts[2], pts[3], pts[0] }, c, 1.5f); }
+            if (!inside) continue;
+            var sz = font.GetStringSize(w.Name, HorizontalAlignment.Left, -1, 13);
+            var tp = p + new Vector2(9, 5);
+            if (tp.X + sz.X > clip.End.X) tp.X = p.X - 9 - sz.X;
+            DrawRect(new Rect2(tp.X - 2, tp.Y - sz.Y * 0.72f, sz.X + 4, sz.Y * 0.86f), new Color(0, 0, 0, 0.7f));
+            DrawString(font, tp, w.Name, HorizontalAlignment.Left, -1, 13, c.Lightened(0.35f));
+        }
+    }
     /// <summary>Omega-7 runs dark (user 2026-12-17): its agents and SCP-076-2 don't show on the S-NAV Ultimate until the
     /// player is right beside them. SCP-105 still shows.</summary>
     bool OmegaHidden(Node3D n)

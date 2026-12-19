@@ -337,6 +337,9 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     /// bone of every NPC each tick was most of the population's cost.</summary>
     public void SetFrame(float f) { if (Mathf.Abs(Frame - f) < 0.001f) return; Frame = f; }
 
+    /// <summary>In the camera's view last tick (the brain's think-rate LOD keeps full rate for anyone you can see).</summary>
+    public bool CamSeen = true;
+
     void PoseIfSeen()
     {
         if (_anim == null) return;
@@ -344,6 +347,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
         var chest = GlobalPosition + Vector3.Up * 0.9f;
         float d = cam.GlobalPosition.DistanceTo(chest);
         bool seen = d < 6f || (d < cam.Far + 2f && (cam.IsPositionInFrustum(chest) || cam.IsPositionInFrustum(GlobalPosition) || cam.IsPositionInFrustum(chest + Vector3.Up * 0.9f)));
+        CamSeen = seen;
         if (seen)
         {
             float watch = HeadWatch?.Invoke(this) ?? 0;

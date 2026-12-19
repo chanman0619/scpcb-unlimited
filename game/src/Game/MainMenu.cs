@@ -278,6 +278,8 @@ public partial class MainMenu : Control
                 Place(_name, new Rect2(x + 150 * S, y + 15 * S, 200 * S, 30 * S));
                 Text(new Vector2(x + 20 * S, y + 60 * S), "Map seed:");
                 Place(_seed, new Rect2(x + 150 * S, y + 55 * S, 200 * S, 30 * S));
+                // a fresh random seed on demand (user 2026-12-18)
+                if (Button(new Rect2(x + 360 * S, y + 52 * S, 130 * S, 36 * S), "RANDOM", false)) _seed.Text = RandomSeed();
                 Text(new Vector2(x + 20 * S, y + 110 * S), "Enable intro sequence:");
                 GameSettings.IntroEnabled = Tick(new Vector2(x + 340 * S, y + 110 * S), GameSettings.IntroEnabled);
                 Text(new Vector2(x + 20 * S, y + 150 * S), "Difficulty:");

@@ -289,6 +289,8 @@ public static class RMeshBuilder
                 mat.SetShaderParameter("diffuse_mul", 1f);
             }
         }
+        mat.SetMeta("diffuse_name", System.IO.Path.GetFileName(surf.Textures[1] ?? surf.Textures[0] ?? "").ToLowerInvariant());   // ShzSkin's swap
+        mat.SetMeta("rmesh_dir", dir);
         Materials[key] = mat;
         return (key, mat);
     }

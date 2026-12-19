@@ -3,6 +3,38 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.9 (2026-12-18)
+Save files from v0.8 are compatible with this version: they keep the facility layout they were made with.
+
+- The facility is much bigger: the Light Containment Zone is now 3 to 4 areas at the centre, the Heavy Containment Zone a ring of 4 to 5 areas around it, and the Entrance Zone an outer ring of 6 to 8 areas with the gates on the edge of the map.
+- Added the Super Heavy Containment Zone: 2 to 4 areas in the outer corners of the Heavy Containment Zone, reached only from it, housing the most dangerous SCPs. Its entrances are heavy interlock chambers with two Level 4 readers, and its walls are bare metal.
+- Added the Living Quarters Zones between the Entrance Zone's areas, housing harmless SCPs among offices. Their walls have green stripes instead of orange.
+- Each area's corridors are now a maze of loops and branches, so most rooms can be reached two ways. Dead ends lead back into the maze wherever a way can be made.
+- Zones of the same type now lie together, with more checkpoints between zone types and direct links between areas of the same type.
+- Every area now has its own tram station. Rides between stations of the same zone type work from the start; rides between zone types still need the Electrical Center's line lever.
+- Each Entrance Zone area now has its own gate, and the gates are marked on the zone maps.
+- The zone maps now mark the passages to the zone's other areas.
+- The tram console now opens a tram map: click a station to ride there. Stations without power can't be travelled to.
+- The tram station walls are thicker, so doors no longer stick through them, and their textures line up.
+- The S-NAV now works off the main floor: upstairs, below it and in the maintenance tunnels it sketches the corridors on the player's own level, and names the level.
+- Added a RANDOM button beside the map seed on the new game screen.
+- SCP-173 never moves while the player is looking at it, even with part of it hidden behind a corner. Seen out of the corner of the eye it only gives the player a fright.
+
+BugFixes:
+- Fixed sprint sometimes staying on, or not starting, after a key was released while the game was busy.
+- Fixed the intro leaflet being left behind when SCP-173's room moved on the map.
+- Fixed a double click in the inventory being missed or triggered by holding an item.
+- Fixed the bodies of the Class-D killed in the intro floating in the air after it ended.
+- Fixed every Class-D being dead at the start on some seeds: the population was placed around the intro's room instead of the facility's start room.
+- Fixed the S-NAV drawing the map one room south-east of where it is.
+- Fixed the tram cars' windows and the tram console flickering where two surfaces met.
+- Fixed the tram station door buttons being inside the walls.
+- Fixed Containment Level 3 doors at tram stations standing over the end of the track.
+- Fixed the tram station being lit with less fog than the rest of the facility.
+- Improved performance with a full population and every SCP loose: people and SCPs far from the player and out of sight now think less often, and several SCPs no longer search for a route every moment. The worst case went from around 20 fps to 40-50.
+
+----------------------------------------------------------------------------------
+
 v0.8 (2026-12-14)
 Save files from v0.7 are compatible with this version.
 

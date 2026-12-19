@@ -244,6 +244,8 @@ public sealed class Scp081 : AnnexModule
         else { Player.Stamina = Mathf.Min(Player.MaxStamina, Player.Stamina + 25); Say(msg, 4); }
     }
 
+    public override System.Collections.Generic.IEnumerable<Vector3>? CoastBodies => System.Linq.Enumerable.Select(System.Linq.Enumerable.Where(_rats, r => GodotObject.IsInstanceValid(r.N)), r => r.N.GlobalPosition);   // think-rate LOD: checked to run on elapsed time
+
     public override void Tick(float ft)
     {
         if (Annex.PhotoMode) return;

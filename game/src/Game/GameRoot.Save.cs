@@ -145,6 +145,7 @@ public partial class GameRoot
         foreach (var kv in SaveData.Snap(null, typeof(Drinks), true)) s.Statics["Drinks." + kv.Key] = kv.Value;
         s.Statics["RemoteDoorOn"] = DoorNode.RemoteDoorOn.ToString();
         s.Statics["Tram"] = ScpcbD.World.TramNetwork.Save();
+        s.Statics["NavWp"] = ScpcbD.Game.NavWaypoints.Save();
         if (ScpcbD.Annex.Annex.Current is { } ax) ax.SaveAfflictions(s.Statics);   // what the annex SCPs have done to you
         s.Statics["Achievements"] = Achievements.Serialize();
         if (Scp173 != null) { s.N173 = SaveData.Snap(Scp173, Scp173.GetType(), false, NpcSkip); s.N173["pos"] = Vec(Scp173.GlobalPosition); }
@@ -184,7 +185,7 @@ public partial class GameRoot
             });
         }
         s.MapW = _facility.MapFound.GetLength(0); s.MapH = _facility.MapFound.GetLength(1);
-        s.Margin = ScpcbD.Sim.Map.MapGenerator.MarginW; s.Hubs = !ScpcbD.Sim.Map.MapGenerator.NoTramHubs;
+        s.Margin = ScpcbD.Sim.Map.MapGenerator.MarginW; s.Hubs = !ScpcbD.Sim.Map.MapGenerator.NoTramHubs; s.Layout = ScpcbD.Sim.Map.MapGenerator.LayoutVersion;
         var sb = new System.Text.StringBuilder();
         foreach (var f in _facility.MapFound) sb.Append(f ? '1' : '0');
         s.MapFound = sb.ToString();
@@ -226,6 +227,7 @@ public partial class GameRoot
         if (ScpcbD.Annex.Annex.Current is { } ax) ax.LoadAfflictions(s.Statics);
         if (s.Statics.TryGetValue("RemoteDoorOn", out var rdo)) DoorNode.RemoteDoorOn = bool.Parse(rdo);
         if (s.Statics.TryGetValue("Tram", out var tram)) ScpcbD.World.TramNetwork.Load(tram); else ScpcbD.World.TramNetwork.Reset();
+        if (s.Statics.TryGetValue("NavWp", out var navWp)) ScpcbD.Game.NavWaypoints.Load(navWp); else ScpcbD.Game.NavWaypoints.Reset();
         if (s.Statics.TryGetValue("Achievements", out var ach)) Achievements.Deserialize(ach);
         Achievements.MergeKept();   // and everything earned since that save, in this playthrough
         if (Scp173 != null && s.N173.Count > 0) { SaveData.Apply(Scp173, Scp173.GetType(), false, s.N173); Scp173.GlobalPosition = Vec(s.N173["pos"]); Scp173.Velocity = Vector3.Zero; }

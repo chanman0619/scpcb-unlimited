@@ -30,7 +30,7 @@ public static partial class Population
         "room2servers", "room079", "lockroom2", "room2sroom", "room2toilets", "room3servers",
         "pocketdimension", "dimension1499", "medibay", "room2pit",
     };
-    static bool Safe(RoomInstance r) => !NoSpawn.Contains(r.Template.Name);
+    static bool Safe(RoomInstance r) => !NoSpawn.Contains(r.Template.Name) && !r.Template.Name.StartsWith("room2tesla");   // nobody starts inside a tesla gate
 
     static Facility _f = null!;
     static Node _parent = null!;
@@ -50,6 +50,10 @@ public static partial class Population
         NpcHuman.Inventory = inv;
         var rooms = f.Layout.Rooms;
         start ??= f.FindRoom("start") ?? rooms.FirstOrDefault();
+        // with the intro on, the room passed in is the intro's own ("173"), out in its little zone off the map: the
+        // Class-D then had no rooms to stand in and the guards' "not in the LCZ" rule pointed at the wrong zone (user
+        // 2026-12-18: no living Class-D on 0ik4rv7). The population belongs round the facility's start room.
+        if (start != null && rooms.Count(r => r.Zone == start.Zone) < 20 && f.FindRoom("start") is { } mapStart && mapStart.Zone != start.Zone) start = mapStart;
         if (start == null) return;
         int lcz = start.Zone;
         int ez = (f.FindRoom("gateaentrance") ?? f.FindRoom("exit1"))?.Zone ?? -1;
@@ -81,6 +85,8 @@ public static partial class Population
         // Class-D area: the LCZ rooms nearest the start (not the start room itself, not an SCP cell)
         var lczRooms = rooms.Where(r => r.Zone == lcz && r != start && byRoom.ContainsKey(r) && NearStart(r) && Safe(r)).OrderBy(r => RoomCentre(r).DistanceTo(RoomCentre(start))).ToList();
         var dArea = lczRooms.Take(4).ToList();
+        if (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--poplog") >= 0)
+            GD.Print($"Population: start {start.Template.Name} zone {start.Zone} Y {start.Y}; zone rooms {rooms.Count(r => r.Zone == lcz)}, with waypoints {rooms.Count(r => r.Zone == lcz && byRoom.ContainsKey(r))}, near start {rooms.Count(r => r.Zone == lcz && byRoom.ContainsKey(r) && NearStart(r))}, safe {lczRooms.Count}; zones {string.Join(",", rooms.GroupBy(r => r.Zone).Select(g => $"{g.Key}:{g.Count()}"))}");
         if (dArea.Count > 0) NpcHuman.HoldPoint = Pick(dArea[0])!.G3;
         for (int i = 0; i < ClassDCount && dArea.Count > 0; i++)
         {

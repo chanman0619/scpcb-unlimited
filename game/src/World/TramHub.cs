@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using ScpcbD.Annex;
 using ScpcbD.Sim.Map;
@@ -57,10 +58,40 @@ public static class TramHub
             open.Gap(side, along, Annex.Annex.DoorHoleW, Pit, Pit + Annex.Annex.DoorHoleH);
         }
         kit.Room(-I, -I, I, I, -Pit, H + Pit, ballast, wall, ceil, open, floorTile: 3f);
+        // a CB door's halves slide sideways into a thick wall; the hall's wall is one face, so they stuck out into the hall
+        // (user 2026-12-18): a solid block 0.5 m deep beside and over every plain doorway, as deep as CB's own. Built from
+        // wall quads running the same way as the hall wall (absolute UVs: the texture carries straight on), and cut off
+        // flush at the platform edge, never hanging out over the trench (user 2026-12-18)
+        for (int e = 0; e < 8; e++)
+        {
+            if (edges[e] != 'D') continue;
+            var (at2, in2) = T.CanonicalEdge(T.Canonical(e, track));
+            var inw = new Vector3(in2.X, 0, in2.Y);
+            var dir = new Vector3(inw.Z, 0, -inw.X);   // the hall wall's own direction on this side (Room's clockwise walk)
+            var outN = -inw;
+            const float depth = 0.5f, sideW = 2.0f, blockH = 3.3f;
+            float half = Annex.Annex.DoorHoleW / 2, doorH = Annex.Annex.DoorHoleH;
+            var c = new Vector3(at2.X, 0, at2.Y) + inw * (16f - I + depth);   // the block's face, opposite the doorway
+            if (c.Z < T.PlatformEdgeZ) continue;   // a doorway over the trench: nothing to stand in front of
+            float s0 = -(half + sideW), s1 = half + sideW;
+            if (Mathf.Abs(dir.Z) > 0.5f)
+            {
+                // the side walls: the stretch south of the platform edge is cut away
+                float lim = (T.PlatformEdgeZ - c.Z) / dir.Z;
+                if (dir.Z > 0) s0 = Mathf.Max(s0, lim); else s1 = Mathf.Min(s1, lim);
+            }
+            var a = c + dir * s0; var b = c + dir * s1;
+            kit.Wall(a, b, blockH, wall, new[] { new AnnexKit.Hole(-half - s0, 2 * half, 0, doorH) }, depth);
+            var up = Vector3.Up;
+            kit.Quad(a + outN * depth, a, a + up * blockH, a + outN * depth + up * blockH, wall);   // the ends
+            kit.Quad(b, b + outN * depth, b + outN * depth + up * blockH, b + up * blockH, wall);
+            kit.Quad(a + up * blockH, b + up * blockH, b + outN * depth + up * blockH, a + outN * depth + up * blockH, wall);   // the top
+        }
 
         // ---- the platform: everything north of the edge, at floor level
         float edgeZ = T.PlatformEdgeZ;
         kit.Slab(-I, edgeZ, I, I, 0, floor, true, 2f);
+        Dress(kit, edges, track, zone, edgeZ);
         kit.Wall(new Vector3(I, -Pit, edgeZ), new Vector3(-I, -Pit, edgeZ), Pit - 0.004f, AnnexKit.Mat("concretewall.jpg", new Color(0.7f, 0.7f, 0.68f)), null, 0.25f);
         // the edge's yellow line and a lip over the trench
         kit.Box(new Vector3(0, 0.006f, edgeZ + 0.3f), new Vector3(2 * I - 0.02f, 0.008f, 0.32f), AnnexMesh.Solid(new Color(0.85f, 0.7f, 0.1f), 0.7f), collide: false);
@@ -129,21 +160,38 @@ public static class TramHub
         kit.Box(new Vector3((pm.X + I) / 2 - 0.1f, ph + 0.05f, (pm.Z + I) / 2 - 0.1f), new Vector3(I - pm.X + 0.2f, 0.1f, I - pm.Z + 0.2f), pwall);
         kit.Plate("TRAM POWER", new Vector3(pm.X - 0.2f - 0.006f, 2.62f, 14.6f), -90, 1.1f, AnnexPlates.Style.Hazard);
         // inside: a switchgear cabinet and a transformer
-        kit.Box(new Vector3(I - 0.35f, 1.0f, pm.Z + 0.75f), new Vector3(0.6f, 2.0f, 1.1f), AnnexMesh.Solid(new Color(0.42f, 0.45f, 0.4f), 0.6f, 0.3f));
-        kit.Box(new Vector3(I - 0.85f, 0.7f, I - 0.6f), new Vector3(1.4f, 1.4f, 1.0f), AnnexMesh.Solid(new Color(0.3f, 0.32f, 0.3f), 0.7f, 0.4f));
+        kit.Box(new Vector3(I - 0.35f, 1.0f, pm.Z + 0.75f), new Vector3(0.6f, 2.0f, 1.1f), AnnexKit.Mat("controlpanel.jpg", new Color(0.85f, 0.88f, 0.85f)));
+        kit.Box(new Vector3(I - 0.85f, 0.7f, I - 0.6f), new Vector3(1.4f, 1.4f, 1.0f), AnnexKit.Mat("metalpanels2.jpg", new Color(0.6f, 0.62f, 0.6f)));
+        kit.Box(new Vector3(I - 0.85f, 1.42f, I - 0.6f), new Vector3(1.0f, 0.04f, 0.6f), AnnexMesh.Solid(new Color(0.85f, 0.7f, 0.1f), 0.6f), collide: false);   // hazard lid
+        kit.Prop(@"GFX\map\Props\ElecBox.x", new Vector3(pm.X + 0.9f, 1.5f, I - 0.03f), 180, 1f, collide: false);
+        kit.Plate("DANGER - HIGH VOLTAGE", new Vector3(I - 0.85f, 1.1f, I - 1.106f), 0, 0.9f, AnnexPlates.Style.Danger);
+        // pointing the way: on the north wall, toward the power room's doorway
+        kit.Plate("TRAM POWER  >>", new Vector3(8.6f, 2.7f, I - 0.03f), 180, 1.6f, AnnexPlates.Style.Hazard);
         kit.Box(new Vector3(I - 0.06f, 1.3f, 14.1f), new Vector3(0.08f, 0.7f, 0.5f), AnnexMesh.Solid(new Color(0.55f, 0.5f, 0.2f), 0.6f, 0.3f), collide: false);   // the lever's backplate
 
         // ---- the kiosk (north-west corner): a counter and a shelf behind
         kit.Box(new Vector3(-14.2f, 0.5f, 13.1f), new Vector3(2.8f, 1.0f, 0.55f), AnnexKit.Mat("wood.jpg", new Color(0.55f, 0.45f, 0.35f)));
         kit.Box(new Vector3(-14.2f, 1.0f, 15.6f), new Vector3(2.8f, 2.0f, 0.5f), AnnexMesh.Solid(new Color(0.35f, 0.3f, 0.26f), 0.8f));
-        kit.Plate("INFORMATION", new Vector3(-14.2f, 2.6f, I - 0.006f), 180, 1.3f, AnnexPlates.Style.Black);
+        kit.Plate("INFORMATION", new Vector3(-14.2f, 2.6f, I - 0.03f), 180, 1.6f, AnnexPlates.Style.Black);
+        kit.Prop(@"GFX\map\Props\monitor.x", new Vector3(-14.6f, 1.004f, 13.05f), 0, 1f, collide: false);
+        kit.Prop(@"GFX\map\Props\keyboard.x", new Vector3(-13.7f, 1.004f, 13.0f), 0, 1f, collide: false);
 
         // ---- benches down the middle of the platform, crates by the west wall, two columns
         foreach (float x in new[] { -10.5f, -4.5f, 4.5f, 10.5f }) Bench(kit, new Vector3(x, 0, -4.8f));
-        kit.Box(new Vector3(-14.8f, 0.4f, -0.7f), new Vector3(0.8f, 0.8f, 0.8f), AnnexKit.Mat("wood.jpg"));
-        kit.Box(new Vector3(-14.6f, 0.4f, 0.7f), new Vector3(0.8f, 0.8f, 0.8f), AnnexKit.Mat("wood.jpg", new Color(0.8f, 0.75f, 0.68f)));
+        // CB's own crates (user 2026-12-18: "make the textures look like they fit"), collision as their boxes
+        kit.Prop(@"GFX\map\Props\crate1.x", new Vector3(-14.8f, 0.004f, -0.7f), 90, 1f, collide: false);
+        kit.Prop(@"GFX\map\Props\crate2.x", new Vector3(-14.6f, 0.004f, 0.9f), 0, 1f, collide: false);
+        kit.Collider(new Vector3(-14.7f, 0.5f, 0.1f), new Vector3(1.0f, 1.0f, 2.4f));
+        // the columns: concrete with a steel foot and head
+        var colMat = AnnexKit.Mat("concretewall.jpg", new Color(0.78f, 0.78f, 0.76f));
         foreach (float x in new[] { -7f, 7f })
-            kit.Box(new Vector3(x, H / 2, 2f), new Vector3(0.7f, H - 0.004f, 0.7f), wall);
+        {
+            kit.Box(new Vector3(x, H / 2, 2f), new Vector3(0.7f, H - 0.004f, 0.7f), colMat);
+            kit.Box(new Vector3(x, 0.2f, 2f), new Vector3(0.8f, 0.4f, 0.8f), AnnexKit.Mat("metalpanels.jpg", new Color(0.55f, 0.55f, 0.55f)), collide: false);
+            kit.Box(new Vector3(x, H - 0.35f, 2f), new Vector3(0.84f, 0.3f, 0.84f), AnnexKit.Mat("metalpanels.jpg", new Color(0.55f, 0.55f, 0.55f)), collide: false);
+            kit.Plate(zone switch { 1 => "HCZ", 2 => "EZ", _ => "LCZ" } + " TRAM", new Vector3(x, 2.4f, 2f + 0.356f), 180, 0.62f, AnnexPlates.Style.Black);
+            kit.Plate(zone switch { 1 => "HCZ", 2 => "EZ", _ => "LCZ" } + " TRAM", new Vector3(x, 2.4f, 2f - 0.356f), 0, 0.62f, AnnexPlates.Style.Black);
+        }
 
         // ---- the heavy-door vestibules: a block 3 m deep before each annex room's doorway, the door in its face
         for (int e = 0; e < 8; e++)
@@ -151,7 +199,9 @@ public static class TramHub
             if (edges[e] != 'H') continue;
             int ce = T.Canonical(e, track);
             var (at, inward) = T.CanonicalEdge(ce);
-            Vestibule(kit, at, inward, wall, ceil, ce is 3 or 6 ? Pit : 0);
+            // the north wall's east half: its block stood 0.2 m from the power room's doorway, and with the east wall's
+            // north half heavy too the room was sealed in (user report 2026-12-18) - cut back to leave a 1.4 m walkway
+            Vestibule(kit, at, inward, wall, ceil, ce is 3 or 6 ? Pit : 0, ce == 1 ? 1.3f : 0);
             if (ce is 3 or 6)   // the passage's floor where it crosses the trench's edge
             {
                 float sx = ce == 3 ? 1 : -1;
@@ -161,15 +211,24 @@ public static class TramHub
 
         // ---- signs, lights
         string zn = zone switch { 1 => "HEAVY CONTAINMENT ZONE", 2 => "ENTRANCE ZONE", _ => "LIGHT CONTAINMENT ZONE" };
-        kit.Plate("TRAM STATION - " + zn, new Vector3(0, 3.6f, I - 0.006f), 180, 4.2f, AnnexPlates.Style.Black);
-        kit.Plate("PLATFORM 1  -  FACILITY TRAM LINE", new Vector3(0, 4.4f, -I + 0.006f), 0, 5.2f, AnnexPlates.Style.Black);
+        kit.Plate("TRAM STATION - " + zn, new Vector3(0, 3.9f, I - 0.03f), 180, 6.0f, AnnexPlates.Style.Black);
+        kit.Plate("PLATFORM 1  -  FACILITY TRAM LINE", new Vector3(0, 4.4f, -I + 0.03f), 0, 6.4f, AnnexPlates.Style.Black);
+        kit.Plate("MIND THE GAP", new Vector3(0, 0.84f, bz + 0.05f), 0, 1.4f, AnnexPlates.Style.Hazard);
         kit.Plate("KEEP BEHIND THE BARRIER", new Vector3(7f, 0.84f, bz + 0.05f), 0, 1.8f, AnnexPlates.Style.Hazard);
         kit.Plate("KEEP BEHIND THE BARRIER", new Vector3(-7f, 0.84f, bz + 0.05f), 0, 1.8f, AnnexPlates.Style.Hazard);
         var lamp = zone == 1 ? new Color(0.95f, 0.97f, 1f) : new Color(1f, 0.96f, 0.9f);
         int li = 0;
         foreach (var p in new[] { new Vector3(-9, H - 0.15f, 8), new Vector3(9, H - 0.15f, 8), new Vector3(-9, H - 0.15f, -3), new Vector3(9, H - 0.15f, -3), new Vector3(0, H - 0.15f, 2.5f),
                                   new Vector3(-8, H - 0.15f, T.TrackMidZ), new Vector3(8, H - 0.15f, T.TrackMidZ) })
-            kit.Light(p, lamp, 1.5f, 15).Name = $"Omni_{li++}";
+            kit.Light(p, lamp, 3.6f, 24).Name = $"Omni_{li++}";
+        // lower wall lamps over the platform (the 7 m ceiling's lamps alone left the floor dim)
+        // (only where no heavy-door block can stand: the side walls' middles, the north wall's middle stretch)
+        foreach (var (p, alongZ) in new[] { (new Vector3(-I + 0.4f, 3.6f, 0), true), (new Vector3(I - 0.4f, 3.6f, 0), true), (new Vector3(-2.6f, 3.6f, I - 0.4f), false), (new Vector3(2.6f, 3.6f, I - 0.4f), false) })
+        {
+            kit.Light(p, lamp, 1.6f, 11, fixture: false).Name = $"Omni_{li++}";
+            var wallOff = alongZ ? new Vector3(p.X > 0 ? 0.32f : -0.32f, 0.12f, 0) : new Vector3(0, 0.12f, 0.32f);
+            kit.Box(p + wallOff, alongZ ? new Vector3(0.14f, 0.12f, 0.9f) : new Vector3(0.9f, 0.12f, 0.14f), AnnexMesh.Solid(new Color(1f, 0.97f, 0.9f), 0.4f, 0f, 1.5f), collide: false);
+        }
         kit.Light(new Vector3((pm.X + I) / 2, ph - 0.15f, (pm.Z + I) / 2), lamp, 0.7f, 5).Name = $"Omni_{li++}";
         StorageRooms.Merge(hall);
         return root;
@@ -186,7 +245,163 @@ public static class TramHub
         kit.Collider(at + new Vector3(0, 0.45f, 0.05f), new Vector3(2.0f, 0.9f, 0.55f));
     }
 
+    /// <summary>The hall's dressing (user 2026-12-18: "model the room more", textures that fit CB): a steel-panel dado with a
+    /// trim rail round the platform walls (broken at the doorways and the heavy-door blocks), ceiling beams, pipes along
+    /// the north wall on brackets, a cable tray down the trench wall.</summary>
+    static void Dress(AnnexKit kit, string edges, int track, int zone, float edgeZ)
+    {
+        var panel = AnnexKit.Mat("metalpanels.jpg", zone == 1 ? new Color(0.62f, 0.62f, 0.6f) : new Color(0.82f, 0.82f, 0.8f));
+        var trim = AnnexMesh.Solid(zone switch { 1 => new Color(0.55f, 0.28f, 0.1f), 2 => new Color(0.15f, 0.3f, 0.5f), _ => new Color(0.65f, 0.52f, 0.12f) }, 0.6f, 0.3f);
+        var beam = AnnexKit.Mat("metal3.jpg", new Color(0.7f, 0.7f, 0.7f));
+        // the gaps per canonical side (0 N, 1 E, 2 S, 3 W): doorways, and the heavy doors' blocks
+        var gaps = new List<(float a, float b)>[4] { new(), new(), new(), new() };
+        for (int e = 0; e < 8; e++)
+        {
+            if (edges[e] == 'W') continue;
+            int c = T.Canonical(e, track);
+            var (at, _) = T.CanonicalEdge(c);
+            int side = c / 2;
+            float along = side is 0 or 2 ? at.X : at.Y;
+            float half = edges[e] == 'H' ? 4.3f : Annex.Annex.DoorHoleW / 2 + 0.3f;
+            gaps[side].Add((along - half, along + half));
+        }
+        void Run(int side, float from, float to, System.Func<float, float, (Vector3 c, Vector3 size)> piece)
+        {
+            var cuts = gaps[side].OrderBy(g => g.a).ToList();
+            float s0 = from;
+            foreach (var (a, b) in cuts.Append((to, to)))
+            {
+                float e0 = Mathf.Min(a, to);
+                if (e0 - s0 > 0.3f) { var (c, size) = piece(s0, e0); kit.Box(c, size, panel, 1.5f, collide: false); var tc = c; tc.Y = 1.3f; var ts = size; ts.Y = 0.08f; ts.X = ts.X > 0.2f ? ts.X : 0.1f; ts.Z = ts.Z > 0.2f ? ts.Z : 0.1f; kit.Box(tc, ts, trim, collide: false); }
+                s0 = Mathf.Max(s0, b);
+            }
+        }
+        const float d = 0.035f, t = 0.05f, ph = 1.26f;
+        // north wall (the power room's corner left out), east and west walls north of the platform edge
+        Run(0, -I + 0.05f, 12.2f, (a, b) => (new Vector3((a + b) / 2, ph / 2, I - d), new Vector3(b - a, ph, t)));
+        Run(1, edgeZ + 0.05f, 12.2f, (a, b) => (new Vector3(I - d, ph / 2, (a + b) / 2), new Vector3(t, ph, b - a)));
+        Run(3, edgeZ + 0.05f, I - 0.05f, (a, b) => (new Vector3(-I + d, ph / 2, (a + b) / 2), new Vector3(t, ph, b - a)));
+        // ceiling beams across the hall, clear of the lamps (x 0, +-8, +-9)
+        foreach (float x in new[] { -12.6f, -4.3f, 4.3f, 12.6f })
+            kit.Box(new Vector3(x, H - 0.23f, 0), new Vector3(0.32f, 0.44f, 2 * I - 0.02f), beam, collide: false);
+        // pipes along the north wall on brackets
+        var pipe = AnnexKit.Mat("Pipes.jpg");
+        foreach (var (y, r) in new[] { (5.3f, 0.14f), (5.75f, 0.09f) })
+        {
+            var p = kit.Cylinder(new Vector3(0, y, I - 0.32f), r, 2 * I - 0.1f, pipe, collide: false);
+            p.Rotation = new Vector3(0, 0, Mathf.Pi / 2);
+        }
+        for (float x = -I + 2f; x < I - 1f; x += 4f)
+            kit.Box(new Vector3(x, 5.5f, I - 0.2f), new Vector3(0.08f, 0.7f, 0.36f), beam, collide: false);
+        // the trench: a cable tray on the far wall
+        kit.Box(new Vector3(0, -Pit + 0.75f, -I + 0.2f), new Vector3(2 * I - 0.2f, 0.06f, 0.3f), beam, collide: false);
+        kit.Box(new Vector3(0, -Pit + 0.82f, -I + 0.2f), new Vector3(2 * I - 0.2f, 0.1f, 0.22f), AnnexMesh.Solid(new Color(0.08f, 0.08f, 0.09f), 0.8f), collide: false);
+    }
+
     static void Car(AnnexKit kit, Node3D hall, int zone)
+    {
+        CarV2(kit, hall, zone);
+    }
+
+    /// <summary>The parked car, modelled further (user 2026-12-18): a steel-panel body in the zone's livery band, sloped cab ends
+    /// with head and tail lights, round wheels on the bogies, equipment boxes underneath, roof units and a pantograph, rubber
+    /// seals round the doors, a fleet number. The destination boards stay Label3Ds named for TramNetwork ("NOT IN SERVICE").</summary>
+    static void CarV2(AnnexKit kit, Node3D hall, int zone)
+    {
+        float tz = T.TrackMidZ, y0 = -Pit + 0.32f, L = T.CarHalfL;
+        var body = AnnexKit.Mat("metalpanels.jpg", new Color(0.86f, 0.86f, 0.84f));
+        var roofM = AnnexKit.Mat("metal3.jpg", new Color(0.62f, 0.62f, 0.62f));
+        var bandC = zone switch { 1 => new Color(0.75f, 0.32f, 0.1f), 2 => new Color(0.15f, 0.35f, 0.6f), _ => new Color(0.75f, 0.6f, 0.1f) };
+        var band = AnnexMesh.Solid(bandC, 0.5f, 0.3f);
+        var glass = AnnexMesh.Solid(new Color(0.2f, 0.23f, 0.22f), 0.15f, 0.2f, 0.25f);   // a dim lit interior behind it
+        var under = AnnexKit.Mat("dirtymetal.jpg", new Color(0.35f, 0.35f, 0.36f));
+        var rubber = AnnexMesh.Solid(new Color(0.05f, 0.05f, 0.05f), 0.9f);
+        var steel = AnnexMesh.Solid(new Color(0.3f, 0.3f, 0.32f), 0.45f, 0.6f);
+        MeshInstance3D Piece(Vector3 at, Vector3 size, Material m, Vector3 rot)
+        {
+            var mi = new MeshInstance3D { Mesh = new BoxMesh { Size = size }, MaterialOverride = m, Position = at, Rotation = rot };
+            hall.AddChild(mi); return mi;
+        }
+        // bogies: frames, round wheels (axles across the track), springs
+        foreach (float x in new[] { -L + 1.8f, L - 1.8f })
+        {
+            kit.Box(new Vector3(x, y0 + 0.08f, tz), new Vector3(2.3f, 0.32f, 1.7f), under, collide: false);
+            foreach (float s in new[] { -0.72f, 0.72f })
+                foreach (float dx in new[] { -0.7f, 0.7f })
+                {
+                    var w = kit.Cylinder(new Vector3(x + dx, -Pit + 0.282f + 0.33f, tz + s), 0.33f, 0.1f, steel, collide: false);
+                    w.Rotation = new Vector3(Mathf.Pi / 2, 0, 0);
+                    var hub = kit.Cylinder(new Vector3(x + dx, -Pit + 0.282f + 0.33f, tz + s * 1.06f), 0.1f, 0.06f, rubber, collide: false);
+                    hub.Rotation = new Vector3(Mathf.Pi / 2, 0, 0);
+                }
+            foreach (float s in new[] { -0.62f, 0.62f }) kit.Box(new Vector3(x, y0 + 0.3f, tz + s), new Vector3(0.5f, 0.18f, 0.18f), AnnexMesh.Solid(new Color(0.6f, 0.15f, 0.1f), 0.6f, 0.3f), collide: false);
+        }
+        // the underframe and equipment boxes between the bogies
+        kit.Box(new Vector3(0, y0 + 0.38f, tz), new Vector3(2 * L - 0.3f, 0.2f, 2.5f), under, collide: false);
+        foreach (float x in new[] { -1.6f, 0f, 1.6f }) kit.Box(new Vector3(x, y0 + 0.08f, tz), new Vector3(1.1f, 0.4f, 2.1f), under, collide: false);
+        // the body: lower panels, the livery band, the window strip, the roof
+        float b0 = y0 + 0.48f;
+        kit.Box(new Vector3(0, b0 + 0.6f, tz), new Vector3(2 * L, 1.2f, 2.8f), body, 1.5f);
+        // (every layer on the side stands at least 1 cm proud of the one behind it: the windows z-fought, user 2026-12-18)
+        kit.Box(new Vector3(0, b0 + 1.35f, tz), new Vector3(2 * L + 0.01f, 0.3f, 2.81f), band, collide: false);
+        kit.Box(new Vector3(0, b0 + 0.06f, tz), new Vector3(2 * L + 0.03f, 0.12f, 2.83f), rubber, collide: false);   // the skirt's rubber edge
+        kit.Box(new Vector3(0, b0 + 2.05f, tz), new Vector3(2 * L, 1.1f, 2.8f), body, 1.5f);
+        kit.Box(new Vector3(0, b0 + 2.68f, tz), new Vector3(2 * L - 0.1f, 0.16f, 2.7f), roofM, collide: false);
+        // roof: two air-conditioning units, a pantograph frame
+        foreach (float x in new[] { -L + 1.6f, L - 1.6f })
+        {
+            kit.Box(new Vector3(x, b0 + 2.96f, tz), new Vector3(1.8f, 0.4f, 1.6f), roofM, collide: false);
+            for (float gx = -0.6f; gx <= 0.61f; gx += 0.3f) kit.Box(new Vector3(x + gx, b0 + 3.165f, tz), new Vector3(0.12f, 0.01f, 1.3f), rubber, collide: false);
+        }
+        kit.Box(new Vector3(0, b0 + 2.82f, tz), new Vector3(1.2f, 0.12f, 1.0f), steel, collide: false);
+        Piece(new Vector3(-0.25f, b0 + 3.25f, tz), new Vector3(0.06f, 0.9f, 0.06f), steel, new Vector3(0, 0, -0.9f));
+        Piece(new Vector3(0.25f, b0 + 3.25f, tz), new Vector3(0.06f, 0.9f, 0.06f), steel, new Vector3(0, 0, 0.9f));
+        Piece(new Vector3(0, b0 + 3.56f, tz), new Vector3(0.1f, 0.05f, 1.6f), steel, Vector3.Zero);
+        foreach (float side in new[] { -1f, 1f })
+        {
+            float F = tz + side * 1.4f;   // the body's face
+            float Out(float d) => F + side * d;
+            for (float x = -L + 1.0f; x <= L - 0.9f; x += 1.6f)
+            {
+                if (side > 0 && Mathf.Abs(x) < 1.4f) continue;
+                kit.Box(new Vector3(x, b0 + 2.0f, Out(0.0075f)), new Vector3(1.28f, 0.83f, 0.015f), rubber, collide: false);   // the seal round it
+                kit.Box(new Vector3(x, b0 + 2.0f, Out(0.03f)), new Vector3(1.2f, 0.75f, 0.01f), glass, collide: false);
+            }
+            if (side > 0)
+            {
+                foreach (float dx in new[] { -0.52f, 0.52f })
+                {
+                    kit.Box(new Vector3(dx, b0 + 1.3f, Out(0.0375f)), new Vector3(1.0f, 2.3f, 0.025f), AnnexKit.Mat("metalpanels.jpg", new Color(0.7f, 0.7f, 0.68f)), collide: false);
+                    kit.Box(new Vector3(dx, b0 + 1.85f, Out(0.065f)), new Vector3(0.7f, 0.7f, 0.01f), glass, collide: false);
+                    kit.Box(new Vector3(dx + (dx < 0 ? 0.42f : -0.42f), b0 + 1.2f, Out(0.085f)), new Vector3(0.04f, 0.5f, 0.03f), steel, collide: false);   // the handle
+                }
+                kit.Box(new Vector3(0, b0 + 1.3f, Out(0.0075f)), new Vector3(2.14f, 2.42f, 0.015f), rubber, collide: false);   // the doorway's seal
+                kit.Box(new Vector3(0, b0 + 2.58f, Out(0.015f)), new Vector3(0.5f, 0.1f, 0.02f), AnnexMesh.Solid(new Color(0.2f, 0.9f, 0.3f), 0.5f, 0f, 0.6f), collide: false);   // the door lamp
+            }
+            hall.AddChild(new Label3D { Text = $"FT-{zone + 1}{(int)(tz * -3) % 10}", FontSize = 48, PixelSize = 0.004f, Modulate = bandC.Darkened(0.4f), OutlineSize = 0, Shaded = true,
+                Position = new Vector3(L - 1.2f, b0 + 0.85f, Out(0.03f)), Rotation = new Vector3(0, side > 0 ? 0 : Mathf.Pi, 0) });
+        }
+        // the cab ends: a sloped windscreen above a nose, head and tail lights, the destination board, a coupler
+        foreach (float sx in new[] { -1f, 1f })
+        {
+            kit.Box(new Vector3(sx * (L + 0.2f), b0 + 0.75f, tz), new Vector3(0.4f, 1.5f, 2.6f), body, 1.5f, collide: false);
+            kit.Box(new Vector3(sx * (L + 0.21f), b0 + 1.35f, tz), new Vector3(0.44f, 0.3f, 2.64f), band, collide: false);   // 2 cm proud of the nose (z-fought at 2 mm)
+            Piece(new Vector3(sx * (L + 0.18f), b0 + 2.0f, tz), new Vector3(0.05f, 1.05f, 2.3f), glass, new Vector3(0, 0, sx * 0.32f));
+            Piece(new Vector3(sx * (L + 0.17f), b0 + 2.0f, tz), new Vector3(0.04f, 1.12f, 2.42f), rubber, new Vector3(0, 0, sx * 0.32f));
+            foreach (float s in new[] { -0.95f, 0.95f })
+            {
+                kit.Box(new Vector3(sx * (L + 0.41f), b0 + 0.55f, tz + s), new Vector3(0.02f, 0.14f, 0.26f), AnnexMesh.Solid(new Color(1f, 0.95f, 0.8f), 0.4f, 0f, 1.2f), collide: false);
+                kit.Box(new Vector3(sx * (L + 0.41f), b0 + 0.32f, tz + s), new Vector3(0.02f, 0.08f, 0.18f), AnnexMesh.Solid(new Color(0.85f, 0.08f, 0.05f), 0.4f, 0f, 0.8f), collide: false);
+            }
+            kit.Box(new Vector3(sx * (L + 0.55f), y0 + 0.35f, tz), new Vector3(0.3f, 0.2f, 0.25f), steel, collide: false);
+            var lbl = new Label3D { Text = "NOT IN SERVICE", FontSize = 64, PixelSize = 0.004f, Modulate = new Color(1f, 0.6f, 0.15f), OutlineSize = 0, Shaded = false,
+                Position = new Vector3(sx * (L + 0.03f), b0 + 2.62f, tz), Rotation = new Vector3(0, sx * Mathf.Pi / 2, 0) };
+            hall.AddChild(lbl);
+            kit.Box(new Vector3(sx * (L + 0.01f), b0 + 2.62f, tz), new Vector3(0.02f, 0.3f, 1.9f), rubber, collide: false);   // the board's black panel
+        }
+    }
+
+    static void CarOld(AnnexKit kit, Node3D hall, int zone)
     {
         float tz = T.TrackMidZ, y0 = -Pit + 0.32f, L = T.CarHalfL;
         var body = AnnexMesh.Solid(new Color(0.78f, 0.78f, 0.76f), 0.55f, 0.3f);
@@ -237,7 +452,7 @@ public static class TramHub
     /// <summary>The block in front of an annex room's doorway (canonical edge middle 'at', inward normal 'inward'): a
     /// passage 3.8 m wide from the doorway in the hall wall to the heavy door, which stands in the block's face 3 m in
     /// (the generator's inset), its leaves sliding into the solid sides.</summary>
-    static void Vestibule(AnnexKit kit, System.Numerics.Vector2 at2, System.Numerics.Vector2 in2, Material wall, Material ceil, float down = 0)
+    static void Vestibule(AnnexKit kit, System.Numerics.Vector2 at2, System.Numerics.Vector2 in2, Material wall, Material ceil, float down = 0, float trimPlus = 0)
     {
         var at = new Vector3(at2.X, 0, at2.Y); var inward = new Vector3(in2.X, 0, in2.Y);
         var side = new Vector3(-inward.Z, 0, inward.X);
@@ -247,14 +462,15 @@ public static class TramHub
         float yaw = Mathf.RadToDeg(Mathf.Atan2(inward.X, inward.Z));
         foreach (float s in new[] { -1f, 1f })
         {
-            float mid = s * (passHalf + blockHalf) / 2, wdt = blockHalf - passHalf;
-            kit.Box(at + inward * ((d0 + d1) / 2) + side * mid + Vector3.Up * ((h - down) / 2), new Vector3(wdt, h + down, d1 - d0), wall, yawDeg: yaw);
+            float bh = s > 0 ? blockHalf - trimPlus : blockHalf;
+            float mid = s * (passHalf + bh) / 2, wdt = bh - passHalf;
+            kit.Box(at + inward * ((d0 + d1) / 2) + side * mid + Vector3.Up * ((h - down) / 2), new Vector3(wdt, h + down, d1 - d0), wall, yawDeg: yaw, aligned: true);
         }
         // over the passage: the lintel in the face, the passage ceiling
-        kit.Box(at + inward * (d1 - 0.25f) + Vector3.Up * ((doorH + h) / 2), new Vector3(2 * passHalf, h - doorH, 0.5f), wall, yawDeg: yaw);
+        kit.Box(at + inward * (d1 - 0.25f) + Vector3.Up * ((doorH + h) / 2), new Vector3(2 * passHalf, h - doorH, 0.5f), wall, yawDeg: yaw, aligned: true);
         kit.Box(at + inward * ((d0 + d1 - 0.5f) / 2) + Vector3.Up * (h - 0.1f), new Vector3(2 * passHalf, 0.2f, d1 - 0.5f - d0), ceil, collide: false, yawDeg: yaw);
         // the top of the block
-        kit.Box(at + inward * ((d0 + d1) / 2) + Vector3.Up * (h + 0.05f), new Vector3(2 * blockHalf, 0.1f, d1 - d0), wall, collide: false, yawDeg: yaw);
+        kit.Box(at + inward * ((d0 + d1) / 2) + side * (-trimPlus / 2) + Vector3.Up * (h + 0.05f), new Vector3(2 * blockHalf - trimPlus, 0.1f, d1 - d0), wall, collide: false, yawDeg: yaw, aligned: true);
         kit.Plate("CONTAINMENT - LEVEL 3", at + inward * (d1 + 0.006f) + Vector3.Up * (h - 0.35f) + side * 0, yaw, 1.8f, AnnexPlates.Style.Danger);
     }
 }

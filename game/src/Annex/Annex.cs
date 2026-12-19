@@ -818,9 +818,11 @@ public partial class Annex : Node3D
             var pc = PickClickable();
             GD.Print($"pickdebug: click={(pc == null ? "-" : pc.Owner.Number + "@" + pc.Owner.L(pc.Node.GlobalPosition).ToString("0.00"))} door={Interaction.ClosestDoor != null} item={Inventory.ClosestItem?.Data.Name ?? "-"} kill={Player.KillTimer} dialog={Ui.DialogOpen} cam={Player.Camera.GlobalPosition.ToString("0.00")}");
         }
+        long tpk = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         if (Player.KillTimer >= 0 && !Ui.DialogOpen && !Ui.ChessOpen && Interaction.ClosestDoor == null)
         {
             var c = PickClickable();
+            if (tpk != 0) ScpcbD.Core.Prof.Add("(annex pick)", tpk);
             if (c != null)
             {
                 Interaction.EventHand = c.Node;
@@ -832,26 +834,36 @@ public partial class Annex : Node3D
                 else foreach (var m in Modules) if (m.HeldClick(held)) break;
             }
         }
+        bool oddTick = (Engine.GetPhysicsFrames() & 1) == 1;
+        var pp = Player.GlobalPosition;
         foreach (var m in Modules)
         {
+            // think-rate LOD: far modules that opted in tick on even frames with the odd frame's time added
+            if (oddTick && !NoCoast && m.CoastBodies is { } bodies && m.Root.GlobalPosition.DistanceSquaredTo(pp) > 45 * 45 && bodies.All(b => b.DistanceSquaredTo(pp) > 45 * 45))
+            { m.CoastOwed += ft; continue; }
+            float mft = ft + m.CoastOwed; m.CoastOwed = 0;
             long t0 = _frame <= 3 && TickProbe ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             long tp = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             // SCP code (SCP-069's own module excepted: it looks after its body itself)
-            try { using var __mt = ScpcbD.Core.LoadProf.T(_frame <= 6 ? "Annex.Tick" + _frame : "Annex.TickLater"); if (m.Number == "069") m.Tick(ft); else { using var __scp = ScpcbD.World.Npcs.NpcHuman.ScpScope(); m.Tick(ft); } }
+            try { using var __mt = ScpcbD.Core.LoadProf.T(_frame <= 6 ? "Annex.Tick" + _frame : "Annex.TickLater"); if (m.Number == "069") m.Tick(mft); else { using var __scp = ScpcbD.World.Npcs.NpcHuman.ScpScope(); m.Tick(mft); } }
             catch (Exception ex) { GD.PushError(_tickFailed.Add(m.Number) ? $"Annex SCP-{m.Number} tick: {ex}" : $"Annex SCP-{m.Number} tick: {ex.Message}"); }   // the whole trace the first time
             if (tp != 0) ScpcbD.Core.Prof.Add(m.ProfKey, tp);   // each module's own share, for the spike log
             { if (t0 != 0) { var ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds; if (ms > 3) GD.Print($"tickprobe: frame {_frame} SCP-{m.Number} {ms:0} ms"); } }
         }
-        AnnexEffects.Tick(Player, ft);
-        AnnexRest.Tick(this, ft);
+        long tq = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        void P(string k) { if (tq != 0) { ScpcbD.Core.Prof.Add(k, tq); tq = System.Diagnostics.Stopwatch.GetTimestamp(); } }
+        AnnexEffects.Tick(Player, ft); P("(annex effects)");
+        AnnexRest.Tick(this, ft); P("(annex rest)");
         using (ScpcbD.World.Npcs.NpcHuman.ScpScope())
         {
-            AnnexAble.Tick(this, ft);
-            AnnexScp079.Tick(this, ft);
-            AnnexFires.Tick(this, ft);
+            AnnexAble.Tick(this, ft); P("(annex able)");
+            AnnexScp079.Tick(this, ft); P("(annex 079net)");
+            AnnexFires.Tick(this, ft); P("(annex fires)");
         }
         if (!Visible && InGrid) { long tv = System.Diagnostics.Stopwatch.GetTimestamp(); Visible = true; if (TickProbe) GD.Print($"tickprobe: annex shown in {System.Diagnostics.Stopwatch.GetElapsedTime(tv).TotalMilliseconds:0} ms, {CountNodes(this)} nodes; physics: {PhysCensus(this)}"); }
     }
+
+    static readonly bool NoCoast = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--nolod") >= 0;
 
     static string PhysCensus(Node root)
     {

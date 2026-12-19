@@ -175,6 +175,9 @@ public partial class Inventory : Node
         Messages.Show(msg, 70 * 5);
     }
 
+    /// <summary>The HUD's inventory screen (the S-NAV's zoom goes through it).</summary>
+    public ScpcbD.Game.InventoryUi? NavUi;
+
     public override void _UnhandledInput(InputEvent e)
     {
         if (e.IsActionPressed("inventory") && (InvOpen || !GetTree().Paused)) { ToggleInventory(); GetViewport().SetInputAsHandled(); return; }
@@ -183,7 +186,12 @@ public partial class Inventory : Node
         {
             if (mb.ButtonIndex == MouseButton.Left && ClosestItem != null) PickItem(ClosestItem); // MouseHit1
             else if (mb.ButtonIndex == MouseButton.Left && ClosestBody != null) LootBody(ClosestBody);
+            // the S-NAV 310 / Ultimate: right click sets a waypoint instead of putting it away (user 2026-12-18)
+            else if (mb.ButtonIndex == MouseButton.Right && SelectedItem is { } navSel && ScpcbD.Game.NavWaypoints.HasWaypoints(navSel.Data.Template.Name)
+                && ScpcbD.Game.NavWaypoints.RequestPlace?.Invoke() == true) GetViewport().SetInputAsHandled();
             else if (mb.ButtonIndex == MouseButton.Right && SelectedItem != null) SelectedItem = null; // MouseHit2
+            // any S-NAV: the wheel zooms its map
+            else if (mb.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown && NavUi?.NavWheel(mb.ButtonIndex == MouseButton.WheelUp) == true) GetViewport().SetInputAsHandled();
             // an empty hand: talk to the Class-D in front of you (the player's group, user 2026-12-14)
             else if (mb.ButtonIndex == MouseButton.Right && (ScpcbD.World.Npcs.NpcHuman.TryTalk(Player) || ScpcbD.World.Npcs.Npc066.TryPluck(Player))) GetViewport().SetInputAsHandled();
         }

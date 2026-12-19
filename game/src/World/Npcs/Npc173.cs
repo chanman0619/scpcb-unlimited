@@ -40,6 +40,7 @@ public partial class Npc173 : CharacterBody3D
 
     Node3D _obj = null!;
     readonly List<Vector3> _boxCorners = new();
+    Aabb _box3;
     AudioStreamPlayer3D _drag = null!;
     float _winX, _winZ, _winT, _winTicks, _winVol;
     static readonly bool DragLog = System.Environment.GetEnvironmentVariable("DRAG173") == "1";   // the drag's movement window
@@ -70,6 +71,7 @@ public partial class Npc173 : CharacterBody3D
 
         _obj = ModelBuilder.Instantiate(GamePaths.Resolve("GFX\\npcs\\173_2.b3d")) ?? new Node3D();
         var box = MeshAabb(_obj);
+        _box3 = box;
         float scale = 0.35f / Mathf.Max(box.Size.Z, 0.0001f); // scale / MeshDepth
         _obj.Scale = Vector3.One * scale * K;
         AddChild(_obj);
@@ -135,6 +137,87 @@ public partial class Npc173 : CharacterBody3D
         foreach (var c in _boxCorners)
             if (cam.IsPositionInFrustum(_obj.GlobalTransform * c)) return true;
         return false;
+    }
+
+    /// <summary>
+    /// The player is looking at it (user rule 2026-12-18: "if he is in player view he should never move"): eyes open,
+    /// some of the model on screen, and a clear line from the player's eye to its head, chest or feet. CB's
+    /// feet-to-feet EntityVisible ray was blocked by floors/props while the player stared at it, and with a Class-D
+    /// near it (prey) that let it creep forward and kill a watching player (173.log, 2026-12-17/18).
+    /// </summary>
+    public bool PlayerSees()
+    {
+        if (Player.KillTimer < 0 || !ModelVisible) return false;
+        float bt = Player.BlinkTimer;
+        if (bt >= -16 && bt <= -6) return false;   // eyes shut
+        if (!InView()) return false;
+        return EyeLine();
+    }
+
+    /// <summary>Test: the old check (the middle column only) against the whole-body one, for --173corner.</summary>
+    public (bool inView, bool old, bool now) SightTest()
+    {
+        if (!InView()) return (false, false, false);
+        var eye = Player.Camera.GlobalPosition; var space = GetWorld3D().DirectSpaceState; var box = _box3; var t = _obj.GlobalTransform; var c = box.GetCenter();
+        bool old = false;
+        foreach (var local in new[] { new Vector3(c.X, box.End.Y * 0.92f + box.Position.Y * 0.08f, c.Z), c, new Vector3(c.X, box.Position.Y + box.Size.Y * 0.1f, c.Z) })
+            if (space.IntersectRay(ScpcbD.Core.Ray.Q(eye, t * local, 1 | DoorNode.DoorLayer)).Count == 0) { old = true; break; }
+        return (true, old, EyeLine());
+    }
+
+    /// <summary>A clear line from the player's eye to any part of it on screen (map and doors only).</summary>
+    bool EyeLine()
+    {
+        var eye = Player.Camera.GlobalPosition;
+        var space = GetWorld3D().DirectSpaceState;
+        var box = _box3;
+        var t = _obj.GlobalTransform;
+        var c = box.GetCenter();
+        var cam = Player.Camera;
+        // the middle column first (the usual case: one ray), then the rest of the body: across its width and depth at
+        // five heights, so an edge of it showing past a corner still counts as seen (user 2026-12-18: it moved while
+        // watched with a corner cutting off part of the view). Only points on screen count.
+        float[] ys = { 0.92f, 0.5f, 0.1f, 0.72f, 0.3f };
+        float[] us = { 0.5f, 0.1f, 0.9f, 0.3f, 0.7f };
+        float[] ds = { 0.5f, 0.1f, 0.9f };
+        foreach (float fy in ys)
+            foreach (float fx in us)
+                foreach (float fz in ds)
+                {
+                    var local = new Vector3(box.Position.X + box.Size.X * fx, box.Position.Y + box.Size.Y * fy, box.Position.Z + box.Size.Z * fz);
+                    if (local.DistanceTo(new Vector3(c.X, local.Y, c.Z)) > 0.01f && !cam.IsPositionInFrustum(t * local)) continue;
+                    var q = ScpcbD.Core.Ray.Q(eye, t * local, 1 | DoorNode.DoorLayer);
+                    if (space.IntersectRay(q).Count == 0) return true;
+                }
+        return false;
+    }
+
+    // peripheral sighting: the sting when it's close just past the edge of the view (user 2026-12-18: scare only, no kill)
+    ulong _lastPeripheralMs;
+    bool _wasInView;
+    void PeripheralScare(float playerDist)
+    {
+        bool inView = PlayerSees();
+        if (!inView && !_wasInView && playerDist < 4.5f && Player.KillTimer >= 0 && ModelVisible
+            && Time.GetTicksMsec() - _lastPeripheralMs > 20000)
+        {
+            float bt = Player.BlinkTimer;
+            if (bt < -16 || bt > -6)
+            {
+                var cam = Player.Camera;
+                var to = (_obj.GlobalPosition + new Vector3(0, 0.8f, 0) - cam.GlobalPosition).Normalized();
+                float ang = Mathf.RadToDeg((-cam.GlobalBasis.Z).AngleTo(to));
+                float half = cam.Fov * 0.5f * Mathf.Max(1f, cam.GetViewport().GetVisibleRect().Size.Aspect());   // roughly the horizontal half-angle
+                if (ang > half * 0.9f && ang < half + 30f && EyeLine())
+                {
+                    _lastPeripheralMs = Time.GetTicksMsec();
+                    Sfx.Play2D(this, $"SFX\\Horror\\Horror{new[] { 1, 2, 9, 10, 14 }[Rand(5) - 1]}.ogg");
+                    Player.CameraShake = Mathf.Max(Player.CameraShake, 2.5f);
+                    LogLine($"t={Time.GetTicksMsec() / 1000.0:0.0} PERIPHERAL scare dist {playerDist:0.00} angle {ang:0}");
+                }
+            }
+        }
+        _wasInView = inView;
     }
 
     /// <summary>EntityVisible(collider, player collider): nothing on the map layer in between.</summary>
@@ -213,10 +296,11 @@ public partial class Npc173 : CharacterBody3D
                     _drag.VolumeDb = Mathf.LinearToDb(Mathf.Max(State, 0.0001f));
                     if (!_drag.Playing) _drag.Play();
                     _prevX = me.X; _prevZ = me.Z;
-                    float bt = Player.BlinkTimer;
-                    if ((bt < -16 || bt > -6) && InView() && (prey == null || (playerDist < 15 && Visible()))) canMove = false;
                 }
                 else if (_drag.Playing) _drag.Stop();
+                // the player looking at it holds it, whoever it's after and however far (it never moves in view)
+                if (playerDist < CbAtmosphere.HideDistance * 1.5f && PlayerSees()) { canMove = false; _branch = "seen"; }
+                if (playerDist < 6f) PeripheralScare(playerDist);
                 if (canMove && WatchedByOthers?.Invoke(this) == true) { canMove = false; _branch = "watched-by-puppet"; }
                 // anyone looking at it holds it too (NPCs who know it stare it down on purpose)
                 if (canMove && (dist < 15 || playerDist < 15) && NpcHuman.Watching(this)) { canMove = false; _branch = "watched-by-npc"; }
@@ -272,7 +356,7 @@ public partial class Npc173 : CharacterBody3D
                             ScpPrey.Kill(prey, this, $"SFX\\SCP\\173\\NeckSnap{Rand(0, 2) + 1}.ogg", "neck snapped");
                             EnemyX = EnemyY = EnemyZ = 0;
                         }
-                        else if (dist < 0.65f)
+                        else if (dist < 0.65f && !PlayerSees())
                         {
                             _branch = "kill";
                             LogLine($"t={Time.GetTicksMsec() / 1000.0:0.0} KILL ATTEMPT dist {dist:0.00} killTimer {Player.KillTimer:0} room {Facility.PlayerRoom?.Template.Name ?? "-"}");

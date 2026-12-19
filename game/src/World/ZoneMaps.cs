@@ -64,13 +64,15 @@ public partial class ZoneMaps : Node3D
         ["room2scps"] = "SCP-714/1025", ["room2scps2"] = "SCP-1499", ["room2sroom"] = "SCP-420-J", ["room2servers"] = "SCP-096",
     };
 
-    public enum Mark { None, Scp, Checkpoint, Armory, Security, Control, Tram }
+    public enum Mark { None, Scp, Checkpoint, Armory, Security, Control, Tram, Gate }
 
     /// <summary>What a room is on the map, and its label.</summary>
     public static (Mark mark, string label) Classify(RoomInstance r)
     {
         string n = r.Template.Name;
         if (n.StartsWith("checkpoint")) return (Mark.Checkpoint, "CHECKPOINT");
+        // the way out (user 2026-12-18: gates on the Entrance Zone maps; one gate a region)
+        if (r.Extra.TryGetValue("gate", out var gl) && gl is string gs && gs != "") return (Mark.Gate, "GATE " + gs);
         // a tram hub's four cells: one block on the map, labelled once (its first cell's)
         if (TramHubSpecs.Is(n)) return (Mark.Tram, TramHubSpecs.Parse(n).q == 0 ? "TRAM" : "");
         if (StorageRoomSpecs.IsArmory(n)) return (Mark.Armory, "ARMORY");
@@ -565,9 +567,9 @@ public partial class ZoneMaps : Node3D
 
         static readonly Color Bg = new(0.07f, 0.09f, 0.11f), Panel = new(0.11f, 0.14f, 0.17f), Line = new(0.62f, 0.66f, 0.68f),
             Ink = new(0.86f, 0.88f, 0.86f), ScpC = new(0.85f, 0.2f, 0.18f), CpC = new(0.95f, 0.78f, 0.15f), ArmC = new(0.3f, 0.55f, 0.95f),
-            SecC = new(0.3f, 0.8f, 0.4f), CtlC = new(0.2f, 0.82f, 0.85f), TramC = new(1f, 0.55f, 0.15f), HereC = new(0.72f, 0.3f, 1f);   // purple (user 2026-12-13)
+            SecC = new(0.3f, 0.8f, 0.4f), CtlC = new(0.2f, 0.82f, 0.85f), TramC = new(1f, 0.55f, 0.15f), GateC = new(0.95f, 0.95f, 0.95f), LinkC = new(0.55f, 0.85f, 1f), HereC = new(0.72f, 0.3f, 1f);   // purple (user 2026-12-13)
 
-        static Color MarkColor(Mark m) => m switch { Mark.Scp => ScpC, Mark.Checkpoint => CpC, Mark.Armory => ArmC, Mark.Security => SecC, Mark.Control => CtlC, Mark.Tram => TramC, _ => Line };
+        static Color MarkColor(Mark m) => m switch { Mark.Scp => ScpC, Mark.Checkpoint => CpC, Mark.Armory => ArmC, Mark.Security => SecC, Mark.Control => CtlC, Mark.Tram => TramC, Mark.Gate => GateC, _ => Line };
 
         public override void _Ready() => LoadFont();
         internal void LoadFont()
@@ -817,6 +819,12 @@ public partial class ZoneMaps : Node3D
                         var end = Centre(r) + dir * cell * 0.9f;
                         DLine(Centre(r), end, Line, Mathf.Max(2, cell * 0.32f));
                         corridors.Add(Seg(Centre(r), end));
+                        // a link to the zone's next region: marked with an arrowhead at the panel's edge
+                        if (inZone.Contains(a) && RegionOf(a) != g.Id)
+                        {
+                            float ah = Mathf.Max(5 * S, cell * 0.55f); var side = new Vector2(-dir.Y, dir.X);
+                            DrawColoredPolygon(new[] { end + dir * ah, end + side * ah * 0.75f, end - side * ah * 0.75f }, LinkC);
+                        }
                         if (r.Template.Name.StartsWith("checkpoint")) continue; // its label says where it goes
                         string to = inZone.Contains(a) ? RegionLabel(RegionOf(a)) : ZoneOf(a) is var za and >= 0 ? ZoneShort[za] : "";
                         if (to != "" && to != g.Label && !exitsShown.Any(e => e.t == to && e.at.DistanceTo(end) < cell * 3.5f))
@@ -826,21 +834,24 @@ public partial class ZoneMaps : Node3D
                             // kept on its panel: a label past the board's edge is cut off
                             at.X = Mathf.Clamp(at.X, po.X + 4 * S, po.X + panelW - tw - 4 * S);
                             at.Y = Mathf.Clamp(at.Y, po.Y + head + 14 * S, po.Y + panelH - 4 * S);
-                            // two ways out side by side: slide along the panel's edge until clear
+                            // kept beside the way out it names (user 2026-12-18: "close enough to where it's visible
+                            // what's being marked"): only small nudges round the marker, and if none is clear it stays
+                            // on its first spot, across a corridor if need be, rather than wandering off
                             var basis = at;
-                            bool Busy(Vector2 p0, int k0) { var rr = TextRect(t, p0, 16, false); return placedLabels.Any(pl => pl.Intersects(rr)) || k0 < 8 && corridors.Any(cr => cr.Intersects(rr)); }
-                            for (int k = 1; k < 17 && Busy(at, k); k++)
+                            bool Busy(Vector2 p0) { var rr = TextRect(t, p0, 16, false); return placedLabels.Any(pl => pl.Intersects(rr)); }
+                            float nud = 9 * S;
+                            var tries = Mathf.Abs(dir.X) > Mathf.Abs(dir.Y)
+                                ? new[] { 0f, 1, -1, 2, -2 }.Select(k => basis + new Vector2(0, k * nud)).ToArray()
+                                : new[] { 0f, 1, -1, 2, -2, 3, -3 }.Select(k => basis + new Vector2(k * nud * 2, 0)).ToArray();
+                            at = basis;
+                            foreach (var tr in tries)
                             {
-                                float step = (k + 1) / 2 * 17 * S * (k % 2 == 1 ? 1 : -1);
-                                at = Mathf.Abs(dir.X) > Mathf.Abs(dir.Y) ? basis + new Vector2(0, step) : basis + new Vector2(step * 3, 0);
-                                at.X = Mathf.Clamp(at.X, po.X + 4 * S, po.X + panelW - tw - 4 * S);
-                                at.Y = Mathf.Clamp(at.Y, po.Y + head + 14 * S, po.Y + panelH - 4 * S);
+                                var c2 = new Vector2(Mathf.Clamp(tr.X, po.X + 4 * S, po.X + panelW - tw - 4 * S), Mathf.Clamp(tr.Y, po.Y + head + 14 * S, po.Y + panelH - 4 * S));
+                                if (!Busy(c2)) { at = c2; break; }
                             }
-                            // still on top of something: a second label for the same way out isn't needed
-                            if (Busy(at, 99) && exitsShown.Any(e => e.t == to)) continue;
                             placedLabels.Add(TextRect(t, at, 16, false));
                             exitsShown.Add((to, end));
-                            Text(t, at, 16, Ink);
+                            Text(t, at, 16, inZone.Contains(a) ? LinkC : Ink);
                         }
                     }
                 // rooms
@@ -936,8 +947,12 @@ public partial class ZoneMaps : Node3D
             var key = new List<(Color, string)> { (ScpC, "SCP CONTAINMENT"), (CpC, "CHECKPOINT"), (ArmC, "ARMORY"), (SecC, "SECURITY") };
             if (Layout.Rooms.Any(r => r.Y == 0 && ZoneOf(r) == Zone && Classify(r).mark == Mark.Control)) key.Add((CtlC, "DOOR CONTROL"));
             if (Layout.Rooms.Any(r => r.Y == 0 && ZoneOf(r) == Zone && Classify(r).mark == Mark.Tram)) key.Add((TramC, "TRAM STATION"));
+            if (Layout.Rooms.Any(r => r.Y == 0 && ZoneOf(r) == Zone && Classify(r).mark == Mark.Gate)) key.Add((GateC, "GATE"));
+            if (Layout.Regions.Count(g => g.Type == Zone) > 1) key.Add((LinkC, "TO NEXT AREA"));
             key.Add((HereC, "YOU ARE HERE"));
-            float keyW = key.Sum(k => 76 * S + TextW(k.Item2, 19)), keySize = keyW > Size.X - 140 * S ? 16 : 19;
+            // the key shrinks until it fits beside the compass (nine entries ran off the edge: 2026-12-18)
+            float keySize = 19;
+            while (keySize > 11 && 34 * S + key.Sum(k => (keySize < 19 ? 40 : 50) * S + TextW(k.Item2, (int)keySize)) > Size.X - 110 * S) keySize--;
             foreach (var (c, name) in key)
             {
                 DRect(new Rect2(kx, ky - 15 * S, 17 * S, 17 * S), c);

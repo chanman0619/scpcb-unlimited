@@ -204,6 +204,8 @@ public sealed class Scp088 : AnnexModule
     float _preyT;
     Node3D? _breakerHandle;
 
+    public override System.Collections.Generic.IEnumerable<Vector3>? CoastBodies => GodotObject.IsInstanceValid(_fig) ? new[] { _fig.GlobalPosition } : System.Array.Empty<Vector3>();   // think-rate LOD: checked to run on elapsed time
+
     public override void Tick(float ft)
     {
         float dt = ft / 70f;
@@ -247,12 +249,14 @@ public sealed class Scp088 : AnnexModule
                     if (Log) GD.Print("[088] up and walking");
                 }
                 break;
-            case S.Roam: case S.Home: Walk(ft, dt); break;
+            case S.Roam: case S.Home: { long tw = ScpcbD.Core.Prof.Detail ? System.Diagnostics.Stopwatch.GetTimestamp() : 0; Walk(ft, dt); if (tw != 0) ScpcbD.Core.Prof.Add("(088 walk)", tw); break; }
             case S.Settling: Settle(ft); break;
         }
-        Converts();
-        Clouds(ft, dt);
-        Infection(dt);
+        long tz = ScpcbD.Core.Prof.Detail ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        void Pz(string k) { if (tz != 0) { ScpcbD.Core.Prof.Add(k, tz); tz = System.Diagnostics.Stopwatch.GetTimestamp(); } }
+        Converts(); Pz("(088 converts)");
+        Clouds(ft, dt); Pz("(088 clouds)");
+        Infection(dt); Pz("(088 infection)");
         if (Log && Awake && (int)(_clock / 140) != (int)((_clock - ft) / 140)) GD.Print($"[088] {Describe()}");
         for (int i = _sprays.Count - 1; i >= 0; i--)
         {
@@ -263,8 +267,9 @@ public sealed class Scp088 : AnnexModule
             else if (m.MaterialOverride is StandardMaterial3D sm) { var c = sm.AlbedoColor; sm.AlbedoColor = c with { A = 0.3f * t / 40 }; m.Scale = Vector3.One * (1 + (40 - t) / 25f); }
             _sprays[i] = (m, t);
         }
-        Globs(ft);
-        Rig();
+        Pz("(088 sprays)");
+        Globs(ft); Pz("(088 globs)");
+        Rig(); Pz("(088 rig)");
     }
 
     void Trip()

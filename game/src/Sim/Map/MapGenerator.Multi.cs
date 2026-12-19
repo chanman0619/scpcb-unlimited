@@ -7,7 +7,9 @@ namespace ScpcbD.Sim.Map;
 /// <summary>One zone of the multi-zone facility (docs/multizone-plan.md): a CB-style band of cells.</summary>
 public sealed class ZoneRegion
 {
-    public int Id, Type, Index;           // Type: 0 light, 1 heavy, 2 entrance; Index: n-th of its type
+    public int Id, Type, Index;           // Type: 0 light, 1 heavy, 2 entrance; Index: n-th of its type (and kind)
+    /// <summary>Layout 3: 0 a plain region, 1 a Super Heavy Zone (Type 1), 2 a Living Quarter Zone (Type 2).</summary>
+    public int Kind;
     public int X0, Y0, W, H;              // cell rectangle
     public int X1 => X0 + W - 1;
     public int Y1 => Y0 + H - 1;
@@ -17,7 +19,9 @@ public sealed class ZoneRegion
     public string Gate = "";
     public (int x, int y) GateCell = (-1, -1);
     public readonly List<int> LinksUp = new(), LinksDown = new(), LinksSide = new();
-    public string TypeName => Type switch { 0 => "LCZ", 1 => "HCZ", _ => "EZ" };
+    /// <summary>Where its corridor carve began (layout 2: the reference cell for Connected).</summary>
+    public (int x, int y) CarveStart;
+    public string TypeName => Kind == 1 ? "SHZ" : Kind == 2 ? "LQZ" : Type switch { 0 => "LCZ", 1 => "HCZ", _ => "EZ" };
     public string Label => $"{TypeName}-{Index + 1}";
     public override string ToString() => $"{Label} @({X0},{Y0}) {W}x{H}{(Gate != "" ? " gate " + Gate : "")}";
 }
@@ -63,13 +67,41 @@ public sealed partial class MapGenerator
         int tierW = maxN * RegionW + (maxN - 1);
         W = tierW + 2 * MarginW;                        // margin columns each side (tram hubs and annex rooms sit out there)
         H = 2 + 3 * RegionH + 2 + 2;                    // top margin, three tiers with gap rows, bottom margin
+        List<(int type, int x0, int y0)>? v2 = null;
+        List<(int type, int kind, int col, int row)>? v3 = null;
+        if (LayoutVersion >= 3) { v3 = RingSlots(out int w3, out int h3); W = w3; H = h3; v2 = new(); }
+        else if (LayoutVersion >= 2) { v2 = ClusterRects(nL, nH, nE, out int w2, out int h2); W = w2; H = h2; }
         _map = new FacilityLayout { Seed = seed, Width = W, Height = H, Grid = new int[W + 2, H + 2], Names = new string[W + 2, H + 2], MultiZone = true };
         _t = _map.Grid;
         _reg = new int[W + 2, H + 2];
         for (int i = 0; i <= W + 1; i++) for (int j = 0; j <= H + 1; j++) { _map.Names[i, j] = ""; _reg[i, j] = -1; }
 
         // the tiers, entrance at the top (CB's y grows toward light containment)
-        int[] counts = { nL, nH, nE };
+        var slotOf = new Dictionary<int, (int col, int row)>();
+        if (v3 != null)
+        {
+            var idx3 = new Dictionary<(int, int), int>();
+            foreach (var (type, kind, col, row) in v3)
+            {
+                var (x0, y0) = SlotOrigin(col, row);
+                idx3.TryGetValue((type, kind), out int ix); idx3[(type, kind)] = ix + 1;
+                var r = new ZoneRegion { Id = _regions.Count, Type = type, Kind = kind, Index = ix, X0 = x0, Y0 = y0, W = V3W, H = V3H };
+                _regions.Add(r);
+                slotOf[r.Id] = (col, row);
+                for (int x = r.X0; x <= r.X1; x++) for (int y = r.Y0; y <= r.Y1; y++) _reg[x, y] = r.Id;
+            }
+        }
+        if (v2 != null)
+        {
+            int[] idx = new int[3];
+            foreach (var (type, x0, y0) in v2)
+            {
+                var r = new ZoneRegion { Id = _regions.Count, Type = type, Index = idx[type]++, X0 = x0, Y0 = y0, W = RegionW, H = RegionH };
+                _regions.Add(r);
+                for (int x = r.X0; x <= r.X1; x++) for (int y = r.Y0; y <= r.Y1; y++) _reg[x, y] = r.Id;
+            }
+        }
+        int[] counts = v2 != null ? new int[3] : new[] { nL, nH, nE };
         int[] tierY = { 2 + 2 * (RegionH + 1), 2 + (RegionH + 1), 2 };
         for (int type = 0; type < 3; type++)
         {
@@ -85,12 +117,17 @@ public sealed partial class MapGenerator
         }
         _map.Regions.AddRange(_regions);
 
-        Links();
+        if (v3 != null) LinksV3(slotOf); else if (v2 != null) LinksV2(); else Links();
         // the entrance zone's corridors jog (Bend), all but its biggest region: the zone's tram hub needs a 2x2 block with
         // free cells along a straight corridor, which is just what a bend uses up (200 seeds, EZ hubs unplaced: 18 with every
         // region bent, 10 with none, 13 like this)
         var keepStraight = _regions.Where(q => q.Type == 2).OrderByDescending(q => (q.X1 - q.X0) * (q.Y1 - q.Y0)).FirstOrDefault();
-        foreach (var r in _regions) { CarveRegion(r); if (r.Type == 2 && r != keepStraight) Bend(r); }
+        if (v3 != null) foreach (var r in _regions) CarveLattice(r);   // layout 3: a twisting maze with loops, not CB's bands
+        else
+        {
+            foreach (var r in _regions) { CarveRegion(r); if (r.Type == 2 && (r != keepStraight || v2 != null)) Bend(r); }
+            if (v2 != null) foreach (var r in _regions) { AddLoops(r); AddBranches(r); }
+        }
         // CB's room-type counts (neighbours), with the checkpoints kept
         for (int y = 1; y <= H; y++)
             for (int x = 1; x <= W; x++)
@@ -120,7 +157,13 @@ public sealed partial class MapGenerator
         Lap("compensate");
         FixRoomOverlaps();
         Lap("fixoverlaps");
+        // layout 3: CB's overlap pass swaps rooms between cells, leaving their region tags stale (318 on one map):
+        // tag each room by the cell it ends in (layouts 1-2 keep theirs, as their saves were made)
+        if (v3 != null)
+            foreach (var r in _map.Rooms)
+                if (r.Y == 0) r.Region = RegionAt(r.GridX, r.GridY);   // (-1 out of every region: stubs, the margins)
         MultiDoors();
+        if (v3 != null) LockShzGates();
         TramHubDoors();
         Lap("doors");
         FinishLayout();
@@ -196,6 +239,7 @@ public sealed partial class MapGenerator
         var bottom = r.Ports.Where(p => p.y == r.Y1).Select(p => (int?)p.x).FirstOrDefault();
         int x = bottom ?? Rng.Rand(r.X0 + 4, r.X1 - 4), y = r.Y1;
         _t[x, y] = 1;
+        r.CarveStart = (x, y);
         int temp = x;
         while (true)
         {
@@ -300,6 +344,7 @@ public sealed partial class MapGenerator
     bool Connected(ZoneRegion r, int x, int y)
     {
         var start = r.Ports.FirstOrDefault(p => p.y == r.Y1);
+        if (LayoutVersion >= 2 && (start == default || _t[start.x, start.y] == 0)) start = r.CarveStart;
         if (start == default || _t[start.x, start.y] == 0) return false;
         var seen = new HashSet<(int, int)> { start };
         var q = new Queue<(int, int)>(); q.Enqueue(start);
@@ -325,8 +370,16 @@ public sealed partial class MapGenerator
         bool Straight(int x, int y) => M1(x + 1, y) + M1(x - 1, y) == 2 || M1(x, y + 1) + M1(x, y - 1) == 2;
         int Count(int shape) => Cells(g).Count(c => ShapeAt(c.x, c.y) == shape);
         // ROOM1s
-        for (int y = g.Y0; y <= g.Y1 && Count(Room1) < 5; y++)
-            for (int x = g.X0 + 1; x <= g.X1 - 1 && Count(Room1) < 5; x++)
+        // (layout 3, user 2026-12-18: dead ends route back into the maze where they can; only as many are grown back as
+        // the zone's named one-door rooms need, shared over its regions, plus one spare)
+        int needR1 = 5;
+        if (HasKinds)
+        {
+            int regs = Math.Max(1, _regions.Count(q => q.Type == g.Type && q.Kind != KindShz));
+            needR1 = g.Kind == KindShz ? 1 : (Named[g.Type].Count(n => n.Item2 == Room1) + regs - 1) / regs + 1;
+        }
+        for (int y = g.Y0; y <= g.Y1 && Count(Room1) < needR1; y++)
+            for (int x = g.X0 + 1; x <= g.X1 - 1 && Count(Room1) < needR1; x++)
             {
                 if (_t[x, y] != 0 || M1(x + 1, y) + M1(x - 1, y) + M1(x, y + 1) + M1(x, y - 1) != 1) continue;
                 var (nx, ny) = _t[x + 1, y] != 0 ? (x + 1, y) : _t[x - 1, y] != 0 ? (x - 1, y) : _t[x, y + 1] != 0 ? (x, y + 1) : (x, y - 1);
@@ -466,12 +519,14 @@ public sealed partial class MapGenerator
         // the named rooms: each to one region of its type, spread round the regions in a seeded order
         for (int type = 0; type < 3; type++)
         {
-            var regs = _regions.Where(r => r.Type == type).ToList();
+            var regs = _regions.Where(r => r.Type == type && r.Kind != KindShz).ToList();
             var order = regs.OrderBy(_ => Rng.Rand(1000)).ToList();
             int turn = 0;
             foreach (var (name, shape, frac) in Named[type])
             {
                 var tryRegs = frac < 0 ? new List<ZoneRegion> { regs[0] } : order.Skip(turn).Concat(order.Take(turn)).ToList();
+                if (frac >= 0 && (name.Contains("offices") || name.Contains("cafeteria"))) tryRegs = tryRegs.OrderBy(g => g.Kind == KindLqz ? 0 : 1).ToList();
+                else if (frac >= 0) tryRegs = tryRegs.OrderBy(g => g.Kind == KindLqz ? 1 : 0).ToList();   // the rest: living quarters last
                 turn = (turn + 1) % order.Count;
                 bool placed = false;
                 foreach (var g in tryRegs)
@@ -510,7 +565,13 @@ public sealed partial class MapGenerator
                 Tag(r, reg);
                 continue;
             }
-            if (_t[x, y] == 255) { r = CreateRoom(zone, Room2, x * 8, 0, y * 8, _map.Names[x, y]); Tag(r, reg); continue; } // angle 0, as CB's
+            if (_t[x, y] == 255)
+            {
+                r = CreateRoom(zone, Room2, x * 8, 0, y * 8, _map.Names[x, y]);   // angle 0, as CB's (the higher zone north)
+                // layout 3: zones side by side, the checkpoint turned so the higher zone's end faces it
+                if (r != null && _sideCheckpoint.TryGetValue((x, y), out int sd)) { r.Angle = sd > 0 ? 270 : 90; r.Extra["cpSide"] = sd; }
+                Tag(r, reg); continue;
+            }
             string name = _map.Names[x, y];
             switch (ShapeAt(x, y))
             {
@@ -544,11 +605,16 @@ public sealed partial class MapGenerator
                 default: r = null; break;
             }
             Tag(r, reg);
-            if (r != null && reg >= 0 && _regions[reg].GateCell == (x, y)) r.Extra["gate"] = _regions[reg].Gate;
+            if (r != null && reg >= 0 && _regions[reg].GateCell == (x, y))
+            {
+                r.Extra["gate"] = _regions[reg].Gate;
+                // layout 3: facing its own region whatever else stands near (gates on the side edges too)
+                if (HasKinds) { var g = _regions[reg]; r.Angle = y < g.Y0 ? 180 : x < g.X0 ? 90 : x > g.X1 ? 270 : 0; }   // as Room1Angle: its corridor S 180, E 90, W 270
+            }
         }
     }
 
-    float Room1Angle(int x, int y) => _t[x, y + 1] != 0 ? 180 : _t[x - 1, y] != 0 ? 270 : _t[x + 1, y] != 0 ? 90 : 0;
+    float Room1Angle(int x, int y) => M1(x, y + 1) != 0 ? 180 : M1(x - 1, y) != 0 ? 270 : M1(x + 1, y) != 0 ? 90 : 0;   // edge-safe
 
     static void Tag(RoomInstance? r, int reg) { if (r != null) r.Region = reg; }
 
@@ -601,6 +667,8 @@ public sealed partial class MapGenerator
 
     /// <summary>Layout problems for --multizone-mapcheck: regions or gates the start can't reach, CB named
     /// rooms missing or doubled.</summary>
+    /// <summary>Layout 3: SHZ SCPs that found no room in a Super Heavy Zone and stand in heavy containment instead.</summary>
+    public readonly List<string> ShzSpill = new();
     public List<string> MultiProblems()
     {
         var list = new List<string>();
@@ -621,7 +689,23 @@ public sealed partial class MapGenerator
         var unreached = _map.Rooms.Count(r => r.Y == 0 && r.Region >= 0 && !seen.Contains(r) && !IsAnnex(r.Template) && r.Template.Name != HallName);
         if (unreached > 0) list.Add($"{unreached} rooms cut off");
         foreach (var n in NamedUnplaced) list.Add($"{n} not placed");
-        foreach (var grp in _map.Rooms.Where(r => r.Template.Commonness == 0 && !IsAnnex(r.Template) && r.Template.Name is not ("checkpoint1" or "checkpoint2" or "gateaentrance" or HallName)).GroupBy(r => r.Template.Name))
+        if (HasKinds)
+        {
+            // layout 3: a SHZ is joined to heavy containment only (through its Level 4 links), and holds only SHZ SCPs;
+            // a living quarter holds only Safe office-type ones
+            if (ShzLeaks() is > 0 and var lk) list.Add($"SHZ leaks {lk}");
+            if (_shzGate.Count > 0 && ShzDoors == 0) list.Add("SHZ doors unlocked");
+            if (ShzBadChambers > 0) list.Add($"SHZ chambers without two doors: {ShzBadChambers}");
+            foreach (var spec in AnnexSpecs)
+            {
+                if (!AnnexRegionOf.TryGetValue(spec.Number, out int rg) || rg < 0 || rg >= _regions.Count) continue;
+                int k = _regions[rg].Kind;
+                if (k == KindShz && !IsShzSpec(spec)) list.Add($"{spec.Number} in SHZ");
+                if (k == KindLqz && !IsLqzSpec(spec)) list.Add($"{spec.Number} in LQZ");
+                if (IsShzSpec(spec) && k != KindShz) ShzSpill.Add(spec.Number);
+            }
+        }
+        foreach (var grp in _map.Rooms.Where(r => r.Template.Commonness == 0 && !IsAnnex(r.Template) && r.Template.Name is not ("checkpoint1" or "checkpoint2" or "gateaentrance" or HallName) && !TramHubSpecs.Is(r.Template.Name)).GroupBy(r => r.Template.Name))
             if (grp.Count() > 1) list.Add($"{grp.Key} x{grp.Count()}");
         return list;
     }

@@ -416,6 +416,8 @@ public sealed partial class Scp019 : AnnexModule
     void UpdateCooling() { _coolReadout.Text = _cooling ? "COOLING: ON" : "COOLING: FAULT"; AnnexEquip.SetBreaker(_coolBox, _cooling); }
     Node3D _coolBox = null!;
 
+    public override System.Collections.Generic.IEnumerable<Vector3>? CoastBodies => System.Linq.Enumerable.Select(System.Linq.Enumerable.Where(_critters, c => GodotObject.IsInstanceValid(c)), c => c.GlobalPosition);   // think-rate LOD: checked to run on elapsed time
+
     public override void Tick(float ft)
     {
         bool inside = PlayerInside;

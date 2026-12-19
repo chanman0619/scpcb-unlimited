@@ -16,7 +16,7 @@ namespace ScpcbD.World;
 /// its console is dead. The line itself is locked out until the tram control lever - on its own console in the
 /// Electrical Center (room2ccont), beside CB's lighting and remote door levers - is pulled. Then the console at a
 /// powered hub's platform sends the player (and their party, if close) to any other hub: a fade to black, the ride's
-/// sound, and the far platform. The far hub needn't be powered (the line feeds the car); the near one must.
+/// sound, and the far platform. Both ends must be powered (user 2026-12-18: no ride to a station without power).
 /// State (the power levers, the line) is saved with the game.
 /// </summary>
 public partial class TramNetwork : Node
@@ -39,7 +39,11 @@ public partial class TramNetwork : Node
         public LeverNode Power = null!;
         public bool Powered;
         public readonly List<(OmniLight3D l, Color c, float e)> Lights = new();
-        public readonly List<(Node3D node, int zone)> Buttons = new();
+        public readonly List<(Node3D node, Hub to)> Buttons = new();
+        /// <summary>Its region's label (LCZ-2) on layout 2, its zone's (LCZ) on layout 1 (one hub per zone).</summary>
+        public string Label = "";
+        /// <summary>The save's key for its power lever: the region (+100) on layout 2, the zone on layout 1.</summary>
+        public int Key;
         public Label3D Status = null!;
         public readonly List<Label3D> CarBoards = new();
         public Vector3 W(Vector3 canonical) => Hall.ToGlobal(canonical);
@@ -64,12 +68,13 @@ public partial class TramNetwork : Node
         {
             var q0 = h.Rooms.FirstOrDefault(r => T.Parse(r.Template.Name).q == 0);
             if (q0 == null || !Facility.RoomNodes.TryGetValue(q0, out var rn) || rn.GetNodeOrNull<Node3D>("TramHall") is not { } hall) continue;
-            var hub = new Hub { P = h, Hall = hall };
+            var hub = new Hub { P = h, Hall = hall,
+                Label = h.Region >= 0 && MapGenerator.LayoutVersion >= 2 && h.Region < Facility.Layout.Regions.Count ? Facility.Layout.Regions[h.Region].Label : T.ZoneLabel(h.Zone),
+                Key = h.Region >= 0 && MapGenerator.LayoutVersion >= 2 ? 100 + h.Region : h.Zone };
             foreach (var l in hall.FindChildren("Omni*", "OmniLight3D", true, false).Cast<OmniLight3D>()) hub.Lights.Add((l, l.LightColor, l.LightEnergy));
             foreach (var lb in hall.FindChildren("*", "Label3D", true, false).Cast<Label3D>()) if (lb.Text == "NOT IN SERVICE") hub.CarBoards.Add(lb);
-            BuildConsole(hub);
             // the power lever, on the power room's east wall (down = off)
-            bool on = SavedPower != null && SavedPower.TryGetValue(h.Zone, out var sp) && sp;
+            bool on = SavedPower != null && SavedPower.TryGetValue(hub.Key, out var sp) && sp;
             var lv = LeverNode.Create(System.Numerics.Vector3.Zero, PowerLeverYaw, on ? 80 : -80);   // (yaw in the hall's frame)
             hall.AddChild(lv);
             lv.Position = TramHub.G(T.PowerLeverAt);
@@ -79,14 +84,19 @@ public partial class TramNetwork : Node
             _hubs.Add(hub);
             Apply(hub);
         }
+        // every hub's console lists every other hub (all built first: the buttons point at them)
+        foreach (var hub in _hubs) BuildConsole(hub);
         BuildLineConsole();
         _fade = new ColorRect { Color = new Color(0, 0, 0, 0), MouseFilter = Control.MouseFilterEnum.Ignore, AnchorRight = 1, AnchorBottom = 1 };
         var layer = new CanvasLayer { Layer = 40 };
         AddChild(layer); layer.AddChild(_fade);
-        if (TramLog) GD.Print($"[tram] {_hubs.Count} hubs: {string.Join(", ", _hubs.Select(x => $"{T.ZoneLabel(x.P.Zone)} {(x.Powered ? "on" : "off")}"))}; line {(Linked ? "linked" : "locked")}; lever {(_lineLever != null ? "placed" : "NO room2ccont")}");
+        if (TramUi.Instance == null || !GodotObject.IsInstanceValid(TramUi.Instance)) { var ul = new CanvasLayer { Layer = 41 }; AddChild(ul); ul.AddChild(new TramUi { Name = "TramUi" }); }
+        if (TramLog) GD.Print($"[tram] {_hubs.Count} hubs: {string.Join(", ", _hubs.Select(x => $"{x.Label} {(x.Powered ? "on" : "off")}"))}; line {(Linked ? "linked" : "locked")}; lever {(_lineLever != null ? "placed" : "NO room2ccont")}");
     }
 
     public override void _ExitTree() { if (Current == this) Current = null; }
+
+    string BoardText(Hub h) => !h.Powered ? "NOT IN SERVICE" : Linked ? "ALL LINES OPEN" : "LOCAL SERVICE";
 
     /// <summary>The boarding console's face: a status screen and a button for every other hub.</summary>
     void BuildConsole(Hub hub)
@@ -95,19 +105,41 @@ public partial class TramNetwork : Node
         var face = new Node3D { Name = "TramConsole", Position = TramHub.G(T.ConsoleAt) + new Vector3(0, 1.17f, 0.02f), Rotation = new Vector3(0.5f, 0, 0) };
         hub.Hall.AddChild(face);
         face.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(1.36f, 0.06f, 0.62f) }, MaterialOverride = ScpcbD.Annex.AnnexMesh.Solid(new Color(0.15f, 0.15f, 0.16f), 0.6f, 0.4f), Position = new Vector3(0, 0.005f, 0) });
-        hub.Status = new Label3D { Text = "", FontSize = 40, PixelSize = 0.0022f, Modulate = new Color(0.4f, 1f, 0.5f), OutlineSize = 0, Shaded = false, Position = new Vector3(0, 0.037f, 0.2f), Rotation = new Vector3(-Mathf.Pi / 2, 0, 0) };
+        // the screen: a short status in CB's Courier, wrapped to the desk (it spilled off the console: user 2026-12-18);
+        // clicking it opens the station list (TramUi)
+        hub.Status = new Label3D { Text = "", FontSize = 30, PixelSize = 0.0022f, Modulate = new Color(0.4f, 1f, 0.5f), OutlineSize = 0, Shaded = false, Font = Courier(),
+            Width = 1.2f / 0.0022f, AutowrapMode = TextServer.AutowrapMode.WordSmart, Position = new Vector3(0, 0.052f, 0.12f), Rotation = new Vector3(-Mathf.Pi / 2, 0, 0) };
         face.AddChild(hub.Status);
-        face.AddChild(new Label3D { Text = "FACILITY TRAM LINE", FontSize = 34, PixelSize = 0.0022f, Modulate = new Color(0.85f, 0.85f, 0.8f), OutlineSize = 0, Shaded = false, Position = new Vector3(0, 0.037f, 0.05f), Rotation = new Vector3(-Mathf.Pi / 2, 0, 0) });
-        var others = Facility.Layout.TramHubs.Select(h => h.Zone).Where(z => z != hub.P.Zone).Distinct().OrderBy(z => z).ToList();
-        for (int i = 0; i < others.Count; i++)
+        face.AddChild(new Label3D { Text = "FACILITY TRAM LINE", FontSize = 30, PixelSize = 0.0022f, Modulate = new Color(0.85f, 0.85f, 0.8f), OutlineSize = 0, Shaded = false, Font = Courier(), Position = new Vector3(0, 0.052f, -0.2f), Rotation = new Vector3(-Mathf.Pi / 2, 0, 0) });
+        var screen = new MeshInstance3D { Name = "TramScreen", Mesh = new BoxMesh { Size = new Vector3(1.24f, 0.01f, 0.5f) }, MaterialOverride = ScpcbD.Annex.AnnexMesh.Solid(new Color(0.03f, 0.06f, 0.04f), 0.3f, 0.1f), Position = new Vector3(0, 0.04f, 0) };   // its top 1 cm over the desk's (they shared a plane)
+        face.AddChild(screen);
+        hub.Buttons.Add((screen, null!));
+    }
+
+    static Font? _courier;
+    static Font Courier()
+    {
+        if (_courier != null) return _courier;
+        var fp = GamePaths.Resolve(@"GFX\font\cour\Courier New.ttf");
+        if (System.IO.File.Exists(fp)) { var ff = new FontFile(); ff.LoadDynamicFont(fp); _courier = ff; }
+        return _courier ??= ThemeDB.FallbackFont;
+    }
+
+    /// <summary>The station list for the console at <paramref name="h"/>.</summary>
+    void OpenConsole(Hub h)
+    {
+        Sfx.Play3D(h.Hall, "SFX\\Interact\\Button.ogg", 4, 1f);
+        if (!h.Powered) { Messages.Show("Nothing happens. The console is dead - the station has no power.", 210); return; }
+        if (TramUi.Instance == null) return;
+        var stops = new List<TramUi.Stop>();
+        foreach (var o in _hubs.OrderBy(o => o.P.Zone).ThenBy(o => o.Label))
         {
-            float x = (i - (others.Count - 1) / 2f) * 0.5f;
-            var b = new MeshInstance3D { Name = $"TramButton{others[i]}", Mesh = new BoxMesh { Size = new Vector3(0.36f, 0.03f, 0.12f) },
-                MaterialOverride = ScpcbD.Annex.AnnexMesh.Solid(new Color(0.75f, 0.12f, 0.1f), 0.4f, 0.1f), Position = new Vector3(x, 0.05f, -0.15f) };
-            face.AddChild(b);
-            b.AddChild(new Label3D { Text = "TO " + ZoneName(others[i]), FontSize = 22, PixelSize = 0.0018f, Modulate = Colors.White, OutlineSize = 0, Shaded = false, Position = new Vector3(0, 0.0165f, 0), Rotation = new Vector3(-Mathf.Pi / 2, 0, 0) });
-            hub.Buttons.Add((b, others[i]));
+            string why = o == h ? "" : !Linked && o.P.Zone != h.P.Zone ? "LINE LOCKED" : !o.Powered ? "NO POWER" : "";
+            bool lqz = o.P.Region >= 0 && o.P.Region < Facility.Layout.Regions.Count && Facility.Layout.Regions[o.P.Region].Kind == MapGenerator.KindLqz;
+            stops.Add(new TramUi.Stop { Label = o.Label, Zone = ZoneName(o.P.Zone), ZoneIdx = o.P.Zone, Lqz = lqz, Here = o == h, Ok = o != h && why == "", Why = why, Key = o });
         }
+        string status = Linked ? $"CURRENT STATION: {h.Label}.  SELECT DESTINATION." : $"CURRENT STATION: {h.Label}.  OTHER ZONES: ENABLE AT ELECTRICAL CENTER.";
+        TramUi.Instance.Open("FACILITY TRAM LINE", status, stops, Linked, k => Press(h, (Hub)k));
     }
 
     /// <summary>The tram control console in the Electrical Center: a cabinet with one lever and a status lamp, standing
@@ -156,8 +188,8 @@ public partial class TramNetwork : Node
             l.LightColor = on ? c : new Color(0.8f, 0.12f, 0.08f);
             l.LightEnergy = on ? e : e * 0.22f;
         }
-        foreach (var lb in h.CarBoards) lb.Text = on ? (Linked ? "LINE OPEN" : "LINE LOCKED") : "NOT IN SERVICE";
-        if (TramLog) GD.Print($"[tram] {T.ZoneLabel(h.P.Zone)} hub power {(on ? "on" : "off")}");
+        foreach (var lb in h.CarBoards) lb.Text = BoardText(h);
+        if (TramLog) GD.Print($"[tram] {h.Label} hub power {(on ? "on" : "off")}");
     }
 
     public override void _Process(double delta)
@@ -169,7 +201,7 @@ public partial class TramNetwork : Node
         if (Linked != wasLinked)
         {
             if (Linked) Messages.Show("Somewhere far off, a relay bank clatters over. The tram line is live.", 280);
-            foreach (var h in _hubs) foreach (var lb in h.CarBoards) lb.Text = h.Powered ? (Linked ? "LINE OPEN" : "LINE LOCKED") : "NOT IN SERVICE";
+            foreach (var h in _hubs) foreach (var lb in h.CarBoards) lb.Text = BoardText(h);
             if (TramLog) GD.Print($"[tram] line {(Linked ? "linked" : "locked")}");
         }
         if (_lineStatus != null) _lineStatus.Text = Linked ? "LINE ENABLED" : "LINE LOCKED OUT";
@@ -177,7 +209,7 @@ public partial class TramNetwork : Node
         foreach (var h in _hubs)
         {
             Apply(h);
-            h.Status.Text = !h.Powered ? "" : !Linked ? "LINE LOCKED OUT\nENABLE AT ELECTRICAL CENTER" : "READY - SELECT DESTINATION";
+            h.Status.Text = !h.Powered ? "" : $"{h.Label}\n{(Linked ? "ALL LINES OPEN" : "LOCAL SERVICE")}\nSELECT DESTINATION";
             h.Status.Modulate = Linked ? new Color(0.4f, 1f, 0.5f) : new Color(1f, 0.65f, 0.2f);
         }
         if (_shots != null) { ShotsTick(); return; }
@@ -187,27 +219,29 @@ public partial class TramNetwork : Node
         _clickWas = down;
         var cam = Player.Camera;
         foreach (var h in _hubs)
-            foreach (var (b, zone) in h.Buttons)
+            foreach (var (b, dest) in h.Buttons)
             {
                 var to = b.GlobalPosition - cam.GlobalPosition;
-                if (to.Length() > 1.6f || to.Normalized().Dot(-cam.GlobalBasis.Z) < 0.93f) continue;
+                if (to.Length() > 1.8f || to.Normalized().Dot(-cam.GlobalBasis.Z) < 0.85f) continue;
                 if (Interaction != null) Interaction.EventHand = b;
-                if (click) Press(h, zone);
+                if (click) OpenConsole(h);
                 return;
             }
     }
 
-    void Press(Hub h, int zone)
+    void Press(Hub h, Hub? to)
     {
         Sfx.Play3D(h.Hall, "SFX\\Interact\\Button.ogg", 4, 1f);
         if (!h.Powered) { Messages.Show("Nothing happens. The console is dead - the station has no power.", 210); return; }
-        if (!Linked) { Messages.Show("\"LINE LOCKED OUT. ENABLE AT ELECTRICAL CENTER.\"", 240); return; }
-        var to = _hubs.FirstOrDefault(x => x.P.Zone == zone);
         if (to == null) { Messages.Show("\"DESTINATION NOT AVAILABLE.\"", 210); return; }
+        // within a zone type the line runs from the start; between types it needs the Electrical Center's lever (user 2026-12-18)
+        if (!Linked && to.P.Zone != h.P.Zone) { Messages.Show($"\"{ZoneName(to.P.Zone)} LINE LOCKED OUT. ENABLE AT ELECTRICAL CENTER.\"", 240); return; }
+        // the far station must have its own power too (user 2026-12-18)
+        if (!to.Powered) { Messages.Show($"\"{to.Label} STATION HAS NO POWER.\"", 240); return; }
         _from = h; _to = to; _rideT = 0;
         Player.Playable = false;
         Sfx.Play2D(this, ScpcbD.Annex.AnnexMesh.AssetPath("tramride.wav"), 0.9f);
-        if (TramLog) GD.Print($"[tram] ride {T.ZoneLabel(h.P.Zone)} -> {T.ZoneLabel(zone)}");
+        if (TramLog) GD.Print($"[tram] ride {h.Label} -> {to.Label}");
     }
 
     /// <summary>Fade out (1 s), move the player and the party nearby, hold in the dark for the ride, fade in.</summary>
@@ -230,7 +264,7 @@ public partial class TramNetwork : Node
                 k++;
                 n.WarpTo(_to.W(TramHub.G(T.ArrivalAt) + new Vector3((k % 2 == 0 ? 1 : -1) * (0.9f + 0.5f * (k / 2)), 0, 1.2f + 0.4f * k)));
             }
-            Messages.Show($"The car rolls into the {ZoneName(_to.P.Zone).ToLowerInvariant()} station.", 240);
+            Messages.Show($"The car rolls into the {ZoneName(_to.P.Zone).ToLowerInvariant()} station ({_to.Label}).", 240);
         }
         if (_rideT >= Out + Hold + In)
         {
@@ -261,8 +295,9 @@ public partial class TramNetwork : Node
                 (new Vector3(0, 0, -6.6f), 0, -10, "e_north"),    // from the platform edge, looking north at the doors
                 (new Vector3(0, 0, -7.6f), 180, -38, "f_panel"),  // down at the console's face
             };
-            for (int i = 0; i < _hubs.Count; i++) foreach (var v in views) _shots.Add((i, v.at, v.yaw, v.pitch, $"hub{T.ZoneLabel(_hubs[i].P.Zone)}_{v.n}"));
-            for (int i = 0; i < _hubs.Count; i++)
+            int nh = CmdArgs.All.Contains("--tramui") ? Mathf.Min(1, _hubs.Count) : _hubs.Count;   // --tramui: the first hub only, then its console's screen
+            for (int i = 0; i < nh; i++) foreach (var v in views) _shots.Add((i, v.at, v.yaw, v.pitch, $"hub{_hubs[i].Label}_{v.n}"));
+            for (int i = 0; i < nh; i++)
                 for (int e = 0; e < 8; e++)
                 {
                     if (_hubs[i].P.Edges[e] != 'H') continue;
@@ -270,8 +305,20 @@ public partial class TramNetwork : Node
                     var (at, inw) = T.CanonicalEdge(c);
                     var from = new Vector3(at.X + inw.X * 6.0f, 0, at.Y + inw.Y * 6.0f);
                     float vy = Mathf.RadToDeg(Mathf.Atan2(-inw.X, -inw.Y));
-                    _shots.Add((i, from, vy, -4, $"hub{T.ZoneLabel(_hubs[i].P.Zone)}_vest{c}"));
+                    _shots.Add((i, from, vy, -4, $"hub{_hubs[i].Label}_vest{c}"));
                 }
+            // the plain doorways from inside, doors open (their halves slide into the wall blocks)
+            for (int i = 0; i < nh; i++)
+                for (int e = 0; e < 8; e++)
+                {
+                    if (_hubs[i].P.Edges[e] != 'D') continue;
+                    int c = T.Canonical(e, _hubs[i].P.TrackSide);
+                    var (at, inw) = T.CanonicalEdge(c);
+                    var from = new Vector3(at.X + inw.X * 3.2f + inw.Y * 1.2f, 0, at.Y + inw.Y * 3.2f + inw.X * 1.2f);
+                    float vy = Mathf.RadToDeg(Mathf.Atan2(-inw.X, -inw.Y)) + 18;
+                    _shots.Add((i, from, vy, -2, $"hub{_hubs[i].Label}_door{c}"));
+                }
+            if (CmdArgs.All.Contains("--tramui")) foreach (var d in Facility.Doors) if (_hubs.Count > 0 && d.GlobalPosition.DistanceTo(_hubs[0].Hall.GlobalPosition) < 24) d.Open = true;
             if (_lineCab != null) { _shots.Add((-1, new Vector3(0, 0, 1.5f), 180, -15, "line_console")); _shots.Add((-1, new Vector3(1.2f, 0, 3.0f), 200, -5, "line_room")); }
             if (TramLog) foreach (var h in _hubs)
             {
@@ -286,11 +333,12 @@ public partial class TramNetwork : Node
             if (CmdArgs.All.Contains("--tramride") && _hubs.Count > 1 && _rideT < 0 && _shotWait > -1000)
             {
                 Player.Teleport(_hubs[0].W(TramHub.G(T.ArrivalAt)), _hubs[0].Hall.GlobalRotation.Y);
-                Press(_hubs[0], _hubs[1].P.Zone); _shotWait = -1000;
+                Press(_hubs[0], _hubs[1]); _shotWait = -1000;
             }
             if (_rideT >= 0) { Ride(1.2f); return; }
             if (_shotWait == -1000) { _shotWait = -1001; _shotFrames = 60; }
             if (_shotWait == -1001 && --_shotFrames <= 0) { GetViewport().GetTexture().GetImage().SavePng($"{ShotDir}/ride_arrival.png"); GD.Print($"[tram] arrived at {Player.GlobalPosition}"); GetTree().Quit(); }
+            if (CmdArgs.All.Contains("--tramui") && _hubs.Count > 0 && _shotWait > -1000) { _shotWait = -2000; OpenConsole(_hubs[0]); TramUi.ShotPath = $"{ShotDir}/console_ui.png"; return; }
             if (_shotWait > -1000) GetTree().Quit();
             return;
         }
@@ -312,7 +360,7 @@ public partial class TramNetwork : Node
     public static string Save()
     {
         var parts = new List<string> { Linked ? "1" : "0" };
-        if (Current != null) foreach (var h in Current._hubs) parts.Add($"{h.P.Zone}:{(h.Power.On ? 1 : 0)}");
+        if (Current != null) foreach (var h in Current._hubs) parts.Add($"{h.Key}:{(h.Power.On ? 1 : 0)}");
         return string.Join("|", parts);
     }
 

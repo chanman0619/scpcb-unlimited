@@ -521,6 +521,8 @@ public sealed class Scp075 : AnnexModule
         return true;
     }
 
+    public override System.Collections.Generic.IEnumerable<Vector3>? CoastBodies => GodotObject.IsInstanceValid(_snail) ? new[] { _snail.GlobalPosition } : System.Array.Empty<Vector3>();   // think-rate LOD: checked to run on elapsed time
+
     public override void Tick(float ft)
     {
         if (Annex.PhotoMode) return;

@@ -288,6 +288,8 @@ public sealed partial class Scp039 : AnnexModule
 
     Vector3 Home => W(new Vector3(0, 0, (Wall + Depth) / 2));
 
+    public override System.Collections.Generic.IEnumerable<Vector3>? CoastBodies => System.Linq.Enumerable.Select(System.Linq.Enumerable.Where(_troop, m => GodotObject.IsInstanceValid(m.Node)), m => m.Node.GlobalPosition);   // think-rate LOD: checked to run on elapsed time
+
     public override void Tick(float ft)
     {
         var pp = Player.GlobalPosition;

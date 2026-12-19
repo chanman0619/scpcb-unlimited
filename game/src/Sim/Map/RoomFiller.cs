@@ -1037,7 +1037,7 @@ public sealed class RoomFiller
                             else if (chance < 45) { int k = Rand(1, 2); name = $"Level {k} Key Card"; temp = "key" + k; }
                             else if (chance < 50) { name = "First Aid Kit"; temp = "firstaid"; }
                             else if (chance < 60) { name = "9V Battery"; temp = "bat"; }
-                            else if (chance < 70) { name = "S-NAV 300 Navigator"; temp = "nav"; }
+                            else if (chance < 70) { name = MapGenerator.LayoutVersion >= 2 && Rand(4) == 1 ? "S-NAV 310 Navigator" : "S-NAV 300 Navigator"; temp = "nav"; }   // the 310 too (user 2026-12-18)
                             else if (chance < 85) { name = "Radio Transceiver"; temp = "radio"; }
                             else if (chance < 95) { name = "Clipboard"; temp = "clipboard"; }
                             else

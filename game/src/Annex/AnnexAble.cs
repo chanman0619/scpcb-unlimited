@@ -90,7 +90,9 @@ public static class AnnexAble
     public static void Tick(Annex a, float ft)
     {
         if (Annex.PhotoMode) return;
+        long tq = ScpcbD.Core.Prof.Detail ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         AnnexOmega7.Tick(a, ft);
+        if (tq != 0) ScpcbD.Core.Prof.Add("(able omega7)", tq);
         if (_gone) return;
         if (_wait < 0 && !Forced && System.Array.IndexOf(CmdArgs.All, "--076now") >= 0) Forced = true;   // test: Able in a second, in front of you
         // test: Omega-7 arrives at the gate entrance as it would after the MTF, in a second, and logs the pack's spread
@@ -112,7 +114,9 @@ public static class AnnexAble
             if (hp.run > 0) _able.Animate(39, 76, 0.5f);
             return;
         }
+        long td = ScpcbD.Core.Prof.Detail ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         Drive(a, ft);
+        if (td != 0) ScpcbD.Core.Prof.Add("(able drive)", td);
         if (_model != null && GodotObject.IsInstanceValid(_model))
         {
             float was = _strikeClock;
@@ -179,7 +183,13 @@ public static class AnnexAble
         // the collar: SCP-079's room, or anything jamming electronics nearby
         if (!_rampage)
         {
-            bool fail = a.Facility.RoomAt(me)?.Template.Name == "room079" || AnnexScp079.InStandIn(me) || a.Facility.Doors.Any(d => d.GlobalPosition.DistanceSquaredTo(me) < 64 && Electronics.Jammed(d));
+            // every 10 ticks, over the doors within 8 m (it scanned all ~2000 doors every tick: stress test 2026-12-18)
+            if ((_collarCheck -= ft) <= 0)
+            {
+                _collarCheck = 10;
+                _collarFail = a.Facility.RoomAt(me)?.Template.Name == "room079" || AnnexScp079.InStandIn(me) || NearDoors(a, me, 8).Any(d => d.GlobalPosition.DistanceSquaredTo(me) < 64 && Electronics.Jammed(d));
+            }
+            bool fail = _collarFail;
             if (fail && (_rampT += ft) > 70 * 2)
             {
                 _rampage = true;
@@ -262,7 +272,7 @@ public static class AnnexAble
     static void Walk(Annex a, NpcHuman n, Vector3 goal, float speed)
     {
         // tears doors open in his way
-        foreach (var d in a.Facility.Doors)
+        foreach (var d in NearDoors(a, n.GlobalPosition, 1.7f))
             if (!d.Open && d.GlobalPosition.DistanceSquaredTo(n.GlobalPosition) < 2.6f) { d.Locked = false; d.Open = true; Sfx.Play3D(d, "SFX\\Door\\DoorOpenFast.ogg", 10); }
         foreach (var m in a.Modules) if (m.Entrance is { } e && !e.Open && e.GlobalPosition.DistanceSquaredTo(n.GlobalPosition) < 2.6f) { e.Locked = false; e.Open = true; }
         if (!n.PuppetWalk(goal)) { Stand(n); return; }
@@ -273,6 +283,15 @@ public static class AnnexAble
     }
 
     static void Stand(NpcHuman n) => n.Animate(77, 201, 0.2f);
+
+    static float _collarCheck; static bool _collarFail;
+    /// <summary>The doors within r of a point, from the population's door grid (all of them before it's built).</summary>
+    static System.Collections.Generic.IEnumerable<DoorNode> NearDoors(Annex a, Vector3 at, float r)
+    {
+        if (!ScpcbD.World.Npcs.Population.HasDoorGrid) { foreach (var d in a.Facility.Doors) if (GodotObject.IsInstanceValid(d)) yield return d; yield break; }
+        foreach (int i in ScpcbD.World.Npcs.Population.DoorsNear(at, at, r).ToArray())   // the list is reused: copied
+            if (i < a.Facility.Doors.Count && GodotObject.IsInstanceValid(a.Facility.Doors[i])) yield return a.Facility.Doors[i];
+    }
 
     static void SayNear(Annex a, Vector3 at, string text, float sec) { if (a.Player.GlobalPosition.DistanceTo(at) < 12) AnnexModule.Say(text, sec); }
 

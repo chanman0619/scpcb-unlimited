@@ -65,6 +65,11 @@ public abstract class AnnexModule
     }
     /// <summary>Runs every physics tick; ft is CB's FPSfactor (70 ticks per second).</summary>
     public virtual void Tick(float ft) { }
+    /// <summary>Think-rate LOD (stress test 2026-12-18): a module that opts in by listing where its loose bodies are is
+    /// ticked every other tick, with the time owed, while its room and all of them are over 45 m from the player.
+    /// Null (the default) keeps it at full rate. Only for modules checked to run on elapsed time, not tick counts.</summary>
+    public virtual IEnumerable<Vector3>? CoastBodies => null;
+    internal float CoastOwed;
     /// <summary>Input nothing else took (no dialog open); true if the module used it.</summary>
     public virtual bool OnInput(InputEvent e) => false;
     /// <summary>A double-clicked item: return true when this module handled it.</summary>

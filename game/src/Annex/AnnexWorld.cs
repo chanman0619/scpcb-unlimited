@@ -240,14 +240,18 @@ public static class AnnexWorld
         public System.Func<DoorNode, bool> Door = d => d.Open;
 
         /// <summary>Moves 'at' toward 'goal' by 'dist' metres. 'canStep' may veto a step (017: into light).</summary>
+        bool _failed;
         public Vector3 Advance(Annex a, Vector3 at, Vector3 goal, float dist, float ft, System.Func<Vector3, bool>? canStep = null)
         {
             _replan -= ft;
-            if (_replan <= 0 || Path.Count == 0 || _planned.DistanceTo(goal) > 3)
+            // a failed search (no way through: an empty path) waits a second before it's tried again: it was re-run every
+            // tick - each a whole route search - for every annex SCP whose goal was cut off (stress test 2026-12-18)
+            if (_replan <= 0 || Path.Count == 0 && !_failed || _planned.DistanceTo(goal) > 3)
             {
-                _replan = 70 * 2;
                 _planned = goal;
                 Path = Route(a, at, goal, Door);
+                _failed = Path.Count == 0;
+                _replan = _failed ? 70 : 70 * 2;
             }
             while (Path.Count > 1 && new Vector2(Path[0].X - at.X, Path[0].Z - at.Z).Length() < 0.6f) Path.RemoveAt(0);
             if (Path.Count == 0) return at;

@@ -219,7 +219,7 @@ public partial class PlayerController : CharacterBody3D
 
     /// <summary>God mode (user 2026-12-17, for stress tests): nothing kills you, wounds, blood loss and infection
     /// stay at 0. --god starts with it on; F6 toggles it.</summary>
-    public static bool GodMode = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--god") >= 0;
+    public static bool GodMode = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--god") >= 0 || System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--stress") >= 0;   // a stress run keeps the player alive throughout (user 2026-12-18)
 
     public void Kill(string deathMsg, bool neckSnap = false)
     {
@@ -341,7 +341,7 @@ public partial class PlayerController : CharacterBody3D
         float zoom = Mathf.Min(1 + CameraZoom / 400f, 1.1f);
         Camera.Fov = FovOverride ?? Mathf.RadToDeg(2 * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(ScpcbD.Core.GameSettings.Fov / 2)) / zoom));   // options: field of view (CB 74)
         CameraZoom = Mathf.Max(CameraZoom - 1, 0);
-        bool sprintKey = Input.IsActionPressed(ActSprint);
+        bool sprintKey = ScpcbD.Core.KeyBinds.Held(ActSprint);
         var input = Playable ? Input.GetVector("move_left", "move_right", "move_forward", "move_back") : Vector2.Zero;
         if (ForceMove > 0) input = new Vector2(0, -1);
         if (IsZombie) { Crouch = false; sprintKey = false; }

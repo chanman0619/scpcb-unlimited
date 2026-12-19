@@ -364,7 +364,7 @@ public sealed class Scp016 : AnnexModule
     void DiseaseTick(PlayerController p, float ft)
     {
         // stress: hard sprinting, empty stamina, a fraying mind; it sets off one mutation
-        bool sprint = Input.IsActionPressed("sprint") && p.CurrSpeed > 0.01f;
+        bool sprint = ScpcbD.Core.KeyBinds.Held("sprint") && p.CurrSpeed > 0.01f;
         _stress = Mathf.Max(0, _stress + ((sprint ? 1f : 0) + (p.Stamina < 15 ? 1 : 0) + (p.Sanity < -200 ? 1 : 0) - 0.3f) * ft);
         if (!_mutated && _inf > 70 * 30 && _stress > 70 * 6) Mutate();
         float rate = _mutated ? 1.6f : 1f;

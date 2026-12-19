@@ -192,7 +192,7 @@ public sealed partial class MapGenerator
     /// could not clear (reported by --annex-mapcheck).</summary>
     public int RoomsSwapped, RoomClashesLeft;
 
-    bool Movable(RoomInstance r) => !IsAnnex(r.Template) && !IsCheckpointOrStart(r) && !r.Template.DisableOverlapCheck && r.Y == 0
+    bool Movable(RoomInstance r) => !IsAnnex(r.Template) && !Pinned(r) && !r.Template.DisableOverlapCheck && r.Y == 0
         && r.MaxX - r.MinX > 0.01f && !_fixedName.ContainsKey((r.GridX, r.GridY)) && r.Template.Name is not ("gateaentrance" or "exit1" or "173");
 
     /// <summary>The most floor r shares with anything: another CB room, an annex module or an annex hallway.</summary>

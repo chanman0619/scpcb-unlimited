@@ -517,7 +517,7 @@ public sealed class Scp065 : AnnexModule
         float pd = new Vector2(plw.X - at.X, plw.Z - at.Z).Length();
         bool reachable = free || plw.Z > VaultZ + 0.3f && PlayerInside;
         bool walking = Player.CurrSpeed > 0.001f && !Player.Crouch;
-        bool sprinting = walking && Input.IsActionPressed("sprint");
+        bool sprinting = walking && ScpcbD.Core.KeyBinds.Held("sprint");
         bool noticed = alive && reachable && (pd < 2.2f || pd < 14 && CanSee(at, plw) || sprinting && pd < 9 || walking && pd < 4.5f);
         if (noticed) { _lastKnown = plw; _memT = 70 * 8; } else _memT -= ft;
         bool tracking = alive && reachable && _memT > 0;

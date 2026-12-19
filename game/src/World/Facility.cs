@@ -126,15 +126,20 @@ public partial class Facility : Node3D
         bool list = !int.TryParse(arg, out int count);
         var seeds = list ? arg.Split(',') : null;
         if (list) count = seeds!.Length;
-        int bad = 0, rooms = 0, unplaced = 0, overlaps = 0, hubs = 0, hubLoot = 0;
+        int bad = 0, rooms = 0, unplaced = 0, overlaps = 0, hubs = 0, hubLoot = 0, shzSpill = 0, shzDoors = 0, deRouted = 0, deKept = 0, rooms1 = 0;
         var sw = Stopwatch.StartNew();
         for (int i = 0; i < count; i++)
         {
             string seed = list ? seeds![i] : "";
             if (!list) for (int k = 0; k < 6; k++) seed += "abcdefghijklmnopqrstuvwxyz0123456789"[rnd.Next(36)];
-            var (gen, _, layout) = f.GenerateLayout(ini, seed, 18, false);
+            bool introGen = System.Environment.GetEnvironmentVariable("INTRO") == "1";   // INTRO=1: maps made with the intro (the menu's default)
+            var (gen, _, layout) = f.GenerateLayout(ini, seed, 18, introGen);
             var probs = gen.MultiProblems();
+            if (introGen && !layout.Rooms.Exists(r => r.Template.Name == "173")) probs.Add("intro room 173 missing");
+            rooms1 += layout.Rooms.Count(r => r.Y == 0 && r.Template.Shape == ScpcbD.Formats.RoomShape.Room1 && !MapGenerator.IsAnnex(r.Template) && r.Region >= 0);
             unplaced += gen.AnnexUnplaced.Count; overlaps += gen.AnnexOverlaps().Count;
+            shzSpill += gen.ShzSpill.Count; shzDoors += gen.ShzDoors; deRouted += gen.DeadEndsRouted; deKept += gen.DeadEndsKept;
+            if (gen.ShzSpill.Count > 0 && list) GD.Print($"mzcheck {seed}: SHZ full, in HCZ: {string.Join(",", gen.ShzSpill)}");
             hubLoot += gen.Items.Items.Count(it => it.Room != null && ScpcbD.Sim.Map.TramHubSpecs.Is(it.Room.Template.Name));
             if (gen.AnnexUnplaced.Count > 0) probs.Add("annex unplaced: " + string.Join(",", gen.AnnexUnplaced));
             // LAYOUTHASH=1: one hash of every room (name, cell, height, angle) and door, to prove a generator change
@@ -174,7 +179,7 @@ public partial class Facility : Node3D
             if (dumpDir != null) DumpLayout(layout, System.IO.Path.Combine(dumpDir, seed + ".png"));
             if (list) GD.Print("mzhist: " + string.Join(", ", layout.Rooms.GroupBy(r => r.Template.Name).OrderByDescending(g => g.Count()).Take(18).Select(g => $"{g.Key} {g.Count()}")));
         }
-        GD.Print($"mzcheck: {count} seeds, {bad} with problems; {rooms / System.Math.Max(1, count)} rooms per map; annex {unplaced} unplaced, {overlaps} overlaps; tram hubs {hubs} ({hubs / (float)System.Math.Max(1, count):0.00} per map, {hubLoot / (float)System.Math.Max(1, hubs):0.0} items each); {sw.ElapsedMilliseconds / System.Math.Max(1, count)} ms per map");
+        GD.Print($"mzcheck: {count} seeds, {bad} with problems; {rooms / System.Math.Max(1, count)} rooms per map; annex {unplaced} unplaced, {overlaps} overlaps; tram hubs {hubs} ({hubs / (float)System.Math.Max(1, count):0.00} per map, {hubLoot / (float)System.Math.Max(1, hubs):0.0} items each); {sw.ElapsedMilliseconds / System.Math.Max(1, count)} ms per map; layout {MapGenerator.LayoutVersion}; SHZ spill {shzSpill / (float)System.Math.Max(1, count):0.0} per map, SHZ doors {shzDoors / (float)System.Math.Max(1, count):0.0} per map; dead ends routed {deRouted / (float)System.Math.Max(1, count):0.0}, kept {deKept / (float)System.Math.Max(1, count):0.0} per map; ROOM1s {rooms1 / (float)System.Math.Max(1, count):0.0} per map");
     }
 
     /// <summary>A picture of a layout: zones tinted by type, corridors, checkpoints red, gates gold,
@@ -186,14 +191,17 @@ public partial class Facility : Node3D
         img.Fill(new Color(0.08f, 0.08f, 0.09f));
         Color[] tint = { new(0.2f, 0.32f, 0.2f), new(0.34f, 0.22f, 0.16f), new(0.18f, 0.24f, 0.36f) };
         foreach (var g in layout.Regions)
-            img.FillRect(new Rect2I(g.X0 * C, g.Y0 * C, g.W * C, g.H * C), tint[g.Type]);
+            img.FillRect(new Rect2I(g.X0 * C, g.Y0 * C, g.W * C, g.H * C), g.Kind == MapGenerator.KindShz ? new Color(0.42f, 0.08f, 0.1f) : g.Kind == MapGenerator.KindLqz ? new Color(0.14f, 0.34f, 0.34f) : tint[g.Type]);
+        // SHZ interlock chambers: midway between two linked Level 4 heavy doors
+        var chambers = layout.Doors.Where(d => d.KeyCard == 4 && d.Kind == 2 && d.LinkedDoor != null)
+            .Select(d => ((int)System.MathF.Round((d.X + d.LinkedDoor!.X) / 16f), (int)System.MathF.Round((d.Z + d.LinkedDoor.Z) / 16f))).ToHashSet();
         foreach (var r in layout.Rooms)
         {
             if (r.Y != 0) continue;
             int gx = r.GridX, gy = r.GridY;
             if (gx < 0 || gy < 0 || gx > layout.Width + 1 || gy > layout.Height + 1) continue;
             string n = r.Template.Name;
-            Color c = n.StartsWith("checkpoint") ? new Color(0.9f, 0.15f, 0.1f) : r.Extra.ContainsKey("gate") ? new Color(1f, 0.8f, 0.1f)
+            Color c = chambers.Contains((gx, gy)) ? new Color(1f, 0.5f, 0f) : n.StartsWith("checkpoint") ? new Color(0.9f, 0.15f, 0.1f) : r.Extra.ContainsKey("gate") ? new Color(1f, 0.8f, 0.1f)
                 : n == MapGenerator.HallName ? new Color(0.9f, 0.5f, 0.7f) : ScpcbD.Sim.Map.TramHubSpecs.Is(n) ? new Color(0.1f, 0.9f, 0.9f) : MapGenerator.IsAnnex(r.Template) ? new Color(0.6f, 0.3f, 0.9f)
                 : n == "start" ? new Color(0.2f, 1f, 0.3f) : r.Template.Commonness == 0 ? new Color(0.95f, 0.95f, 0.95f) : new Color(0.55f, 0.55f, 0.58f);
             img.FillRect(new Rect2I(gx * C + 2, gy * C + 2, C - 4, C - 4), c);
@@ -411,7 +419,9 @@ public partial class Facility : Node3D
                 r.Waypoints.RemoveAll(w => Room079Annex.InCutChamber(r, w.X, w.Y, w.Z));
                 ItemFactory.Items.RemoveAll(it => it.Room == r && Room079Annex.InCutChamber(r, it.X, it.Y, it.Z));
             }
-            else proto = GetProto(r.Template);
+            else proto = KindOf(r) == MapGenerator.KindShz && IsCbRoom(r) ? GetSkinProto(r.Template, MapGenerator.KindShz)
+                : KindOf(r) == MapGenerator.KindLqz && (IsCbRoom(r) || TramHubSpecs.Is(r.Template.Name)) ? GetSkinProto(r.Template, MapGenerator.KindLqz)
+                : GetProto(r.Template);
             long q1 = Stopwatch.GetTimestamp(); tProto += q1 - q0;
             if (proto == null) continue;
             var node = (Node3D)proto.Duplicate();
@@ -533,6 +543,21 @@ public partial class Facility : Node3D
         foreach (var s in m.Surfaces)
             foreach (var p in s.Positions) { mn = System.Numerics.Vector3.Min(mn, p); mx = System.Numerics.Vector3.Max(mx, p); }
         return _extents[rt.Name] = (mn, mx);
+    }
+
+    /// <summary>Layout 3: the kind of region a room stands in (SHZ rooms get ShzSkin's iron and metal, LQZ rooms and hubs
+    /// green-striped office walls).</summary>
+    int KindOf(RoomInstance r) => r.Region >= 0 && r.Region < Layout.Regions.Count ? Layout.Regions[r.Region].Kind : MapGenerator.KindNormal;
+    static bool IsCbRoom(RoomInstance r) => !MapGenerator.IsAnnex(r.Template) && !StorageRoomSpecs.Is(r.Template.Name) && !TramHubSpecs.Is(r.Template.Name);
+    readonly Dictionary<(string, int), Node3D?> _skinProtos = new();
+    Node3D? GetSkinProto(RoomTemplate rt, int kind)
+    {
+        if (_skinProtos.TryGetValue((rt.Name, kind), out var p)) return p;
+        var b = GetProto(rt);
+        if (b == null) return _skinProtos[(rt.Name, kind)] = null;
+        var copy = (Node3D)b.Duplicate();
+        if (kind == MapGenerator.KindShz) ShzSkin.Apply(copy); else ShzSkin.ApplyLqz(copy);
+        return _skinProtos[(rt.Name, kind)] = copy;
     }
 
     Node3D? GetProto(RoomTemplate rt)

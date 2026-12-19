@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 namespace ScpcbD.Core;
@@ -92,6 +93,41 @@ public static class KeyBinds
             if (k > 0) InputMap.ActionAddEvent(b.Action, new InputEventKey { PhysicalKeycode = (Key)k });
             else if (k < 0) InputMap.ActionAddEvent(b.Action, new InputEventMouseButton { ButtonIndex = (MouseButton)(-k) });
         }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern short GetAsyncKeyState(int vKey);
+    static readonly System.Collections.Generic.Dictionary<string, int> _upTicks = new();
+
+    /// <summary>The Windows virtual-key of a bind, or 0 when there's no sure mapping (then Godot's state is trusted).</summary>
+    static int Vk(long k) => k switch
+    {
+        >= (long)Key.A and <= (long)Key.Z => (int)k,
+        >= (long)Key.Key0 and <= (long)Key.Key9 => (int)k,
+        (long)Key.Shift => 0x10, (long)Key.Ctrl => 0x11, (long)Key.Alt => 0x12, (long)Key.Space => 0x20,
+        (long)Key.Tab => 0x09, (long)Key.Capslock => 0x14,
+        -(long)MouseButton.Middle => 0x04, -(long)MouseButton.Xbutton1 => 0x05, -(long)MouseButton.Xbutton2 => 0x06,
+        _ => 0,
+    };
+
+    /// <summary>
+    /// Input.IsActionPressed for a held bind (sprint), checked against the keyboard itself: Windows can lose a
+    /// key's release (Ctrl+Shift / Alt+Shift switch the keyboard layout and eat the Shift up; both Shifts held
+    /// send one up), and Godot then thinks the key is still down - the player sprinted on after letting go
+    /// (user report 2026-12-18). If the OS says the key is up for 2 ticks in a row the action is released.
+    /// </summary>
+    public static bool Held(string action)
+    {
+        if (!Input.IsActionPressed(action)) { _upTicks[action] = 0; return false; }
+        if (!OperatingSystem.IsWindows() || !CmdArgs.Plain) return true;   // test runs press actions themselves (Input.ActionPress)
+        int vk = Vk(Get(action));
+        if (vk == 0) return true;
+        if ((GetAsyncKeyState(vk) & 0x8000) != 0) { _upTicks[action] = 0; return true; }
+        int n = _upTicks.TryGetValue(action, out var c) ? c + 1 : 1;
+        _upTicks[action] = n;
+        if (n < 2) return true;
+        Input.ActionRelease(action);
+        GD.Print($"[keybind] {action}: the key's release was lost, released it");
+        return false;
     }
 
     /// <summary>
