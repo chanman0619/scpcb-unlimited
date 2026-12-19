@@ -319,6 +319,7 @@ public partial class TramNetwork : Node
                     _shots.Add((i, from, vy, -2, $"hub{_hubs[i].Label}_door{c}"));
                 }
             if (CmdArgs.All.Contains("--tramui")) foreach (var d in Facility.Doors) if (_hubs.Count > 0 && d.GlobalPosition.DistanceTo(_hubs[0].Hall.GlobalPosition) < 24) d.Open = true;
+            if (CmdArgs.All.Contains("--tramopen")) foreach (var d in Facility.Doors) if (_hubs.Any(h => d.GlobalPosition.DistanceTo(h.Hall.GlobalPosition) < 24)) d.Open = true;   // every hub door open (the shutters)
             if (_lineCab != null) { _shots.Add((-1, new Vector3(0, 0, 1.5f), 180, -15, "line_console")); _shots.Add((-1, new Vector3(1.2f, 0, 3.0f), 200, -5, "line_room")); }
             if (TramLog) foreach (var h in _hubs)
             {

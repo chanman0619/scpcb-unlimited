@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 using System.Linq;
 using ScpcbD.Core;
@@ -41,17 +42,33 @@ public partial class NpcHuman
         var eye = cam.GlobalPosition;
         var fwd = -cam.GlobalTransform.Basis.Z;
         NpcHuman? best = null; float bestDot = Mathf.Cos(Mathf.DegToRad(22));
+        // any living person in front, aimed at by the head, the chest or the hips (user 2026-12-19: "some npcs cannot be
+        // right clicked" - the chest alone, with a clear line to it, missed people sitting, close, or half behind a desk)
         foreach (var h in All)
         {
-            if (!IsInstanceValid(h) || h.IsDead || (h.CustomTalk == null && (h.Role != HumanRole.ClassD || !h.Autonomous))) continue;
-            var to = h.GlobalPosition + Vector3.Up * 0.9f - eye;
-            if (to.Length() > 2.6f) continue;
-            float dot = to.Normalized().Dot(fwd);
-            if (dot < bestDot) continue;
-            if (!h.LineOfSight(eye, h.GlobalPosition + Vector3.Up * 0.9f)) continue;
-            best = h; bestDot = dot;
+            if (!IsInstanceValid(h) || h.IsDead || h.Vanished) continue;
+            foreach (float up in new[] { 0.9f, 1.15f, 0.45f })
+            {
+                var p = h.GlobalPosition + Vector3.Up * up;
+                var to = p - eye;
+                if (to.Length() > 2.6f) continue;
+                float dot = to.Normalized().Dot(fwd);
+                if (dot < bestDot || !h.LineOfSight(eye, p)) continue;
+                best = h; bestDot = dot;
+            }
         }
         if (best == null) return false;
+        // only Class-D can be talked into the group: the rest answer instead of ignoring the click
+        if (best.CustomTalk == null && (best.Role != HumanRole.ClassD || !best.Autonomous))
+        {
+            if (!best.Down) { best.FaceTalker = 70 * 3; best.TurnTo(best.PlayerPos, 1); }
+            Messages.Show(best.Down ? "They're in no state to talk."
+                : best.ScpTag != "" ? "No answer."
+                : best.Role == HumanRole.Scientist ? "Scientist: \"Stay away from me. I'm not going anywhere with a Class-D.\""
+                : best.Role == HumanRole.Guard ? "The guard doesn't answer. His hand stays on his weapon."
+                : "They don't seem to hear you.", 70 * 3);
+            return true;
+        }
         var who = best;
         if (who.Role == HumanRole.ClassD && who.CustomTalk == null && ScpcbD.Player.PlayerGate.Stop("talk", who.Talk)) return true;   // SCP-078
         best.Talk();
@@ -289,24 +306,38 @@ public partial class NpcHuman
             return false;
         }
         if (Seen(P)) return false;
-        Waypoint? best = null; float bestD = float.MaxValue;
-        foreach (var w in Population.WaypointsNear(this, pp, 14))
+        // waypoints near the player, and (in an annex room, which has none) the corridor outside its entrance
+        var cands = new List<Vector3>();
+        foreach (var w in Population.WaypointsNear(this, pp, 28))
         {
-            var at = w.G3;
-            float d = new Vector2(at.X - pp.X, at.Z - pp.Z).Length();
-            if (d < 5 || d > 14 || Mathf.Abs(at.Y - pp.Y) > 1.5f || w.Door != null) continue;
+            if (w.Door != null) continue;
             string rn = w.Room?.Template.Name ?? "";
             if (rn is "pocketdimension" or "dimension1499") continue;
-            // nearer is better, but not closer than 5 m
-            if (d >= bestD) continue;
-            var body = at + Vector3.Up * 0.3f;
-            if (Seen(body)) continue;
-            if (All.Any(o => o != this && IsInstanceValid(o) && !o.IsDead && o.P.DistanceTo(body) < 0.9f)) continue;
-            if (!Population.Reach(this, at, pp).reach) continue;
-            best = w; bestD = d;
+            cands.Add(w.G3);
         }
-        if (best == null) return false;
-        var to = best.G3 + Vector3.Up * 0.3f;
+        if (ScpcbD.Annex.Annex.Current is { } ax)
+            foreach (var m in ax.Modules)
+                if (m.InsideLocal(m.L(pp))) { cands.Add(m.W(new Vector3(0, 0, -1.1f))); cands.Add(m.W(new Vector3(0, 0, 1.2f))); }
+        // nearest out of sight 5-14 m off with a way through; then out to 28 m; then without the way through (a locked
+        // door the player went through: user 2026-12-19 "scp-069 still does not warp to the player when they are far
+        // enough" - a hall too open to hide in within 14 m, an annex room with no waypoints, a keycard door)
+        Vector3? best = null; float bestD = float.MaxValue;
+        foreach (var (maxD, needReach) in new[] { (14f, true), (28f, true), (28f, false) })
+        {
+            foreach (var at in cands)
+            {
+                float d = new Vector2(at.X - pp.X, at.Z - pp.Z).Length();
+                if (d < 5 || d > maxD || d >= bestD || Mathf.Abs(at.Y - pp.Y) > 1.5f) continue;
+                var body = at + Vector3.Up * 0.3f;
+                if (Seen(body)) continue;
+                if (All.Any(o => o != this && IsInstanceValid(o) && !o.IsDead && o.P.DistanceTo(body) < 0.9f)) continue;
+                if (needReach && !Population.Reach(this, at, pp).reach) continue;
+                best = at; bestD = d;
+            }
+            if (best != null) break;
+        }
+        if (best is not { } bp) return false;
+        var to = bp + Vector3.Up * 0.3f;
         if (PartyLog) GD.Print($"[PARTY] {Name} catches up: {P.DistanceTo(pp):0} m behind, out of sight to {to.ToString("0.0")} ({bestD:0.0} m from the player)");
         GlobalPosition = to; Velocity = Vector3.Zero;
         _route.Clear(); _stuckTimer = 0; _pSettled = false; _lastPos = to;

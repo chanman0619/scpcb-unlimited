@@ -377,6 +377,12 @@ public sealed class Scp069 : AnnexModule
         switch (arg)
         {
             case "join": Here(); Join(); break;
+            case "far":   // joined, then the player put 30-40 m off (with --partylog: does it catch up?)
+                Here(); Join();
+                if (_scp != null && Population.WaypointsNear(_scp, _scp.GlobalPosition, 44).Where(w => { float d = w.G3.DistanceTo(_scp.GlobalPosition); return d > 30 && d < 44 && w.Door == null; }).FirstOrDefault() is { } fw)
+                { Player.Teleport(fw.G3 + Vector3.Up * 0.1f, 0); GD.Print($"[069] test far: player put {fw.G3.DistanceTo(_scp.GlobalPosition):0} m off"); }
+                else GD.Print("[069] test far: no waypoint 30-44 m off");
+                break;
             // SCP-049 let loose beside SCP-069 and a guard: the guard dies, 069 is left alone (user 2026-12-16)
             case "scp":
                 {

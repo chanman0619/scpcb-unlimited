@@ -174,8 +174,12 @@ public sealed class Scp061 : AnnexModule
         var lk = new Locker { Hinges = hinges, Cd = cd };
         _lockers.Add(lk);
         Click(at + new Vector3(0.32f, 1.1f, 0), 1.6f, () => ClickLocker(lk), () => !lk.Open);
-        bool CanTake() => lk.Cd.Visible && !_playing && !_cdOut && !_smashed;
-        Click(cd, 1.4f, () => TakeCd(lk), () => lk.Open && CanTake());
+        // any time a copy is on the shelf and none is out (user 2026-12-19: the running program kept them locked in)
+        bool CanTake() => lk.Cd.Visible && !_cdOut;
+        // the disc is inside the locker's collider, so a point on it never showed the hand (the view ray stopped on the
+        // collider's front, "behind the wall it's on" - user 2026-12-19: "the scp-061 roms cannot be picked up"): a box
+        // over the open front at the middle shelf instead
+        ClickBox(at + new Vector3(0.33f, 1.07f, 0), new Vector3(0.05f, 0.42f, 0.38f), 1.8f, () => TakeCd(lk), () => lk.Open && CanTake());
         Click(at + new Vector3(0.75f, 1.1f, 0.0f), 1.6f, () => { lk.Open = false; Sound("SFX\\Door\\Door2Close1.ogg", at + Vector3.Up, 5, 0.5f); }, () => lk.Open && !CanTake());
     }
 
@@ -186,9 +190,8 @@ public sealed class Scp061 : AnnexModule
     void ClickLocker(Locker lk)
     {
         lk.Open = true;
-        if (_playing && lk.Cd.Visible) Say("Copy " + (_lockers.IndexOf(lk) + 1) + " of the SCP-061 CD-ROM, in its case. The program is already running: the procedure keeps every copy in storage while it does.", 5);
         Sound("SFX\\Door\\Door2Open1.ogg", L(lk.Cd.GlobalPosition), 5, 0.5f);
-        if (!lk.Cd.Visible) Say("The shelf is empty. This copy is out.", 3);   // (a running program's message is above)
+        if (!lk.Cd.Visible) Say("The shelf is empty. This copy is out.", 3);
     }
 
     void TickLockers(float ft)
@@ -204,12 +207,11 @@ public sealed class Scp061 : AnnexModule
 
     void TakeCd(Locker lk)
     {
-        if (_smashed) { Say("No point now: the test PCs are wrecked.", 3); return; }
-        if (_playing) { Say("The program is already compiled and running. The procedure keeps every copy in storage while it runs.", 5); return; }
         if (_cdOut) { Say("ONE COPY OUT AT A TIME. You already have one.", 3); return; }
         _cdOut = true; _cdFrom = lk; lk.Cd.Visible = false;
         Inv.PickItem(Item("SCP-061 CD-ROM", "cd061", PlayerLocal + Vector3.Up));
-        Say($"A read-only archival CD-ROM in a jewel case: SCP-061, copy {_lockers.IndexOf(lk) + 1} of 4.", 5);
+        Say($"A read-only archival CD-ROM in a jewel case: SCP-061, copy {_lockers.IndexOf(lk) + 1} of 4."
+            + (_smashed ? " Nothing left to load it on." : _playing ? " The program is already running." : ""), 5);
     }
 
     void Smash()
@@ -433,6 +435,11 @@ public sealed class Scp061 : AnnexModule
             case "enter": Player.Teleport(W(new Vector3(3.6f, 1.4f, ChamberZ + 1.2f)), Mathf.DegToRad(RootYawDeg + 180)); break;
             case "console": Player.Teleport(W(ConsoleAt + new Vector3(0, 1.4f, -0.9f)), Mathf.DegToRad(RootYawDeg + 180)); OpenConsole(); break;
             case "lockers": foreach (var l in _lockers.Take(2)) l.Open = true; break;
+            case "atlocker":   // locker 1 open, standing at it looking at the disc's shelf (with --annex-pickdebug)
+                _lockers[0].Open = true;
+                Player.Teleport(W(new Vector3(-Width / 2 + 1.25f, 0.1f, 0.9f)), Mathf.DegToRad(RootYawDeg + 90));
+                Player.SetPitch(-0.55f);
+                break;
             case "stop": Command(Cmd.Stop); break;
             case "jog": case "stand": case "sleep": case "come": case "follow":
                 Player.Teleport(W(new Vector3(0.4f, 1.4f, ChamberZ - 1.0f)), Mathf.DegToRad(RootYawDeg + 180));

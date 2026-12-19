@@ -29,6 +29,17 @@ public static class AnnexComics
 
     public static void Reset() => Books.Clear();
 
+    /// <summary>Comic titles by a number (the item model and icon paths carry the number, not the title).</summary>
+    static readonly List<string> Ids = new();
+    public static int Id(string title) { int i = Ids.IndexOf(title); if (i < 0) { Ids.Add(title); i = Ids.Count - 1; } return i; }
+    /// <summary>The comic's cover as drawn in the reader (its first page); the plain cover art while it has no pages.</summary>
+    public static Texture2D CoverTex(int id)
+    {
+        string title = id >= 0 && id < Ids.Count ? Ids[id] : "";
+        if (Books.TryGetValue(title, out var book) && book() is { Count: > 0 } pages) return Render($"{title}#0", pages[0]);
+        return Art("cover1");
+    }
+
     static readonly Dictionary<string, (string sig, SubViewport vp, Texture2D tex)> Cache = new();
     static readonly Vector2I Size = new(581, 819);
     const int Ss = 2;

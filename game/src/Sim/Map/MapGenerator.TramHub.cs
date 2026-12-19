@@ -291,6 +291,10 @@ public sealed partial class MapGenerator
                 var d = CreateDoor(h.Zone + 1, x, 0, z, ang, room, false, big, heavy ? TramHubSpecs.HeavyKey : 0);
                 if (heavy)
                 {
+                    // the north wall's east half (canonical edge 1): its block is cut back for the walkway to the power room,
+                    // leaving too little wall beside the door for a leaf (user 2026-12-19: "the heavy doors clip thru walls
+                    // if the power station is next to it") - a shutter there, rising into the block (World/TramHub.cs)
+                    if (TramHubSpecs.Canonical(e, h.TrackSide) == 1) d.Vertical = true;
                     // CB's big-door buttons stand 3.4 m aside and 1.5 m out: in the hub one would float in the hall and the
                     // other sit inside the vestibule block (World/TramHub.cs). Put the hall's on the block face beside the
                     // door (0.3 m in front of it) and the annex side's on the passage wall a metre behind it.

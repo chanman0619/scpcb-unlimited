@@ -19,11 +19,27 @@ public static class AnnexModels
         if (_hooked) return;
         _hooked = true;
         ScpcbD.World.ModelBuilder.Procedural = name => Make(name);
-        ScpcbD.World.TextureCache.Procedural = name => name.StartsWith("icon:") ? AnnexIcons.Get(name[5..]) : null;
+        ScpcbD.World.TextureCache.Procedural = name =>
+            name.StartsWith("icon:comicbook") && int.TryParse(name[14..], out int cid) ? AnnexComics.CoverTex(cid)   // a comic's icon is its cover
+            : name.StartsWith("icon:") ? AnnexIcons.Get(name[5..]) : null;
     }
 
     /// <summary>Item templates use 1/K scale so a model in metres stays in metres.</summary>
     public const float ItemScale = 1f / ScpcbD.Core.Units.BlitzToMeters;
+
+    /// <summary>A comic lying on the floor (user 2026-12-19: "make the comics actually look like comics when on the floor"):
+    /// its own drawn cover (AnnexComics, the reader's page 1) on a thin paper block in a clear sleeve. Top toward -z.</summary>
+    static Node3D ComicBook(int id)
+    {
+        var r = new Node3D { Name = "comicbook" + id };
+        Box(r, new Vector3(0, 0.002f, 0), new Vector3(0.18f, 0.004f, 0.26f), Solid(new Color(0.9f, 0.87f, 0.76f), 0.9f));   // the page block
+        var cover = new StandardMaterial3D { AlbedoTexture = AnnexComics.CoverTex(id), Roughness = 0.75f, TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic };
+        r.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(0.176f, 0.256f) }, MaterialOverride = cover, Position = new Vector3(0, 0.0042f, 0) });
+        var sleeve = Solid(new Color(0.9f, 0.92f, 0.95f, 0.12f), 0.08f);
+        sleeve.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
+        r.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(0.19f, 0.27f) }, MaterialOverride = sleeve, Position = new Vector3(0, 0.0052f, 0) });
+        return r;
+    }
 
     /// <summary>A P90 magazine: the long smoked-plastic box that sits on top of the gun, the brass rounds showing
     /// through it, the black feed end.</summary>
@@ -54,6 +70,7 @@ public static class AnnexModels
 
     static Node3D? MakeNew(string name)
     {
+        if (name.StartsWith("comicbook") && int.TryParse(name[9..], out int cid)) return ComicBook(cid);
         using var __lp = ScpcbD.Core.LoadProf.T("Models.Make"); using var __lp2 = ScpcbD.Core.LoadProf.On ? ScpcbD.Core.LoadProf.T("M:" + name) : default;
         var root = new Node3D { Name = name };
         switch (name)

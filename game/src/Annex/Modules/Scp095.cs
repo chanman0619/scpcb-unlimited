@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using ScpcbD.Core;
@@ -98,8 +98,8 @@ public sealed partial class Scp095 : AnnexModule
         Doc("Document SCP-095", DocText, new Vector3(DeskAt.X + 0.45f, 0.79f, DeskAt.Z + 0.12f));
 
         // the three originals and the nine lost issues are documents; the lost ones' text is the run's
-        for (int i = 0; i < 3; i++) AnnexItems.Doc(Originals[i].name, Originals[i].text);
-        for (int i = 0; i < LostTitles.Length; i++) AnnexItems.Doc(IssueName(i), "");
+        for (int i = 0; i < 3; i++) AnnexItems.Comic(Originals[i].name, Originals[i].text);
+        for (int i = 0; i < LostTitles.Length; i++) AnnexItems.Comic(IssueName(i), "");
         RegisterBooks();
         Refresh();
         if (!Annex.PhotoMode) ScatterIssues();
@@ -194,6 +194,7 @@ public sealed partial class Scp095 : AnnexModule
         {
             case "all":
                 for (int i = 0; i < LostTitles.Length; i++) Item(IssueName(i), "adoc", new Vector3(-1.2f + (i % 5) * 0.5f, 0.1f, 2.2f + (i / 5) * 0.5f));
+                Player.Teleport(W(new Vector3(-0.2f, 0, 1.0f)), Mathf.DegToRad(RootYawDeg + 180)); Player.PitchDeg = 50;   // looking down at them
                 break;
             case "key": Item("Filing Cabinet Key", "key095", PlayerLocal + new Vector3(0, 0.3f, 0)); break;
             case "office": Player.Teleport(W(new Vector3(0, 0, 2.2f)), Mathf.DegToRad(RootYawDeg + 180)); break;

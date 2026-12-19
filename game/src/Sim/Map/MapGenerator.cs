@@ -64,6 +64,8 @@ public sealed class DoorInstance
     public float Timer;
     public DoorInstance? LinkedDoor;
     public bool MTFClose = true, DisableWaypoint, UseCollisionMesh;
+    /// <summary>Up/down leaves (DoorNode.Vertical): no room beside the doorway for them to slide into.</summary>
+    public bool Vertical;
     /// <summary>Button world positions (Blitz units) and yaws. Start at CreateDoor's defaults;
     /// FillRoom moves some.</summary>
     public readonly Vector3[] ButtonPos = new Vector3[2];

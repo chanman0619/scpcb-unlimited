@@ -224,6 +224,17 @@ public partial class ZoneMaps : Node3D
                 if (w is { } cw && rng.NextDouble() < 0.4) SupplyCrate(r, cw.at, cw.normal, rng);
             }
         }
+        // every tram station: a two-sided stand on the platform, just north of where the tram sets passengers down
+        // (user 2026-12-19: "put zone maps at tram stations as well")
+        foreach (var h in layout.TramHubs)
+        {
+            var r0 = h.Rooms.FirstOrDefault(r => r.GridX == h.X0 && r.GridY == h.Y0) ?? h.Rooms.FirstOrDefault();
+            if (r0 == null || !Facility.RoomNodes.TryGetValue(r0, out var rn) || rn.GetNodeOrNull<Node3D>("TramHall") is not { } hall) continue;
+            int zt = h.Region >= 0 && h.Region < layout.Regions.Count ? layout.Regions[h.Region].Type : h.Zone;
+            var at = hall.GlobalTransform * new Vector3(0, 0, -3.0f);
+            var along = (hall.GlobalBasis * Vector3.Right) with { Y = 0 };
+            AddStand(r0, zt, at, along.Normalized());
+        }
         if (CmdArgs.All.Contains("--zonemaplog"))
             foreach (var r in layout.Rooms.Where(r => MapGenerator.IsAnnex(r.Template)).Take(12))
                 GD.Print($"zonemap annex {r} adj [{string.Join(", ", r.Adjacent.Select(a => a?.ToString() ?? "-"))}]");

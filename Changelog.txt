@@ -3,6 +3,27 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.13 (unreleased)
+
+- Added gamepad support. Left stick moves, right stick looks around (or moves the cursor on menus and the inventory), A or the right trigger uses and clicks, B or the left trigger puts items away and goes back, X crouches, Y opens the inventory, LB blinks, RB covers your ears, clicking the left stick toggles sprint, the D-pad scrolls and Start pauses.
+- Added zone maps to the tram stations, on a stand on each platform.
+- Comic books lying around now look like comic books, showing their own covers, and show their covers in the inventory too.
+- Documents you pick up with a full inventory now go onto a clipboard you're carrying.
+- Right clicking anyone other than Class-D personnel now gets an answer instead of nothing.
+- Level 3 and higher keycards no longer turn up in the tram hubs.
+
+BugFixes:
+- Fixed the SCP-061 discs not being able to be picked up from their lockers.
+- Fixed people being unable to find their way out of SCP-085's room and several other SCP rooms.
+- Fixed the tram power signs pointing the wrong way, and covering the signs over the Level 3 containment doors inside the tram stations.
+- Fixed the heavy doors in the tram stations sliding through the wall when the tram power room is beside them.
+- Fixed some Class-D personnel not being recruitable by right clicking them, when sitting, very close or partly behind something.
+- Fixed SCP-069 not catching up with you when left far behind behind a locked door, in a wide open hall or inside an SCP's room.
+- Fixed the facility staying foggy after leaving SCP-1499's dimension, and after leaving other places with their own fog.
+- Fixed the PTFE box and its key no longer combining in some facilities.
+
+----------------------------------------------------------------------------------
+
 v0.12 (2026-12-19)
 Save files from v0.11 are compatible with this version: they keep the facility layout they were made with.
 

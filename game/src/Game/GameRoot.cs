@@ -37,7 +37,8 @@ public partial class GameRoot : Node3D
     static bool _routed;
     public override void _Ready()
     {
-        if (!_routed) { _routed = true; GetTree().NodeAdded += ScpcbD.Core.GameSettings.RouteSfx; }   // the tree outlives scene reloads
+        if (!_routed) { _routed = true; GetTree().NodeAdded += ScpcbD.Core.GameSettings.RouteSfx; }
+        ScpcbD.Core.Gamepad.Ensure(this);   // gamepad -> mouse/keys/actions (src/Core/Gamepad.cs)   // the tree outlives scene reloads
         // load time (2026-12-18): full blocking gen-2 collections (11 during one map generation, ~270 ms each on the
         // game's heap) stalled loading and the first frames; background collection instead (--gcdefault: the old mode)
         // the window's title (user 2026-12-18); the project keeps its name, which is also its save folder's (user://)

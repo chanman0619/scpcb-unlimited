@@ -111,12 +111,14 @@ public partial class CbAtmosphere : WorldEnvironment
     /// and a sky instead of the black clear colour. Null = the facility's LightVolume fog.</summary>
     public (float near, float far, Color color, Color ambient, float range)? Outdoor;
     public Sky? OutdoorSky;
+    (Color fog, Color bg, Color amb, Godot.Environment.BGMode mode, Sky? sky)? _indoor;
 
     void Apply()
     {
         var env = Environment;
         if (Outdoor is { } o)
         {
+            if (_indoor == null) _indoor = (env.FogLightColor, env.BackgroundColor, env.AmbientLightColor, env.BackgroundMode, env.Sky);
             env.FogEnabled = _fogEnabled;
             env.FogDepthBegin = o.near * Units.BlitzToMeters;
             env.FogDepthEnd = o.far * Units.BlitzToMeters;
@@ -128,6 +130,13 @@ public partial class CbAtmosphere : WorldEnvironment
             if (OutdoorSky != null) { env.BackgroundMode = Godot.Environment.BGMode.Sky; env.Sky = OutdoorSky; }
             if (Camera != null) Camera.Far = o.range * Units.BlitzToMeters;
             return;
+        }
+        // back from outside (SCP-1499's dimension): its grey fog colour, sky and white ambient stayed on and the whole
+        // facility looked foggy (user 2026-12-19) - the facility's own values put back
+        if (_indoor is { } ind)
+        {
+            (env.FogLightColor, env.BackgroundColor, env.AmbientLightColor, env.BackgroundMode, env.Sky) = ind;
+            _indoor = null;
         }
         env.FogEnabled = _fogEnabled;
         float eyes = 1f + NightEyes * 0.6f;

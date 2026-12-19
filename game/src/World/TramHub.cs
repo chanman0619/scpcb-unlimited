@@ -165,8 +165,12 @@ public static class TramHub
         kit.Box(new Vector3(I - 0.85f, 1.42f, I - 0.6f), new Vector3(1.0f, 0.04f, 0.6f), AnnexMesh.Solid(new Color(0.85f, 0.7f, 0.1f), 0.6f), collide: false);   // hazard lid
         kit.Prop(@"GFX\map\Props\ElecBox.x", new Vector3(pm.X + 0.9f, 1.5f, I - 0.03f), 180, 1f, collide: false);
         kit.Plate("DANGER - HIGH VOLTAGE", new Vector3(I - 0.85f, 1.1f, I - 1.106f), 0, 0.9f, AnnexPlates.Style.Danger);
-        // pointing the way: on the north wall, toward the power room's doorway
-        kit.Plate("TRAM POWER  >>", new Vector3(8.6f, 2.7f, I - 0.03f), 180, 1.6f, AnnexPlates.Style.Hazard);
+        // pointing the way to the power room's doorway (east, the reader's left facing the north wall: ">>" pointed away
+        // from it - user 2026-12-19). With a heavy door on the north wall's east half the wall there is inside its block
+        // (the sign sat over the annex door's own signs): on the block's face beside the walkway instead
+        bool neHeavy = Enumerable.Range(0, 8).Any(e => edges[e] == 'H' && T.Canonical(e, track) == 1);
+        if (!neHeavy) kit.Plate("<<  TRAM POWER", new Vector3(8.6f, 2.7f, I - 0.03f), 180, 1.6f, AnnexPlates.Style.Hazard);
+        else kit.Plate("<< POWER", new Vector3(10.4f, 2.4f, I - 3.3f - 0.006f), 180, 0.9f, AnnexPlates.Style.Hazard);
         kit.Box(new Vector3(I - 0.06f, 1.3f, 14.1f), new Vector3(0.08f, 0.7f, 0.5f), AnnexMesh.Solid(new Color(0.55f, 0.5f, 0.2f), 0.6f, 0.3f), collide: false);   // the lever's backplate
 
         // ---- the kiosk (north-west corner): a counter and a shelf behind
@@ -201,7 +205,7 @@ public static class TramHub
             var (at, inward) = T.CanonicalEdge(ce);
             // the north wall's east half: its block stood 0.2 m from the power room's doorway, and with the east wall's
             // north half heavy too the room was sealed in (user report 2026-12-18) - cut back to leave a 1.4 m walkway
-            Vestibule(kit, at, inward, wall, ceil, ce is 3 or 6 ? Pit : 0, ce == 1 ? 1.3f : 0);
+            Vestibule(kit, at, inward, wall, ceil, ce is 3 or 6 ? Pit : 0, ce == 1 ? 1.3f : 0, ce == 1 ? H - 0.02f : 3.2f);   // ce 1: a shutter door (MapGenerator.TramHubDoors)
             if (ce is 3 or 6)   // the passage's floor where it crosses the trench's edge
             {
                 float sx = ce == 3 ? 1 : -1;
@@ -455,11 +459,12 @@ public static class TramHub
     /// <summary>The block in front of an annex room's doorway (canonical edge middle 'at', inward normal 'inward'): a
     /// passage 3.8 m wide from the doorway in the hall wall to the heavy door, which stands in the block's face 3 m in
     /// (the generator's inset), its leaves sliding into the solid sides.</summary>
-    static void Vestibule(AnnexKit kit, System.Numerics.Vector2 at2, System.Numerics.Vector2 in2, Material wall, Material ceil, float down = 0, float trimPlus = 0)
+    static void Vestibule(AnnexKit kit, System.Numerics.Vector2 at2, System.Numerics.Vector2 in2, Material wall, Material ceil, float down = 0, float trimPlus = 0, float tall = 3.2f)
     {
         var at = new Vector3(at2.X, 0, at2.Y); var inward = new Vector3(in2.X, 0, in2.Y);
         var side = new Vector3(-inward.Z, 0, inward.X);
-        const float depth = 3.0f + 0.3f, passHalf = 1.9f, blockHalf = 4.2f, h = 3.2f, doorH = 2.5f;
+        const float depth = 3.0f + 0.3f, passHalf = 1.9f, blockHalf = 4.2f, doorH = 2.5f;
+        float h = tall;   // a shutter door's block runs up to the ceiling: its leaves rise into it
         float wallFace = 16f - I;   // the hall wall's inner face is this far in from the edge
         float d0 = wallFace, d1 = depth;   // from the wall face to the block's front face
         float yaw = Mathf.RadToDeg(Mathf.Atan2(inward.X, inward.Z));
@@ -474,6 +479,6 @@ public static class TramHub
         kit.Box(at + inward * ((d0 + d1 - 0.5f) / 2) + Vector3.Up * (h - 0.1f), new Vector3(2 * passHalf, 0.2f, d1 - 0.5f - d0), ceil, collide: false, yawDeg: yaw);
         // the top of the block
         kit.Box(at + inward * ((d0 + d1) / 2) + side * (-trimPlus / 2) + Vector3.Up * (h + 0.05f), new Vector3(2 * blockHalf - trimPlus, 0.1f, d1 - d0), wall, collide: false, yawDeg: yaw, aligned: true);
-        kit.Plate("CONTAINMENT - LEVEL 3", at + inward * (d1 + 0.006f) + Vector3.Up * (h - 0.35f) + side * 0, yaw, 1.8f, AnnexPlates.Style.Danger);
+        kit.Plate("CONTAINMENT - LEVEL 3", at + inward * (d1 + 0.006f) + Vector3.Up * 2.85f, yaw, 1.8f, AnnexPlates.Style.Danger);
     }
 }

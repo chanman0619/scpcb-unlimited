@@ -117,6 +117,7 @@ public static class KeyBinds
     /// </summary>
     public static bool Held(string action)
     {
+        if (action == "sprint" && Gamepad.Sprinting) return true;   // the pad's L3 toggle
         if (!Input.IsActionPressed(action)) { _upTicks[action] = 0; return false; }
         if (!OperatingSystem.IsWindows() || !CmdArgs.Plain) return true;   // test runs press actions themselves (Input.ActionPress)
         int vk = Vk(Get(action));

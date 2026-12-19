@@ -20,6 +20,15 @@ public static class AnnexItems
         ItemTemplates.Register(name, "adoc", Paper, InvPaper, "", 0.003f).Snd(0);
     }
 
+    /// <summary>A comic book (AnnexComics.Books): read like a document, but on the floor and in the inventory it's a comic
+    /// with its own cover.</summary>
+    public static void Comic(string name, string text)
+    {
+        DocText[name] = text;
+        int id = AnnexComics.Id(name);
+        ItemTemplates.Register(name, "adoc", $"annexgen:comicbook{id}", $"annexgen:icon:comicbook{id}", "", AnnexModels.ItemScale).Snd(0);
+    }
+
     const string Log066 = @"Experiment Log 066-Beta (torn page)
 
 ...subject (D-4211) instructed to pluck the strands of SCP-066 in a set order. Strands numbered 1 to 6 from the top, as marked in tape on the specimen.

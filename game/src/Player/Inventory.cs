@@ -446,6 +446,7 @@ public partial class Inventory : Node
         int free = System.Array.IndexOf(Slots, null);
         if (free < 0 && IntoWallet(item)) return;
         if (free < 0 && IntoStorageClip(item)) return;
+        if (free < 0 && IntoClipboard(item)) return;
         if (free < 0) { Messages.Show("You cannot carry any more items.", 70 * 5); return; }
 
         switch (item.Data.TempName)
@@ -554,6 +555,35 @@ public partial class Inventory : Node
                 item.Data.Template.Found = true;
                 item.Visible = false;
                 Messages.Show($"You put {item.Data.Template.Name} into the wallet.", 70 * 5);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>A full inventory and a clipboard carried: a document picked up goes onto the clipboard (user 2026-12-19:
+    /// "have documents automatically go to the clipboard if the inventory is full and they have a clipboard").</summary>
+    bool IntoClipboard(ItemNode item)
+    {
+        if (item.Data.TempName is not ("paper" or "oldpaper" or "adoc")) return false;
+        foreach (var w in Slots)
+        {
+            if (w == null || w.Data.TempName != "clipboard" || w.Data.SecondInv == null) continue;
+            if (FitsContainer(item, w) != true) continue;
+            for (int c = 0; c < w.Data.InvSlots; c++)
+            {
+                if (w.Data.SecondInv[c] != null) continue;
+                w.Data.SecondInv[c] = item.Data;
+                _stored[item.Data] = item;
+                w.Data.State = 1;
+                w.Data.UseInvImg2 = false;
+                PlayPickSound(item);
+                item.Data.Picked = true;
+                item.Data.Dropped = -1;
+                item.Data.Template.Found = true;
+                item.Visible = false;
+                Messages.Show("Your hands are full: the document went onto the clipboard.", 70 * 5);
+                if (StorageClip.IsDoc(item.Data)) DocumentTaken?.Invoke(item.Data);
                 return true;
             }
         }

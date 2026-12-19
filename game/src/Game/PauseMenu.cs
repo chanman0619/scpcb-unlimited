@@ -97,10 +97,12 @@ public partial class PauseMenu : Control
         QueueRedraw();
     }
 
-    void Txt(Vector2 p, string s, bool centre = false, int size = 19)
+    void Txt(Vector2 p, string s, bool centre = false, int size = 19, float maxW = -1)
     {
         int px = (int)(size * S) + 4;
         var sz = _font!.GetStringSize(s, HorizontalAlignment.Left, -1, px);
+        // too wide for its space (a long save name): a smaller size until it fits
+        while (maxW > 0 && sz.X > maxW && px > 8) { px--; sz = _font.GetStringSize(s, HorizontalAlignment.Left, -1, px); }
         DrawString(_font, centre ? p - new Vector2(sz.X / 2, -sz.Y / 4) : p + new Vector2(0, sz.Y * 0.8f), s, HorizontalAlignment.Left, -1, px, Colors.White);
     }
 
@@ -174,9 +176,9 @@ public partial class PauseMenu : Control
         Txt(new Vector2(at.X + size.X / 2, at.Y + 70 * S), _options ? "OPTIONS" : _achv ? "ACHIEVEMENTS" : Death ? "YOU DIED" : "PAUSED", true, 40);
         if (Death)
         {
-            Txt(new Vector2(x, y - 10 * S), "Difficulty: " + InfoDifficulty);
-            Txt(new Vector2(x, y + 14 * S), "Save: " + InfoSave);
-            Txt(new Vector2(x, y + 38 * S), "Map seed: " + InfoSeed);
+            Txt(new Vector2(x, y - 10 * S), "Difficulty: " + InfoDifficulty, maxW: w);
+            Txt(new Vector2(x, y + 14 * S), "Save: " + InfoSave, maxW: w);
+            Txt(new Vector2(x, y + 38 * S), "Map seed: " + InfoSeed, maxW: w);
             float by = y + 104 * S;
             if (_canLoad) { if (Button(new Rect2(x, by, w, h), "LOAD GAME")) { _clicked = false; LoadGame?.Invoke(); return; } }
             else
@@ -189,8 +191,13 @@ public partial class PauseMenu : Control
             }
             if (Button(new Rect2(x, by + 80 * S, w, h), "QUIT TO MENU")) { _clicked = false; QuitToMenu(GetTree()); return; }
             // RowText(DeathMSG, x, y + 80, 390, 600): wrapped under the buttons
+            // always inside the panel (user 2026-12-19: "make sure text always fits inside game over screens"): the
+            // size steps down until the wrapped message fits between the buttons and the panel's bottom edge
+            float top = by + 80 * S + h + 14 * S, bottom = at.Y + size.Y - 40 * S;
             int dpx = (int)(19 * S) + 4;
-            DrawMultilineString(_font!, new Vector2(x, by + 80 * S + 80 * S + dpx), DeathMsg, HorizontalAlignment.Left, w, dpx, -1, Colors.White);
+            var msz = _font!.GetMultilineStringSize(DeathMsg, HorizontalAlignment.Left, w, dpx);
+            while (msz.Y > bottom - top && dpx > 9) { dpx--; msz = _font.GetMultilineStringSize(DeathMsg, HorizontalAlignment.Left, w, dpx); }
+            DrawMultilineString(_font, new Vector2(x, top + dpx * 0.8f), DeathMsg, HorizontalAlignment.Left, w, dpx, -1, Colors.White);
             _clicked = false;
             return;
         }

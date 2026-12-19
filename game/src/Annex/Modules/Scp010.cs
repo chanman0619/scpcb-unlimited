@@ -101,9 +101,12 @@ public sealed class Scp010 : AnnexModule
         FitCollar(d);
 
         ScpcbD.World.Npcs.Npc173.WatchedByOthers = PuppetsWatch;
+        // chained: replacing the hook dropped every module's built before this one (user 2026-12-19: "the ptfe box and key
+        // do not combine anymore" - SCP-068's key, once 010 came after it in the map)
+        var prevCombine = ScpcbD.Player.Inventory.ExtraCombine;
         ScpcbD.Player.Inventory.ExtraCombine = (inv, sel, target) =>
         {
-            if (target.Data.TempName != "scp010remote" || sel.Data.TempName is not ("bat" or "battery" or "18vbat")) return false;
+            if (target.Data.TempName != "scp010remote" || sel.Data.TempName is not ("bat" or "battery" or "18vbat")) return prevCombine?.Invoke(inv, sel, target) == true;
             inv.RemoveItem(sel);
             target.Data.State = 100;
             Say("You swap the battery into the remote. The screen lights up.", 5);

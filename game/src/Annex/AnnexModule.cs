@@ -139,7 +139,11 @@ public abstract class AnnexModule
     /// Modules with an unusual layout override it. The default reads the doors: one with its passage along z
     /// (yaw 0) is passed when it stands nearer the entrance than the NPC; one with its passage along x (yaw 90)
     /// when the NPC is on the side away from the entrance line (x = 0) and level with it.</summary>
-    public virtual List<Vector3> ExitPath(Vector3 local)
+    public virtual List<Vector3> ExitPath(Vector3 local) => GridExitPath(local) ?? DoorExitPath(local);
+
+    /// <summary>The door-reading way out (see ExitPath): straight legs, which walls and furniture inside the room can
+    /// block (user 2026-12-19: "npcs cannot path out of scp-085's chamber" - its screen wall).</summary>
+    public List<Vector3> DoorExitPath(Vector3 local)
     {
         var path = new List<Vector3>();
         var cur = local; var used = new HashSet<int>();
@@ -164,6 +168,118 @@ public abstract class AnnexModule
             cur = door - n * 0.9f;
         }
         path.Add(W(new Vector3(0, 0, 0.9f))); path.Add(W(new Vector3(0, 0, -1.1f)));
+        return path;
+    }
+
+    // ---- the walkable grid (built the first time an NPC needs a way out): 0.5 m cells over the ground floor, a cell
+    // walkable when it has floor at room level and nothing within 0.25 m at knee height, neighbours joined when rays at
+    // knee and chest height between them are clear (map layer only: doors open for NPCs)
+    const float GridCell = 0.5f;
+    bool[,]? _walk; byte[,]? _links;   // links: bit d set = joined to the neighbour in direction d (E, W, N, S)
+    int _gw, _gd;
+    static readonly (int dx, int dz)[] GridDirs = { (1, 0), (-1, 0), (0, 1), (0, -1) };
+
+    Vector3 CellLocal(int i, int k) => new(-Width / 2 + (i + 0.5f) * GridCell, 0, (k + 0.5f) * GridCell);
+
+    void BuildGrid()
+    {
+        var space = Root.GetWorld3D().DirectSpaceState;
+        _gw = Mathf.Max(1, (int)(Width / GridCell)); _gd = Mathf.Max(1, (int)(Depth / GridCell));
+        _walk = new bool[_gw, _gd]; _links = new byte[_gw, _gd];
+        var floors = new Vector3[_gw, _gd];
+        for (int i = 0; i < _gw; i++)
+            for (int k = 0; k < _gd; k++)
+            {
+                var top = W(CellLocal(i, k) + Vector3.Up * 1.6f);
+                var fl = space.IntersectRay(ScpcbD.Core.Ray.Q(top, top + Vector3.Down * 1.9f, 1));
+                if (fl.Count == 0) continue;
+                var f = (Vector3)fl["position"];
+                if (Mathf.Abs(L(f).Y) > 0.3f) continue;   // a prop's top, or no floor at room level
+                bool clear = true;
+                var knee = f + Vector3.Up * 0.4f;
+                foreach (var d in new[] { Root.GlobalBasis.X, -Root.GlobalBasis.X, Root.GlobalBasis.Z, -Root.GlobalBasis.Z })
+                    if (space.IntersectRay(ScpcbD.Core.Ray.Q(knee, knee + d.Normalized() * 0.25f, 1)).Count > 0) { clear = false; break; }
+                _walk[i, k] = clear; floors[i, k] = f;
+            }
+        for (int i = 0; i < _gw; i++)
+            for (int k = 0; k < _gd; k++)
+            {
+                if (!_walk[i, k]) continue;
+                for (int d = 0; d < 4; d += 2)   // E and N; the reverse links are set with them
+                {
+                    int ni = i + GridDirs[d].dx, nk = k + GridDirs[d].dz;
+                    if (ni >= _gw || nk >= _gd || !_walk[ni, nk]) continue;
+                    if (!Clear(space, floors[i, k], floors[ni, nk], 0)) continue;
+                    _links[i, k] |= (byte)(1 << d); _links[ni, nk] |= (byte)(1 << (d + 1));
+                }
+            }
+    }
+
+    /// <summary>Rays at knee and chest height from a to b (world, feet level), offset sideways by <paramref name="half"/>
+    /// either side when it isn't 0 (a body's width).</summary>
+    static bool Clear(PhysicsDirectSpaceState3D space, Vector3 a, Vector3 b, float half)
+    {
+        var side = (b - a) with { Y = 0 };
+        side = side.LengthSquared() < 1e-6f ? Vector3.Zero : new Vector3(-side.Z, 0, side.X).Normalized() * half;
+        foreach (float h in new[] { 0.4f, 1.2f })
+            foreach (var o in half > 0 ? new[] { side, -side } : new[] { Vector3.Zero })
+                if (space.IntersectRay(ScpcbD.Core.Ray.Q(a + Vector3.Up * h + o, b + Vector3.Up * h + o, 1)).Count > 0) return false;
+        return true;
+    }
+
+    (int, int)? NearestCell(Vector3 local, int reach)
+    {
+        int ci = Mathf.FloorToInt((local.X + Width / 2) / GridCell), ck = Mathf.FloorToInt(local.Z / GridCell);
+        (int, int)? best = null; float bd = float.MaxValue;
+        for (int i = ci - reach; i <= ci + reach; i++)
+            for (int k = ck - reach; k <= ck + reach; k++)
+            {
+                if (i < 0 || k < 0 || i >= _gw || k >= _gd || !_walk![i, k]) continue;
+                float d = CellLocal(i, k).DistanceTo(local with { Y = 0 });
+                if (d < bd) { bd = d; best = (i, k); }
+            }
+        return best;
+    }
+
+    /// <summary>A way out found on the walkable grid (breadth-first to the cell inside the entrance, then cut to the
+    /// fewest straight legs a body fits along), or null (off the ground floor, boxed in): the door-reading path then.</summary>
+    public List<Vector3>? GridExitPath(Vector3 local)
+    {
+        if (Mathf.Abs(local.Y) > 1.2f) return null;
+        if (_walk == null) BuildGrid();
+        if (NearestCell(local, 2) is not { } s || NearestCell(new Vector3(0, 0, 0.9f), 2) is not { } g) return null;
+        var prev = new (int, int)?[_gw, _gd];
+        var seen = new bool[_gw, _gd];
+        var q = new Queue<(int, int)>();
+        q.Enqueue(g); seen[g.Item1, g.Item2] = true;
+        while (q.Count > 0 && !seen[s.Item1, s.Item2])
+        {
+            var (i, k) = q.Dequeue();
+            for (int d = 0; d < 4; d++)
+            {
+                if ((_links![i, k] & (1 << d)) == 0) continue;
+                int ni = i + GridDirs[d].dx, nk = k + GridDirs[d].dz;
+                if (seen[ni, nk]) continue;
+                seen[ni, nk] = true; prev[ni, nk] = (i, k); q.Enqueue((ni, nk));
+            }
+        }
+        if (!seen[s.Item1, s.Item2]) return null;
+        // the cells from the start back to the entrance (prev points toward the goal)
+        var cells = new List<Vector3> { local with { Y = 0 } };
+        for ((int, int)? c = s; c is { } cc; c = prev[cc.Item1, cc.Item2]) cells.Add(CellLocal(cc.Item1, cc.Item2));
+        cells.Add(new Vector3(0, 0, 0.9f));
+        var space = Root.GetWorld3D().DirectSpaceState;
+        var path = new List<Vector3>();
+        int at = 0;
+        while (at < cells.Count - 1)
+        {
+            int far = at + 1;
+            for (int j = cells.Count - 1; j > at + 1; j--)
+                if (Clear(space, W(cells[at]), W(cells[j]), 0.22f)) { far = j; break; }
+            path.Add(W(cells[far]));
+            at = far;
+        }
+        path.Add(W(new Vector3(0, 0, -1.1f)));
         return path;
     }
 

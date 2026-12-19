@@ -108,6 +108,7 @@ public partial class DoorNode : Node3D
     {
         var node = new DoorNode { Data = d, Name = $"Door{d.Index}" };
         node.Build();
+        if (d.Vertical) node.Vertical = true;   // the map asked for a shutter (a tram hub's heavy door by the power room)
         return node;
     }
 

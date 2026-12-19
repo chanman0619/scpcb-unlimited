@@ -164,6 +164,52 @@ public partial class Annex : Node3D
 
     /// <summary>The legs out of and into annex modules for an NPC route (Population.AnnexRoute). Within one module
     /// the two exit paths share their tail (the doors nearer the entrance): that part is dropped.</summary>
+    /// <summary>--annex-exitcheck: every module's way out for NPCs (ExitPath) from floor points on a 0.8 m grid, each leg
+    /// tested with rays at knee and chest height against the map (doors left out: they open). Lists the modules where
+    /// legs are blocked, with the worst start point and the blocked leg.</summary>
+    void ExitCheck()
+    {
+        var space = GetWorld3D().DirectSpaceState;
+        int badMods = 0;
+        foreach (var m in Modules)
+        {
+            int pts = 0, bad = 0; string first = "";
+            for (float x = -m.Width / 2 + 0.5f; x <= m.Width / 2 - 0.5f; x += 0.8f)
+                for (float z = 0.9f; z <= m.Depth - 0.5f; z += 0.8f)
+                {
+                    var top = m.W(new Vector3(x, 1.6f, z));
+                    var fl = space.IntersectRay(ScpcbD.Core.Ray.Q(top, top + Vector3.Down * 1.9f, 1));
+                    if (fl.Count == 0) continue;
+                    var floor = (Vector3)fl["position"];
+                    if (m.L(floor).Y > 0.35f) continue;   // on a prop, not the floor
+                    // standing room: nothing within 0.25 m at knee height
+                    bool cramped = false;
+                    foreach (var d in new[] { Vector3.Right, Vector3.Left, Vector3.Forward, Vector3.Back })
+                        if (space.IntersectRay(ScpcbD.Core.Ray.Q(floor + Vector3.Up * 0.4f, floor + Vector3.Up * 0.4f + d * 0.25f, 1)).Count > 0) cramped = true;
+                    if (cramped) continue;
+                    pts++;
+                    var path = m.ExitPath(m.L(floor));
+                    var cur = floor;
+                    foreach (var wp in path)
+                    {
+                        var nxt = wp with { Y = floor.Y };
+                        bool hit = false;
+                        foreach (float h in new[] { 0.4f, 1.2f })
+                            if (space.IntersectRay(ScpcbD.Core.Ray.Q(cur + Vector3.Up * h, nxt + Vector3.Up * h, 1)).Count > 0) hit = true;
+                        if (hit)
+                        {
+                            bad++;
+                            if (first == "") first = $"from {m.L(floor).ToString("0.0")}: leg {m.L(cur).ToString("0.0")} -> {m.L(nxt).ToString("0.0")}";
+                            break;
+                        }
+                        cur = nxt;
+                    }
+                }
+            if (bad > 0) { badMods++; GD.Print($"exitcheck SCP-{m.Number}: {bad}/{pts} points blocked; e.g. {first}"); }
+        }
+        GD.Print($"exitcheck: {Modules.Count} modules, {badMods} with blocked exits");
+    }
+
     static (List<Vector3> head, List<Vector3> tail)? AnnexRoute(Vector3 from, Vector3 to)
     {
         var a = Current; if (a == null) return null;
@@ -833,6 +879,7 @@ public partial class Annex : Node3D
             var pc = PickClickable();
             GD.Print($"pickdebug: click={(pc == null ? "-" : pc.Owner.Number + "@" + pc.Owner.L(pc.Node.GlobalPosition).ToString("0.00"))} door={Interaction.ClosestDoor != null} item={Inventory.ClosestItem?.Data.Name ?? "-"} kill={Player.KillTimer} dialog={Ui.DialogOpen} cam={Player.Camera.GlobalPosition.ToString("0.00")}");
         }
+        if (_frame == 90 && Args.Contains("--annex-exitcheck")) { ExitCheck(); GetTree().Quit(); }
         long tpk = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         if (Player.KillTimer >= 0 && !Ui.DialogOpen && !Ui.ChessOpen && Interaction.ClosestDoor == null)
         {
