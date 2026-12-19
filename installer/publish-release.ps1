@@ -11,7 +11,7 @@ $repo = 'chanman0619/scpcb-unlimited'
 $root = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $root "build\installer\SCPCB-Unlimited-Setup-$Version.exe"
 if (-not (Test-Path $exe)) { throw "no installer at ${exe}: run build-installer.ps1 first" }
-$body = Get-Content $NotesFile -Raw -Encoding utf8
+$body = [System.IO.File]::ReadAllText((Resolve-Path $NotesFile).Path)   # plain text: Get-Content -Raw adds properties that ConvertTo-Json sends too
 $cred = "protocol=https`nhost=github.com`n`n" | git credential fill
 $token = ($cred | Where-Object { $_ -like 'password=*' }) -replace '^password=', ''
 if (-not $token) { throw 'no GitHub credential from git credential fill' }
