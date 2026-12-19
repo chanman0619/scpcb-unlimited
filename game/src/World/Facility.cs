@@ -126,7 +126,7 @@ public partial class Facility : Node3D
         bool list = !int.TryParse(arg, out int count);
         var seeds = list ? arg.Split(',') : null;
         if (list) count = seeds!.Length;
-        int bad = 0, rooms = 0, unplaced = 0, overlaps = 0, hubs = 0, hubLoot = 0, shzSpill = 0, shzDoors = 0, deRouted = 0, deKept = 0, rooms1 = 0;
+        int bad = 0, auditFixed = 0, rooms = 0, unplaced = 0, overlaps = 0, hubs = 0, hubLoot = 0, shzSpill = 0, shzDoors = 0, deRouted = 0, deKept = 0, rooms1 = 0;
         var sw = Stopwatch.StartNew();
         for (int i = 0; i < count; i++)
         {
@@ -142,6 +142,8 @@ public partial class Facility : Node3D
             if (gen.ShzSpill.Count > 0 && list) GD.Print($"mzcheck {seed}: SHZ full, in HCZ: {string.Join(",", gen.ShzSpill)}");
             hubLoot += gen.Items.Items.Count(it => it.Room != null && ScpcbD.Sim.Map.TramHubSpecs.Is(it.Room.Template.Name));
             if (gen.AnnexUnplaced.Count > 0) probs.Add("annex unplaced: " + string.Join(",", gen.AnnexUnplaced));
+            auditFixed += gen.AuditFixed;
+            if (gen.AuditHits.Count > 0) probs.Add($"audit: {gen.AuditHits.Count} room overlap(s): " + string.Join("; ", gen.AuditHits));
             // LAYOUTHASH=1: one hash of every room (name, cell, height, angle) and door, to prove a generator change
             // leaves the maps alone (old saves rebuild their map from the seed)
             if (System.Environment.GetEnvironmentVariable("LAYOUTHASH") == "1")
@@ -179,7 +181,7 @@ public partial class Facility : Node3D
             if (dumpDir != null) DumpLayout(layout, System.IO.Path.Combine(dumpDir, seed + ".png"));
             if (list) GD.Print("mzhist: " + string.Join(", ", layout.Rooms.GroupBy(r => r.Template.Name).OrderByDescending(g => g.Count()).Take(18).Select(g => $"{g.Key} {g.Count()}")));
         }
-        GD.Print($"mzcheck: {count} seeds, {bad} with problems; {rooms / System.Math.Max(1, count)} rooms per map; annex {unplaced} unplaced, {overlaps} overlaps; tram hubs {hubs} ({hubs / (float)System.Math.Max(1, count):0.00} per map, {hubLoot / (float)System.Math.Max(1, hubs):0.0} items each); {sw.ElapsedMilliseconds / System.Math.Max(1, count)} ms per map; layout {MapGenerator.LayoutVersion}; SHZ spill {shzSpill / (float)System.Math.Max(1, count):0.0} per map, SHZ doors {shzDoors / (float)System.Math.Max(1, count):0.0} per map; dead ends routed {deRouted / (float)System.Math.Max(1, count):0.0}, kept {deKept / (float)System.Math.Max(1, count):0.0} per map; ROOM1s {rooms1 / (float)System.Math.Max(1, count):0.0} per map");
+        GD.Print($"mzcheck: {count} seeds, {bad} with problems; audit swapped {auditFixed}; {rooms / System.Math.Max(1, count)} rooms per map; annex {unplaced} unplaced, {overlaps} overlaps; tram hubs {hubs} ({hubs / (float)System.Math.Max(1, count):0.00} per map, {hubLoot / (float)System.Math.Max(1, hubs):0.0} items each); {sw.ElapsedMilliseconds / System.Math.Max(1, count)} ms per map; layout {MapGenerator.LayoutVersion}; SHZ spill {shzSpill / (float)System.Math.Max(1, count):0.0} per map, SHZ doors {shzDoors / (float)System.Math.Max(1, count):0.0} per map; dead ends routed {deRouted / (float)System.Math.Max(1, count):0.0}, kept {deKept / (float)System.Math.Max(1, count):0.0} per map; ROOM1s {rooms1 / (float)System.Math.Max(1, count):0.0} per map");
     }
 
     /// <summary>A picture of a layout: zones tinted by type, corridors, checkpoints red, gates gold,
@@ -337,7 +339,8 @@ public partial class Facility : Node3D
             var layout = gen.Generate(seed, mapSize);
             if (System.Environment.GetEnvironmentVariable("OVERLAPLOG") == "1") GD.Print($"annex attempt {attempt}: templates {tLoad} ms, setup {tPre - tLoad} ms, generate {swA.ElapsedMilliseconds - tPre} ms");
             if (gen.AnnexSpecs.Count == 0) return Fit((gen, filler, layout));
-            int score = gen.AnnexUnplaced.Count * 10 + gen.AnnexProblemCount();
+            // layout 4+: room clashes the third check (MapGenerator.Audit.cs) could not swap away count too
+            int score = gen.AnnexUnplaced.Count * 10 + gen.AnnexProblemCount() + (MapGenerator.LayoutVersion >= 4 ? gen.AuditLeft * 5 : 0);
             if (score < bestScore) { bestScore = score; best = (gen, filler, layout, templates); }
             if (System.Environment.GetEnvironmentVariable("OVERLAPLOG") == "1") GD.Print($"annex attempt {attempt}: score {score} unplaced {gen.AnnexUnplaced.Count}");
             if (score == 0) break;
@@ -381,6 +384,8 @@ public partial class Facility : Node3D
             var left = gen.MapOverlaps().Where(o => o.Kind != "room/room" || !o.B.Contains(" by ")).ToList();
             GD.Print($"Map overlaps: {gen.OverlapsFixed} annex modules moved, {gen.Relocated + gen.Rescued} moved/placed along new halls, {gen.RoomsSwapped} CB rooms swapped off a clash; {left.Count} left");
             foreach (var o in left) GD.PushWarning($"Map overlap left: {o.Kind} {o.A} x {o.B}");
+            GD.Print($"Overlap audit (check 3): {gen.AuditFixed} rooms swapped off a clash; {gen.AuditHits.Count} left");
+            foreach (var h in gen.AuditHits) GD.PushWarning($"Overlap audit: {h}");
         }
 
         var rooms = new Node3D { Name = "Rooms" };

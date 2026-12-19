@@ -19,6 +19,7 @@ public partial class GameRoot : Node3D
     Label _hud = null!;
     string? _screenshot;
     int _frames;
+    bool _dumpAfterLoad;
 
     bool _inMenu;
     PauseMenu? _pause;
@@ -383,7 +384,7 @@ public partial class GameRoot : Node3D
             // unless --annex-pop asks for the old corridor test population
             if (ScpcbD.Annex.Annex.Current is { } ax && ScpcbD.Core.CmdArgs.All.Contains("--annex-pop")) ScpcbD.World.Npcs.Population.SpawnAnnex(_facility, this, _inventory, p => ax.ToGlobal(p), ax.CorridorLength);
         }
-        if (load != null) LoadSave(load);
+        if (load != null) { LoadSave(load); _dumpAfterLoad = StateDump.On; }
         if (load == null && GameSettings.LaunchNgPlus != "") { StartNewGamePlus(GameSettings.LaunchNgPlus); GameSettings.LaunchNgPlus = ""; }
         EndingScreen.OnBeaten = MarkBeaten;
         if (_give != null) GiveItems(_give);
@@ -1306,6 +1307,7 @@ public partial class GameRoot : Node3D
         _hud.Text = _hudBase + $"\nroom: {here?.Template.Name ?? "-"} ({gx},{gy})   106: {(Scp106 != null ? (Scp106.State > 0 ? $"under map, {Scp106.State / 70:0}s" : (Scp106.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters).ToString("0.0")) : "-")}   173: {(Scp173 != null ? (Scp173.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters).ToString("0.0") : "-")}   button: {(_interaction.ClosestDoor != null ? "Door" + _interaction.ClosestDoor.Data.Index : "-")}   item: {_inventory.ClosestItem?.Data.Name ?? "-"}   {_atmo.Describe()}   {Engine.GetFramesPerSecond()} fps\n{PopulationLine()}{AnnexHudLine()}";
 
         _frames++;
+        if (_dumpAfterLoad && _frames == 3) { _dumpAfterLoad = false; StateDump.Write($"load{_reloads}", this, _facility); }   // --statedump: a few frames after a load
         if (_frames == 60 && ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--slidebench=")) is { } sb)
             AddChild(new ScpcbD.Tools.SlideBench
             {
@@ -2329,6 +2331,7 @@ public partial class GameRoot : Node3D
                 GameSettings.LaunchName = "loadchain";
                 SaveGame();
                 SaveData.Flush();
+                if (StateDump.On) StateDump.Write($"save{_reloads}", this, _facility);
                 if (_reloads++ < int.Parse(lch[12..]))
                 {
                     GameSettings.LaunchLoad = SaveData.PathFor("loadchain");

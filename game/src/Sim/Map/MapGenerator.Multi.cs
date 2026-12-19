@@ -157,6 +157,8 @@ public sealed partial class MapGenerator
         Lap("compensate");
         FixRoomOverlaps();
         Lap("fixoverlaps");
+        AuditAndFix();   // check 3: every room, every height (MapGenerator.Audit.cs)
+        Lap("audit");
         // layout 3: CB's overlap pass swaps rooms between cells, leaving their region tags stale (318 on one map):
         // tag each room by the cell it ends in (layouts 1-2 keep theirs, as their saves were made)
         if (v3 != null)

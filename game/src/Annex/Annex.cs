@@ -233,6 +233,7 @@ public partial class Annex : Node3D
         a.Ui = new AnnexUi { Name = "AnnexUi", Player = p, ProcessMode = ProcessModeEnum.Always };
         parent.AddChild(a.Ui);
         a._kit = new AnnexKit(a);
+        AnnexModule.Reseed(ModuleSeed(f.Layout.Seed, "create"));   // field initialisers roll too (breach timers)
         var all = CreateAll();
         foreach (var pl in f.Layout.Annex)
         {
@@ -256,6 +257,7 @@ public partial class Annex : Node3D
             m.Kit = new AnnexKit(m.Root) { Cage = m.Zone == "HCZ" };
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             m.Building = true;
+            AnnexModule.Reseed(ModuleSeed(f.Layout.Seed, m.Number));
             try { using var __lp = ScpcbD.Core.LoadProf.T("Mod.Build(own code)"); m.Build(); m.MaybeBioPill(); }
             catch (Exception ex) { GD.PushError($"Annex SCP-{m.Number} build failed: {ex}"); }
             finally { m.Building = false; }
@@ -273,6 +275,7 @@ public partial class Annex : Node3D
             m79.OutsideMat = AnnexKit.Mat("concretewall.jpg");
             m79.Kit = new AnnexKit(m79.Root) { Cage = true };
             m79.Building = true;
+            AnnexModule.Reseed(ModuleSeed(f.Layout.Seed, "079"));
             try { m79.Build(); }
             catch (Exception ex) { GD.PushError($"Annex SCP-079 (room079) build failed: {ex}"); }
             finally { m79.Building = false; }

@@ -370,6 +370,21 @@ public partial class TramNetwork : Node
         Linked = parts.Length > 0 && parts[0] == "1";
         SavedPower = new();
         foreach (var p in parts.Skip(1)) { var kv = p.Split(':'); if (kv.Length == 2 && int.TryParse(kv[0], out int z)) SavedPower[z] = kv[1] == "1"; }
+        // the network is built before the save is applied (GameRoot adds it with the map), so its levers were made
+        // from the old state: set them now, or every station loads dark and the line relocks (user 2026-12-18)
+        if (Current is { } net)
+        {
+            foreach (var h in net._hubs)
+            {
+                bool on = SavedPower.TryGetValue(h.Key, out var sp) && sp;
+                h.Power.Pitch = on ? 80 : -80;
+                h.Power.Refresh();
+                net.Apply(h);
+            }
+            if (net._lineLever != null) { net._lineLever.Pitch = Linked ? 80 : -80; net._lineLever.Refresh(); }
+            foreach (var h in net._hubs) foreach (var lb in h.CarBoards) lb.Text = net.BoardText(h);   // the line text too (Apply only redraws on a power change)
+            if (TramLog) GD.Print($"[tram] loaded: {string.Join(", ", net._hubs.Select(x => $"{x.Label} {(x.Powered ? "on" : "off")}"))}; line {(Linked ? "linked" : "locked")}");
+        }
     }
 
     /// <summary>A new game: line locked, every hub dark.</summary>

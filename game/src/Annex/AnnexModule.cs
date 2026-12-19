@@ -44,7 +44,10 @@ public abstract class AnnexModule
     protected Inventory Inv => A.Inventory;
     protected Facility Facility => A.Facility;
     protected const float K = Units.BlitzToMeters;
-    protected static readonly Random Rng = new();
+    /// <summary>The modules' randomness: seeded from the map seed per module when the map's annex is built (Annex.BuildInGrid),
+    /// so a load rolls what the new game rolled (codes, hats, starting states); unseeded in the test wing.</summary>
+    protected static Random Rng = new();
+    internal static void Reseed(int seed) => Rng = new Random(seed);
     protected static int Rand(int a, int b) => Rng.Next(Math.Min(a, b), Math.Max(a, b) + 1);
     protected static float Rnd(float a, float b) => a + (float)Rng.NextDouble() * (b - a);
 

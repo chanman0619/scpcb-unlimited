@@ -77,8 +77,9 @@ public partial class Npc066 : NpcBasic
         AddToGroup("npc066");
         Mood = 0;
         // the torn Experiment Log 066-Beta page lies where it starts out (in Light Containment)
+        // (a new game only: a loaded save already has the page, and every load added another, 2026-12-19)
         var at = B;
-        Facility.SpawnItem("Experiment Log 066-Beta (torn page)", "adoc", at.X + 0.6f, at.Y + 0.2f, at.Z);
+        if (!ScpcbD.World.ZoneMaps.FromSave) Facility.SpawnItem("Experiment Log 066-Beta (torn page)", "adoc", at.X + 0.6f, at.Y + 0.2f, at.Z);
     }
 
     protected override void Tick()

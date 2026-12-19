@@ -651,6 +651,7 @@ public sealed partial class MapGenerator
         foreach (var r in _map.Rooms) PreventRoomOverlap(r);
         CompensateAnnex();
         FixRoomOverlaps();
+        AuditAndFix();   // check 3 (MapGenerator.Audit.cs)
 
         // ---- doors between grid cells ----
         for (int gy = 0; gy <= H; gy++) for (int gx = 0; gx <= W; gx++) _t[gx, gy] = Math.Min(_t[gx, gy], 1);

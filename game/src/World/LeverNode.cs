@@ -36,6 +36,8 @@ public partial class LeverNode : Node3D
         return l;
     }
 
+    /// <summary>Redraws the handle after Pitch was set from outside (a loaded save).</summary>
+    public void Refresh() { if (_handle != null) ApplyPose(); }
     void ApplyPose() => _handle.Basis = ModelBuilder.BlitzEuler(Pitch, Yaw, 0).Scaled(Vector3.One * 0.03f * K);
 
     /// <summary>One UpdateLever tick. <paramref name="grabbed"/>: the player holds this lever;

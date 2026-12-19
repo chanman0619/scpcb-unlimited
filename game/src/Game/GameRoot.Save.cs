@@ -146,7 +146,7 @@ public partial class GameRoot
         s.Statics["RemoteDoorOn"] = DoorNode.RemoteDoorOn.ToString();
         s.Statics["Tram"] = ScpcbD.World.TramNetwork.Save();
         s.Statics["NavWp"] = ScpcbD.Game.NavWaypoints.Save();
-        if (ScpcbD.Annex.Annex.Current is { } ax) ax.SaveAfflictions(s.Statics);   // what the annex SCPs have done to you
+        if (ScpcbD.Annex.Annex.Current is { } ax) { ax.SaveAfflictions(s.Statics); ax.SaveState(s.Statics); }   // what the annex SCPs have done to you
         s.Statics["Achievements"] = Achievements.Serialize();
         if (Scp173 != null) { s.N173 = SaveData.Snap(Scp173, Scp173.GetType(), false, NpcSkip); s.N173["pos"] = Vec(Scp173.GlobalPosition); }
         if (Scp106 != null) { s.N106 = SaveData.Snap(Scp106, Scp106.GetType(), false, NpcSkip); s.N106["pos"] = Vec(Scp106.GlobalPosition); }
@@ -224,7 +224,7 @@ public partial class GameRoot
         if (savedRoom != null) _facility.PlayerRoom = savedRoom;
         SaveData.Apply(null, typeof(WorldState), true, s.Statics);
         SaveData.Apply(null, typeof(Drinks), true, s.Statics.Where(kv => kv.Key.StartsWith("Drinks.")).ToDictionary(kv => kv.Key[7..], kv => kv.Value));
-        if (ScpcbD.Annex.Annex.Current is { } ax) ax.LoadAfflictions(s.Statics);
+        if (ScpcbD.Annex.Annex.Current is { } ax) { ax.LoadAfflictions(s.Statics); ax.LoadState(s.Statics); }
         if (s.Statics.TryGetValue("RemoteDoorOn", out var rdo)) DoorNode.RemoteDoorOn = bool.Parse(rdo);
         if (s.Statics.TryGetValue("Tram", out var tram)) ScpcbD.World.TramNetwork.Load(tram); else ScpcbD.World.TramNetwork.Reset();
         if (s.Statics.TryGetValue("NavWp", out var navWp)) ScpcbD.Game.NavWaypoints.Load(navWp); else ScpcbD.Game.NavWaypoints.Reset();

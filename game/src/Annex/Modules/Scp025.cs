@@ -28,7 +28,10 @@ public sealed class Scp025 : AnnexModule
     public override float Depth => 7f;
     // the article: entry codes to authorised research and security staff only (a keypad, no keycard)
     public override string EntranceCode => Code;
-    public static readonly string Code = new System.Random().Next(1000, 10000).ToString();
+    /// <summary>The wardrobe room's entrance code: rolled from the map seed when the module is created (was once per
+    /// process, so a later load changed it while the player's notes and the hints elsewhere had the old one).</summary>
+    public static string Code = "0000";
+    public Scp025() { Code = Rng.Next(1000, 10000).ToString(); }
 
     const float H = 3f;
     static readonly Vector3 WardAt = new(0, 0, 6.2f);

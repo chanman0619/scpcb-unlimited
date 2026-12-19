@@ -56,7 +56,7 @@ public sealed class Scp024 : AnnexModule
     bool _tapeReady, _tapeTaken;
     readonly List<string> _record = new();
     Vector3 _lastPos;
-    readonly System.Random _seeded = new();
+    readonly System.Random _seeded = new(Rng.Next());   // from the map seed (Annex.BuildInGrid reseeds Rng before creating the modules): the real door is the same after a load
 
     sealed class Tile { public Node3D N = null!; public bool Cracked; public float T = -1; public bool Gone; public Vector3 At; }
 

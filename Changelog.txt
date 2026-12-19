@@ -3,6 +3,20 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.10 (in development)
+Save files from v0.9 are compatible with this version: they keep the facility layout they were made with.
+
+- The map generator now checks for overlapping rooms a third time, covering every room at every height, and moves a room off any clash it finds.
+- The same seed now gives the same SCP containment rooms every time: their codes and starting states no longer change between games.
+
+BugFixes:
+- Fixed two rooms on the map's edge occasionally overlapping, such as a toilet room running into the Gate B entrance.
+- Fixed tram station power and the tram line turning off when a save was loaded.
+- Fixed zone maps and the supply crates under them moving to other rooms when a save was loaded.
+- Fixed SCPs that had escaped their containment rooms being back inside after a save was loaded, and their breach timers resetting.
+- Fixed keypad and padlock codes (SCP-025, SCP-042, SCP-091) and SCP-024's real door changing when a save was loaded.
+- Fixed SCP-066's torn experiment log page and SCP-025's wool scarf being copied every time a save was loaded.
+
 v0.9 (2026-12-18)
 Save files from v0.8 are compatible with this version: they keep the facility layout they were made with.
 

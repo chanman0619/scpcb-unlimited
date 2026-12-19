@@ -204,6 +204,7 @@ public partial class ZoneMaps : Node3D
                 if (placed.Any(o => Mathf.Abs(o.GridX - r.GridX) + Mathf.Abs(o.GridY - r.GridY) < 3)) continue;
                 // a two-sided stand in the middle of the room (user 2026-12-13), off the walking lines; a wall if there's no room
                 var w = Wall(space, r);
+                if (CmdArgs.All.Contains("--zonemapprobe")) GD.Print($"zmprobe {reg.Label} {r.Template.Name} ({r.GridX},{r.GridY}): wall {(w is { } pw ? pw.at.ToString("0.00") : "-")} stand {(Stand(space, r) is { } ps ? ps.at.ToString("0.00") : "-")}");
                 if (Stand(space, r) is { } st) { AddStand(r, reg.Type, st.at, st.along); }
                 else if (w is { } ww) AddBoard(r, reg.Type, ww.at, ww.normal);
                 else continue;
@@ -312,7 +313,9 @@ public partial class ZoneMaps : Node3D
             kit.Box(new Vector3(x, H / 2, D / 2 + 0.006f), new Vector3(0.05f, H - 0.04f, 0.01f), steel, 1f, false);      // corner straps
         kit.Box(new Vector3(0, H * 0.6f, D / 2 + 0.003f), new Vector3(0.28f, 0.08f, 0.004f), ScpcbD.Annex.AnnexKit.Flat(new Color(0.85f, 0.75f, 0.2f)), 1f, false);   // stencil tag
         kit.Collider(new Vector3(0, (H + 0.03f) / 2, 0), new Vector3(W + 0.03f, H + 0.03f, D + 0.03f));
-        if (FromSave) return;
+        // a loaded save already has the crate's loot, but the rolls are still made: they share the placement rng, and
+        // skipping them moved every later board and crate to other rooms on a reload (user 2026-12-18: "the map and
+        // its board was gone as well as a box that had items on top of it")
         int total = CrateLoot.Sum(l => l.w), count = 1 + rng.Next(3);
         for (int i = 0; i < count; i++)
         {
@@ -322,7 +325,7 @@ public partial class ZoneMaps : Node3D
                 if ((acc += w) < pick) continue;
                 var p = root.GlobalTransform * new Vector3(-W / 2 + 0.17f + i * (W - 0.34f) / 2, H + 0.06f, (float)rng.NextDouble() * 0.16f - 0.08f);
                 var b = p / Units.BlitzToMeters;
-                Facility.SpawnItem(name, temp, b.X, b.Y, -b.Z);
+                if (!FromSave) Facility.SpawnItem(name, temp, b.X, b.Y, -b.Z);
                 if (CrateLog) GD.Print($"zonemap crate in {r.Template.Name} ({r.GridX},{r.GridY}): {name}");
                 break;
             }
