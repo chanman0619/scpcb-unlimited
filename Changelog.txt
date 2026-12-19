@@ -21,6 +21,7 @@ BugFixes:
 - Fixed SCP-069 not catching up with you when left far behind behind a locked door, in a wide open hall or inside an SCP's room.
 - Fixed the facility staying foggy after leaving SCP-1499's dimension, and after leaving other places with their own fog.
 - Fixed the PTFE box and its key no longer combining in some facilities.
+- Fixed long death messages running off the bottom of the game over screen.
 
 ----------------------------------------------------------------------------------
 
