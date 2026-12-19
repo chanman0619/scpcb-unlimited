@@ -357,7 +357,9 @@ public partial class PlayerController : CharacterBody3D
             _hurtSum = hurt;
             _threat = (_hurtMs != 0 && Time.GetTicksMsec() - _hurtMs < 10000) || Threatened?.Invoke() == true;
         }
-        Stamina = Mathf.Min(Stamina + 0.15f * fps * (CurrSpeed > 0 ? 1f / 1.25f : 1.25f), Mathf.Max(Stamina, MaxStamina));
+        // the super gas mask: twice the bar (MaxStamina) and it refills half as fast again (user 2026-12-19)
+        float regen = WearingGasMask == 2 ? 1.5f : 1f;
+        Stamina = Mathf.Min(Stamina + 0.15f * fps * regen * (CurrSpeed > 0 ? 1f / 1.25f : 1.25f), Mathf.Max(Stamina, MaxStamina));
         if (Stamina > MaxStamina) Stamina = Mathf.Max(MaxStamina, Stamina - 1.5f * fps);   // something's after you: the extra drains away in a second
         if (StaminaEffectTimer > 0) StaminaEffectTimer -= fps / 70f; else StaminaEffect = 1f;
         if (StaminaCap != null) Stamina = Mathf.Min(Stamina, StaminaCap());

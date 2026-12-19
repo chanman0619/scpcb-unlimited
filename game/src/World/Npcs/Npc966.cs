@@ -37,14 +37,18 @@ public partial class Npc966 : NpcBasic
 
     void Echo(string kind) => Sfx.Play3D(this, $"SFX\\SCP\\966\\{kind}{Rand(1, 3)}.ogg", 10);
 
+    float _tpCd;   // ticks until the next stalk teleport may happen
+
     protected override void Tick()
     {
+        if (_tpCd > 0) _tpCd--;
         var me = B; var pl = PB;
         float dist = me.DistanceTo(pl);
         if (dist >= HideDistance)
         {
             Obj.Visible = false;
-            if (Rand(1, 600) == 1) TeleportCloser();
+            // a jump closer every 45 s at most (user 2026-12-19: cooldowns on the stalk teleports)
+            if (_tpCd <= 0 && Rand(1, 600) == 1) { TeleportCloser(); _tpCd = 45 * 70; }
             return;
         }
         float prev = Frame;

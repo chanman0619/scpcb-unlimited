@@ -1930,7 +1930,9 @@ public sealed partial class MapGenerator
     static bool IsCheckpointOrStart(RoomInstance r) => r.Template.Name is "checkpoint1" or "checkpoint2" or "start";
     /// <summary>Rooms the overlap passes never swap: checkpoints and the start, and (layout 3) the gates, which belong on
     /// the map's edge (a swap carried two inward on 40 maps in 100, 2026-12-18).</summary>
-    bool Pinned(RoomInstance r) => IsCheckpointOrStart(r) || (MultiZone && HasKinds && r.Extra.ContainsKey("gate"));
+    bool Pinned(RoomInstance r) => IsCheckpointOrStart(r) || (MultiZone && HasKinds && r.Extra.ContainsKey("gate"))
+        // layout 5: the SHZ storerooms stay in their SHZ, and SCP-106's chamber and its office stay side by side
+        || (LayoutVersion >= 5 && (StorageRoomSpecs.IsShz(r.Template.Name) || r.Template.Name == StorageRoomSpecs.Office106 || (Office106Placed && r.Template.Name == "room106")));
 
     /// <summary>CB's PreventRoomOverlap over every room (load time 2026-12-19: each room's tests scanned all ~1,500 rooms,
     /// 0.2-0.45 s a generation attempt). Same passes, same order, same results: the "does anything overlap" scans ask a

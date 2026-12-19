@@ -477,6 +477,15 @@ public sealed class Scp070 : AnnexModule
     /// <summary>The observation post's food shelf (trays still there don't count as put down for him).</summary>
     bool OnShelf(Vector3 l) => l.X < -Width / 2 + 0.8f && l.Z > 2.3f && l.Z < 4.2f && l.Y > 0.7f;
 
+    float _stuckT, _detourT, _detourDeg;
+
+    /// <summary>The step turned by deg degrees, if most of it gets past the walls.</summary>
+    Vector3? TryVeer(Vector3 at, Vector3 want, float deg, float figY, ref float roomSide)
+    {
+        var r = AvoidWalls(at, want.Rotated(Vector3.Up, Mathf.DegToRad(deg)), figY, ref roomSide);
+        return r.Length() > want.Length() * 0.5f ? r : null;
+    }
+
     void TickTravel(float ft)
     {
         var at = _body.GlobalPosition;
@@ -499,7 +508,29 @@ public sealed class Scp070 : AnnexModule
         var d = next - at; d.Y = 0;
         float figY = Mathf.Lerp(0, FlyY, Mathf.SmoothStep(0, 1, _alt));
         float roomSide = 9;
-        if (_fly != Fly.Walk) { d = AvoidWalls(at, d, figY, ref roomSide); next = at + d; }
+        if (_fly != Fly.Walk)
+        {
+            var want = d;
+            d = AvoidWalls(at, d, figY, ref roomSide);
+            // (user 2026-12-19: "found scp-070 in a tram room stuck on a zone map board") something square across his way -
+            // a free-standing board, a pillar - stops the step dead (a head-on hit has nothing to slide along). Held up for
+            // half a second, he veers round it, keeping to the side that's clear for a moment; held up for long, he lands
+            // and walks past (on foot he doesn't test the walls)
+            float wl = want.Length();
+            if (wl > 1e-5f && d.Length() < wl * 0.25f)
+            {
+                _stuckT += ft;
+                if (_detourT > 0 && TryVeer(at, want, _detourDeg, figY, ref roomSide) is { } v0) d = v0;
+                else if (_stuckT > 35)
+                    foreach (float a in new[] { 60f, -60f, 100f, -100f, 140f, -140f })
+                        if (TryVeer(at, want, a, figY, ref roomSide) is { } v) { d = v; _detourDeg = a; _detourT = 70 * 1.2f; break; }
+                if (_stuckT > 70 * 5 && _fly == Fly.Air) { _fly = Fly.Landing; _flyT = 0; _stuckT = 0; if (Log) GD.Print("[070] stuck in the air: landing to walk past"); }
+            }
+            else if (_detourT > 0 && TryVeer(at, want, _detourDeg * 0.5f, figY, ref roomSide) is { } v1) { d = v1; _stuckT = 0; }   // clear it before turning back
+            else _stuckT = 0;
+            _detourT = Mathf.Max(0, _detourT - ft);
+            next = at + d;
+        }
         var heading = d.LengthSquared() > 1e-8f ? d.Normalized() : -_body.GlobalBasis.Z;
         // landing for doors, taking off past them
         var door = DoorAhead(at, heading, 2.6f);
@@ -861,6 +892,13 @@ public sealed class Scp070 : AnnexModule
         switch (arg)
         {
             case "wake": Wake("test"); _t = 70 * 5; break;
+            // a zone-map-sized board square across his way out (the 2026-12-19 tram-hall stand): he should veer round it
+            case "board":
+                Wake("test"); _t = 70 * 5;
+                Kit.Box(new Vector3(HangAt.X, 1.3f, 7.0f), new Vector3(1.7f, 2.6f, 0.08f), AnnexKit.Mat("whitewall.jpg"), 1f, true);
+                Player.Teleport(W(new Vector3(-4.5f, 0.3f, 1.5f)));   // out of his way, in the observation post
+                for (int s = 10; s <= 70; s += 10) Root.GetTree().CreateTimer(s).Timeout += () => GD.Print($"[070] board: {Describe()}");
+                break;
             case "leaf":
                 foreach (var dn in Facility.Doors) if (InsideLocal(L(dn.GlobalPosition), 1))
                 {

@@ -3,6 +3,23 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.15 (2026-12-19)
+Save files from v0.14 are compatible with this version: they keep the facility layout they were made with.
+
+- Added a screenshot key: F12 (or Share on a controller) saves a picture of the screen to the screenshots folder where the game is installed. It can be rebound in OPTIONS > CONTROLS and OPTIONS > GAMEPAD > REBIND.
+- Medical items you pick up with a full inventory now go into a medical bag you're carrying, if it has room.
+- SCP-049 can now only teleport closer to the player once a minute, and SCP-966 once every 45 seconds.
+- The super gas mask now also makes stamina recover 1.5 times as fast, on top of doubling the stamina bar.
+- Added Super Heavy Zone storerooms: every Super Heavy Zone now has a high-value vault and a containment supply store, which can hold Level 4 key cards.
+- A high-security office now always stands in front of SCP-106's chamber, with a Level 4 key card on its desk.
+- New games use a new facility layout.
+
+BugFixes:
+- Fixed SCP-070 getting stuck in the air against the zone map stands in tram halls (and anything else square across his way).
+- Fixed levers (SCP-049's tunnels, the electrical rooms and elsewhere) going back to their starting positions after loading a save.
+
+----------------------------------------------------------------------------------
+
 v0.14 (2026-12-19)
 Save files from v0.13 are compatible with this version: they keep the facility layout they were made with.
 

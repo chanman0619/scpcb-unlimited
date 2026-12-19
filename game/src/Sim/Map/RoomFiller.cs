@@ -107,6 +107,9 @@ public sealed class RoomFiller
             for (int k = -1; k <= 1; k++) r.Waypoints.Add(new Vector3(x - 0.75f / 2, y + 66 * RS, z + k * 2.6f));
             return;
         }
+        // the office in front of SCP-106's chamber: its Level 4 card always on the desk (user 2026-12-19)
+        if (name == StorageRoomSpecs.Office106)
+            foreach (var (iname, temp, at) in StorageRoomSpecs.Office106Stock()) Item(iname, temp, x + at.X / 2, y + at.Y / 2, z - at.Z / 2);
         var spots = new List<Vector3>(StorageRoomSpecs.Spots(name));
         var loot = StorageRoomSpecs.Loot(name);
         int total = 0; foreach (var l in loot) total += l.w;

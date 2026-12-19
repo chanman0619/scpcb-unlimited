@@ -17,7 +17,8 @@ public sealed partial class MapGenerator
 {
     /// <summary>The layout the generator builds: 2 for new games, a save's own for a load.</summary>
     public static int LayoutVersion = CurrentLayout;
-    public const int CurrentLayout = 4;   // 4 (2026-12-18): the overlap audit (MapGenerator.Audit.cs) swaps rooms and counts in the retry score
+    public const int CurrentLayout = 5;   // 5 (2026-12-19): the office in front of SCP-106, SHZ storerooms (pinned in place)
+    // 4:   // 4 (2026-12-18): the overlap audit (MapGenerator.Audit.cs) swaps rooms and counts in the retry score
 
     /// <summary>Region rectangles for layout 2: the entrance zone in one row at the top (each EZ needs its top edge for
     /// its gate), then heavy containment, then light containment, each in rows of at most two; a row of one is centred.

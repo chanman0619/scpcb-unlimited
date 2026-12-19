@@ -293,7 +293,7 @@ public partial class PauseMenu : Control
             {
                 col = x + 215 * S; cw = w - 215 * S;
                 cy = y + 48 * S;
-                MainMenu.PadBindRows(ref cy, 27 * S, Label, (c, label) => Button(new Rect2(col, c - 11 * S, cw, 22 * S), label, 13),
+                MainMenu.PadBindRows(ref cy, 25 * S, Label, (c, label) => Button(new Rect2(col, c - 11 * S, cw, 22 * S), label, 13),
                     (c, s, inCol) => Txt(new Vector2(x, c - 10 * S), s, false, 12, w));
                 if (Button(new Rect2(x, y + 405 * S, w / 2 - 5 * S, h), "DEFAULTS", 18)) { Gamepad.ResetBinds(); Gamepad.Capturing = null; }
                 if (Button(new Rect2(x + w / 2 + 5 * S, y + 405 * S, w / 2 - 5 * S, h), "DONE", 18)) { MainMenu.PadBindsOpen = false; Gamepad.Capturing = null; GameSettings.Save(); }
@@ -318,14 +318,14 @@ public partial class PauseMenu : Control
             }
             else
             {
-                cy = y + 52 * S;
+                cy = y + 46 * S;
                 foreach (var b in KeyBinds.All)
                 {
                     Label(cy, b.Label + ":");
                     bool wait = _waitBind == b.Action;
-                    if (Button(new Rect2(col, cy - 13 * S, cw, 26 * S), wait ? "Press key/button..." : KeyBinds.Name(KeyBinds.Get(b.Action))))
+                    if (Button(new Rect2(col, cy - 12 * S, cw, 24 * S), wait ? "Press key/button..." : KeyBinds.Name(KeyBinds.Get(b.Action))))
                         _waitBind = wait ? null : b.Action;
-                    cy += 32 * S;
+                    cy += 28 * S;
                 }
                 if (Button(new Rect2(x, cy, 150 * S, h), "DEFAULTS")) { KeyBinds.ResetDefaults(); _waitBind = null; }
                 if (Button(new Rect2(x + 170 * S, cy, w - 170 * S, h), "BACK")) { _options = false; _waitBind = null; GameSettings.Save(); }

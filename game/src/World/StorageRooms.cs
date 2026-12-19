@@ -27,6 +27,9 @@ public static class StorageRooms
             S.Hazmat or S.Equip => (AnnexKit.Mat("concretefloor.jpg"), AnnexKit.Mat("concretewall.jpg"), AnnexKit.Mat("metal3.jpg")),
             S.Archive => (AnnexKit.Mat("tilefloor.jpg"), AnnexKit.Mat("officewall.jpg", new Color(0.85f, 0.82f, 0.75f)), AnnexKit.Mat("ceiling.jpg")),
             S.Armory1 or S.Armory2 or S.Armory3 => (AnnexKit.Mat("concretefloor.jpg"), AnnexKit.Mat("whitewall.jpg"), AnnexKit.Mat("ceiling.jpg")),
+            // the Super Heavy Zone's: bare metal (ShzSkin re-skins CB rooms the same way)
+            S.ShzVault or S.ShzSupply => (AnnexKit.Mat("metal3.jpg", new Color(0.75f, 0.75f, 0.78f)), AnnexKit.Mat("metal3.jpg"), AnnexKit.Mat("metal3.jpg", new Color(0.6f, 0.6f, 0.62f))),
+            S.Office106 => (AnnexKit.Mat("tilefloor.jpg"), AnnexKit.Mat("officewall.jpg"), AnnexKit.Mat("ceiling.jpg")),
             _ => (AnnexKit.Mat("tilefloor.jpg"), AnnexKit.Mat("whitewall.jpg"), AnnexKit.Mat("ceiling.jpg")),
         };
         var open = new AnnexKit.Openings().Door(0, 0, Annex.Annex.DoorHoleW, Annex.Annex.DoorHoleH).Door(2, 0, Annex.Annex.DoorHoleW, Annex.Annex.DoorHoleH);
@@ -40,16 +43,19 @@ public static class StorageRooms
             case S.Equip: Equip(kit, rng, h); break;
             case S.Archive: Archive(kit, rng, h); break;
             case S.Armory1: case S.Armory2: case S.Armory3: Armory(kit, rng, h); break;
+            case S.ShzVault: Vault(kit, rng, h); break;
+            case S.ShzSupply: Equip(kit, rng, h); break;   // the equipment store's fittings (same item spots), in SHZ metal
+            case S.Office106: Office106(kit, rng, h); break;
         }
         // lamps down the aisle
-        var lamp = name == S.Hazmat || name == S.Equip ? new Color(0.95f, 0.97f, 1f) : new Color(1f, 0.96f, 0.9f);
+        var lamp = name is S.Hazmat or S.Equip or S.ShzVault or S.ShzSupply ? new Color(0.95f, 0.97f, 1f) : new Color(1f, 0.96f, 0.9f);
         int li = 0;
-        foreach (var z in new[] { -4.2f, 0f, 4.2f }) kit.Light(new Vector3(0, h - 0.15f, z), lamp, kit.Cage ? 1.25f : 0.75f, kit.Cage ? 10 : 8).Name = $"Omni_{li++}";   // LightStreamer streams "Omni*"
+        foreach (var z in new[] { -4.2f, 0f, 4.2f }) kit.Light(new Vector3(0, h - 0.15f, z), lamp, kit.Cage || S.IsShz(name) ? 1.4f : 0.75f, kit.Cage || S.IsShz(name) ? 10 : 8).Name = $"Omni_{li++}";   // LightStreamer streams "Omni*"
         if (S.IsArmory(name))   // the cage behind the partition gets its own two
             foreach (var z in new[] { -3.6f, 3.6f }) kit.Light(new Vector3(3.1f, h - 0.15f, z), lamp, 0.9f, 7).Name = $"Omni_{li++}";
         // what it is, over each door, facing in
-        string title = name switch { S.Racks => "SUPPLY STORAGE", S.Lockers => "LOCKER ROOM", S.Hazmat => "HAZARDOUS MATERIALS", S.Equip => "EQUIPMENT STORE", S.Archive => "RECORDS ARCHIVE", _ => "SECURITY ARMORY" };
-        var style = name is S.Hazmat ? AnnexPlates.Style.Hazard : S.IsArmory(name) ? AnnexPlates.Style.Danger : AnnexPlates.Style.Black;
+        string title = name switch { S.Racks => "SUPPLY STORAGE", S.Lockers => "LOCKER ROOM", S.Hazmat => "HAZARDOUS MATERIALS", S.Equip => "EQUIPMENT STORE", S.Archive => "RECORDS ARCHIVE", S.ShzVault => "HIGH-VALUE VAULT", S.ShzSupply => "CONTAINMENT SUPPLY", S.Office106 => "SECURITY OFFICE", _ => "SECURITY ARMORY" };
+        var style = name is S.Hazmat or S.ShzSupply ? AnnexPlates.Style.Hazard : S.IsArmory(name) || name is S.ShzVault or S.Office106 ? AnnexPlates.Style.Danger : AnnexPlates.Style.Black;
         if (S.IsArmory(name))   // over the armory door itself, on the aisle side
             kit.Plate("ARMORY - LEVEL 4", new Vector3(S.ArmoryWallX - 0.006f, Annex.Annex.DoorHoleH + 0.35f, 0), -90, 1.7f, AnnexPlates.Style.Danger);
         kit.Plate(title, new Vector3(0, Annex.Annex.DoorHoleH + 0.42f, -L + 0.006f), 0, 1.9f, style);
@@ -319,6 +325,55 @@ public static class StorageRooms
         kit.Box(new Vector3(3.03f, 2.4f, cz0), new Vector3(2.9f, 0.06f, 0.06f), steel, 1f, false);
         kit.Volume(new Vector3(3.03f, 1.2f, (cz0 + cz1) / 2), new Vector3(2.9f, 2.4f, cz1 - cz0)); // open shelving: loot on it stays grabbable
         Boxes(kit, rng, S.Equip, 2.2f, 4.3f, cz0 + 0.3f, cz1 - 0.1f, 0f, 0.6f, Paint(new Color(0.35f, 0.3f, 0.25f)), 0.8f);
+    }
+
+    // ---------------------------------------------------------------- Super Heavy Zone vault
+
+    /// <summary>Deposit lockers floor to 2.4 m down both walls, a steel counter in front of each (tops 0.92, the item
+    /// spots), the aisle clear down the middle.</summary>
+    static void Vault(AnnexKit kit, System.Random rng, float h)
+    {
+        var steel = Paint(new Color(0.5f, 0.52f, 0.55f)); var dark = Paint(new Color(0.22f, 0.23f, 0.25f));
+        var lockers = AnnexKit.Mat("metal3.jpg", new Color(0.62f, 0.64f, 0.68f));
+        foreach (int side in new[] { -1, 1 })
+        {
+            // the locker wall: a block 0.6 deep, with the doors' seams as thin dark strips
+            float xw = side * 4.2f;
+            kit.Box(new Vector3(xw, 1.2f, 0), new Vector3(0.6f, 2.4f, 11.6f), lockers, 1f, true);
+            for (float z = -5.6f; z <= 5.65f; z += 0.8f) kit.Box(new Vector3(xw - side * 0.305f, 1.2f, z), new Vector3(0.01f, 2.4f, 0.025f), dark, 1f, false);
+            foreach (var y in new[] { 0.6f, 1.2f, 1.8f }) kit.Box(new Vector3(xw - side * 0.305f, y, 0), new Vector3(0.01f, 0.025f, 11.6f), dark, 1f, false);
+            // the counter
+            float xc = side * 2.55f;
+            kit.Box(new Vector3(xc, 0.9f, 0), new Vector3(0.9f, 0.05f, 11.0f), steel, 1f, false);
+            kit.Box(new Vector3(xc, 0.44f, 0), new Vector3(0.84f, 0.84f, 10.9f), dark, 1f, false);
+            kit.Collider(new Vector3(xc, 0.46f, 0), new Vector3(0.9f, 0.92f, 11.0f));
+        }
+        // a strongbox or two on the counters, away from the item spots
+        foreach (var (x, z) in new[] { (-2.6f, 0.4f), (2.5f, -1.2f), (2.6f, 2.6f) })
+            if (rng.NextDouble() < 0.8) kit.Box(new Vector3(x, 1.06f, z), new Vector3(0.5f, 0.28f, 0.36f), dark, 1f, false);
+    }
+
+    // ---------------------------------------------------------------- the office in front of SCP-106's chamber
+
+    /// <summary>A desk against each wall with a monitor (tops 0.78), filing cabinets, a chair at each desk, a notice
+    /// board; the way through down the middle.</summary>
+    static void Office106(AnnexKit kit, System.Random rng, float h)
+    {
+        var wood = AnnexKit.Mat("wood.jpg"); var steel = Paint(new Color(0.55f, 0.56f, 0.58f));
+        foreach (var (x, z0, yaw) in new[] { (-3.55f, -2.0f, 90f), (3.55f, 2.4f, -90f) })
+        {
+            kit.Box(new Vector3(x, 0.76f, z0), new Vector3(1.2f, 0.04f, 3.2f), wood, 1f, false);
+            foreach (var (dx, dz) in new[] { (-0.55f, -1.5f), (0.55f, -1.5f), (-0.55f, 1.5f), (0.55f, 1.5f) })
+                kit.Box(new Vector3(x + dx, 0.37f, z0 + dz), new Vector3(0.05f, 0.74f, 0.05f), steel, 1f, false);
+            kit.Collider(new Vector3(x, 0.39f, z0), new Vector3(1.2f, 0.78f, 3.2f));
+            float sx = Mathf.Sign(x);
+            kit.Prop("GFX\\map\\Props\\monitor.x", new Vector3(x + sx * 0.35f, 0.78f, z0 + 0.5f), yaw, 1f, false);
+            kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(x - sx * 1.0f, 0, z0 + 0.3f), sx > 0 ? 90 : -90, 1f, false);
+        }
+        foreach (var z in new[] { 5.6f, 6.2f }) kit.Prop("GFX\\map\\Props\\cabinet_a.x", new Vector3(-3.95f, 0, z), 90, 1f, true);
+        foreach (var z in new[] { -6.2f, -5.6f }) kit.Prop("GFX\\map\\Props\\cabinet_a.x", new Vector3(3.95f, 0, z), -90, 1f, true);
+        // the warning by the chamber end
+        kit.Plate("SCP-106 - DO NOT ENTER WITHOUT AUTHORISATION", new Vector3(-4.49f, 1.9f, 3.6f), 90, 2.2f, AnnexPlates.Style.Danger);
     }
 
     // ---------------------------------------------------------------- records archive (EZ)

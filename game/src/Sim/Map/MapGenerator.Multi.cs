@@ -507,6 +507,102 @@ public sealed partial class MapGenerator
         return RegionAt(x, y) < 0 ? 0 : ShapeAt(x, y);
     }
 
+    /// <summary>The cell a dead end (ROOM1) opens onto, or null.</summary>
+    (int x, int y)? FrontOf(int x, int y)
+    {
+        foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+        {
+            int nx = x + dx, ny = y + dy;
+            if (nx >= 0 && ny >= 0 && nx < W && ny < H && _t[nx, ny] > 0) return (nx, ny);
+        }
+        return null;
+    }
+
+    /// <summary>(user 2026-12-19: "in front of 106's chamber always put a high security office that contains a level 4
+    /// keycard") SCP-106's chamber goes to a dead end of its region whose way out is a free straight cell, and that cell
+    /// becomes the office (StorageRoomSpecs.Office106). The chamber trades places with whatever was in that dead end.</summary>
+    void PlaceOffice106(Dictionary<(int reg, int shape), List<(int x, int y)>> slots)
+    {
+        OfficeUnplaced = null; Office106Placed = false;
+        (int x, int y)? at = null;
+        for (int x = 0; x < W && at == null; x++) for (int y = 0; y < H; y++) if (_map.Names[x, y] == "room106") { at = (x, y); break; }
+        if (at is not { } c106) { OfficeUnplaced = "no room106"; return; }
+        int reg = RegionAt(c106.x, c106.y);
+        // a straight cell CB would fill: a region slot, or a branch stub's corridor cell
+        bool FreeFront((int x, int y) c) => FrontOf(c.x, c.y) is { } f && ShapeAt(f.x, f.y) == Room2 && _map.Names[f.x, f.y] == ""
+            && (SlotShape(f.x, f.y) == Room2 ? RegionAt(f.x, f.y) == RegionAt(c.x, c.y) : _stubZone.ContainsKey(f) && !_hallAt.ContainsKey(f) && !_annexAt.ContainsKey(f) && !_hubAt.ContainsKey(f) && !_fixedName.ContainsKey(f) && _t[f.x, f.y] != 255);
+        var cand = new List<(int x, int y)> { c106 };
+        // then the other dead ends of the same region, then of heavy containment's other (non-SHZ) regions
+        foreach (var g in _regions.Where(q => q.Type == _regions[reg].Type && q.Kind != KindShz).OrderBy(q => q.Id == reg ? 0 : 1))
+            if (slots.TryGetValue((g.Id, Room1), out var l)) cand.AddRange(l.Where(p => p != c106 && !_fixedName.ContainsKey(p)));
+        foreach (var c in cand)
+        {
+            if (!FreeFront(c)) continue;
+            if (c != c106) (_map.Names[c.x, c.y], _map.Names[c106.x, c106.y]) = ("room106", _map.Names[c.x, c.y]);
+            var f = FrontOf(c.x, c.y)!.Value;
+            _map.Names[f.x, f.y] = StorageRoomSpecs.Office106;
+            Office106Placed = true;
+            return;
+        }
+        // none free: a straight slot holding another named room, which moves to a free straight slot of its type's regions
+        foreach (var c in cand)
+        {
+            if (FrontOf(c.x, c.y) is not { } f || SlotShape(f.x, f.y) != Room2 || RegionAt(f.x, f.y) != RegionAt(c.x, c.y)) continue;
+            string moved = _map.Names[f.x, f.y];
+            if (moved == "" || moved == "room106" || StorageRoomSpecs.IsShz(moved)) continue;
+            int type = _regions[RegionAt(f.x, f.y)].Type;
+            (int x, int y)? to = null;
+            foreach (var g in _regions.Where(q => q.Type == type && q.Kind != KindShz))
+                if (slots.TryGetValue((g.Id, Room2), out var l) && l.FirstOrDefault(p => _map.Names[p.x, p.y] == "" && p != f) is var p2 && p2 != default) { to = p2; break; }
+            if (to is not { } t2) continue;
+            _map.Names[t2.x, t2.y] = moved;
+            if (c != c106) (_map.Names[c.x, c.y], _map.Names[c106.x, c106.y]) = ("room106", _map.Names[c.x, c.y]);
+            _map.Names[f.x, f.y] = StorageRoomSpecs.Office106;
+            Office106Placed = true;
+            return;
+        }
+        // still none (every dead end opens onto a junction or corner, ~2 maps in 100): a dead end with open ground beyond it
+        // grows a cell - the dead end turns straight and becomes the office, the chamber goes on the new end
+        bool Empty(int x, int y) => x >= 1 && y >= 1 && x < W && y < H && _t[x, y] == 0 && !_hallAt.ContainsKey((x, y)) && !_annexAt.ContainsKey((x, y)) && !_hubAt.ContainsKey((x, y));
+        foreach (var c in cand)
+        {
+            if (FrontOf(c.x, c.y) is not { } f || _stubZone.ContainsKey(c) || _fixedName.ContainsKey(c)) continue;
+            int dx = c.x - f.x, dy = c.y - f.y;
+            var n = (x: c.x + dx, y: c.y + dy);
+            if (!Empty(n.x, n.y) || !Empty(n.x + dx, n.y + dy) || !Empty(n.x + dy, n.y + dx) || !Empty(n.x - dy, n.y - dx)) continue;
+            if (RegionAt(n.x, n.y) is var rn && rn >= 0 && rn != RegionAt(c.x, c.y)) continue;
+            string old = _map.Names[c.x, c.y];
+            _t[n.x, n.y] = 1;
+            _reg[n.x, n.y] = RegionAt(c.x, c.y);
+            if (c != c106) _map.Names[c106.x, c106.y] = old == "room106" ? "" : old;
+            _map.Names[c.x, c.y] = StorageRoomSpecs.Office106;
+            _map.Names[n.x, n.y] = "room106";
+            Office106Placed = true;
+            return;
+        }
+        OfficeUnplaced = "no dead end with a free straight cell in front";
+    }
+    public string? OfficeUnplaced;
+    bool Office106Placed;
+
+    /// <summary>(user 2026-12-19) each Super Heavy Zone region: one high-value vault and one containment supply store, on
+    /// free straight cells (a region keeps at least two of them for ordinary rooms).</summary>
+    void PlaceShzStorage(Dictionary<(int reg, int shape), List<(int x, int y)>> slots)
+    {
+        foreach (var g in _regions.Where(q => q.Kind == KindShz))
+        {
+            if (!slots.TryGetValue((g.Id, Room2), out var l)) continue;
+            var free = l.Where(c => _map.Names[c.x, c.y] == "").ToList();
+            var names = new[] { StorageRoomSpecs.ShzVault, StorageRoomSpecs.ShzSupply };
+            for (int i = 0; i < names.Length && free.Count > 2; i++)
+            {
+                var c = free[Rng.Rand(0, free.Count - 1)];
+                free.Remove(c);
+                _map.Names[c.x, c.y] = names[i];
+            }
+        }
+    }
+
     void CreateMultiRooms()
     {
         // each region's slots per shape, in creation order
@@ -550,6 +646,7 @@ public sealed partial class MapGenerator
             }
         }
         foreach (var ((x, y), n) in _fixedName) _map.Names[x, y] = n;
+        if (LayoutVersion >= 5) { PlaceOffice106(slots); PlaceShzStorage(slots); }
 
         // create, cell by cell in CB's order
         foreach (var (x, y) in CreationOrder())
@@ -697,6 +794,7 @@ public sealed partial class MapGenerator
             // layout 3: a SHZ is joined to heavy containment only (through its Level 4 links), and holds only SHZ SCPs;
             // a living quarter holds only Safe office-type ones
             if (ShzLeaks() is > 0 and var lk) list.Add($"SHZ leaks {lk}");
+            if (OfficeUnplaced != null) list.Add($"106 office: {OfficeUnplaced}");
             if (_shzGate.Count > 0 && ShzDoors == 0) list.Add("SHZ doors unlocked");
             if (ShzBadChambers > 0) list.Add($"SHZ chambers without two doors: {ShzBadChambers}");
             foreach (var spec in AnnexSpecs)
@@ -708,7 +806,7 @@ public sealed partial class MapGenerator
                 if (IsShzSpec(spec) && k != KindShz) ShzSpill.Add(spec.Number);
             }
         }
-        foreach (var grp in _map.Rooms.Where(r => r.Template.Commonness == 0 && !IsAnnex(r.Template) && r.Template.Name is not ("checkpoint1" or "checkpoint2" or "gateaentrance" or HallName) && !TramHubSpecs.Is(r.Template.Name)).GroupBy(r => r.Template.Name))
+        foreach (var grp in _map.Rooms.Where(r => r.Template.Commonness == 0 && !IsAnnex(r.Template) && r.Template.Name is not ("checkpoint1" or "checkpoint2" or "gateaentrance" or HallName) && !TramHubSpecs.Is(r.Template.Name) && !StorageRoomSpecs.IsShz(r.Template.Name)).GroupBy(r => r.Template.Name))
             if (grp.Count() > 1) list.Add($"{grp.Key} x{grp.Count()}");
         return list;
     }

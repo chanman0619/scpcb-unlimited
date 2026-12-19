@@ -21,6 +21,18 @@ public static class StorageRoomSpecs
     /// as a named room (MapGenerator Named / the classic map's Set calls).</summary>
     public const string Armory1 = Prefix + "armory1", Armory2 = Prefix + "armory2", Armory3 = Prefix + "armory3";
     public static bool IsArmory(string name) => name is Armory1 or Armory2 or Armory3;
+    /// <summary>Super Heavy Zone storerooms (user 2026-12-19: "have shz generate with unique shz storage rooms that can
+    /// contain level 4 access cards"): commonness 0, so only the SHZ pass (MapGenerator.PlaceShzStorage) puts them, one
+    /// of each per SHZ region where it has the straight cells.</summary>
+    public const string ShzVault = Prefix + "shzvault", ShzSupply = Prefix + "shzsupply";
+    public static bool IsShz(string name) => name is ShzVault or ShzSupply;
+    /// <summary>The high-security office always in front of SCP-106's chamber (user 2026-12-19), with a Level 4 card on
+    /// its desk (Office106Stock).</summary>
+    public const string Office106 = Prefix + "office106";
+    public static (string name, string temp, Vector3 at)[] Office106Stock() => new (string, string, Vector3)[]
+    {
+        ("Level 4 Key Card", "key4", new(-3.55f, 0.80f, -2.3f)),
+    };
     /// <summary>The armory's partition wall (its aisle face) and its door, Godot room-local metres.</summary>
     public const float ArmoryWallX = 1.5f, ArmoryWallT = 0.32f;   // thicker than the door leaves (0.245 m) so they slide inside it (user 2026-12-14: it clipped)
     public const int ArmoryKey = 4;
@@ -37,6 +49,9 @@ public static class StorageRoomSpecs
         (Armory1, 1, 0, "A security armory (Level 4)."),
         (Armory2, 2, 0, "A security armory (Level 4)."),
         (Armory3, 3, 0, "A security armory (Level 4)."),
+        (ShzVault, 2, 0, "A Super Heavy Zone high-value vault: deposit lockers and counters."),
+        (ShzSupply, 2, 0, "A Super Heavy Zone containment supply store."),
+        (Office106, 2, 0, "The high-security office in front of SCP-106's chamber."),
     };
 
     public static bool Is(string name) => name.StartsWith(Prefix);
@@ -68,7 +83,7 @@ public static class StorageRoomSpecs
         return new() { (a, b, c), (a, c, d) };
     }
 
-    public static float Height(string name) => name is Hazmat or Equip ? 4.2f : name == Archive ? 3.4f : IsArmory(name) ? 3.6f : 3.8f;
+    public static float Height(string name) => name is Hazmat or Equip or ShzSupply ? 4.2f : name == ShzVault ? 3.6f : name == Office106 ? 3.4f : name == Archive ? 3.4f : IsArmory(name) ? 3.6f : 3.8f;
 
     /// <summary>An armory's contents, every one placed (not drawn from a table): (name, template, spot).
     /// Spots: the two steel benches against the back wall (tops 0.92) and the shelf above them (1.62).</summary>
@@ -105,6 +120,12 @@ public static class StorageRoomSpecs
         Equip => new Vector3[] { new(-3.6f, 0.94f, -1.0f), new(-3.6f, 0.94f, 0.4f), new(3.7f, 0.82f, -4.2f), new(3.7f, 0.82f, 3.4f), new(-3.6f, 0.94f, 1.6f) },
         // the clerk's desk and the shelving rows
         Archive => new Vector3[] { new(-3.2f, 0.8f, -5.6f), new(-2.6f, 0.8f, -5.4f), new(3.4f, 0.47f, -2.0f), new(-3.4f, 0.47f, 2.0f), new(3.4f, 0.47f, 4.0f) },
+        // the counters down both sides
+        ShzVault => new Vector3[] { new(-2.55f, 0.94f, -4.6f), new(-2.55f, 0.94f, -1.4f), new(-2.55f, 0.94f, 2.2f), new(2.55f, 0.94f, -3.0f), new(2.55f, 0.94f, 0.6f), new(2.55f, 0.94f, 4.4f) },
+        // as the equipment store's: the workbench and the parts shelving
+        ShzSupply => new Vector3[] { new(-3.6f, 0.94f, -1.0f), new(-3.6f, 0.94f, 0.4f), new(3.7f, 0.82f, -4.2f), new(3.7f, 0.82f, 3.4f), new(-3.6f, 0.94f, 1.6f) },
+        // the two desks (the card's own spot is kept for it)
+        Office106 => new Vector3[] { new(-3.3f, 0.80f, -3.2f), new(3.55f, 0.80f, 1.6f), new(3.55f, 0.80f, 3.4f) },
         Armory1 or Armory2 or Armory3 => System.Array.ConvertAll(ArmoryStock(name), s => s.at),
         _ => System.Array.Empty<Vector3>(),
     };
@@ -117,6 +138,10 @@ public static class StorageRoomSpecs
         Hazmat => new[] { ("Gas Mask", "gasmask", 5), ("Hazmat Suit", "hazmatsuit", 2), ("First Aid Kit", "firstaid", 3), ("Medical Bag", "medbag", 2), ("Syringe", "syringe", 2) },
         Equip => new[] { ("9V Battery", "bat", 6), ("Radio Transceiver", "radio", 3), ("S-NAV 300 Navigator", "nav", 2), ("Night Vision Goggles", "nvgoggles", 2), ("Ballistic Vest", "vest", 1) },
         Archive => new[] { ("Wallet", "wallet", 1), ("Object Classes", "paper", 3), ("Security Clearance Levels", "paper", 3), ("Mobile Task Forces", "paper", 3), ("Level 2 Key Card", "key2", 1), ("Quarter", "25ct", 2) },
+        // a Level 4 card about one item in three (user 2026-12-19)
+        ShzVault => new[] { ("Level 4 Key Card", "key4", 6), ("Level 3 Key Card", "key3", 3), ("Heavy Ballistic Vest", "finevest", 1), ("First Aid Kit", "firstaid", 3), ("Night Vision Goggles", "nvgoggles", 2), ("S-NAV 310 Navigator", "nav", 2), ("Wallet", "wallet", 1) },
+        ShzSupply => new[] { ("Level 4 Key Card", "key4", 3), ("Gas Mask", "gasmask", 4), ("Hazmat Suit", "hazmatsuit", 2), ("9V Battery", "bat", 4), ("Radio Transceiver", "radio", 2), ("Medical Bag", "medbag", 2), ("Ballistic Vest", "vest", 2) },
+        Office106 => new[] { ("Radio Transceiver", "radio", 3), ("9V Battery", "bat", 3), ("Security Clearance Levels", "paper", 2), ("First Aid Kit", "firstaid", 2) },
         _ => System.Array.Empty<(string, string, int)>(),
     };
 

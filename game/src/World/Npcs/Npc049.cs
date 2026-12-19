@@ -240,6 +240,7 @@ public partial class Npc049 : CharacterBody3D
         using var __scp = NpcHuman.ScpScope();
         Target = null;
         const float fps = 1f;
+        if (_tpCd > 0) _tpCd -= fps;
         float prev = Frame;
         var me = B; var pl = PB;
         float dist = me.DistanceTo(pl);
@@ -318,7 +319,10 @@ public partial class Npc049 : CharacterBody3D
                     _hum.Stop();
                     if (PlayerReachable(true))
                     {
-                        if (Rand(1, 3 - ScpcbD.Core.Difficulty.Other) == 1) TeleportCloser();
+                        // (user 2026-12-19: "put cooldowns on scp 049 and 966's stalk teleports") one jump closer a
+                        // minute at most; on cooldown it waits a few seconds and looks again
+                        if (_tpCd > 0) Idle = 5 * 70;
+                        else if (Rand(1, 3 - ScpcbD.Core.Difficulty.Other) == 1) { TeleportCloser(); _tpCd = TeleportCooldown; }
                         else Idle = 60 * 70;
                     }
                 }
@@ -576,6 +580,10 @@ public partial class Npc049 : CharacterBody3D
         if (!cam.IsPositionInFrustum(g + Vector3.Up) && !cam.IsPositionInFrustum(g + Vector3.Up * 0.3f)) return false;
         return Visible(PB + new Vector3(0, 0.5f, 0), b + new Vector3(0, 0.5f, 0)) || Visible(PB + new Vector3(0, 0.5f, 0), b + new Vector3(0, 1.4f, 0));
     }
+
+    /// <summary>Ticks between stalk teleports (TeleportCloser), and the time left.</summary>
+    const float TeleportCooldown = 60 * 70;
+    float _tpCd;
 
     void TeleportCloser()
     {

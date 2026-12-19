@@ -230,6 +230,37 @@ public sealed partial class MapGenerator
         if (In(ax, ay) && In(bx, by)) (_map.Names[ax, ay], _map.Names[bx, by]) = (_map.Names[bx, by], _map.Names[ax, ay]);
     }
 
+    /// <summary>Layout 5: SCP-106's chamber and the office in front of it are pinned, so the overlap passes can't part
+    /// them; if the chamber clashes with something (an annex module beside it), the pair moves together: to another
+    /// dead end of the zone whose way out is a straight room, swapping places with those two.</summary>
+    void MovePair106()
+    {
+        var r106 = _map.Rooms.FirstOrDefault(r => r.Template.Name == "room106" && r.Y == 0);
+        var off = _map.Rooms.FirstOrDefault(r => r.Template.Name == StorageRoomSpecs.Office106);
+        // judged as the map check judges (a module touching the chamber corner to corner counts there, not in Clash)
+        string Key(RoomInstance r) => $"{r.Template.Name}({r.GridX},{r.GridY})";
+        bool Bad(params RoomInstance[] rs)
+        {
+            if (rs.Any(r => Clash(r) >= MinSharedM2)) return true;
+            var keys = rs.Select(Key).ToHashSet();
+            return MapOverlaps().Any(o => o.Kind != "room/room" && (keys.Contains(o.A) || keys.Contains(o.B)));
+        }
+        if (r106 == null || off == null || !Bad(r106, off)) return;
+        var at = new Dictionary<(int, int), RoomInstance>();
+        foreach (var r in _map.Rooms) if (r.Y == 0 && !IsAnnex(r.Template)) at[(r.GridX, r.GridY)] = r;
+        bool Free(RoomInstance r) => !IsAnnex(r.Template) && !IsCheckpointOrStart(r) && !r.Extra.ContainsKey("gate") && !_fixedName.ContainsKey((r.GridX, r.GridY))
+            && !StorageRoomSpecs.IsShz(r.Template.Name) && !TramHubSpecs.Is(r.Template.Name) && r.Template.Name != HallName;
+        foreach (var r1 in _map.Rooms.Where(r => r != r106 && r.Y == 0 && r.Zone == r106.Zone && r.Template.Shape == RoomShape.Room1 && Free(r)
+                     && r.Region >= 0 && r.Region < _regions.Count && _regions[r.Region].Kind != KindShz)
+                     .OrderBy(r => MathF.Abs(r.X - r106.X) + MathF.Abs(r.Z - r106.Z)).Take(40).ToList())
+        {
+            if (FrontOf(r1.GridX, r1.GridY) is not { } f || !at.TryGetValue(f, out var r2) || r2 == off || r2.Template.Shape != RoomShape.Room2 || !Free(r2)) continue;
+            Swap(r106, r1); Swap(off, r2);
+            if (!Bad(r106, off, r1, r2)) return;
+            Swap(off, r2); Swap(r106, r1);
+        }
+    }
+
     /// <summary>Moves r somewhere it clashes with nothing: a half turn first (a straight corridor room), then a
     /// swap with a same-shaped room of its zone (its own region first, then the nearest), as CB's
     /// PreventRoomOverlap does but judged by real floor plans, so it finds swaps CB's box test refuses.</summary>
@@ -257,6 +288,7 @@ public sealed partial class MapGenerator
     void FixRoomOverlaps()
     {
         if (TemplateTris == null) return;
+        if (Office106Placed) MovePair106();
         var cb = CbRooms().Where(r => r.Y == 0).ToList();
         for (int i = 0; i < cb.Count; i++)
             for (int j = i + 1; j < cb.Count; j++)

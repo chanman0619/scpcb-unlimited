@@ -168,6 +168,10 @@ public partial class GameRoot
         s.Selected = _inventory.SelectedItem?.Data.Id ?? -1;
         foreach (var dn in _facility.Doors)
             s.Doors.Add(new SaveData.DoorSave { Open = dn.Open, Locked = dn.Locked, AutoClose = dn.AutoClose, Timer = dn.Timer, TimerState = dn.TimerState });
+        var lv = new System.Collections.Generic.List<float>();
+        foreach (var l in _facility.Levers)
+            if (IsInstanceValid(l)) { var p = l.GlobalPosition; lv.AddRange(new[] { p.X, p.Y, p.Z, l.Pitch }); }
+        s.Levers = lv.ToArray();
         double tBase = Lap();
         s.Events = _events.ExportEvents();
         double tEv = Lap();
@@ -288,6 +292,7 @@ public partial class GameRoot
             if (ds.Open && !dn.Open) dn.SnapOpen();
             else if (!ds.Open && (dn.Open || dn.OpenState > 0)) dn.SnapClosed();
         }
+        RestoreLevers(s.Levers);
         _events.ImportEvents(s.Events);
         NpcSaves.Load(this, _events, s.Npcs, byId, _facility.RemoveItem);
         DropOrphanedPackItems(s, byId);
@@ -318,6 +323,22 @@ public partial class GameRoot
     /// and every load left each guard's and MTF unit's old P90 and magazine behind as hidden items while it made new
     /// ones (user's test20 save: +60 items and +300 nodes per load, fps 48 -> 20 over a dozen loads in one window).
     /// </summary>
+    /// <summary>Each saved lever handle back on the lever nearest where it was (within 10 cm).</summary>
+    void RestoreLevers(float[] lv)
+    {
+        int n = 0;
+        for (int k = 0; k + 3 < lv.Length; k += 4)
+        {
+            var at = new Vector3(lv[k], lv[k + 1], lv[k + 2]);
+            ScpcbD.World.LeverNode? best = null; float bd = 0.1f;
+            foreach (var l in _facility.Levers)
+                if (IsInstanceValid(l) && l.GlobalPosition.DistanceTo(at) is var d && d < bd) { bd = d; best = l; }
+            if (best == null) continue;
+            best.Pitch = lv[k + 3]; best.Refresh(); n++;
+        }
+        if (lv.Length > 0) GD.Print($"[load] levers restored {n}/{lv.Length / 4}");
+    }
+
     void DropOrphanedPackItems(SaveData s, System.Collections.Generic.Dictionary<int, ItemNode> byId)
     {
         var owned = new System.Collections.Generic.HashSet<ItemNode>(GetTree().Root.FindChildren("*", "", true, false)

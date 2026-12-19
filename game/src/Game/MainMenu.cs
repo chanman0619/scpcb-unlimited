@@ -381,7 +381,7 @@ public partial class MainMenu : Control
             if (_optPage == i) DrawRect(new Rect2(tr.Position.X + 8 * S, tr.End.Y - 7 * S, tr.Size.X - 16 * S, 3 * S), Colors.White);
         }
         y += 55 * S;
-        float h = _optPage == 0 ? 180 * S : _optPage == 2 ? 430 * S : _optPage == 3 ? 345 * S : _optPage == 4 ? (PadBindsOpen ? 510 * S : 385 * S) : 510 * S;
+        float h = _optPage == 0 ? 180 * S : _optPage == 2 ? 430 * S : _optPage == 3 ? 345 * S : _optPage == 4 ? (PadBindsOpen ? 545 * S : 385 * S) : 570 * S;
         Frame(new Rect2(x, y, w, h));
         float col = x + 330 * S, row = 50 * S;
         // a row's label, top-aligned so its centre is cy
@@ -454,7 +454,7 @@ public partial class MainMenu : Control
             ky += 40 * S;
         }
         if (Button(new Rect2(x + 25 * S, ky, 160 * S, 34 * S), "DEFAULTS", false)) { KeyBinds.ResetDefaults(); _waitBind = null; }
-        Text(new Vector2(x + 200 * S, ky + 6 * S), "Esc cancels. Mouse 3/4/5 can be bound.", false, false, new Color(0.6f, 0.6f, 0.6f));
+        Text(new Vector2(x + 200 * S, ky + 6 * S), "Esc cancels a bind.", false, false, new Color(0.6f, 0.6f, 0.6f));
     }
 
     /// <summary>The GAMEPAD page's rows (shared with the pause menu; user 2026-12-19: "add controller settings to the

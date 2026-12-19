@@ -447,6 +447,7 @@ public partial class Inventory : Node
         if (free < 0 && IntoWallet(item)) return;
         if (free < 0 && IntoStorageClip(item)) return;
         if (free < 0 && IntoClipboard(item)) return;
+        if (free < 0 && IntoMedBag(item)) return;
         if (free < 0) { Messages.Show("You cannot carry any more items.", 70 * 5); return; }
 
         switch (item.Data.TempName)
@@ -563,12 +564,25 @@ public partial class Inventory : Node
 
     /// <summary>A full inventory and a clipboard carried: a document picked up goes onto the clipboard (user 2026-12-19:
     /// "have documents automatically go to the clipboard if the inventory is full and they have a clipboard").</summary>
-    bool IntoClipboard(ItemNode item)
+    bool IntoClipboard(ItemNode item) => item.Data.TempName is "paper" or "oldpaper" or "adoc"
+        && IntoCarried(item, "clipboard", "Your hands are full: the document went onto the clipboard.");
+
+    /// <summary>A full inventory and a medical bag with room: first aid kits and medical SCPs go into it (user 2026-12-19:
+    /// "if the players inventory is full and they have a medical bag with free space automatically put medical items into
+    /// the bag").</summary>
+    bool IntoMedBag(ItemNode item)
     {
-        if (item.Data.TempName is not ("paper" or "oldpaper" or "adoc")) return false;
+        if (!MedBagFits(item)) return false;
+        if (item.Data.TempName is "firstaid" or "finefirstaid" or "veryfinefirstaid" or "firstaid2") item.Data.State = 0;   // as PickItem does
+        return IntoCarried(item, "medbag", $"Your hands are full: the {item.Data.Template.Name} went into the medical bag.");
+    }
+
+    /// <summary>The picked-up item into the first carried container of this kind that takes it and has a free slot.</summary>
+    bool IntoCarried(ItemNode item, string containerTemp, string msg)
+    {
         foreach (var w in Slots)
         {
-            if (w == null || w.Data.TempName != "clipboard" || w.Data.SecondInv == null) continue;
+            if (w == null || w.Data.TempName != containerTemp || w.Data.SecondInv == null) continue;
             if (FitsContainer(item, w) != true) continue;
             for (int c = 0; c < w.Data.InvSlots; c++)
             {
@@ -582,7 +596,7 @@ public partial class Inventory : Node
                 item.Data.Dropped = -1;
                 item.Data.Template.Found = true;
                 item.Visible = false;
-                Messages.Show("Your hands are full: the document went onto the clipboard.", 70 * 5);
+                Messages.Show(msg, 70 * 5);
                 if (StorageClip.IsDoc(item.Data)) DocumentTaken?.Invoke(item.Data);
                 return true;
             }

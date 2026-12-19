@@ -175,6 +175,16 @@ public partial class Facility : Node3D
             if (System.Environment.GetEnvironmentVariable("ARMORYCHECK") == "1")
                 GD.Print($"armory {seed}: " + string.Join(" ", layout.Rooms.Where(r => ScpcbD.Sim.Map.StorageRoomSpecs.IsArmory(r.Template.Name)).Select(r => $"{r.Template.Name[^1]}@zone{r.Zone}"))
                     + $" | lvl4 doors {layout.Doors.Count(d => d.KeyCard == 4 && d.Room != null && ScpcbD.Sim.Map.StorageRoomSpecs.IsArmory(d.Room.Template.Name))}");
+            // SHZCHECK=1: the SHZ storerooms and the office in front of SCP-106 (with what lies in them)
+            if (System.Environment.GetEnvironmentVariable("SHZCHECK") == "1")
+            {
+                var r106 = layout.Rooms.FirstOrDefault(r => r.Template.Name == "room106");
+                var off = layout.Rooms.FirstOrDefault(r => r.Template.Name == ScpcbD.Sim.Map.StorageRoomSpecs.Office106);
+                bool adj = r106 != null && off != null && System.Math.Abs(r106.GridX - off.GridX) + System.Math.Abs(r106.GridY - off.GridY) == 1;
+                string Items(ScpcbD.Sim.Map.RoomInstance r) => string.Join(",", gen.Items.Items.Where(i => i.Room == r).Select(i => i.Template.TempName));
+                GD.Print($"shz {seed}: office {(off == null ? "MISSING" : adj ? "in front" : "NOT ADJACENT")} [{(off != null ? Items(off) : "")}] | "
+                    + string.Join(" ", layout.Rooms.Where(r => ScpcbD.Sim.Map.StorageRoomSpecs.IsShz(r.Template.Name)).Select(r => $"{r.Template.Name[11..]}@{(r.Region >= 0 ? layout.Regions[r.Region].Label : "?")}[{Items(r)}]")));
+            }
             string zones = string.Join(" ", layout.Regions.Select(r => r.Label + (r.Gate != "" ? "(" + r.Gate + ")" : "")));
             if (probs.Count > 0) { bad++; GD.Print($"mzcheck {seed}: {zones}: {string.Join("; ", probs)}"); }
             else if (list) GD.Print($"mzcheck {seed}: {zones}: ok, {layout.Rooms.Count} rooms, {layout.Width}x{layout.Height}");

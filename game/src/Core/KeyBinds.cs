@@ -29,6 +29,7 @@ public static class KeyBinds
         new("cover_ears", "Cover ears (hold)", Key.H),
         new("quick_save", "Quick save", Key.F5),
         new("quick_load", "Quick load", Key.F9),
+        new("screenshot", "Screenshot", Key.F12),
     };
 
     static readonly System.Collections.Generic.Dictionary<string, long> Current = new();

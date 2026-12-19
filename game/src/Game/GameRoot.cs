@@ -38,7 +38,8 @@ public partial class GameRoot : Node3D
     public override void _Ready()
     {
         if (!_routed) { _routed = true; GetTree().NodeAdded += ScpcbD.Core.GameSettings.RouteSfx; }
-        ScpcbD.Core.Gamepad.Ensure(this);   // gamepad -> mouse/keys/actions (src/Core/Gamepad.cs)   // the tree outlives scene reloads
+        ScpcbD.Core.Gamepad.Ensure(this);
+        ScpcbD.Core.Screenshots.Ensure(this);   // the screenshot key (src/Core/Screenshots.cs)   // gamepad -> mouse/keys/actions (src/Core/Gamepad.cs)   // the tree outlives scene reloads
         // load time (2026-12-18): full blocking gen-2 collections (11 during one map generation, ~270 ms each on the
         // game's heap) stalled loading and the first frames; background collection instead (--gcdefault: the old mode)
         // the window's title (user 2026-12-18); the project keeps its name, which is also its save folder's (user://)
@@ -2191,6 +2192,10 @@ public partial class GameRoot : Node3D
                 case 160: GD.Print($"padbind: after X (now unbound) crouched={_player.Crouch}"); ScpcbD.Core.Gamepad.ResetBinds(); break;
             }
         }
+        // --shottest: the screenshot key, pressed as an action
+        if (ScpcbD.Core.CmdArgs.All.Contains("--shottest") && _frames == 200)
+        { Input.ParseInputEvent(new InputEventAction { Action = "screenshot", Pressed = true }); Input.ParseInputEvent(new InputEventAction { Action = "screenshot", Pressed = false }); }
+        if (ScpcbD.Core.CmdArgs.All.Contains("--shottest") && _frames == 230) GD.Print($"shottest message: '{Messages.Text}'");
         if (ScpcbD.Core.CmdArgs.All.Contains("--invtest2") && _frames == 90)
         {
             ItemNode Give(string name, string temp) { var b = _player.GlobalPosition / Units.BlitzToMeters; var it = _facility.SpawnItem(name, temp, b.X, b.Y, -b.Z); it.Data.Picked = true; it.Visible = false; int f = System.Array.IndexOf(_inventory.Slots, null); if (f >= 0) _inventory.Slots[f] = it; return it; }
@@ -2204,6 +2209,16 @@ public partial class GameRoot : Node3D
             var doc = _facility.SpawnItem("Document SCP-079", "paper", b0.X, b0.Y, -b0.Z);
             _inventory.PickItem(doc);
             GD.Print($"invtest2 pickup: '{Messages.Text}' on clipboard={clip.Data.SecondInv?.Contains(doc.Data)} picked={doc.Data.Picked}");
+            // a medical bag: the slot the PTFE key held swapped for one (the inventory stays full)
+            int ki = System.Array.IndexOf(_inventory.Slots, key);
+            var bag = _facility.SpawnItem("Medical Bag", "medbag", b0.X, b0.Y, -b0.Z); bag.Data.Picked = true; bag.Visible = false;
+            if (ki >= 0) _inventory.Slots[ki] = bag;
+            var kit = _facility.SpawnItem("First Aid Kit", "firstaid", b0.X, b0.Y, -b0.Z);
+            _inventory.PickItem(kit);
+            GD.Print($"invtest2 medbag: '{Messages.Text}' in bag={bag.Data.SecondInv?.Contains(kit.Data)} picked={kit.Data.Picked}");
+            var junk = _facility.SpawnItem("9V Battery", "bat", b0.X, b0.Y, -b0.Z);
+            _inventory.PickItem(junk);
+            GD.Print($"invtest2 battery (not medical): '{Messages.Text}' picked={junk.Data.Picked}");
         }
         if (ScpcbD.Core.CmdArgs.All.Contains("--1499test") && _frames == 760 && _atmo is { } atm)
             GD.Print($"1499 fog after: room {_facility.PlayerRoom?.Template.Name} outdoor {atm.Outdoor != null} fogcol {atm.Environment.FogLightColor} bg {atm.Environment.BackgroundMode}/{atm.Environment.BackgroundColor} amb {atm.Environment.AmbientLightColor}");
@@ -2418,6 +2433,13 @@ public partial class GameRoot : Node3D
             GD.Print($"reloadtest {_reloads}: objects {Performance.GetMonitor(Performance.Monitor.ObjectCount)} resources {Performance.GetMonitor(Performance.Monitor.ObjectResourceCount)} nodes {Performance.GetMonitor(Performance.Monitor.ObjectNodeCount)} orphans {Performance.GetMonitor(Performance.Monitor.ObjectOrphanNodeCount)} vmem {Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1048576:0} MB");
             if (CmdArgs.All.Contains("--orphans")) Node.PrintOrphanNodes();
             if (_reloads++ < int.Parse(rlt[13..])) GetTree().ReloadCurrentScene();
+        }
+        // --levertest (with --loadchain=1): every lever flipped before the save; after the load, are they still flipped?
+        if (ScpcbD.Core.CmdArgs.All.Contains("--levertest") && (_frames == 800 || _frames == 120))
+        {
+            if (_frames == 800 && _reloads == 0) foreach (var l in _facility.Levers) { l.Pitch = l.Pitch > 0 ? -80 : 80; l.Refresh(); }
+            var r49 = _facility.Levers.Where(l => _facility.LeverByObj.Any(kv => kv.Value == l && kv.Key.Item1.Template.Name == "room049")).Select(l => l.Pitch.ToString("0"));
+            GD.Print($"levertest reload {_reloads} frame {_frames}: room049 [{string.Join(" ", r49)}] on {_facility.Levers.Count(l => l.On)}/{_facility.Levers.Count}");
         }
         // --loadchain=N: at 12 s save, print a full census (all NPC types incl. humans, names seen twice, nodes, managed
         // memory, physics/process ms), then load that save as LOAD GAME does - N times in one window (user 2026-12-17:

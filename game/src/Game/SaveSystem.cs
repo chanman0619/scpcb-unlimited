@@ -44,6 +44,9 @@ public sealed class SaveData
     public int[] Slots = System.Array.Empty<int>();
     public int Selected = -1;
     public List<DoorSave> Doors = new();
+    /// <summary>Lever handles (x, y, z, pitch each), matched back by position (user 2026-12-19: "the levers in the 049
+    /// tunnels do not keep their positions after reload"). Older saves have none: the map's defaults stay.</summary>
+    public float[] Levers = System.Array.Empty<float>();
     public List<EventSave> Events = new();
     public List<NpcSaves.NpcSave> Npcs = new();
     public List<DecalSave> Decals = new();

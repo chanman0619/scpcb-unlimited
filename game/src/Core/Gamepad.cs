@@ -95,6 +95,7 @@ public partial class Gamepad : Node
         new("pause", "Pause / close", (int)JoyButton.Start),
         new("quick_save", "Quick save", (int)JoyButton.Back),
         new("quick_load", "Quick load", None),
+        new("screenshot", "Screenshot", (int)JoyButton.Misc1),
     };
     static readonly Dictionary<string, int> Current = new();
     public static int Get(string id) => Current.TryGetValue(id, out var c) ? c : System.Array.Find(Binds, b => b.Id == id)?.Default ?? None;
