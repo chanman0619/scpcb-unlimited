@@ -3,7 +3,8 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
-v0.13 (unreleased)
+v0.13 (2026-12-19)
+Save files from v0.12 are compatible with this version: they keep the facility layout they were made with.
 
 - Added gamepad support. Left stick moves, right stick looks around (or moves the cursor on menus and the inventory), A or the right trigger uses and clicks, B or the left trigger puts items away and goes back, X crouches, Y opens the inventory, LB blinks, RB covers your ears, clicking the left stick toggles sprint, the D-pad scrolls and Start pauses.
 - Added zone maps to the tram stations, on a stand on each platform.
@@ -21,7 +22,7 @@ BugFixes:
 - Fixed SCP-069 not catching up with you when left far behind behind a locked door, in a wide open hall or inside an SCP's room.
 - Fixed the facility staying foggy after leaving SCP-1499's dimension, and after leaving other places with their own fog.
 - Fixed the PTFE box and its key no longer combining in some facilities.
-- Fixed long death messages running off the bottom of the game over screen.
+- Fixed long death messages running off the game over screen. Very long ones are now shown in full in a box beside it.
 
 ----------------------------------------------------------------------------------
 

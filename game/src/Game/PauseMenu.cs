@@ -106,6 +106,14 @@ public partial class PauseMenu : Control
         DrawString(_font, centre ? p - new Vector2(sz.X / 2, -sz.Y / 4) : p + new Vector2(0, sz.Y * 0.8f), s, HorizontalAlignment.Left, -1, px, Colors.White);
     }
 
+    /// <summary>The biggest font size from 'start' down to 'min' at which the wrapped text fits the area ('min' if none does).</summary>
+    int Fit(string s, Vector2 area, int start, int min)
+    {
+        int px = start;
+        while (px > min && _font!.GetMultilineStringSize(s, HorizontalAlignment.Left, area.X, px).Y > area.Y) px--;
+        return px;
+    }
+
     bool Button(Rect2 r, string label, int size = 24)
     {
         DrawRect(r, Colors.White, false, 2);
@@ -191,13 +199,38 @@ public partial class PauseMenu : Control
             }
             if (Button(new Rect2(x, by + 80 * S, w, h), "QUIT TO MENU")) { _clicked = false; QuitToMenu(GetTree()); return; }
             // RowText(DeathMSG, x, y + 80, 390, 600): wrapped under the buttons
-            // always inside the panel (user 2026-12-19: "make sure text always fits inside game over screens"): the
-            // size steps down until the wrapped message fits between the buttons and the panel's bottom edge
-            float top = by + 80 * S + h + 14 * S, bottom = at.Y + size.Y - 40 * S;
-            int dpx = (int)(19 * S) + 4;
-            var msz = _font!.GetMultilineStringSize(DeathMsg, HorizontalAlignment.Left, w, dpx);
-            while (msz.Y > bottom - top && dpx > 9) { dpx--; msz = _font.GetMultilineStringSize(DeathMsg, HorizontalAlignment.Left, w, dpx); }
-            DrawMultilineString(_font, new Vector2(x, top + dpx * 0.8f), DeathMsg, HorizontalAlignment.Left, w, dpx, -1, Colors.White);
+            // always on the screen (user 2026-12-19: "make sure text always fits inside game over screens"): under the
+            // buttons when it fits there at a readable size, else in a framed box of its own beside the panel (the long
+            // reports: SCP-037's runs to 1,500 characters), the size stepping down to fit; cut short at a word only
+            // when even that can't hold it
+            var scr = GetViewportRect().Size;
+            int px0 = (int)(19 * S) + 4, minPx = (int)(12 * S) + 3;
+            Rect2 area = new(x, by + 80 * S + h + 14 * S, w, at.Y + size.Y - 40 * S - (by + 80 * S + h + 14 * S));
+            int dpx = Fit(DeathMsg, area.Size, px0, minPx);
+            if (_font!.GetMultilineStringSize(DeathMsg, HorizontalAlignment.Left, area.Size.X, dpx).Y > area.Size.Y)
+            {
+                float pad = 16 * S, bx = at.X + size.X + 12 * S, bw = Mathf.Min(size.X, scr.X - bx - 12 * S);
+                if (bw >= 220 * S)
+                {
+                    var box = new Rect2(bx, at.Y, bw, size.Y);
+                    DrawRect(box, new Color(0, 0, 0, 0.85f)); DrawRect(box, Colors.White, false, 2);
+                    area = new Rect2(bx + pad, at.Y + pad, bw - 2 * pad, size.Y - 2 * pad);
+                    dpx = Fit(DeathMsg, area.Size, px0, minPx);
+                }
+            }
+            string shown = DeathMsg;
+            if (_font.GetMultilineStringSize(shown, HorizontalAlignment.Left, area.Size.X, dpx).Y > area.Size.Y)
+            {
+                var words = DeathMsg.Split(' ');
+                int lo = 0, hi = words.Length;
+                while (lo < hi)
+                {
+                    int mid = (lo + hi + 1) / 2;
+                    if (_font.GetMultilineStringSize(string.Join(' ', words, 0, mid) + "...", HorizontalAlignment.Left, area.Size.X, dpx).Y <= area.Size.Y) lo = mid; else hi = mid - 1;
+                }
+                shown = string.Join(' ', words, 0, lo).TrimEnd(',', ';', ' ') + "...";
+            }
+            DrawMultilineString(_font, area.Position + new Vector2(0, dpx * 0.8f), shown, HorizontalAlignment.Left, area.Size.X, dpx, -1, Colors.White);
             _clicked = false;
             return;
         }

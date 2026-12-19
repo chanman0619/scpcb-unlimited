@@ -2142,6 +2142,44 @@ public partial class GameRoot : Node3D
         }
         // --storageclip-test[=N]: file documents (one twice), a keycard and an annex document into a Storage Clipboard, put
         // an annex document on an ordinary clipboard, then open the binder and turn N items on with the wheel (screenshot)
+        // --invtest2 (2026-12-19 round): a full inventory + a clipboard picks up a document onto it; the PTFE box and its key
+        // combine through Inventory.Combine (the chained ExtraCombine: SCP-010 used to drop SCP-068's)
+        // --padtest: pad buttons sent through the engine's input path (no pad needed): Y opens the inventory, Y closes it,
+        // Start pauses, LB blinks (src/Core/Gamepad.cs)
+        if (ScpcbD.Core.CmdArgs.All.Contains("--padtest"))
+        {
+            void Pad(JoyButton b, bool down) => Input.ParseInputEvent(new InputEventJoypadButton { ButtonIndex = b, Pressed = down, Device = 0 });
+            switch (_frames)
+            {
+                case 150: Pad(JoyButton.Y, true); break;
+                case 152: Pad(JoyButton.Y, false); break;
+                case 170: GD.Print($"padtest Y: inventory open {_inventory.InvOpen}"); Pad(JoyButton.Y, true); break;
+                case 172: Pad(JoyButton.Y, false); break;
+                case 190: GD.Print($"padtest Y again: inventory open {_inventory.InvOpen}"); Pad(JoyButton.LeftShoulder, true); break;
+                case 196: GD.Print($"padtest LB: blink pressed {Input.IsActionPressed("blink")} blinktimer {_player.BlinkTimer:0}"); Pad(JoyButton.LeftShoulder, false); break;
+                case 210: Pad(JoyButton.Start, true); break;
+                case 212: Pad(JoyButton.Start, false); break;
+                case 230: GD.Print($"padtest Start: paused {_pause?.Open} tree paused {GetTree().Paused}"); break;
+            }
+        }
+        if (ScpcbD.Core.CmdArgs.All.Contains("--invtest2") && _frames == 90)
+        {
+            ItemNode Give(string name, string temp) { var b = _player.GlobalPosition / Units.BlitzToMeters; var it = _facility.SpawnItem(name, temp, b.X, b.Y, -b.Z); it.Data.Picked = true; it.Visible = false; int f = System.Array.IndexOf(_inventory.Slots, null); if (f >= 0) _inventory.Slots[f] = it; return it; }
+            var key = Give("PTFE Box Key", "key068"); var box = Give("PTFE Box", "box068");
+            box.Data.State = 0;   // empty: the "lid lifts, empty" answer, no figure woken
+            _inventory.Combine(key, box);
+            GD.Print($"invtest2 combine: '{Messages.Text}'");
+            var clip = Give("Clipboard", "clipboard");
+            while (System.Array.IndexOf(_inventory.Slots, null) >= 0) Give("Level 1 Key Card", "key1");
+            var b0 = _player.GlobalPosition / Units.BlitzToMeters;
+            var doc = _facility.SpawnItem("Document SCP-079", "paper", b0.X, b0.Y, -b0.Z);
+            _inventory.PickItem(doc);
+            GD.Print($"invtest2 pickup: '{Messages.Text}' on clipboard={clip.Data.SecondInv?.Contains(doc.Data)} picked={doc.Data.Picked}");
+        }
+        if (ScpcbD.Core.CmdArgs.All.Contains("--1499test") && _frames == 760 && _atmo is { } atm)
+            GD.Print($"1499 fog after: room {_facility.PlayerRoom?.Template.Name} outdoor {atm.Outdoor != null} fogcol {atm.Environment.FogLightColor} bg {atm.Environment.BackgroundMode}/{atm.Environment.BackgroundColor} amb {atm.Environment.AmbientLightColor}");
+        if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--deathlong")) is { } dl && _frames == 130)
+            _player.DeathMsg = string.Concat(Enumerable.Repeat("Subject D-9341 was found dead in a corridor of Light Containment with injuries consistent with a long, long fall, and the following text is here only to make this message far too long for the game over screen. ", dl.Length > 12 ? int.Parse(dl[12..]) : 6));
         if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--storageclip-test")) is { } sct)
         {
             if (_frames == 60)
