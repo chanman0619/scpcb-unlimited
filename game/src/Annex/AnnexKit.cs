@@ -74,6 +74,7 @@ public sealed class AnnexKit
     /// <summary>One quad with module-space tiled UVs (tile = metres per texture repeat).</summary>
     public MeshInstance3D Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Material mat, float tile = 2f, Node3D? parent = null)
     {
+        using var __lpk = ScpcbD.Core.LoadProf.T("Kit.Quad");
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
         var n = (b - a).Cross(d - a).Normalized();
@@ -141,6 +142,13 @@ public sealed class AnnexKit
         (parent ?? Root).AddChild(holder);
         var h = size / 2;
         Vector3 P(float x, float y, float z) => new(x * h.X, y * h.Y, z * h.Z);
+        // a plain box's mesh depends only on its size and tiling: one mesh for every such box (load time 2026-12-19)
+        if (!aligned && BoxMeshes.TryGetValue((size, tile), out var shared))
+        {
+            holder.AddChild(new MeshInstance3D { Mesh = shared, MaterialOverride = mat });
+            BoxCollide(holder, center, size, collide, parent, yawDeg);
+            return holder;
+        }
         // the six faces as one mesh (load time 2026-12-15: six quad meshes + nodes per box, ~8800 boxes a game);
         // normals and UVs exactly as six Quad() calls gave them
         var st = new SurfaceTool();
@@ -180,18 +188,25 @@ public sealed class AnnexKit
         QuadInto(st, P(1, -1, 1), P(1, 1, 1), P(1, 1, -1), P(1, -1, -1), tile);   // +x
         QuadInto(st, P(-1, -1, -1), P(-1, 1, -1), P(-1, 1, 1), P(-1, -1, 1), tile); // -x
         }
-        holder.AddChild(new MeshInstance3D { Mesh = AnnexMesh.Keep(st), MaterialOverride = mat });
-        if (collide)
-        {
-            if (parent == null) Collider(center, size, yawDeg);
-            else
-            {
-                var body = new StaticBody3D { CollisionLayer = 1, CollisionMask = 0 };
-                body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });
-                holder.AddChild(body);
-            }
-        }
+        var built = AnnexMesh.Keep(st);
+        if (!aligned) BoxMeshes[(size, tile)] = built;
+        holder.AddChild(new MeshInstance3D { Mesh = built, MaterialOverride = mat });
+        BoxCollide(holder, center, size, collide, parent, yawDeg);
         return holder;
+    }
+
+    static readonly System.Collections.Generic.Dictionary<(Vector3, float), ArrayMesh> BoxMeshes = new();
+
+    void BoxCollide(Node3D holder, Vector3 center, Vector3 size, bool collide, Node3D? parent, float yawDeg)
+    {
+        if (!collide) return;
+        if (parent == null) Collider(center, size, yawDeg);
+        else
+        {
+            var body = new StaticBody3D { CollisionLayer = 1, CollisionMask = 0 };
+            body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });
+            holder.AddChild(body);
+        }
     }
 
     /// <summary>A sphere mesh (no collision unless asked).</summary>
@@ -222,6 +237,7 @@ public sealed class AnnexKit
     /// </summary>
     public void Wall(Vector3 a, Vector3 b, float h, Material mat, IList<Hole>? holes = null, float thick = 0.2f, float tile = 2f, bool twoSided = false, bool reveals = true, Material? revealMat = null)
     {
+        using var __lpk = ScpcbD.Core.LoadProf.T("Kit.Wall");
         var dir = b - a; dir.Y = 0;
         float len = dir.Length();
         if (len < 0.001f) return;
@@ -273,6 +289,7 @@ public sealed class AnnexKit
     /// <summary>Horizontal rectangle (floor if up, ceiling if down) with a thin collider.</summary>
     public void Slab(float x0, float z0, float x1, float z1, float y, Material mat, bool faceUp, float tile = 2f, bool collide = true)
     {
+        using var __lpk = ScpcbD.Core.LoadProf.T("Kit.Slab");
         Vector3 A = new(x0, y, z0), B = new(x1, y, z0), C = new(x1, y, z1), D = new(x0, y, z1);
         if (faceUp) Quad(D, C, B, A, mat, tile); else Quad(A, B, C, D, mat, tile);
         if (collide) Collider(new Vector3((x0 + x1) / 2, y + (faceUp ? -0.1f : 0.1f), (z0 + z1) / 2), new Vector3(Mathf.Abs(x1 - x0), 0.2f, Mathf.Abs(z1 - z0)));
@@ -294,6 +311,7 @@ public sealed class AnnexKit
     /// </summary>
     public void Room(float x0, float z0, float x1, float z1, float y, float h, Material floor, Material wall, Material ceil, Openings? open = null, bool ceiling = true, int skipSides = 0, float wallTile = 2f, float floorTile = 2f, bool reveals = true)
     {
+        using var __lpk = ScpcbD.Core.LoadProf.T("Kit.Room");
         open ??= new Openings();
         Slab(x0, z0, x1, z1, y, floor, true, floorTile);
         if (ceiling) Slab(x0, z0, x1, z1, y + h, ceil, false, floorTile);

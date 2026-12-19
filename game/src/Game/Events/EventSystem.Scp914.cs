@@ -283,10 +283,20 @@ public partial class EventSystem
                 if (destroy) Destroy914(item, at, 7, 0.12f);
                 else
                 {
-                    if (setting == "fine") d.InvSlots = (int)Mathf.Max(d.State2, 15);
+                    // fine: a Storage Clipboard (user 2026-12-19) that files what was on the clipboard, one of each
+                    if (setting == "fine")
+                    {
+                        var sc = Make914(ScpcbD.Player.StorageClip.Name, ScpcbD.Player.StorageClip.Temp, at);
+                        ScpcbD.Player.StorageClip.Absorb(sc.Data, ScpcbD.Player.Inventory.Contents(d).ToList(), Facility.Items, at);
+                        RemoveWorldItem(item);
+                        break;
+                    }
                     if (setting == "very fine") d.InvSlots = (int)Mathf.Max(d.State2, 20);
                     MoveItem(item, at);
                 }
+                break;
+            case ScpcbD.Player.StorageClip.Name:
+                if (destroy) Destroy914(item, at, 7, 0.12f); else MoveItem(item, at);
                 break;
             case "Cowbell":
                 if (destroy) Destroy914(item, at, 0, 0.2f, 0.8f); else MoveItem(item, at);

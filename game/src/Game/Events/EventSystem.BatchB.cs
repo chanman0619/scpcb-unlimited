@@ -1,3 +1,5 @@
+using System.Linq;
+using System.Collections.Generic;
 using Godot;
 using ScpcbD.Core;
 using ScpcbD.Player;
@@ -75,9 +77,18 @@ public partial class EventSystem
     }
 
     /// <summary>1048a: an SCP-1048-A ear bear appears while you blink; get close and it shrieks, and ears grow over you.</summary>
+    /// <summary>SCP-1048-A's shriek: how much reached uncovered ears, and how much there was (per event, while it plays).</summary>
+    readonly System.Collections.Generic.Dictionary<EventInstance, (float heard, float total)> _shriek1048 = new();
+
     bool Event1048a(EventInstance e)
     {
         _eventProps.TryGetValue(e, out var p);
+        // --1048now: the ear bear appears beside the player and starts its shriek (test)
+        if (p == null && e.State == 0 && ScpcbD.Core.CmdArgs.All.Contains("--1048now") && PlayerRoom == e.Room)
+        {
+            p = MakeProp(@"GFX\npcs\scp-1048a.b3d", new Vector3(PB.X + 1, 0, PB.Z), 0.05f, -90, 0);
+            if (p != null) { p.SetFrame(390); _eventProps[e] = p; e.State = 2; GD.Print($"1048now: shriek starts at physics frame {Engine.GetPhysicsFrames()}"); }
+        }
         if (p == null)
         {
             if (e.State != 0) return true;
@@ -105,20 +116,36 @@ public partial class EventSystem
                 p.Animate2(2, 647, 1, false);
                 if (prev <= 400 && p.Frame > 400) Sfx.Play2D(this, @"SFX\SCP\1048A\Shriek.ogg");
                 float volume = Mathf.Max(1 - Mathf.Abs(prev - 600) / 100f, 0);
+                // how much of the shriek got in: covering the ears counts through the whole shriek, not only on its last
+                // frame (user 2026-12-19: holding H didn't protect from it - letting go a moment before frame 646 lost it all)
+                if (prev > 400 && PlayerRoom == e.Room)
+                {
+                    var (heard, total) = _shriek1048.GetValueOrDefault(e);
+                    float loud = Mathf.Max(volume, 0.05f);
+                    _shriek1048[e] = (heard + (Player.EarsCovered ? 0 : loud), total + loud);
+                }
                 if (Player.EarsCovered) volume *= 0.15f;
                 Drinks.BlurTimer = volume * 1000;
                 Player.CameraShake = volume * 10;
                 p.Pose(-90, YawTo(b, PB));
                 if (prev > 646)
                 {
-                    if (PlayerRoom == e.Room && Player.EarsCovered) { e.State3 = 70 * 30; Messages.Show("The shriek dies away. You kept it out.", 70 * 3); }
+                    var (heard, total) = _shriek1048.GetValueOrDefault(e);
+                    _shriek1048.Remove(e);
+                    // kept out: ears covered for at least three quarters of the shriek (weighted by how loud it was)
+                    bool keptOut = Player.EarsCovered || (total > 0 && heard <= total * 0.25f);
+                    if (ScpcbD.Core.CmdArgs.All.Contains("--1048now")) GD.Print($"1048now: shriek ends at physics frame {Engine.GetPhysicsFrames()}: heard {heard:0.0} of {total:0.0}, ears covered now {Player.EarsCovered} -> {(keptOut ? "kept out" : "grows")}");
+                    // state 5, spent: the bear stays where it is, silent. It used to stay on 2 with the animation parked on its
+                    // last frame, so this check ran again every tick: letting go of the ears afterwards (or walking back in
+                    // after being outside for the shriek) started the growth (user 2026-12-19)
+                    if (PlayerRoom == e.Room && keptOut) { e.State = 5; e.State3 = 70 * 30; Messages.Show("The shriek dies away. You kept it out.", 70 * 3); }
                     else if (PlayerRoom == e.Room)
                     {
                         e.State = 3;
                         Sfx.Play2D(this, @"SFX\SCP\1048A\Growth.ogg");
                         Messages.Show("Something is growing all around your body.", 70 * 3);
                     }
-                    else e.State3 = 70 * 30;
+                    else { e.State = 5; e.State3 = 70 * 30; }
                 }
                 break;
             }

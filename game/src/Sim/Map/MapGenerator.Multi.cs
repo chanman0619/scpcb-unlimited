@@ -137,7 +137,8 @@ public sealed partial class MapGenerator
         // the annex, then CB's named rooms over the regions
         var gsw = System.Diagnostics.Stopwatch.StartNew();
         var gprof = new System.Text.StringBuilder();
-        void Lap(string what) { gprof.Append($" {what} {gsw.ElapsedMilliseconds}"); gsw.Restart(); }
+        long galloc = GC.GetTotalAllocatedBytes();
+        void Lap(string what) { long al = GC.GetTotalAllocatedBytes(); gprof.Append($" {what} {gsw.ElapsedMilliseconds}({(al - galloc) >> 20}MB)"); galloc = al; gsw.Restart(); }
         var (r1, r2, r2c, r3, r4) = CountByType();
         Lap("carve");
         PlaceAnnex(seed, r1, r2, r2c, r3, r4);
@@ -151,7 +152,7 @@ public sealed partial class MapGenerator
         CreateRoom(0, Room1, 8, 800, 0, "dimension1499");
 
         Lap("extra");
-        foreach (var r in _map.Rooms) PreventRoomOverlap(r);
+        PreventAllRoomOverlaps();
         Lap("prevent");
         CompensateAnnex();
         Lap("compensate");

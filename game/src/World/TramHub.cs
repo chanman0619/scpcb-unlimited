@@ -231,6 +231,9 @@ public static class TramHub
         }
         kit.Light(new Vector3((pm.X + I) / 2, ph - 0.15f, (pm.Z + I) / 2), lamp, 0.7f, 5).Name = $"Omni_{li++}";
         StorageRooms.Merge(hall);
+        // load time (user 2026-12-19): the hall's ~2,000 static pieces as one mesh instance per parent (the network finds
+        // its lights and labels by type, never a mesh)
+        ScpcbD.Annex.AnnexMesh.MergeLeaves(hall, ScpcbD.Annex.AnnexMesh.AutoNamed);
         return root;
     }
 

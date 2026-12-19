@@ -1,4 +1,4 @@
-using System.Linq;
+﻿using System.Linq;
 using Godot;
 using ScpcbD.Core;
 using ScpcbD.Player;
@@ -47,6 +47,8 @@ public partial class GameRoot : Node3D
         // a named handler, taken off again in _ExitTree: the lambda this was kept every game scene alive after it left
         // (its facility, events, meshes: +43 MB managed per load in one window, user 2026-12-17)
         ScpcbD.Core.FastExit.BeforeExit += OnFastExit;
+        // --updatecheck: ask GitHub for the latest release, print it and quit (Core/Updater test hook)
+        if (ScpcbD.Core.CmdArgs.All.Contains("--updatecheck")) { ScpcbD.Core.Updater.RunCheckAndQuit(GetTree()); return; }
         // --menustart: as if the menu's NEW GAME > START was pressed (blank seed, settings' intro choice), loading screen and all (test)
         bool menuStart = ScpcbD.Core.CmdArgs.All.Contains("--menustart");
         if (menuStart && !_built) { GameSettings.Launch = true; GameSettings.LaunchSeed = ""; GameSettings.LaunchLoad = ""; GameSettings.LaunchName = "menustart"; }
@@ -135,6 +137,7 @@ public partial class GameRoot : Node3D
 
         WorldState.Reset();
         Achievements.Reset();
+        ScpcbD.Player.DocCollection.Reset();
         // the afflictions kept in statics start clean every game (user 2026-12-16: debuffs carried into a load or a
         // restart); a load then puts back the ones the save had
         Drinks.Reset();
@@ -188,6 +191,13 @@ public partial class GameRoot : Node3D
         {
             ScpcbD.Annex.AnnexItems.RegisterAll();   // storage loot can roll annex items (it threw and hung the check)
             Facility.CheckMultiLayouts(mzc[21..], ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--mapdump="))?[10..]);
+            GetTree().Quit();
+            return;
+        }
+        if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--genbench=")) is { } gb)
+        {
+            ScpcbD.Annex.AnnexItems.RegisterAll();
+            Facility.BenchGenerate(int.Parse(gb[11..]));
             GetTree().Quit();
             return;
         }
@@ -1307,6 +1317,7 @@ public partial class GameRoot : Node3D
         _hud.Text = _hudBase + $"\nroom: {here?.Template.Name ?? "-"} ({gx},{gy})   106: {(Scp106 != null ? (Scp106.State > 0 ? $"under map, {Scp106.State / 70:0}s" : (Scp106.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters).ToString("0.0")) : "-")}   173: {(Scp173 != null ? (Scp173.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters).ToString("0.0") : "-")}   button: {(_interaction.ClosestDoor != null ? "Door" + _interaction.ClosestDoor.Data.Index : "-")}   item: {_inventory.ClosestItem?.Data.Name ?? "-"}   {_atmo.Describe()}   {Engine.GetFramesPerSecond()} fps\n{PopulationLine()}{AnnexHudLine()}";
 
         _frames++;
+        if (_frames % 35 == 0) ScpcbD.Player.DocCollection.Update(_inventory, _facility.Items);   // the Paper Trail achievement
         if (_dumpAfterLoad && _frames == 3) { _dumpAfterLoad = false; StateDump.Write($"load{_reloads}", this, _facility); }   // --statedump: a few frames after a load
         if (_frames == 60 && ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--slidebench=")) is { } sb)
             AddChild(new ScpcbD.Tools.SlideBench
@@ -1491,6 +1502,17 @@ public partial class GameRoot : Node3D
             }
         }
         if (_frames == 5 && ScpcbD.Core.CmdArgs.All.Contains("--unlockexits")) _events.UnlockExits();
+        // --goto-room=NAME[:yaw]: the player to the middle of the first room whose name starts with NAME (screenshot tests)
+        if (_frames == 5 && ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--goto-room=")) is { } gtr0)
+        {
+            var parts = gtr0[12..].Split(':');
+            if (_facility.Layout.Rooms.FirstOrDefault(r => r.Template.Name.StartsWith(parts[0])) is { } gotoR)
+            {
+                _player.Teleport(Units.FromBlitz(gotoR.X, gotoR.Y + 0.3f, gotoR.Z), parts.Length > 1 ? Mathf.DegToRad(float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture)) : 0);
+                GD.Print($"goto-room: {gotoR.Template.Name} at ({gotoR.GridX},{gotoR.GridY})");
+            }
+            else GD.Print($"goto-room: no room {parts[0]}");
+        }
         // --gatesign-look: stand 3 m in front of the re-lettered gate sign, facing it
         if (_frames == 100 && ScpcbD.Core.CmdArgs.All.Contains("--gatesign-look") && GateSign.SignAt is { } signAt)
         {
@@ -2116,6 +2138,28 @@ public partial class GameRoot : Node3D
                 if (_frames == 74 && ui.EmptyCentre() is { } ec2) Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = ec2, GlobalPosition = ec2 });
                 if (_frames == 78) GD.Print($"walletempty after [{Names(_inventory.OtherSlots)}] dropped near: {string.Join(", ", _inventory.WorldItems.Where(i => IsInstanceValid(i) && !i.Data.Picked && i.GlobalPosition.DistanceTo(_player.GlobalPosition) < 2).Select(i => i.Data.Name))}");
             }
+        }
+        // --storageclip-test[=N]: file documents (one twice), a keycard and an annex document into a Storage Clipboard, put
+        // an annex document on an ordinary clipboard, then open the binder and turn N items on with the wheel (screenshot)
+        if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--storageclip-test")) is { } sct)
+        {
+            if (_frames == 60)
+            {
+                ItemNode Give(string name, string temp) { var b = _player.GlobalPosition / Units.BlitzToMeters; var it = _facility.SpawnItem(name, temp, b.X, b.Y, -b.Z); it.Data.Picked = true; it.Visible = false; int f = System.Array.IndexOf(_inventory.Slots, null); if (f >= 0) _inventory.Slots[f] = it; return it; }
+                var sc = Give(ScpcbD.Player.StorageClip.Name, ScpcbD.Player.StorageClip.Temp);
+                var clip = Give("Clipboard", "clipboard");
+                var adocs = ScpcbD.Sim.Items.ItemTemplates.All.Where(t => t.TempName == "adoc" && t.Name.StartsWith("Document SCP-")).Take(2).ToList();
+                var docs = new System.Collections.Generic.List<ItemNode> { Give("Document SCP-079", "paper"), Give("Document SCP-079", "paper"), Give("Document SCP-895", "paper"), Give("Level 1 Key Card", "key1") };
+                foreach (var t in adocs) docs.Add(Give(t.Name, "adoc"));
+                foreach (var d in docs) { _inventory.Combine(d, sc); GD.Print($"sctest file {d.Data.Name}: '{Messages.Text}'"); }
+                var extra = Give(adocs.Count > 1 ? adocs[1].Name : "Document SCP-860", adocs.Count > 1 ? "adoc" : "paper");
+                _inventory.Combine(extra, clip); GD.Print($"sctest clipboard {extra.Data.Name}: '{Messages.Text}'");
+                GD.Print($"sctest storage holds [{string.Join("; ", ScpcbD.Player.StorageClip.Sorted(sc.Data).Select(x => x.Name))}]");
+                _inventory.SelectedItem = sc; _inventory.OnUsed();
+            }
+            if (_frames > 60 && _frames <= 60 + (sct.Contains('=') ? int.Parse(sct[(sct.IndexOf('=') + 1)..]) : 0))
+                Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.WheelDown, Pressed = true });
+            if (_frames == 100) GD.Print($"sctest paper trail: found {ScpcbD.Player.DocCollection.Found.Count} [{string.Join("; ", ScpcbD.Player.DocCollection.Found)}] of {ScpcbD.Player.DocCollection.Total} in the facility");
         }
         if (ScpcbD.Core.CmdArgs.All.Contains("--cliptest") && _frames == 60)
         {

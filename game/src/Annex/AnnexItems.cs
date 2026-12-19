@@ -80,6 +80,9 @@ Sequence 6-6-6-5: [the rest of the page is torn away]";
         ItemTemplates.Register("Medical Bag", "medbag", "annexgen:medbag", "annexgen:icon:medbag", "", S).Snd(2);
         ItemTemplates.Register("Trifold Wallet", "wallet", @"GFX\items\wallet.b3d", items + "INVtrifold.png", "", 0.0005f, "", 1).Snd(2).Col(55, 55, 58);   // the wallet, in black
         // a wallet with a keycard in it, through 914 on fine or very fine: reads its one card at any reader (user 2026-12-14)
+        // the Storage Clipboard (user 2026-12-19): 914 Fine on a clipboard, or Ariel's two clipboards; CB's clipboard in steel blue,
+        // icon from tools/annex_assets/storageclip.py
+        ItemTemplates.Register(ScpcbD.Player.StorageClip.Name, ScpcbD.Player.StorageClip.Temp, @"GFX\items\clipboard.b3d", items + "INVstorageclip.png", "", 0.003f).Snd(0).Col(110, 140, 200);
         ItemTemplates.Register("Smart Wallet", "smartwallet", @"GFX\items\wallet.b3d", items + "INVsmartwallet.png", "", 0.0005f, "", 1).Snd(2).Col(45, 62, 105);
         ItemTemplates.Register("Lavender Sprig", "lavender049", "annexgen:lavender049", "annexgen:icon:lavender049", "", S).Snd(0);
         // SCP-051 .. SCP-060

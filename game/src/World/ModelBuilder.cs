@@ -62,7 +62,32 @@ public static class ModelBuilder
             if (src != null && proto != src) src.Free();
             MergedCache[absPath] = proto;
         }
-        return proto == null ? null : (Node3D)proto.Duplicate();
+        return proto == null ? null : CloneMerged(proto);
+    }
+
+    static readonly Dictionary<Node3D, bool> PlainMerged = new();
+
+    /// <summary>A copy of a merged model. Merge's own output (a Node3D holding one or two MeshInstance3Ds that share
+    /// the mesh) is rebuilt directly: Duplicate() cost ~0.1 ms a model, and the doors alone take ~9,000 (load time,
+    /// 2026-12-19). Anything else (a skinned model Merge left alone) is duplicated as before.</summary>
+    static Node3D CloneMerged(Node3D proto)
+    {
+        if (!PlainMerged.TryGetValue(proto, out bool plain))
+        {
+            plain = proto.GetType() == typeof(Node3D) && proto.GetMetaList().Count == 0 && proto.GetGroups().Count == 0;
+            foreach (var c in proto.GetChildren())
+                plain &= c.GetType() == typeof(MeshInstance3D) && c.GetChildCount() == 0 && c.GetMetaList().Count == 0 && c.GetGroups().Count == 0
+                    && c is MeshInstance3D m && m.MaterialOverride == null && m.Transform == Transform3D.Identity;
+            PlainMerged[proto] = plain;
+        }
+        if (!plain) return (Node3D)proto.Duplicate();
+        var root = new Node3D { Name = proto.Name, Transform = proto.Transform, Visible = proto.Visible };
+        foreach (var c in proto.GetChildren())
+        {
+            var m = (MeshInstance3D)c;
+            root.AddChild(new MeshInstance3D { Name = m.Name, Mesh = m.Mesh, Visible = m.Visible });
+        }
+        return root;
     }
 
     static Node3D Merge(Node3D src)
@@ -393,13 +418,17 @@ public static class ModelBuilder
         }
         else if (node is MeshInstance3D mi2 && mi2.Mesh is ArrayMesh gpuMesh)
         {
+            // read back once and kept with the mesh (load time 2026-12-19: every placed prop read its merged mesh back)
+            var got = new List<(Vector3[] v, int[] i)>();
             for (int s = 0; s < gpuMesh.GetSurfaceCount(); s++)
             {
                 var arr = gpuMesh.SurfaceGetArrays(s);
                 var v = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
                 var idx = arr[(int)Mesh.ArrayType.Index].AsInt32Array();
+                got.Add((v, idx));
                 foreach (int i in idx) faces.Add(xf * v[i]);
             }
+            if (!CpuSurfaces.TryGetValue(gpuMesh, out _)) CpuSurfaces.Add(gpuMesh, got);
         }
         foreach (var c in node.GetChildren())
             if (c is Node3D n3) AppendCollisionFaces(n3, xf * n3.Transform, faces);

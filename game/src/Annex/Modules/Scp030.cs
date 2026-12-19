@@ -355,7 +355,8 @@ public sealed class Scp030 : AnnexModule
         {
             var into = Inv.Slots.Concat(_box).LastOrDefault(n => n != null && n.Data.InvSlots > 0 && r.Out.Any(o => o.name == n.Data.Name));
             var at = (_ariel.GlobalPosition + Vector3.Up * 0.6f) / ScpcbD.Core.Units.BlitzToMeters;
-            if (into != null) ScpcbD.Player.Inventory.MergeContents(into.Data, had, Inv.WorldItems, new Vector3(at.X, at.Y, -at.Z));
+            if (into != null && into.Data.TempName == ScpcbD.Player.StorageClip.Temp) ScpcbD.Player.StorageClip.Absorb(into.Data, had, Inv.WorldItems, new Vector3(at.X, at.Y, -at.Z));
+            else if (into != null) ScpcbD.Player.Inventory.MergeContents(into.Data, had, Inv.WorldItems, new Vector3(at.X, at.Y, -at.Z));
             else ScpcbD.Player.Inventory.MergeContents(new ScpcbD.Sim.Items.ItemInstance(), had, Inv.WorldItems, new Vector3(at.X, at.Y, -at.Z));
         }
         Say(r.Done, 6);
@@ -393,6 +394,7 @@ public sealed class Scp030 : AnnexModule
             // keys: two of a rank make the next; two fives and a metal ingot make the one that opens everything
             R(new[] { T("key5"), T("key5"), T("scp148ingot") }, "Ariel melts the ingot into the cards' strips and presses them together. The card that comes out is black. \"It will open any door. Do not tell them I made it.\"", ("Key Card Omni", "key6")),
             // two wallets sewn into one that folds in three: a third row of pockets (user 2026-12-14)
+            R(new[] { N("Clipboard"), N("Clipboard") }, "Ariel lays the two boards together, binds them at the spine with copper wire and cuts tabs for every page. \"Now thy papers have a home, each in its place.\"", (ScpcbD.Player.StorageClip.Name, ScpcbD.Player.StorageClip.Temp)),
             R(new[] { N("Wallet"), N("Wallet") }, "Ariel unpicks the two wallets and sews them back as one, folding in three. \"More pockets for thy little cards.\"", ("Trifold Wallet", "wallet")),
             R(new[] { T("key0", "misc"), T("key1") }, "Ariel shaves the strip and re-lays it. \"Thy masters' locks are very simple.\"", ("Level 2 Key Card", "key2")),
             // power: cells and the machines they run

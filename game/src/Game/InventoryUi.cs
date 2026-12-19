@@ -669,7 +669,7 @@ public partial class InventoryUi : Control
         // the annex's SCPs out and about (SCP-017's shadow, SCP-019's creatures, ...): red, labelled
         foreach (var t in ScpcbD.World.Npcs.NpcHuman.AnnexThreats)
         {
-            if (!t.IsActive || !t.Hostile || !t.Node.IsVisibleInTree() || OmegaHidden(t.Node)) continue;
+            if (!t.IsActive || !t.Hostile || !ScpcbD.World.VisualStreamer.VisibleInTree(t.Node) || OmegaHidden(t.Node)) continue;
             var tb = t.Node.GlobalPosition / Units.BlitzToMeters;
             if (Mathf.Abs(tb.Y - pb.Y) > 3f) continue;
             var ta = scr(tb.X, -tb.Z);
@@ -682,7 +682,7 @@ public partial class InventoryUi : Control
         // no SCP-079 computer, no contained-SCP room rings
         foreach (var n in _navNpcs)
         {
-            if (!IsInstanceValid(n) || !n.IsVisibleInTree() || OmegaHidden(n)) continue;
+            if (!IsInstanceValid(n) || !ScpcbD.World.VisualStreamer.VisibleInTree(n) || OmegaHidden(n)) continue;
             Color? c = n switch
             {
                 ScpcbD.World.Npcs.NpcHuman h when h.IsDead || h.PdState > 0 => null,

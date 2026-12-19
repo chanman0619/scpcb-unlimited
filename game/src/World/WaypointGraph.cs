@@ -296,6 +296,9 @@ public sealed class WaypointGraph
     /// door's angle doesn't give (blocked both ways in the middle, open across) is not counted narrow:
     /// it's an opening the probe can't read, not a squeeze (doorsweep 2026-12-10).
     /// </summary>
+    static BoxShape3D? _wideBox;
+    static PhysicsShapeQueryParameters3D? _wideQ;
+
     public static bool NarrowDoorway(PhysicsDirectSpaceState3D space, DoorInstance d, float need = 1.28f)
     {
         var al = MapGenerator.RotY(new System.Numerics.Vector3(0, 0, 1), d.Angle);
@@ -309,6 +312,13 @@ public sealed class WaypointGraph
                 if (space.IntersectRay(ScpcbD.Core.Ray.Q(o + Vector3.Up * h - dir * 0.6f, o + Vector3.Up * h + dir * 0.6f, 1)).Count > 0) return false;
             return true;
         }
+        // load time (2026-12-19): one box over every ray the width search below would cast (0.65 m each side of the
+        // middle once it's wide enough, 0.6 m along, 0.3-1.6 m up). Nothing in it: every one of those rays is clear,
+        // so the search would find it wide enough; anything in it, the search runs as ever
+        _wideBox ??= new BoxShape3D { Size = new Vector3(0.67f * 2, 0.67f * 2, 0.62f * 2) };
+        _wideQ ??= new PhysicsShapeQueryParameters3D { Shape = _wideBox, CollisionMask = 1 };
+        _wideQ.Transform = new Transform3D(new Basis(side, Vector3.Up, along), c + Vector3.Up * 0.95f);
+        if (need <= 1.28f && space.IntersectShape(_wideQ, 1).Count == 0) return false;
         // the middle blocked: narrow, unless it's open across (the passage isn't where the angle says)
         if (!Clear(along, side, 0)) return !Clear(side, along, 0);
         // the clear width out from the middle each way (5 cm steps), stopping once it's wide enough

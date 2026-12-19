@@ -546,6 +546,159 @@ public static class AnnexMesh
         return done.Count;
     }
 
+    /// <summary>
+    /// Load time (user 2026-12-19): the renderer files every mesh instance when it first appears, about 0.1 ms each and
+    /// worse the more there are, and the map had ~70,000. This merges the plain static meshes under each parent into one
+    /// mesh instance under that same parent (one surface per material), so moving, hiding or recolouring a parent still
+    /// works. Only nodes <paramref name="canMerge"/> accepts are taken; it is also never given a mesh that has children,
+    /// a skin, is hidden, transparent, on other render layers, range-culled, overlaid or of a script class. Returns the
+    /// number of mesh instances removed.
+    /// </summary>
+    public static int MergeLeaves(Node root, Func<MeshInstance3D, bool> canMerge)
+    {
+        using var __lp = ScpcbD.Core.LoadProf.T("Mesh.MergeLeaves");
+        var arrCache = new Dictionary<(Mesh, int), SrcData>();
+        var cylCache = new Dictionary<(float, float, float, int, int, bool, bool), SrcData>();
+        // per parent: its mergeable leaves, then per (shadow, layers): the groups by (material, vertex format)
+        var byParent = new Dictionary<Node, List<MeshInstance3D>>();
+        void Walk(Node n)
+        {
+            foreach (var c in n.GetChildren())
+            {
+                if (c is Skeleton3D || c is ScpcbD.World.ItemNode || c is PhysicsBody3D && c is not StaticBody3D || c is AnnexFigure || c is ScpcbD.World.Npcs.NpcHuman) continue;
+                if (c is MeshInstance3D mi && Mergeable(mi) && canMerge(mi))
+                {
+                    if (!byParent.TryGetValue(n, out var l)) byParent[n] = l = new List<MeshInstance3D>();
+                    l.Add(mi);
+                    continue;
+                }
+                Walk(c);
+            }
+        }
+        Walk(root);
+        int removed = 0;
+        foreach (var (parent, leaves) in byParent)
+        {
+            if (leaves.Count < 2) continue;
+            var groups = new Dictionary<(GeometryInstance3D.ShadowCastingSetting shadow, uint layers), Dictionary<(Material, int), BakeGroup>>();
+            var used = new List<MeshInstance3D>();
+            foreach (var mi in leaves)
+            {
+                var mesh = mi.Mesh;
+                int surfs = mesh.GetSurfaceCount();
+                var mats = new Material?[surfs];
+                bool ok = surfs > 0;
+                for (int k = 0; k < surfs && ok; k++)
+                    if (mesh is ArrayMesh am && am.SurfaceGetPrimitiveType(k) != Mesh.PrimitiveType.Triangles || (mats[k] = mi.GetActiveMaterial(k)) == null || !Opaque(mats[k]!)) ok = false;
+                if (!ok) continue;
+                var gk = (mi.CastShadow, mi.Layers);
+                if (!groups.TryGetValue(gk, out var g)) groups[gk] = g = new Dictionary<(Material, int), BakeGroup>();
+                for (int k = 0; k < surfs; k++)
+                {
+                    Mesh src = mesh; var ts = mi.Transform;
+                    if (src is BoxMesh bm && bm.SubdivideWidth == 0 && bm.SubdivideHeight == 0 && bm.SubdivideDepth == 0 && !bm.FlipFaces && !bm.AddUV2)
+                    { src = UnitBox; ts = ts * new Transform3D(Basis.FromScale(bm.Size), Vector3.Zero); }
+                    if (!arrCache.TryGetValue((src, k), out var sd))
+                    {
+                        if (k == 0 && src is CylinderMesh cm && !cm.AddUV2)
+                        {
+                            var ck = (cm.TopRadius, cm.BottomRadius, cm.Height, cm.RadialSegments, cm.Rings, cm.CapTop, cm.CapBottom);
+                            if (!cylCache.TryGetValue(ck, out sd)) cylCache[ck] = sd = new SrcData(cm.GetMeshArrays());
+                        }
+                        else sd = new SrcData(k == 0 && Cpu.TryGetValue(src, out var kept) ? kept : k == 0 && src is PrimitiveMesh pm ? pm.GetMeshArrays() : src.SurfaceGetArrays(k));
+                        arrCache[(src, k)] = sd;
+                    }
+                    if (!g.TryGetValue((mats[k]!, sd.Fmt), out var bg)) g[(mats[k]!, sd.Fmt)] = bg = new BakeGroup(sd.Fmt);
+                    bg.Append(src, k, sd, ts);
+                }
+                used.Add(mi);
+            }
+            if (used.Count < 2) continue;
+            foreach (var (gk, g) in groups)
+            {
+                // a mesh holds at most 256 surfaces: past that, another instance
+                ArrayMesh? am = null; MeshInstance3D? holder = null;
+                foreach (var ((mat, _), bg) in g)
+                {
+                    if (am == null || am.GetSurfaceCount() >= 256)
+                    {
+                        am = new ArrayMesh();
+                        holder = new MeshInstance3D { Name = "MergedLeaves", Mesh = am, CastShadow = gk.shadow, Layers = gk.layers };
+                        parent.AddChild(holder);
+                    }
+                    int si = bg.CommitInto(am);
+                    am.SurfaceSetMaterial(si, mat);
+                }
+            }
+            foreach (var mi in used) { parent.RemoveChild(mi); mi.QueueFree(); }
+            removed += used.Count;
+        }
+        return removed;
+    }
+
+    /// <summary>
+    /// StorageRooms.Merge's merge (storage rooms, tram halls), on the bake's arrays instead of SurfaceTool.AppendFrom:
+    /// ~55 ms a tram hall was ~0.75 s of every load (2026-12-19). The same meshes are taken (leaf MeshInstance3Ds with an
+    /// ArrayMesh, a material override and shown, not under a body or a light) and one mesh per material and vertex
+    /// format replaces them, under the root, if there are at least <paramref name="minCount"/>.
+    /// </summary>
+    public static void MergeStatic(Node3D root, int minCount = 8)
+    {
+        var take = new List<(MeshInstance3D mi, ArrayMesh am, Transform3D t)>();
+        void Walk(Node n, Transform3D t)
+        {
+            foreach (var c in n.GetChildren())
+            {
+                if (c is CollisionObject3D || c is Light3D) continue;
+                if (c is not Node3D c3) continue;
+                var ct = t * c3.Transform;
+                if (c3 is MeshInstance3D mi && mi.Mesh is ArrayMesh am && mi.GetChildCount() == 0 && mi.MaterialOverride != null && mi.Visible)
+                {
+                    take.Add((mi, am, ct));
+                    continue;
+                }
+                Walk(c3, ct);
+            }
+        }
+        Walk(root, Transform3D.Identity);
+        if (take.Count < minCount) return;
+        var arrCache = new Dictionary<(Mesh, int), SrcData>();
+        var groups = new Dictionary<(Material, int), BakeGroup>();
+        foreach (var (mi, am, t) in take)
+            for (int k = 0; k < am.GetSurfaceCount(); k++)
+            {
+                if (am.SurfaceGetPrimitiveType(k) != Mesh.PrimitiveType.Triangles) continue;
+                if (!arrCache.TryGetValue((am, k), out var sd))
+                    arrCache[(am, k)] = sd = new SrcData(k == 0 && Cpu.TryGetValue(am, out var kept) ? kept : am.SurfaceGetArrays(k));
+                var key = (mi.MaterialOverride!, sd.Fmt);
+                if (!groups.TryGetValue(key, out var bg)) groups[key] = bg = new BakeGroup(sd.Fmt);
+                bg.Append(am, k, sd, t);
+            }
+        foreach (var (mi, _, _) in take) { mi.GetParent().RemoveChild(mi); mi.Free(); }
+        foreach (var ((mat, _), bg) in groups)
+        {
+            var mesh = new ArrayMesh();
+            bg.CommitInto(mesh);
+            root.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = mat, Name = "Merged" });
+        }
+    }
+
+    /// <summary>A plain static mesh instance: no children or skin, shown, default settings, not a script class.</summary>
+    static bool Mergeable(MeshInstance3D mi) => mi.GetType() == typeof(MeshInstance3D) && mi.Mesh != null && mi.Visible && mi.GetChildCount() == 0
+        && mi.Skin == null && mi.Skeleton.IsEmpty && mi.MaterialOverlay == null && mi.VisibilityRangeEnd == 0 && mi.VisibilityRangeBegin == 0
+        && mi.ExtraCullMargin == 0 && mi.Mesh is not (QuadMesh or TextMesh or PlaneMesh) && mi.Transform.Basis.Determinant() != 0;
+
+    /// <summary>Drawn opaque (transparent surfaces stay separate: merged, they'd sort as one).</summary>
+    static bool Opaque(Material m) => m switch
+    {
+        BaseMaterial3D b => b.Transparency == BaseMaterial3D.TransparencyEnum.Disabled && b.BlendMode == BaseMaterial3D.BlendModeEnum.Mix,
+        ShaderMaterial => false,   // shaders may read per-instance data or vertex positions: left alone
+        _ => false,
+    };
+
+    /// <summary>An auto-named node ("@MeshInstance3D@123", or "_MeshInstance3D_12" once duplicated): nothing can look it up by name.</summary>
+    public static bool AutoNamed(Node n) { var s = n.Name.ToString(); return s.StartsWith("@") || s.StartsWith("_MeshInstance3D_") || s.StartsWith("MeshInstance3D"); }
+
     /// <summary>A bake source's surface arrays as C# arrays, and its layout bits (which channels it has).</summary>
     sealed class SrcData
     {
@@ -624,6 +777,22 @@ public static class AnnexMesh
                 for (int k = 0; k + 2 < v.Length; k += 3) { (_v[b + k + 1], _v[b + k + 2]) = (_v[b + k + 2], _v[b + k + 1]); }
         }
         public static long AddTicks, Verts;
+        /// <summary>Adds the group as one more surface of <paramref name="target"/>; returns its index.</summary>
+        public int CommitInto(ArrayMesh target)
+        {
+            if (_st != null) { _st.Commit(target); return target.GetSurfaceCount() - 1; }
+            var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max);
+            a[(int)Mesh.ArrayType.Vertex] = _v.ToArray();
+            if (Has(Mesh.ArrayType.Normal)) a[(int)Mesh.ArrayType.Normal] = _n.ToArray();
+            if (Has(Mesh.ArrayType.Tangent)) a[(int)Mesh.ArrayType.Tangent] = _t.ToArray();
+            if (Has(Mesh.ArrayType.Color)) a[(int)Mesh.ArrayType.Color] = _c.ToArray();
+            if (Has(Mesh.ArrayType.TexUV)) a[(int)Mesh.ArrayType.TexUV] = _uv.ToArray();
+            if (Has(Mesh.ArrayType.TexUV2)) a[(int)Mesh.ArrayType.TexUV2] = _uv2.ToArray();
+            if (Has(Mesh.ArrayType.Index)) a[(int)Mesh.ArrayType.Index] = _i.ToArray();
+            target.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a);
+            Verts += _v.Count;
+            return target.GetSurfaceCount() - 1;
+        }
         public Mesh Commit()
         {
             if (_st != null) return _st.Commit();

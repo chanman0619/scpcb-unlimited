@@ -6,6 +6,13 @@ param([string]$Godot = "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $build = Join-Path $root 'build'
+# the in-game updater compares project.godot's version with the release tag: all three must agree
+$v = @{
+    iss = [regex]::Match((Get-Content -Raw (Join-Path $PSScriptRoot 'scpcb-unlimited.iss')), '#define AppVersion "([^"]+)"').Groups[1].Value
+    godot = [regex]::Match((Get-Content -Raw (Join-Path $root 'game\project.godot')), 'config/version="([^"]+)"').Groups[1].Value
+    preset = [regex]::Match((Get-Content -Raw (Join-Path $root 'game\export_presets.cfg')), 'application/product_version="([^"]+?)(\.0)*"').Groups[1].Value
+}
+if ($v.iss -eq '' -or $v.iss -ne $v.godot -or $v.iss -ne $v.preset) { throw "version mismatch: installer '$($v.iss)', project.godot '$($v.godot)', export preset '$($v.preset)'" }
 Remove-Item -Recurse -Force (Join-Path $build 'game'), (Join-Path $build 'stage') -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force (Join-Path $build 'game') | Out-Null
 Push-Location (Join-Path $root 'game')

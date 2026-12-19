@@ -278,7 +278,7 @@ public partial class Inventory : Node
     public static bool IsCard(ItemInstance d) => d.TempName.Length == 4 && d.TempName.StartsWith("key") && char.IsDigit(d.TempName[3]);
     public static int CardLevel(ItemInstance d) => d.TempName[3] - '0';
     /// <summary>Holds items the player can open (the Smart Wallet holds its one card shut: user 2026-12-14).</summary>
-    public static bool IsBox(ItemInstance d) => d.InvSlots > 0 && d.TempName != "smartwallet";
+    public static bool IsBox(ItemInstance d) => d.InvSlots > 0 && d.TempName is not ("smartwallet" or StorageClip.Temp);   // the storage clipboard reads as a binder (StorageClip)
     /// <summary>The card a Smart Wallet reads, if any.</summary>
     public static ItemInstance? SmartCard(ItemInstance w) => w.TempName == "smartwallet" && w.SecondInv[0] is { } c && IsCard(c) ? c : null;
     /// <summary>How an item's name reads in the inventory (a Smart Wallet shows its clearance).</summary>
@@ -314,9 +314,11 @@ public partial class Inventory : Node
         string b = sel.Data.TempName, b2 = sel.Data.Template.Name;
         bool card = b2 is "Playing Card" or "Mastercard";
         bool clip = box.Data.TempName == "clipboard";
-        if (b is not ("paper" or "key0" or "key1" or "key2" or "key3" or "key4" or "key5" or "key6" or "misc" or "oldpaper" or "badge" or "ticket" or "25ct" or "coin" or "key" or "scp860")) return null;
+        // "adoc": the annex rooms' SCP documents go on the clipboard like CB's papers (user 2026-12-19: "not all documents
+        // can be added to the clipboard")
+        if (b is not ("paper" or "adoc" or "key0" or "key1" or "key2" or "key3" or "key4" or "key5" or "key6" or "misc" or "oldpaper" or "badge" or "ticket" or "25ct" or "coin" or "key" or "scp860")) return null;
         return clip ? (b is not ("misc" or "25ct" or "coin" or "key" or "scp860" or "scp714")) || card
-                    : (b is not ("misc" or "paper" or "oldpaper")) || card;
+                    : (b is not ("misc" or "paper" or "oldpaper" or "adoc")) || card;
     }
 
     /// <summary>An item now held in the open container (or taken out of it).</summary>
@@ -339,7 +341,7 @@ public partial class Inventory : Node
             box.Data.UseInvImg2 = false;
             for (int i = 0; i < Slots.Length; i++) if (Slots[i] == sel) { Slots[i] = null; PlayPickSound(sel); }
             Messages.Show(bag ? $"You put the {sel.Data.Template.Name} into the medical bag." : band ? $"You slide the {sel.Data.Template.Name} into a pouch of the bandolier." : clip
-                ? (b is "paper" or "oldpaper" ? "This document was added to the clipboard." : b == "badge" ? $"{sel.Data.Template.Name} was added to the clipboard." : $"The {sel.Data.Template.Name} was added to the clipboard.")
+                ? (b is "paper" or "oldpaper" or "adoc" ? "This document was added to the clipboard." : b == "badge" ? $"{sel.Data.Template.Name} was added to the clipboard." : $"The {sel.Data.Template.Name} was added to the clipboard.")
                 : $"You put {sel.Data.Template.Name} into the wallet.", 70 * 5);
             return true;
         }
@@ -442,6 +444,7 @@ public partial class Inventory : Node
     {
         int free = System.Array.IndexOf(Slots, null);
         if (free < 0 && IntoWallet(item)) return;
+        if (free < 0 && IntoStorageClip(item)) return;
         if (free < 0) { Messages.Show("You cannot carry any more items.", 70 * 5); return; }
 
         switch (item.Data.TempName)
@@ -491,7 +494,43 @@ public partial class Inventory : Node
         item.Data.Template.Found = true;
         Slots[free] = item;
         item.Visible = false;
+        if (StorageClip.IsDoc(item.Data)) DocumentTaken?.Invoke(item.Data);
     }
+
+    /// <summary>Puts a document into a Storage Clipboard (one copy of each document, by name). From the inventory
+    /// (combining) it comes out of its slot; picked up off the floor (fromSlot false) it goes straight in.</summary>
+    public bool FileDocument(ItemNode doc, ItemNode box, bool fromSlot)
+    {
+        if (!StorageClip.Accepts(doc.Data)) { if (fromSlot) Messages.Show("That can't be filed in the storage clipboard.", 70 * 5); return false; }
+        // one of each (user 2026-12-19: a message when the same type goes in again)
+        if (StorageClip.Holds(box.Data, doc.Data.Name)) { if (fromSlot) Messages.Show($"{doc.Data.Name} is already in the storage clipboard.", 70 * 5); return false; }
+        int c = StorageClip.FreeSlot(box.Data);
+        if (c < 0) { if (fromSlot) Messages.Show("The storage clipboard is full.", 70 * 5); return false; }
+        box.Data.SecondInv[c] = doc.Data;
+        _stored[doc.Data] = doc;
+        box.Data.State = 1;
+        for (int i = 0; i < Slots.Length; i++) if (Slots[i] == doc) Slots[i] = null;
+        if (SelectedItem == doc) SelectedItem = null;
+        PlayPickSound(doc);
+        doc.Data.Picked = true; doc.Data.Dropped = -1; doc.Data.Template.Found = true; doc.Visible = false;
+        Messages.Show($"{doc.Data.Name} was filed in the storage clipboard ({StorageClip.Count(box.Data)} filed).", 70 * 5);
+        if (StorageClip.IsDoc(doc.Data)) DocumentTaken?.Invoke(doc.Data);
+        return true;
+    }
+
+    /// <summary>Pockets full: a document picked up is filed in a carried Storage Clipboard that doesn't have it yet.</summary>
+    bool IntoStorageClip(ItemNode item)
+    {
+        if (!StorageClip.Accepts(item.Data)) return false;
+        foreach (var s in Slots)
+            if (s != null && s.Data.TempName == StorageClip.Temp && FileDocument(item, s, false)) return true;
+        return false;
+    }
+
+    /// <summary>A document came into the player's hands (picked up, or filed straight into the storage clipboard):
+    /// the every-document achievement counts these (GameRoot).</summary>
+    public static event System.Action<ItemInstance>? DocumentTaken;
+    public static void ClearDocumentTaken() => DocumentTaken = null;
 
     /// <summary>Pockets full: a keycard picked up goes straight into a carried wallet with room (user 2026-12-13).</summary>
     bool IntoWallet(ItemNode item)
@@ -669,6 +708,7 @@ public partial class Inventory : Node
         if (ExtraCombine?.Invoke(this, sel, target) == true) return;
         if (target.Data.TempName is "clipboard" or "wallet" or "medbag" or "bandolier" && target.Data.InvSlots > 0 && StoreIn(sel, target)) return;
         if (target.Data.TempName == "smartwallet") { LoadSmart(sel, target); return; }
+        if (target.Data.TempName == StorageClip.Temp) { FileDocument(sel, target, true); return; }
         string msg = "You cannot combine these two items.";
         string tn = target.Data.TempName, name = target.Data.Template.Name;
         void Swap(float state, string m) { PlayPickSound(sel); RemoveItem(sel); target.Data.State = state; msg = m; }

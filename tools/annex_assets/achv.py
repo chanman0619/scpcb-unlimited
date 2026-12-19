@@ -34,6 +34,8 @@ ICONS = [
     ("achv079b", "../../../reference/scpcb-src/GFX/AIface2.jpg", (0.0, 0.0, 1.0, 1.0), "\u23FB", (200, 60, 50)),  # the power symbol: unplugged
     # the Trifold Wallet's own inventory picture: a dollar sign, gold (15 keycards in it)
     ("achvwallet", "../../../game/assets/annex/items/INVtrifold.png", (0.0, 0.0, 1.0, 1.0), "$", (230, 190, 70)),
+    # Paper Trail: every SCP document in one run - the Storage Clipboard's picture, a section sign, paper white
+    ("achvdocs", "../../../game/assets/annex/items/INVstorageclip.png", (0.0, 0.0, 1.0, 1.0), "\u00A7", (225, 220, 200)),
     # beating the game on Safe / Euclid / Chaos (Keter is CB's): the credits' logo, rimmed in the difficulty's colour
     ("achvsafe", "../../../reference/scpcb-src/GFX/creditsscreen.pt", (0.28, 0.30, 0.72, 0.74), "\u2713", (60, 220, 80)),
     ("achveuclid", "../../../reference/scpcb-src/GFX/creditsscreen.pt", (0.28, 0.30, 0.72, 0.74), "\u2713", (230, 220, 50)),

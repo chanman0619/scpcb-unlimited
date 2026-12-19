@@ -478,7 +478,7 @@ public partial class Npc106 : Node3D
         NpcHuman? pick = null; int n = 0;
         foreach (var h in NpcHuman.All)
         {
-            if (!IsInstanceValid(h) || h.IsDead || !h.Autonomous || !h.IsVisibleInTree() || h.GlobalPosition.Y < -20 || h.GlobalPosition.Y > 60) continue;
+            if (!IsInstanceValid(h) || h.IsDead || !h.Autonomous || !ScpcbD.World.VisualStreamer.VisibleInTree(h) || h.GlobalPosition.Y < -20 || h.GlobalPosition.Y > 60) continue;
             if (h.GlobalPosition.DistanceTo(Player.GlobalPosition) < 40) continue;
             if (Rng.Next(++n) == 0) pick = h;
         }

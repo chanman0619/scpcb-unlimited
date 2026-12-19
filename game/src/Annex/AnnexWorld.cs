@@ -109,7 +109,7 @@ public static class AnnexWorld
         if (!_lamps.TryGetValue((Mathf.FloorToInt(at.X / Cell), Mathf.FloorToInt(at.Z / Cell)), out var list)) return sum;
         foreach (var l in list)
         {
-            if (!GodotObject.IsInstanceValid(l.L) || !l.L.Visible || !l.L.IsVisibleInTree()) continue;
+            if (!GodotObject.IsInstanceValid(l.L) || !l.L.Visible || !ScpcbD.World.VisualStreamer.VisibleInTree(l.L)) continue;
             float d = l.At.DistanceTo(at);
             if (d >= l.Range) continue;
             float f = 1 - d / l.Range;

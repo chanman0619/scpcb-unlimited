@@ -648,7 +648,7 @@ public sealed partial class MapGenerator
         if (IntroEnabled) CreateRoom(0, Room1, 8, 0, (H - 1) * 8, "173");
         CreateRoom(0, Room1, 8, 800, 0, "dimension1499");
 
-        foreach (var r in _map.Rooms) PreventRoomOverlap(r);
+        PreventAllRoomOverlaps();
         CompensateAnnex();
         FixRoomOverlaps();
         AuditAndFix();   // check 3 (MapGenerator.Audit.cs)
@@ -1930,65 +1930,116 @@ public sealed partial class MapGenerator
     /// the map's edge (a swap carried two inward on 40 maps in 100, 2026-12-18).</summary>
     bool Pinned(RoomInstance r) => IsCheckpointOrStart(r) || (MultiZone && HasKinds && r.Extra.ContainsKey("gate"));
 
+    /// <summary>CB's PreventRoomOverlap over every room (load time 2026-12-19: each room's tests scanned all ~1,500 rooms,
+    /// 0.2-0.45 s a generation attempt). Same passes, same order, same results: the "does anything overlap" scans ask a
+    /// grid of the rooms' boxes instead of the whole list.</summary>
+    void PreventAllRoomOverlaps()
+    {
+        _ovGrid = new Dictionary<(int, int), List<RoomInstance>>();
+        foreach (var r in _map.Rooms) GridAdd(r);
+        try { foreach (var r in _map.Rooms) PreventRoomOverlap(r); }
+        finally { _ovGrid = null; }
+    }
+
+    Dictionary<(int, int), List<RoomInstance>>? _ovGrid;
+    const float OvCell = 8f;
+
+    IEnumerable<(int, int)> GridCells(RoomInstance r)
+    {
+        for (int x = (int)MathF.Floor(r.MinX / OvCell); x <= (int)MathF.Floor(r.MaxX / OvCell); x++)
+            for (int z = (int)MathF.Floor(r.MinZ / OvCell); z <= (int)MathF.Floor(r.MaxZ / OvCell); z++)
+                yield return (x, z);
+    }
+    void GridAdd(RoomInstance r)
+    {
+        if (_ovGrid == null || r.Template.DisableOverlapCheck) return;
+        foreach (var c in GridCells(r)) { if (!_ovGrid.TryGetValue(c, out var l)) _ovGrid[c] = l = new List<RoomInstance>(2); l.Add(r); }
+    }
+    void GridRemove(RoomInstance r)
+    {
+        if (_ovGrid == null || r.Template.DisableOverlapCheck) return;
+        foreach (var c in GridCells(r)) if (_ovGrid.TryGetValue(c, out var l)) l.Remove(r);
+    }
+    /// <summary>Does r overlap any room in the grid (rooms taken out of it are not asked)?</summary>
+    bool GridOverlaps(RoomInstance r)
+    {
+        foreach (var c in GridCells(r))
+            if (_ovGrid!.TryGetValue(c, out var l))
+                foreach (var o in l) if (o != r && Overlaps(r, o)) return true;
+        return false;
+    }
+
     void PreventRoomOverlap(RoomInstance r)
     {
         if (r.Template.DisableOverlapCheck || Pinned(r) || IsAnnex(r.Template)) return; // annex cells were chosen clear
         var rooms = _map.Rooms;
-
-        bool intersecting = false;
-        foreach (var r2 in rooms)
-            if (r2 != r && !r2.Template.DisableOverlapCheck && Overlaps(r, r2)) { intersecting = true; break; }
-        if (!intersecting) return;
-
-        intersecting = false;
-        if (r.Template.Shape == RoomShape.Room2)
+        bool grid = _ovGrid != null;
+        if (grid) GridRemove(r);   // r moves below; it goes back in at the end, wherever it ends up
+        try
         {
-            r.Angle += 180;
-            CalculateRoomExtents(r);
-            foreach (var r2 in rooms)
+            // any other room overlapping r (r itself is out of the grid)
+            bool Hit(RoomInstance a)
             {
-                if (r2 != r && !r2.Template.DisableOverlapCheck && Overlaps(r, r2))
+                if (grid) return GridOverlaps(a);
+                foreach (var r2 in rooms) if (r2 != a && !r2.Template.DisableOverlapCheck && Overlaps(a, r2)) return true;
+                return false;
+            }
+
+            if (!Hit(r)) return;
+
+            bool intersecting = false;
+            if (r.Template.Shape == RoomShape.Room2)
+            {
+                r.Angle += 180;
+                CalculateRoomExtents(r);
+                if (Hit(r))
                 {
                     intersecting = true;
                     r.Angle -= 180;
                     CalculateRoomExtents(r);
-                    break;
                 }
             }
-        }
-        else intersecting = true;
-        if (!intersecting) return;
+            else intersecting = true;
+            if (!intersecting) return;
 
-        intersecting = true;
-        foreach (var r2 in rooms)
-        {
-            // never an annex module or hallway (they're Room1-shaped too): swapping one put a CB dead end on a
-            // hallway's cell and the hallway somewhere else (found by the full scan, 2026-12-11)
-            if (r2 == r || r2.Template.DisableOverlapCheck || IsAnnex(r2.Template)) continue;
-            if (r.Template.Shape != r2.Template.Shape || r.Zone != r2.Zone || Pinned(r2)) continue;
-
-            int x = RoundInt(r.X / 8f), y = RoundInt(r.Z / 8f);
-            int rot = RoundInt(r.Angle);
-            int x2 = RoundInt(r2.X / 8f), y2 = RoundInt(r2.Z / 8f);
-            int rot2 = RoundInt(r2.Angle);
-
-            intersecting = false;
-            r.X = x2 * 8f; r.Z = y2 * 8f; r.Angle = rot2; CalculateRoomExtents(r);
-            r2.X = x * 8f; r2.Z = y * 8f; r2.Angle = rot; CalculateRoomExtents(r2);
-
-            foreach (var r3 in rooms)
+            foreach (var r2 in rooms)
             {
-                if (r3.Template.DisableOverlapCheck) continue;
-                if (r3 != r && Overlaps(r, r3)) { intersecting = true; break; }
-                if (r3 != r2 && Overlaps(r2, r3)) { intersecting = true; break; }
-            }
+                // never an annex module or hallway (they're Room1-shaped too): swapping one put a CB dead end on a
+                // hallway's cell and the hallway somewhere else (found by the full scan, 2026-12-11)
+                if (r2 == r || r2.Template.DisableOverlapCheck || IsAnnex(r2.Template)) continue;
+                if (r.Template.Shape != r2.Template.Shape || r.Zone != r2.Zone || Pinned(r2)) continue;
 
-            if (intersecting)
-            {
-                r.X = x * 8f; r.Z = y * 8f; r.Angle = rot; CalculateRoomExtents(r);
-                r2.X = x2 * 8f; r2.Z = y2 * 8f; r2.Angle = rot2; CalculateRoomExtents(r2);
-                intersecting = false;
+                int x = RoundInt(r.X / 8f), y = RoundInt(r.Z / 8f);
+                int rot = RoundInt(r.Angle);
+                int x2 = RoundInt(r2.X / 8f), y2 = RoundInt(r2.Z / 8f);
+                int rot2 = RoundInt(r2.Angle);
+
+                if (grid) GridRemove(r2);
+                r.X = x2 * 8f; r.Z = y2 * 8f; r.Angle = rot2; CalculateRoomExtents(r);
+                r2.X = x * 8f; r2.Z = y * 8f; r2.Angle = rot; CalculateRoomExtents(r2);
+
+                // r or r2 overlapping any room (each other included)
+                bool clash;
+                if (grid) clash = Overlaps(r, r2) || GridOverlaps(r) || GridOverlaps(r2);
+                else
+                {
+                    clash = false;
+                    foreach (var r3 in rooms)
+                    {
+                        if (r3.Template.DisableOverlapCheck) continue;
+                        if (r3 != r && Overlaps(r, r3)) { clash = true; break; }
+                        if (r3 != r2 && Overlaps(r2, r3)) { clash = true; break; }
+                    }
+                }
+
+                if (clash)
+                {
+                    r.X = x * 8f; r.Z = y * 8f; r.Angle = rot; CalculateRoomExtents(r);
+                    r2.X = x2 * 8f; r2.Z = y2 * 8f; r2.Angle = rot2; CalculateRoomExtents(r2);
+                }
+                if (grid) GridAdd(r2);
             }
         }
+        finally { if (grid) GridAdd(r); }
     }
 }

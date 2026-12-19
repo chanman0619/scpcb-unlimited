@@ -10,7 +10,7 @@
 ; No admin rights needed: it installs per user.
 
 #define AppName "SCP - Containment Breach Unlimited"
-#define AppVersion "0.10"
+#define AppVersion "0.11"
 #define AppExe "SCPCBUnlimited.exe"
 #define Stage "..\build\stage"
 
@@ -50,8 +50,17 @@ Source: "license.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; IconFilename: "{app}\assets\icon.ico"
+Name: "{group}\Check for updates"; Filename: "{app}\{#AppExe}"; Parameters: "-- --update"; WorkingDir: "{app}"; IconFilename: "{app}\assets\icon.ico"
 Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; IconFilename: "{app}\assets\icon.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Play {#AppName}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+; the in-game updater runs this setup with /SILENT /RELAUNCH=1: start the new version when it is done
+Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Flags: nowait runasoriginaluser; Check: Relaunch
+
+[Code]
+function Relaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;

@@ -10,7 +10,7 @@ namespace ScpcbD.Core;
 /// </summary>
 public static class Achievements
 {
-    public const int Max = 58;
+    public const int Max = 59;
     public const int A008 = 0, A012 = 1, A035 = 2, A049 = 3, A055 = 4, A079 = 5, A096 = 6, A106 = 7, A148 = 8, A205 = 9,
         A294 = 10, A372 = 11, A420 = 12, A427 = 13, A500 = 14, A513 = 15, A714 = 16, A789 = 17, A860 = 18, A895 = 19,
         A914 = 20, A939 = 21, A966 = 22, A970 = 23, A1025 = 24, A1048 = 25, A1123 = 26,
@@ -43,7 +43,9 @@ public static class Achievements
         // SCP-097: caught by the figures - pulled into the dance (user 2026-12-18)
         Party097 = 54,
         // beating the game on Safe, Euclid and Chaos (Keter is CB's 36; user 2026-12-18)
-        BeatSafe = 55, BeatEuclid = 56, BeatChaos = 57;
+        BeatSafe = 55, BeatEuclid = 56, BeatChaos = 57,
+        // every SCP document in the seed's facility collected in one run (user 2026-12-19; Player/DocCollection)
+        PaperTrail = 58;
 
     public static readonly bool[] Unlocked = new bool[Max];
     public static int Count => Unlocked.Count(b => b);
@@ -84,6 +86,7 @@ public static class Achievements
             _strings[Party097] = ("Join the Party", "Get pulled into the dance in SCP-097's greenhouse.", "annex:achv097");
             _strings[Nostalgia091] = ("The Good Old Times", "Look at SCP-091.", "annex:achv091");
             _strings[Warned090] = ("You Were Warned", "Force SCP-090 into a ten-segment alignment, and live through what it foretold.", "annex:achv090");
+            _strings[PaperTrail] = ("Paper Trail", "Collect every SCP document in the facility in a single run.", "annex:achvdocs");
             _strings[LottaMoney] = ("Lotta Money in this Shit", "Fill every pocket of a Trifold Wallet with keycards.", "annex:achvwallet");
         }
         return _strings[id];

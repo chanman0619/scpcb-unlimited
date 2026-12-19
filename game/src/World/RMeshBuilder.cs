@@ -28,6 +28,7 @@ public static class RMeshBuilder
         var root = new Node3D { Name = name };
 
         // ---- Visual geometry, grouped by material ----
+        var __pm = ScpcbD.Core.LoadProf.T("RM.Mat");
         var groups = new Dictionary<string, (Material mat, bool alpha, List<RMeshSurface> surfs)>();
         foreach (var surf in mesh.Surfaces)
         {
@@ -37,6 +38,7 @@ public static class RMeshBuilder
             g.surfs.Add(surf);
         }
 
+        __pm.Dispose(); var __pg = ScpcbD.Core.LoadProf.T("RM.Mesh");
         var arrayMesh = new ArrayMesh();
         var collisionFaces = new List<Vector3>();
         foreach (var (_, (mat, alpha, surfs)) in groups)
@@ -101,9 +103,11 @@ public static class RMeshBuilder
             root.AddChild(triggers);
         }
 
+        __pg.Dispose(); var __pe = ScpcbD.Core.LoadProf.T("RM.Ents");
         // ---- Point entities (markers for now; lights/props/emitters are realised by later systems) ----
         var ents = new Node3D { Name = "Entities" };
         var props = new Node3D { Name = "Props" };
+        var glows = new List<Vector3>();   // the lights' glow sprites, drawn as one MultiMesh (MakeGlows)
         int n = 0;
         foreach (var e in mesh.Entities)
         {
@@ -133,13 +137,15 @@ public static class RMeshBuilder
                 m.AddToGroup(LightGroup);
                 m.SetMeta("lv_intensity", (c.R + c.G + c.B) / 3f);
                 if (e.Kind == "light") m.AddChild(MakeLight(e, c));
-                m.AddChild(MakeLightSprite());
+                glows.Add(m.Position);
             }
             ents.AddChild(m);
         }
         root.AddChild(ents);
+        if (glows.Count > 0) root.AddChild(MakeGlows(glows));
         if (props.GetChildCount() > 0) root.AddChild(props); else props.Free();
 
+        __pe.Dispose(); using var __pc = ScpcbD.Core.LoadProf.T("RM.Coll");
         // ---- Collision: drawn opaque geometry + invisible collision mesh + props, double-sided ----
         if (collisionFaces.Count > 0)
         {
@@ -184,7 +190,9 @@ public static class RMeshBuilder
     static void AddProp(RMeshEntity e, float s, Node3D props, List<Vector3> collisionFaces)
     {
         if (string.IsNullOrEmpty(e.Path)) return;
-        var prop = ModelBuilder.Instantiate(GamePaths.Resolve("GFX\\Map\\Props\\" + e.Path));
+        // merged (one mesh instance per material, like the doors): nothing looks inside a room's props (load time, 2026-12-19)
+        using var __pp = ScpcbD.Core.LoadProf.T("RM.Prop");
+        var prop = ModelBuilder.InstantiateMerged(GamePaths.Resolve("GFX\\Map\\Props\\" + e.Path));
         if (prop == null) return;
         float k = s * Units.BlitzToMeters;
         var basis = ModelBuilder.BlitzEuler(e.Rotation.X, e.Rotation.Y, e.Rotation.Z)
@@ -222,6 +230,18 @@ public static class RMeshBuilder
     };
 
     static StandardMaterial3D? _spriteMat;
+
+    /// <summary>All of a room's light glows as one MultiMesh (load time, 2026-12-19: 5,600 glow sprites were 5,600 mesh
+    /// instances for the renderer to file). Each glow is a camera-facing quad at its light.</summary>
+    static MultiMeshInstance3D MakeGlows(List<Vector3> at)
+    {
+        var one = MakeLightSprite();
+        var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = one.Mesh, InstanceCount = at.Count };
+        for (int i = 0; i < at.Count; i++) mm.SetInstanceTransform(i, new Transform3D(Basis.Identity, at[i]));
+        var mmi = new MultiMeshInstance3D { Name = "Glows", Multimesh = mm, MaterialOverride = one.MaterialOverride, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        one.Free();
+        return mmi;
+    }
 
     /// <summary>AddLight's small glow sprite: GFX\light1.jpg, 0.13 sprite scale, additive, facing the camera.</summary>
     static MeshInstance3D MakeLightSprite()

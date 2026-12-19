@@ -301,6 +301,7 @@ public partial class Annex : Node3D
             a.Halls.Add(h);
         }
         if (a.Halls.Count > 0) GD.Print($"Annex (map): {a.Halls.Count} hall cells: {string.Join(", ", f.Layout.Halls)}");
+        a.StreamModules();
         Inventory.ExtraUse = a.UseItem;
         GD.Print($"Annex (map): {a.Modules.Count} modules: {string.Join(", ", a.Modules.Select(m => $"{m.Number} {m.Root.GlobalPosition.ToString("0")}"))}");
         return a;
@@ -316,9 +317,20 @@ public partial class Annex : Node3D
         a.Ui = new AnnexUi { Name = "AnnexUi", Player = p, ProcessMode = ProcessModeEnum.Always };
         parent.AddChild(a.Ui);
         a.BuildAll();
+        a.StreamModules();
         Inventory.ExtraUse = a.UseItem;
         Facility.InAnnex = g => a._bounds.HasPoint(g - Origin);
         return a;
+    }
+
+    /// <summary>Load time (user 2026-12-19): each module and hall drawn only while the camera is in reach of it
+    /// (VisualStreamer), so the renderer files a module's meshes when you come near it, not all ~14,000 at once.</summary>
+    void StreamModules()
+    {
+        var st = Facility?.Streamer;
+        if (st == null || !IsInstanceValid(st)) { st = new ScpcbD.World.VisualStreamer { Name = "VisualStreamer" }; AddChild(st); }
+        foreach (var m in Modules) if (m.Root != null && IsInstanceValid(m.Root)) st.AddBounded(m.Root);
+        foreach (var h in Halls) if (h.Root != null && IsInstanceValid(h.Root)) st.AddBounded(h.Root);
     }
 
     void BuildAll()
@@ -891,6 +903,15 @@ public partial class Annex : Node3D
         if (item.Data.TempName == "adoc")
         {
             Ui.ShowDocument(item.Data.Name, AnnexItems.DocText.TryGetValue(item.Data.Name, out var t) ? t : "(blank)");
+            inv.SelectedItem = null;
+            return true;
+        }
+        if (item.Data.TempName == ScpcbD.Player.StorageClip.Temp)
+        {
+            var filed = ScpcbD.Player.StorageClip.Sorted(item.Data);
+            ScpcbD.Player.DocCollection.Update(inv, Facility.Items);   // the header's "SCP documents found" up to date
+            if (filed.Count == 0) Messages.Show("The storage clipboard is empty. Combine documents with it to file them.", 70 * 5);
+            else Ui.ShowBinder(filed);
             inv.SelectedItem = null;
             return true;
         }

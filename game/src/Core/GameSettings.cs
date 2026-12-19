@@ -15,6 +15,8 @@ public static class GameSettings
     /// <summary>Silence everything while the game's window isn't focused (AUDIO page).</summary>
     public static bool MuteUnfocused;
     public static bool InvertMouse, IntroEnabled = true;
+    /// <summary>Ask GitHub for a newer release when the main menu opens (GENERAL page; Core/Updater).</summary>
+    public static bool CheckUpdates = true;
 
     /// <summary>Set by the main menu's START: the game to generate when the scene reloads.</summary>
     public static bool Launch;
@@ -144,6 +146,7 @@ public static class GameSettings
         MasterVolume = (float)cfg.GetValue("audio", "master_volume", 1f);
         MuteUnfocused = (bool)cfg.GetValue("audio", "mute_unfocused", false);
         IntroEnabled = (bool)cfg.GetValue("game", "intro_enabled", true);
+        CheckUpdates = (bool)cfg.GetValue("game", "check_updates", true);
         PopClassD = Mathf.Clamp((int)cfg.GetValue("population", "class_d", 8), 0, PopMax);
         PopGuards = Mathf.Clamp((int)cfg.GetValue("population", "guards", 6), 0, PopMax);
         PopScientists = Mathf.Clamp((int)cfg.GetValue("population", "scientists", 8), 0, PopMax);
@@ -171,6 +174,7 @@ public static class GameSettings
         cfg.SetValue("audio", "master_volume", MasterVolume);
         cfg.SetValue("audio", "mute_unfocused", MuteUnfocused);
         cfg.SetValue("game", "intro_enabled", IntroEnabled);
+        cfg.SetValue("game", "check_updates", CheckUpdates);
         cfg.SetValue("population", "class_d", PopClassD);
         cfg.SetValue("population", "guards", PopGuards);
         cfg.SetValue("population", "scientists", PopScientists);

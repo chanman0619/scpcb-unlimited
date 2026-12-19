@@ -123,6 +123,7 @@ public partial class DoorNode : Node3D
 
         float k = K;
         Node3D? frame;
+        var __dm = ScpcbD.Core.LoadProf.T("Door.Models");
         switch (d.Model)
         {
             case 1: // big containment door
@@ -160,6 +161,7 @@ public partial class DoorNode : Node3D
         if (frame != null) { frame.Name = "Frame"; AddChild(frame); }
         if (!d.HasObj2) { _obj2?.Free(); _obj2 = null; }
 
+        __dm.Dispose(); var __db = ScpcbD.Core.LoadProf.T("Door.Bodies");
         // Halves: obj at the door position, obj2 turned 180 degrees (same angle for big doors).
         _body1 = WrapInBody(_obj, "Half1");
         if (_obj2 != null)
@@ -168,6 +170,7 @@ public partial class DoorNode : Node3D
             if (d.Model != 1) _body2.Rotation = new Vector3(0, Mathf.Pi, 0);
         }
 
+        __db.Dispose(); var __dbt = ScpcbD.Core.LoadProf.T("Door.Buttons");
         // Buttons (scale 0.03) at the world positions/yaws CreateDoor and FillRoom gave them.
         var inv = new Basis(Vector3.Up, -Rotation.Y);
         string button = d.Code != "" ? "ButtonCode.x" : d.KeyCard > 0 ? "ButtonKeycard.x" : d.KeyCard < 0 ? "ButtonScanner.x" : "Button.x";
@@ -185,6 +188,7 @@ public partial class DoorNode : Node3D
             ButtonPicks[i] = AddPickShape(b);
         }
 
+        __dbt.Dispose(); using var __do = ScpcbD.Core.LoadProf.T("Door.Place");
         // CB starts open doors at the frame and animates them open; skip straight to the end.
         if (Open) { while (OpenState < 180) Step(1f); }
         else PlaceClosed();

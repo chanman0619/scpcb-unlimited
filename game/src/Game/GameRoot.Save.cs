@@ -148,6 +148,7 @@ public partial class GameRoot
         s.Statics["NavWp"] = ScpcbD.Game.NavWaypoints.Save();
         if (ScpcbD.Annex.Annex.Current is { } ax) { ax.SaveAfflictions(s.Statics); ax.SaveState(s.Statics); }   // what the annex SCPs have done to you
         s.Statics["Achievements"] = Achievements.Serialize();
+        s.Statics["DocsFound"] = ScpcbD.Player.DocCollection.Save();
         if (Scp173 != null) { s.N173 = SaveData.Snap(Scp173, Scp173.GetType(), false, NpcSkip); s.N173["pos"] = Vec(Scp173.GlobalPosition); }
         if (Scp106 != null) { s.N106 = SaveData.Snap(Scp106, Scp106.GetType(), false, NpcSkip); s.N106["pos"] = Vec(Scp106.GlobalPosition); }
 
@@ -229,6 +230,7 @@ public partial class GameRoot
         if (s.Statics.TryGetValue("Tram", out var tram)) ScpcbD.World.TramNetwork.Load(tram); else ScpcbD.World.TramNetwork.Reset();
         if (s.Statics.TryGetValue("NavWp", out var navWp)) ScpcbD.Game.NavWaypoints.Load(navWp); else ScpcbD.Game.NavWaypoints.Reset();
         if (s.Statics.TryGetValue("Achievements", out var ach)) Achievements.Deserialize(ach);
+        if (s.Statics.TryGetValue("DocsFound", out var docs)) ScpcbD.Player.DocCollection.Load(docs); else ScpcbD.Player.DocCollection.Reset();
         Achievements.MergeKept();   // and everything earned since that save, in this playthrough
         if (Scp173 != null && s.N173.Count > 0) { SaveData.Apply(Scp173, Scp173.GetType(), false, s.N173); Scp173.GlobalPosition = Vec(s.N173["pos"]); Scp173.Velocity = Vector3.Zero; }
         if (Scp106 != null && s.N106.Count > 0) { SaveData.Apply(Scp106, Scp106.GetType(), false, s.N106); Scp106.GlobalPosition = Vec(s.N106["pos"]); }
@@ -262,6 +264,7 @@ public partial class GameRoot
             d.Name = i.Name; d.X = i.X; d.Y = i.Y; d.Z = i.Z; d.Yaw = i.Yaw; d.State = i.State; d.State2 = i.State2;
             d.R = i.R; d.G = i.G; d.B = i.B; d.A = i.A; d.Picked = i.Picked; d.Hidden = i.Hidden; d.UseInvImg2 = i.UseInvImg2;
             d.InvSlots = i.InvSlots;
+            d.EnsureSlots();
             n.SyncFromData();
             n.Visible = !i.Picked && !i.Hidden;
         }

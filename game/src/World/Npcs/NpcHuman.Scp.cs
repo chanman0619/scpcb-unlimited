@@ -414,7 +414,7 @@ public partial class NpcHuman
         var at = scp.GlobalPosition + Vector3.Up * 0.8f;
         foreach (var h in All)
         {
-            if (!IsInstanceValid(h) || h.Down || h.EyesClosed || !h.IsVisibleInTree()) continue;
+            if (!IsInstanceValid(h) || h.Down || h.EyesClosed || !ScpcbD.World.VisualStreamer.VisibleInTree(h)) continue;
             var to = at - (h.P + Vector3.Up * 1.5f);
             float d = to.Length();
             if (d > 20 || d < 0.01f) continue;

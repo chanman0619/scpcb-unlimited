@@ -3,6 +3,23 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.11 (2026-12-19)
+Save files from v0.10 are compatible with this version: they keep the facility layout they were made with.
+
+- Added an in-game updater: the main menu checks GitHub for a newer version, shows its list of changes and can download and install it. It can be turned off on the General settings page, and the Start menu has a "Check for updates" shortcut.
+- Added the Storage Clipboard, made by putting a clipboard in SCP-914 on Fine, or by giving Ariel two clipboards. It holds one of every document, badge, ticket, keycard and card; trying to add one it already holds shows a message. Using it in the inventory lets you scroll and flip through its pages.
+- Added the "Paper Trail" achievement for collecting every SCP document in one run.
+- Clipboards now take every document, including the SCP containment room documents.
+- Loading a game is much faster: rooms, doors and SCP containment rooms far from the camera are no longer drawn, the map generator's overlap checks are quicker, and many room parts are built and merged more efficiently.
+
+BugFixes:
+- Fixed covering your ears (H) not protecting you from SCP-1048-A's shriek unless they were still covered at its very end.
+- Fixed SCP-1048-A's shriek taking effect after it had already been kept out, when you let go of your ears or walked back into the room.
+- Fixed long stalls on first opening a keypad and on first seeing SCP-096's containment room.
+- Fixed a large stutter when the zone maps were first drawn.
+
+----------------------------------------------------------------------------------
+
 v0.10 (2026-12-19)
 Save files from v0.9 are compatible with this version: they keep the facility layout they were made with.
 

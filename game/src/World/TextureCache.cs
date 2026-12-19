@@ -163,18 +163,31 @@ public static class TextureCache
         return img != null && !img.IsEmpty();
     }
 
-    /// <summary>Adds this run's loaded textures to the prefetch list (called when a load finishes).</summary>
+    /// <summary>At most this many paths are kept: this run's first, then the last runs' (2026-12-19: the list only ever
+    /// grew, ~2,800 paths over every seed played, and each one is decoded and held in memory on every launch).</summary>
+    const int PrefetchMax = 900;
+
+    /// <summary>Saves the prefetch list (called when a load finishes): the textures this load used, then the ones last
+    /// runs used, up to PrefetchMax. Decodes this load never asked for are dropped.</summary>
     public static void SavePrefetchList()
     {
+        Pending.Clear();   // the images go once their tasks finish
         if (Used.Count == 0) return;
         try
         {
             var list = ProjectSettings.GlobalizePath(PrefetchList);
-            var all = new SortedSet<string>(System.StringComparer.OrdinalIgnoreCase);
-            if (File.Exists(list)) foreach (var l in File.ReadAllLines(list)) if (l.Trim().Length > 0 && File.Exists(l.Trim())) all.Add(l.Trim());
-            int before = all.Count;
-            all.UnionWith(Used);
-            if (all.Count != before || !File.Exists(list)) File.WriteAllLines(list, all);
+            var keep = new List<string>();
+            var seen = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
+            foreach (var u in Used) if (seen.Add(u)) keep.Add(u);
+            if (File.Exists(list))
+                foreach (var l in File.ReadAllLines(list))
+                {
+                    if (keep.Count >= PrefetchMax) break;
+                    var p = l.Trim();
+                    if (p.Length > 0 && seen.Add(p) && File.Exists(p)) keep.Add(p);
+                }
+            if (keep.Count > PrefetchMax) keep.RemoveRange(PrefetchMax, keep.Count - PrefetchMax);
+            File.WriteAllLines(list, keep);
         }
         catch (System.Exception e) { GD.PushWarning($"texprefetch list not saved: {e.Message}"); }
     }

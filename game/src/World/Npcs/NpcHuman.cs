@@ -629,7 +629,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     bool _pooled;
     void BloodPool()
     {
-        if (!IsDead || _pooled || !IsInsideTree() || !IsVisibleInTree()) return;
+        if (!IsDead || _pooled || !IsInsideTree() || !ScpcbD.World.VisualStreamer.VisibleInTree(this)) return;
         if ((_deadFor += 1) < 70) return;   // let it finish falling
         _pooled = true;
         var at = GlobalPosition;

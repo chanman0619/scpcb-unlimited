@@ -31,22 +31,30 @@ public sealed partial class MapGenerator
     const float AuditBand = 1.25f;
     readonly Dictionary<(string, int), List<(int i, int k, int band)>> _auditLocal = new();
 
-    /// <summary>The audit's floor cells of one room in world space: (x cell, z cell, height band).</summary>
-    HashSet<(int, int, int)> AuditCells(RoomInstance r)
+    /// <summary>A cell (x, z, height band) packed in one key: 21 bits each.</summary>
+    static long CellKey(int i, int k, int band) => ((long)(i + (1 << 20)) << 42) | ((long)(k + (1 << 20)) << 21) | (long)(band + (1 << 20));
+    static int CellBand(long key) => (int)(key & ((1 << 21) - 1)) - (1 << 20);
+
+    /// <summary>A CB room's audit cells by (template, angle, offset): the audit asks for the same room many times while it
+    /// swaps rooms about (load time 2026-12-19: the audit built ~500 MB of sets per generation attempt).</summary>
+    readonly Dictionary<(string, int, int, int, int), long[]> _auditCellCache = new();
+
+    /// <summary>The audit's floor cells of one room in world space, packed (CellKey), each once, in a fixed order.</summary>
+    long[] AuditCellList(RoomInstance r)
     {
-        var set = new HashSet<(int, int, int)>();
         // annex modules and halls have no mesh here: their footprint box at their floor height
         if (IsAnnex(r.Template))
         {
-            if (r.MaxX - r.MinX < 0.01f) return set;
+            if (r.MaxX - r.MinX < 0.01f) return System.Array.Empty<long>();
+            var box = new List<long>();
             int band = (int)MathF.Floor((r.Y + 0.01f) / AuditBand);
             for (int i = (int)MathF.Floor(r.MinX / FloorCell); i <= (int)MathF.Floor(r.MaxX / FloorCell); i++)
                 for (int k = (int)MathF.Floor(r.MinZ / FloorCell); k <= (int)MathF.Floor(r.MaxZ / FloorCell); k++)
                 {
                     float px = (i + 0.5f) * FloorCell, pz = (k + 0.5f) * FloorCell;
-                    if (px > r.MinX && px < r.MaxX && pz > r.MinZ && pz < r.MaxZ) set.Add((i, k, band));
+                    if (px > r.MinX && px < r.MaxX && pz > r.MinZ && pz < r.MaxZ) box.Add(CellKey(i, k, band));
                 }
-            return set;
+            return box.ToArray();
         }
         int ang = ((RoundInt(r.Angle) % 360) + 360) % 360;
         if (!_auditLocal.TryGetValue((r.Template.Name, ang), out var local))
@@ -73,8 +81,28 @@ public sealed partial class MapGenerator
             _auditLocal[(r.Template.Name, ang)] = local;
         }
         int ox = RoundInt(r.X / FloorCell), oz = RoundInt(r.Z / FloorCell), ob = (int)MathF.Round(r.Y / AuditBand);
-        foreach (var (i, k, band) in local) set.Add((i + ox, k + oz, band + ob));
-        return set;
+        var key = (r.Template.Name, ang, ox, oz, ob);
+        if (_auditCellCache.TryGetValue(key, out var cached)) return cached;
+        var arr = new long[local.Count];
+        for (int j = 0; j < local.Count; j++) { var (i, k, band) = local[j]; arr[j] = CellKey(i + ox, k + oz, band + ob); }
+        return _auditCellCache[key] = arr;
+    }
+
+    /// <summary>The most cells two rooms share at any one height band (their audit cells, as sets).</summary>
+    static int SharedAtWorstBand(HashSet<long> mine, long[] other)
+    {
+        Dictionary<int, int>? per = null;
+        int worst = 0;
+        foreach (var c in other)
+            if (mine.Contains(c))
+            {
+                per ??= new Dictionary<int, int>();
+                int b = CellBand(c);
+                int n = per.GetValueOrDefault(b) + 1;
+                per[b] = n;
+                if (n > worst) worst = n;
+            }
+        return worst;
     }
 
     /// <summary>Every pair of rooms in the layout whose floors (or ceilings) cover the same ground at the same
@@ -84,29 +112,38 @@ public sealed partial class MapGenerator
         var hits = new List<AuditHit>();
         if (TemplateTris == null) return hits;
         var rooms = _map.Rooms;
-        var cells = new HashSet<(int, int, int)>[rooms.Count];
-        // owner map: raster cell -> rooms covering it (cheaper than all pairs over ~1500 rooms)
-        var owners = new Dictionary<(int, int, int), List<int>>();
+        // owner map: raster cell -> rooms covering it (cheaper than all pairs over ~1500 rooms). Kept as one entry per
+        // cell (its first room) plus a list only for the few cells two rooms share, in the order they were first seen,
+        // so the clashes come out in the same order as ever (the swaps below, and so the map, depend on it)
+        var index = new Dictionary<long, int>(1 << 20);
+        var cellKey = new List<long>(1 << 20);
+        var first = new List<int>(1 << 20);
+        var more = new Dictionary<int, List<int>>();
         for (int i = 0; i < rooms.Count; i++)
-        {
-            cells[i] = AuditCells(rooms[i]);
-            foreach (var c in cells[i])
+            foreach (var c in AuditCellList(rooms[i]))
             {
-                if (!owners.TryGetValue(c, out var l)) owners[c] = l = new List<int>(2);
-                l.Add(i);
+                if (index.TryGetValue(c, out int id))
+                {
+                    if (!more.TryGetValue(id, out var l)) more[id] = l = new List<int>(1);
+                    l.Add(i);
+                }
+                else { index[c] = first.Count; first.Add(i); cellKey.Add(c); }
             }
-        }
         // counted per height band: a doorway two rooms both floor (and roof) over is a thin strip at each height,
         // never the threshold at one height; rooms inside each other are
         var shared = new Dictionary<(int, int, int), int>();
-        foreach (var (cell, l) in owners)
-            if (l.Count > 1)
-                for (int a = 0; a < l.Count; a++)
-                    for (int b = a + 1; b < l.Count; b++)
-                    {
-                        var key = l[a] < l[b] ? (l[a], l[b], cell.Item3) : (l[b], l[a], cell.Item3);
-                        shared[key] = shared.GetValueOrDefault(key) + 1;
-                    }
+        var owners = new List<int>();
+        foreach (var id in more.Keys.OrderBy(x => x))
+        {
+            owners.Clear(); owners.Add(first[id]); owners.AddRange(more[id]);
+            int band = CellBand(cellKey[id]);
+            for (int a = 0; a < owners.Count; a++)
+                for (int b = a + 1; b < owners.Count; b++)
+                {
+                    var key = owners[a] < owners[b] ? (owners[a], owners[b], band) : (owners[b], owners[a], band);
+                    shared[key] = shared.GetValueOrDefault(key) + 1;
+                }
+        }
         const float CellM2 = FloorCell * 2 * FloorCell * 2;
         var worst = new Dictionary<(int, int), int>();
         foreach (var ((a, b, _), n) in shared) worst[(a, b)] = Math.Max(worst.GetValueOrDefault((a, b)), n);
@@ -127,13 +164,13 @@ public sealed partial class MapGenerator
     /// <summary>How much floor r shares with any other room, by the audit's raster.</summary>
     float AuditClash(RoomInstance r)
     {
-        var mine = AuditCells(r);
+        var mine = new HashSet<long>(AuditCellList(r));
         float worst = 0;
         const float CellM2 = FloorCell * 2 * FloorCell * 2;
         foreach (var o in _map.Rooms)
         {
             if (o == r || MathF.Abs(o.X - r.X) > 40 || MathF.Abs(o.Z - r.Z) > 40) continue;
-            int n = AuditCells(o).Where(mine.Contains).GroupBy(c => c.Item3).Select(g => g.Count()).DefaultIfEmpty(0).Max();
+            int n = SharedAtWorstBand(mine, AuditCellList(o));
             worst = MathF.Max(worst, n * CellM2);
         }
         return worst;
@@ -151,7 +188,7 @@ public sealed partial class MapGenerator
         if (LayoutVersion < 4 || AuditHits.Count == 0) { AuditLeft = AuditHits.Count; return; }
         foreach (var h in AuditHits.ToList())
         {
-            if (AuditCells(h.A).Intersect(AuditCells(h.B)).GroupBy(c => c.Item3).Select(g => g.Count()).DefaultIfEmpty(0).Max() * (FloorCell * 2) * (FloorCell * 2) < MinSharedM2) continue;   // an earlier swap cleared it
+            if (SharedAtWorstBand(new HashSet<long>(AuditCellList(h.A)), AuditCellList(h.B)) * (FloorCell * 2) * (FloorCell * 2) < MinSharedM2) continue;   // an earlier swap cleared it
             bool done = false;
             foreach (var r in new[] { h.B, h.A })
                 if (MovableForAudit(r) && AuditResolve(r)) { AuditFixed++; done = true; break; }

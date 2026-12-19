@@ -35,7 +35,7 @@ public sealed class ScpPrey
         float best = Mathf.Min(rangeB, playerDistB - 1f);
         foreach (var h in NpcHuman.All)
         {
-            if (!GodotObject.IsInstanceValid(h) || h.IsDead || h.ScpProof || !h.Autonomous || h.PdState > 0 || !h.IsVisibleInTree()) continue;
+            if (!GodotObject.IsInstanceValid(h) || h.IsDead || h.ScpProof || !h.Autonomous || h.PdState > 0 || !ScpcbD.World.VisualStreamer.VisibleInTree(h)) continue;
             var hb = h.B;
             if (Mathf.Abs(hb.Y - scpB.Y) > 1.6f) continue;
             float d = hb.DistanceTo(scpB) * (weight?.Invoke(h) ?? 1f);   // SCP-049 rates the sick as nearer

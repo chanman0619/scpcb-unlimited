@@ -31,6 +31,8 @@ public partial class ZoneMaps : Node3D
         public Texture2D Tex = null!;
         public SubViewport? Vp;
         public bool ReadBack;   // its still has been read back from the viewport
+        public bool Drawn;      // its viewport is in the tree (drawn on the next frame)
+        public int DrawnFrame;
         public System.Threading.Tasks.Task<Image>? Baking;   // the still being mipmapped/compressed off the main thread
         public StandardMaterial3D Mat = null!;
     }
@@ -116,8 +118,18 @@ public partial class ZoneMaps : Node3D
         // a few frames on, each map is read back (main thread) and mipmapped + block-compressed on a worker thread
         // (load time 2026-12-15: ~0.35 s on the main thread); the viewport keeps showing until its still is ready
         // two boards a tick (2026-12-18: all 25 at once was a ~230 ms hitch just after loading)
-        if (++_wait >= 10)
-            foreach (var b in _boards.Where(x => x.Vp != null && !x.ReadBack).Take(2).ToList())
+        // load time (user 2026-12-19): ~50 boards at ~27 ms of drawing each was a 1.4 s freeze just after loading.
+        // A board is drawn when the camera comes within reach of it, one a tick; nobody sees one before that.
+        if (_wait < 10) ++_wait;
+        if (GetViewport()?.GetCamera3D() is { } zcam)
+        {
+            Board? next = null; float best = DrawReach * DrawReach;
+            foreach (var b in _boards)
+                if (!b.Drawn && IsInstanceValid(b.Node) && b.Node.GlobalPosition.DistanceSquaredTo(zcam.GlobalPosition) is var d2 && d2 < best) { best = d2; next = b; }
+            if (next != null) Draw(next);
+        }
+        if (_wait >= 10)
+            foreach (var b in _boards.Where(x => x.Vp != null && x.Drawn && !x.ReadBack && Engine.GetFramesDrawn() > x.DrawnFrame + 1).Take(2).ToList())
             {
                 b.ReadBack = true;
                 Image img; using (ScpcbD.Core.LoadProf.T("ZM.GetImage")) img = b.Vp.GetTexture().GetImage();
@@ -467,10 +479,10 @@ public partial class ZoneMaps : Node3D
         var f = -n with { Y = 0 };
         int rot = Mathf.Abs(f.X) > Mathf.Abs(f.Z) ? (f.X > 0 ? 1 : 3) : (f.Z < 0 ? 0 : 2);
         vp.AddChild(new MapCanvas { Layout = Facility.Layout, Zone = zone, Here = r, Rot = rot, Size = new Vector2(1800, 1200) });
-        AddChild(vp);
-        var tex = vp.GetTexture();
+        var tex = vp.GetTexture();   // the viewport goes into the tree when the camera comes near (Draw)
 
-        var mat = new StandardMaterial3D { AlbedoTexture = tex, EmissionEnabled = true, EmissionTexture = tex, EmissionEnergyMultiplier = 0.35f, Roughness = 0.6f };
+        // blank (the map's own background) until it's drawn
+        var mat = new StandardMaterial3D { AlbedoColor = new Color(0.07f, 0.09f, 0.11f), EmissionEnabled = true, EmissionEnergyMultiplier = 0.35f, Roughness = 0.6f };
         node.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(bw, bh) }, MaterialOverride = mat, Position = new Vector3(0, 0, 0.012f) });
         if (under == null)
         {
@@ -541,8 +553,24 @@ public partial class ZoneMaps : Node3D
         }
     }
 
+    /// <summary>How near the camera a board gets drawn (the fog's reach is at most ~56 m).</summary>
+    const float DrawReach = 64f;
+
+    /// <summary>Its map drawn: the viewport goes into the tree and the board shows it (from the next frame).</summary>
+    void Draw(Board b)
+    {
+        if (b.Drawn || b.Vp == null) return;
+        b.Drawn = true;
+        b.DrawnFrame = Engine.GetFramesDrawn();
+        AddChild(b.Vp);
+        b.Tex = b.Vp.GetTexture();
+        b.Mat.AlbedoTexture = b.Tex; b.Mat.EmissionTexture = b.Tex;
+        b.Mat.AlbedoColor = Colors.White;
+    }
+
     void Open(Board b)
     {
+        Draw(b);
         _open = b;
         _view!.Texture = b.Tex;
         _view.Visible = _dim!.Visible = true;

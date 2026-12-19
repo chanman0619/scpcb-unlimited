@@ -6,4 +6,8 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
+  <!-- load time (2026-12-19): the exported game's code precompiled, so a launch doesn't JIT ~15,000 methods (~2 s) -->
+  <PropertyGroup Condition="'$(Configuration)' == 'ExportRelease'">
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
 </Project>

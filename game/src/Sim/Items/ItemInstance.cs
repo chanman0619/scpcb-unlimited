@@ -20,7 +20,9 @@ public sealed class ItemInstance
     public int Dropped;
     /// <summary>Slots for container items (clipboard, wallet) and their contents.</summary>
     public int InvSlots;
-    public readonly ItemInstance?[] SecondInv = new ItemInstance?[20];
+    public ItemInstance?[] SecondInv = new ItemInstance?[20];
+    /// <summary>Grows SecondInv to hold InvSlots (the Storage Clipboard files hundreds of documents).</summary>
+    public void EnsureSlots() { if (SecondInv.Length < InvSlots) System.Array.Resize(ref SecondInv, InvSlots); }
     /// <summary>Use the template's second inventory image (clipboard with papers removed).</summary>
     public bool UseInvImg2;
     /// <summary>Room it was placed in by FillRoom (parented: follows the room's final turn).</summary>
@@ -55,7 +57,9 @@ public sealed class ItemFactory
         else if (t.TempName == "medbag" && invSlots == 0) invSlots = 3;   // three first aid kits
         else if (t.TempName == "bandolier" && invSlots == 0) invSlots = 6;   // two rows of three ammunition pouches (user 2026-12-17)
         else if (t.TempName == "smartwallet" && invSlots == 0) invSlots = 1;   // the one card it reads (kept shut)
+        else if (t.TempName == "storageclip" && invSlots == 0) invSlots = 400;   // one of every document (user 2026-12-19)
         i.InvSlots = invSlots;
+        i.EnsureSlots();
         i.Id = ++_lastId;
         Items.Add(i);
         return i;

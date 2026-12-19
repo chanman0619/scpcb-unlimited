@@ -201,6 +201,12 @@ void fragment(){
     readonly System.Collections.Generic.List<(Texture2D tex, string body)> _pages = new();
     int _pageIx;
     string _pageTitle = "";
+    /// <summary>The Storage Clipboard's binder (ShowBinder): each page's document title and the page each document
+    /// starts on; empty when an ordinary document is open.</summary>
+    readonly System.Collections.Generic.List<string> _binderTitles = new();
+    readonly System.Collections.Generic.List<int> _binderStarts = new();
+    Label? _binderBar;
+    bool Binder => _binderStarts.Count > 0;
     AnnexPageMarks? _marks;
 
     /// <summary>Shows a document as a CB-style page (AnnexDocs), centred and scaled to the screen like CB's; a long one (or one
@@ -209,6 +215,7 @@ void fragment(){
     {
         if (DocFilter != null) body = DocFilter(title, body);
         _pages.Clear(); _pageIx = 0; _pageTitle = title;
+        _binderTitles.Clear(); _binderStarts.Clear();
         if (title != "" && AnnexComics.Books.TryGetValue(title, out var book))
         {
             var pgs = book();
@@ -226,7 +233,8 @@ void fragment(){
     void ShowPage()
     {
         var (tex, pbody) = _pages[_pageIx];
-        string title = _pageTitle;
+        string title = Binder ? _binderTitles[_pageIx] : _pageTitle;
+        UpdateBinderBar();
         if (_docPage == null)
         {
             _docPage = new TextureRect { ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered, MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -242,6 +250,96 @@ void fragment(){
         _marks.Page = tex.GetSize(); _marks.Index = _pageIx; _marks.Count = _pages.Count; _marks.QueueRedraw();
         _doc.Visible = true;
         _doc.Modulate = new Color(1, 1, 1, 0); // the old text panel stays only as the open/close state
+    }
+
+    /// <summary>The Storage Clipboard opened (user 2026-12-19): every filed item as pages in one reader. The mouse wheel
+    /// (or W/S, Up/Down) goes to the next or previous item, the page corners (or A/D, Left/Right) turn pages, a click
+    /// elsewhere or Esc closes it.</summary>
+    public void ShowBinder(System.Collections.Generic.List<ScpcbD.Sim.Items.ItemInstance> items)
+    {
+        if (items.Count == 0) return;
+        _pages.Clear(); _binderTitles.Clear(); _binderStarts.Clear(); _pageIx = 0; _pageTitle = "";
+        foreach (var it in items)
+        {
+            _binderStarts.Add(_pages.Count);
+            string name = it.Name;
+            if (it.TempName == "adoc")
+            {
+                string body = AnnexItems.DocText.TryGetValue(name, out var t) ? t : "(blank)";
+                if (DocFilter != null) body = DocFilter(name, body);
+                if (AnnexComics.Books.TryGetValue(name, out var book))
+                {
+                    var pgs = book();
+                    for (int i = 0; i < pgs.Count; i++) { _pages.Add((AnnexComics.Render($"{name}#{i}", pgs[i]), "")); _binderTitles.Add(""); }
+                }
+                else
+                {
+                    var pgs = AnnexDocs.Pages(name, body);
+                    for (int i = 0; i < pgs.Count; i++) { _pages.Add((AnnexDocs.Render(name, pgs[i], i == 0 ? name : $"{name}\u0001{i}"), pgs[i])); _binderTitles.Add(name); }
+                }
+                continue;
+            }
+            // CB's picture documents (papers, badges, tickets) as their picture; anything without one (keycards,
+            // playing cards) as its inventory icon on a blank sheet
+            Texture2D? tex = it.Template.ImgPath != "" ? ScpcbD.World.TextureCache.LoadMasked(GamePaths.Resolve(it.Template.ImgPath), 255, 0, 255) : null;
+            tex ??= IconSheet(it);
+            _pages.Add((tex, "")); _binderTitles.Add("");
+        }
+        ShowPage();
+    }
+
+    /// <summary>An item's inventory icon, enlarged on a blank page-sized sheet (a filed keycard in the binder).</summary>
+    static Texture2D IconSheet(ScpcbD.Sim.Items.ItemInstance it)
+    {
+        var sheet = Image.CreateEmpty(581, 819, false, Image.Format.Rgba8);
+        sheet.Fill(new Color(0.88f, 0.86f, 0.8f));
+        var icon = ScpcbD.World.TextureCache.Load(GamePaths.Resolve(it.Template.InvImgPath))?.GetImage();
+        if (icon != null)
+        {
+            icon = (Image)icon.Duplicate();
+            icon.Convert(Image.Format.Rgba8);
+            // CB's inventory icons sit on black: let the sheet show through it
+            for (int y = 0; y < icon.GetHeight(); y++)
+                for (int x = 0; x < icon.GetWidth(); x++)
+                    if (icon.GetPixel(x, y) is var px && px.R + px.G + px.B < 0.12f) icon.SetPixel(x, y, new Color(0, 0, 0, 0));
+            icon.Resize(320, 320, Image.Interpolation.Nearest);
+            sheet.BlendRect(icon, new Rect2I(0, 0, 320, 320), new Vector2I((581 - 320) / 2, 200));
+        }
+        return ImageTexture.CreateFromImage(sheet);
+    }
+
+    /// <summary>Which item of the binder a page belongs to.</summary>
+    int BinderItem(int page) { int k = 0; for (int i = 0; i < _binderStarts.Count; i++) if (_binderStarts[i] <= page) k = i; return k; }
+
+    void BinderJump(int d)
+    {
+        int to = Mathf.Clamp(BinderItem(_pageIx) + d, 0, _binderStarts.Count - 1);
+        if (_binderStarts[to] == _pageIx) return;
+        _pageIx = _binderStarts[to];
+        ScpcbD.World.Sfx.Play2D(this, "SFX\\Interact\\PickItem0.ogg", 0.6f);
+        ShowPage();
+    }
+
+    /// <summary>The facility's SCP documents the player has had in hand this run (Paper Trail).</summary>
+    static int DocsFound() => Annex.Current is { } a ? ScpcbD.Player.DocCollection.FoundInFacility(a.Facility.Items) : 0;
+
+    void UpdateBinderBar()
+    {
+        if (_binderBar == null)
+        {
+            _binderBar = new Label { HorizontalAlignment = HorizontalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+            _binderBar.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.TopWide);
+            _binderBar.OffsetTop = 2; _binderBar.OffsetBottom = 24;
+            Style(_binderBar, _font, 15);
+            _binderBar.AddThemeColorOverride("font_outline_color", Colors.Black);
+            _binderBar.AddThemeConstantOverride("outline_size", 4);
+            AddChild(_binderBar);
+        }
+        _binderBar.Visible = Binder;
+        if (!Binder) return;
+        int k = BinderItem(_pageIx);
+        string docs = ScpcbD.Player.DocCollection.Total > 0 ? $"   SCP documents found: {DocsFound()} / {ScpcbD.Player.DocCollection.Total}" : "";
+        _binderBar.Text = $"STORAGE CLIPBOARD  {k + 1} / {_binderStarts.Count}{docs}   |   wheel: next / previous   corners or A / D: turn page   click: close";
     }
 
     /// <summary>A picture held up to read like a document (SCP-105's thrown-away Polaroids); closed the same way.</summary>
@@ -448,6 +546,21 @@ void fragment(){
             if (e is InputEventKey { Pressed: true, Keycode: Key.Escape } or InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right }) { ClosePrompt(false); GetViewport().SetInputAsHandled(); }
             return;
         }
+        if (_doc.Visible && Binder)
+        {
+            int jump = e switch
+            {
+                InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelDown } => 1,
+                InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp } => -1,
+                InputEventKey { Pressed: true, Keycode: Key.S or Key.Down or Key.Pagedown } => 1,
+                InputEventKey { Pressed: true, Keycode: Key.W or Key.Up or Key.Pageup } => -1,
+                _ => 0,
+            };
+            int turn = e is InputEventKey { Pressed: true } tk ? tk.Keycode switch { Key.D or Key.Right => 1, Key.A or Key.Left => -1, _ => 0 } : 0;
+            if (jump != 0) { BinderJump(jump); GetViewport().SetInputAsHandled(); return; }
+            if (turn != 0) { Flip(turn); GetViewport().SetInputAsHandled(); return; }
+            if (e is InputEventMouseButton { ButtonIndex: MouseButton.WheelDown or MouseButton.WheelUp } or InputEventMouseMotion) return;
+        }
         if (_doc.Visible && _pages.Count > 1 && e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } mb)
         {
             // a left click on a bottom corner turns the page; in a comic a left click anywhere reads on, the bottom-left corner
@@ -463,6 +576,8 @@ void fragment(){
         {
             _doc.Visible = false;
             if (_docPage != null) _docPage.Visible = false;
+            _binderTitles.Clear(); _binderStarts.Clear();
+            if (_binderBar != null) _binderBar.Visible = false;
             GetViewport().SetInputAsHandled();
             return;
         }

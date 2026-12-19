@@ -219,6 +219,36 @@ public partial class Facility : Node3D
         img.SavePng(file);
     }
 
+    /// <summary>Generation attempts of the last GenerateLayout, and the time spent loading room templates (--genbench).</summary>
+    public static int LastAttempts; public static long BenchTemplatesMs;
+
+    /// <summary>--genbench=N: N random seeds generated as a new game would (annex placement included): attempts each,
+    /// time and garbage collections. Load-time work (user 2026-12-19: players change the seed every game).</summary>
+    public static void BenchGenerate(int count)
+    {
+        var f = new Facility();
+        var ini = IniFile.Load(GamePaths.Resolve("Data\\rooms.ini"));
+        var rnd = new System.Random(4321);
+        long totalMs = 0; int totalAttempts = 0;
+        for (int i = 0; i < count; i++)
+        {
+            string seed = ""; for (int k = 0; k < 6; k++) seed += "abcdefghijklmnopqrstuvwxyz0123456789"[rnd.Next(36)];
+            int g0 = System.GC.CollectionCount(0), g2 = System.GC.CollectionCount(2); long a0 = System.GC.GetTotalAllocatedBytes(); BenchTemplatesMs = 0;
+            var sw = Stopwatch.StartNew();
+            var (_, _, lay) = f.GenerateLayout(ini, seed, 18, true);
+            sw.Stop();
+            // fingerprint: every room, door and annex placement, so an optimisation can be checked to give the same map
+            ulong fp = 1469598103934665603UL;
+            void Mix(string v) { foreach (char ch in v) { fp ^= ch; fp *= 1099511628211UL; } }
+            foreach (var r in lay.Rooms) Mix($"{r.Template.Name}|{r.X:0.###}|{r.Y:0.###}|{r.Z:0.###}|{r.Angle:0.###};");
+            foreach (var d in lay.Doors) Mix($"{d.X:0.###}|{d.Z:0.###}|{d.Open}|{d.Locked};");
+            foreach (var an in lay.Annex) Mix($"{an.Number}|{an.Gx}|{an.Gy};");
+            GD.Print($"genbench {seed}: fingerprint {fp:x16} rooms {lay.Rooms.Count} doors {lay.Doors.Count}"); totalMs += sw.ElapsedMilliseconds; totalAttempts += LastAttempts;
+            GD.Print($"genbench {seed}: {sw.ElapsedMilliseconds} ms, {LastAttempts} attempts ({sw.ElapsedMilliseconds / System.Math.Max(1, LastAttempts)} ms each, templates {BenchTemplatesMs} ms), alloc {(System.GC.GetTotalAllocatedBytes() - a0) >> 20} MB, gc0 {System.GC.CollectionCount(0) - g0} gc2 {System.GC.CollectionCount(2) - g2}");
+        }
+        GD.Print($"genbench: {count} seeds, average {totalMs / System.Math.Max(1, count)} ms, {totalAttempts / (float)System.Math.Max(1, count):0.0} attempts");
+    }
+
     public static void CheckAnnexLayouts(string arg)
     {
         var f = new Facility();
@@ -312,8 +342,10 @@ public partial class Facility : Node3D
         int bestScore = int.MaxValue;
         int[]? extra = null;
         int boostAt = BoostAfter;
+        LastAttempts = 0;
         for (int attempt = 0; attempt < MaxAnnexAttempts; attempt++)
         {
+            LastAttempts++;
             // still modules left over after BoostAfter tries: their zone is too small on this seed - give each such zone one
             // more region and start again (deterministic, so a save rebuilds the same map; was up to 96 tries, ~37 s)
             if (attempt == boostAt && extra == null && best is { } bb && bb.Item1.AnnexUnplaced.Count > 0)
@@ -326,7 +358,7 @@ public partial class Facility : Node3D
             }
             var swA = Stopwatch.StartNew();
             var templates = RoomTemplate.LoadAll(ini, out _);
-            long tLoad = swA.ElapsedMilliseconds;
+            long tLoad = swA.ElapsedMilliseconds; BenchTemplatesMs += tLoad;
             StorageRoomSpecs.AddTemplates(templates);   // the procedural storage rooms (World/StorageRooms.cs)
             Templates = templates;
             var gen = new MapGenerator(templates, Extents) { IntroEnabled = intro, AnnexSalt = extra == null ? attempt : attempt - boostAt, MultiZone = MapGenerator.MultiZoneDefault, ExtraRegions = extra };
@@ -437,6 +469,7 @@ public partial class Facility : Node3D
             node.Rotation = new Vector3(0, Mathf.DegToRad(r.Angle), 0);
             node.SetMeta("room_index", r.Index);
             rooms.AddChild(node);
+            Streamer.Add(node, node.Position);   // hidden until the camera comes near (load time)
             RoomNodes[r] = node;
             GateSign.Apply(r, node); // gates C, D... (multi-zone): their own letter on the GATE A sign
         }
@@ -455,6 +488,7 @@ public partial class Facility : Node3D
         ScpcbD.Core.LoadTimer.Mark($"rooms[load {tProto * 1000 / Stopwatch.Frequency} (parse {ParseTicks * 1000 / Stopwatch.Frequency}) copy {tDup * 1000 / Stopwatch.Frequency}]");
         Lights = new LightStreamer { Name = "LightStreamer", Root = rooms };
         using (ScpcbD.Core.LoadProf.T("Fac.Lights")) AddChild(Lights);
+        AddChild(Streamer);
         using (ScpcbD.Core.LoadProf.T("Fac.PocketDim")) BuildPocketDimension();
 
         // Levers (r\Levers): one node per FillRoom lever spec, keyed by room and handle object.
@@ -480,6 +514,7 @@ public partial class Facility : Node3D
             byData[d] = dn;
             _doorByData[d] = dn;
             using (ScpcbD.Core.LoadProf.T("Fac.DoorAdd")) doors.AddChild(dn);
+            Streamer.Add(dn, dn.Position);
         }
         foreach (var dn in Doors)
             if (dn.Data.LinkedDoor != null && byData.TryGetValue(dn.Data.LinkedDoor, out var other))
@@ -561,7 +596,7 @@ public partial class Facility : Node3D
         var b = GetProto(rt);
         if (b == null) return _skinProtos[(rt.Name, kind)] = null;
         var copy = (Node3D)b.Duplicate();
-        if (kind == MapGenerator.KindShz) ShzSkin.Apply(copy); else ShzSkin.ApplyLqz(copy);
+        using (ScpcbD.Core.LoadProf.T("Proto.Skin")) { if (kind == MapGenerator.KindShz) ShzSkin.Apply(copy); else ShzSkin.ApplyLqz(copy); }
         return _skinProtos[(rt.Name, kind)] = copy;
     }
 
@@ -569,9 +604,9 @@ public partial class Facility : Node3D
     {
         if (_protos.TryGetValue(rt.Name, out var p)) return p;
         if (MapGenerator.IsAnnex(rt)) return _protos[rt.Name] = null!; // built by the annex (ScpcbD.Annex)
-        if (StorageRoomSpecs.Is(rt.Name)) return _protos[rt.Name] = StorageRooms.Build(rt.Name);
-        if (TramHubSpecs.Is(rt.Name)) return _protos[rt.Name] = TramHub.Build(rt.Name);   // the hall hangs off its first cell
-        var m = GetRMesh(rt);
+        if (StorageRoomSpecs.Is(rt.Name)) { using var __ps = ScpcbD.Core.LoadProf.T("Proto.Storage"); return _protos[rt.Name] = StorageRooms.Build(rt.Name); }
+        if (TramHubSpecs.Is(rt.Name)) { using var __pt = ScpcbD.Core.LoadProf.T("Proto.Tram"); return _protos[rt.Name] = TramHub.Build(rt.Name); }   // the hall hangs off its first cell
+        RMesh? m; using (ScpcbD.Core.LoadProf.T("Proto.GetRMesh")) m = GetRMesh(rt);
         if (m == null)
         {
             // .b3d room (e.g. pocket dimension pieces): placeholder until those rooms are ported.
@@ -698,6 +733,8 @@ public partial class Facility : Node3D
     public AnimatableBody3D? PdPillar9, PdPillar10;
     /// <summary>Turns room lights on near the camera only.</summary>
     public LightStreamer? Lights;
+    /// <summary>Shows rooms and doors only near the camera (load time, 2026-12-19).</summary>
+    public readonly VisualStreamer Streamer = new() { Name = "VisualStreamer" };
 
     static readonly Dictionary<string, Vector3[]> PdFaces = new();
 

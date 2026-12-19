@@ -536,7 +536,7 @@ public sealed class Scp073 : AnnexModule
         if (_cain == null || !GodotObject.IsInstanceValid(_cain) || _cain.IsDead || !_cain.Autonomous) return;
         var me = _cain.GlobalPosition;
         // away from SCP-076
-        if (Able is { } able && GodotObject.IsInstanceValid(able) && able.IsVisibleInTree() && able.GlobalPosition.DistanceTo(me) < 22)
+        if (Able is { } able && GodotObject.IsInstanceValid(able) && ScpcbD.World.VisualStreamer.VisibleInTree(able) && able.GlobalPosition.DistanceTo(me) < 22)
         {
             var away = me + (me - able.GlobalPosition).Normalized() * 18;
             if (_destWhat != "away") { _dest = away; _destWhat = "away"; _cain.TestGo(away); }

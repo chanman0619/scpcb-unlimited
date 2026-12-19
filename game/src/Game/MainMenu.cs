@@ -16,7 +16,7 @@ public partial class MainMenu : Control
 {
     Texture2D? _back, _173, _text, _white, _black, _unlimited;
     Font? _font, _fontBig;
-    int _tab; // 0 main, 1 new game, 2 load game, 3 options
+    int _tab; // 0 main, 1 new game, 2 load game, 3 options, 4 new game+, 5 update
     float _blinkTimer0 = 5000, _blinkDur0 = 300, _blinkTimer1 = 750, _blinkDur1 = 20;
     float _strX, _strY;
     string _str = "";
@@ -55,6 +55,11 @@ public partial class MainMenu : Control
         if (System.Linq.Enumerable.FirstOrDefault(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--menutab=")) is { } t) _tab = int.Parse(t[10..]);
         if (System.Linq.Enumerable.FirstOrDefault(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--optpage=")) is { } op) _optPage = int.Parse(op[10..]);
         if (System.Linq.Enumerable.Contains(ScpcbD.Core.CmdArgs.All, "--menucontrols")) _optPage = 1;
+        // the update check (user 2026-12-19): --update (the Start menu's "Check for updates" shortcut) opens the
+        // UPDATE page and checks now; otherwise one quiet check per run, if the GENERAL option is on
+        if (System.Linq.Enumerable.Contains(ScpcbD.Core.CmdArgs.All, "--update")) { _tab = 5; Updater.Check(); }
+        else Updater.CheckOnStartup();
+        if (System.Linq.Enumerable.FirstOrDefault(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--updatescroll=")) is { } us) _notesScroll = int.Parse(us[15..]);   // screenshot test
         // the menu theme loops (CB's LoopSound), at the music volume; it was a one-shot sound, so it stopped
         // after one play (user report 2026-12-09)
         var abs = GamePaths.Resolve(@"SFX\Music\Menu.ogg");
@@ -98,6 +103,12 @@ public partial class MainMenu : Control
     public override void _GuiInput(InputEvent e)
     {
         if (e is InputEventMouseMotion mm) _mouse = mm.Position;
+        // the UPDATE page's change list scrolls with the wheel (clamped where it's drawn)
+        if (_tab == 5 && e is InputEventMouseButton { Pressed: true } wb)
+        {
+            if (wb.ButtonIndex == MouseButton.WheelUp) _notesScroll -= 3;
+            if (wb.ButtonIndex == MouseButton.WheelDown) _notesScroll += 3;
+        }
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } mb)
         {
             _mouse = mb.Position;
@@ -256,6 +267,10 @@ public partial class MainMenu : Control
                     _saves = null;
                     if (_tab == 1) _seed.Text = RandomSeed();
                 }
+            // a newer release on GitHub: a button under the list to the UPDATE page
+            if (Updater.State == Updater.Phase.Available
+                && Button(new Rect2(x, (286 + 100 * items.Count) * S, w, 50 * S), $"UPDATE AVAILABLE: v{Updater.LatestVersion}", false)) _tab = 5;
+            VersionTag(screen);
             _clicked = false;
             return;
         }
@@ -263,10 +278,11 @@ public partial class MainMenu : Control
         if (Button(new Rect2(x + w + 20 * S, y, 580 * S - w - 20 * S, h), "BACK", false))
         {
             if (_tab == 3) GameSettings.Save();
+            if (_tab == 5 && Updater.State == Updater.Phase.Downloading) Updater.Cancel();   // a download never outlives its page
             _waitBind = null;
             _tab = 0; _clicked = false; return;
         }
-        Text(new Vector2(x + w / 2, y + h / 2), _tab switch { 1 => "NEW GAME", 2 => "LOAD GAME", 4 => "NEW GAME+", _ => "OPTIONS" }, true, true);
+        Text(new Vector2(x + w / 2, y + h / 2), _tab switch { 1 => "NEW GAME", 2 => "LOAD GAME", 4 => "NEW GAME+", 5 => "UPDATE", _ => "OPTIONS" }, true, true);
         x = 160 * S; y += h + 20 * S; w = 580 * S;
         switch (_tab)
         {
@@ -331,6 +347,9 @@ public partial class MainMenu : Control
             case 4:
                 LoadTab(x, y, w, true);
                 break;
+            case 5:
+                UpdateTab(x, y, w);
+                break;
             default:
                 OptionsTab(x, y, w);
                 break;
@@ -354,7 +373,7 @@ public partial class MainMenu : Control
             if (_optPage == i) DrawRect(new Rect2(tr.Position.X + 8 * S, tr.End.Y - 7 * S, tr.Size.X - 16 * S, 3 * S), Colors.White);
         }
         y += 55 * S;
-        float h = _optPage == 0 ? 130 * S : _optPage == 2 ? 430 * S : _optPage == 3 ? 345 * S : 510 * S;
+        float h = _optPage == 0 ? 180 * S : _optPage == 2 ? 430 * S : _optPage == 3 ? 345 * S : 510 * S;
         Frame(new Rect2(x, y, w, h));
         float col = x + 330 * S, row = 50 * S;
         // a row's label, top-aligned so its centre is cy
@@ -366,6 +385,9 @@ public partial class MainMenu : Control
             GameSettings.MouseSensitivity = 0.25f + 1.75f * Slider(0, new Vector2(col, cy - 10 * S), 200 * S, (GameSettings.MouseSensitivity - 0.25f) / 1.75f);
             cy += row; Label(cy, "Invert mouse Y-axis:");
             GameSettings.InvertMouse = Tick(new Vector2(col, cy - 10 * S), GameSettings.InvertMouse);
+            cy += row; Label(cy, "Check for updates:");
+            GameSettings.CheckUpdates = Tick(new Vector2(col, cy - 10 * S), GameSettings.CheckUpdates);
+            if (Button(new Rect2(col + 40 * S, cy - 16 * S, 150 * S, 32 * S), "CHECK NOW", false)) { GameSettings.Save(); _tab = 5; Updater.Check(); }
             return;
         }
         if (_optPage == 3)
@@ -513,6 +535,133 @@ public partial class MainMenu : Control
             if (_loadPage > 0 && Button(new Rect2(x, y + h + 20 * S, 60 * S, 50 * S), "<", false)) _loadPage--;
             Text(new Vector2(x + w / 2, y + h + 45 * S), $"Page {_loadPage + 1}/{pages}", false, true);
             if (_loadPage < pages - 1 && Button(new Rect2(x + w - 60 * S, y + h + 20 * S, 60 * S, 50 * S), ">", false)) _loadPage++;
+        }
+    }
+
+    float _notesScroll;
+    string _wrapKey = "";
+    List<string> _wrapLines = new();
+
+    /// <summary>Text word-wrapped to a width in the menu font (cached: the change list is redrawn every frame).
+    /// Bullet lines ("- ...") continue indented under their text.</summary>
+    List<string> Wrapped(string text, float width, int size)
+    {
+        string key = $"{text.GetHashCode()}:{width}:{size}";
+        if (key == _wrapKey) return _wrapLines;
+        _wrapKey = key; _wrapLines = new List<string>();
+        float W(string t) => _font!.GetStringSize(t, HorizontalAlignment.Left, -1, size).X;
+        foreach (var para in text.Replace("\r", "").Split('\n'))
+        {
+            if (para.Trim() == "") { _wrapLines.Add(""); continue; }
+            string indent = para.StartsWith("- ") ? "  " : "";
+            string line = "";
+            foreach (var word in para.Split(' '))
+            {
+                string tryLine = line == "" ? word : line + " " + word;
+                if (line != "" && W(tryLine) > width) { _wrapLines.Add(line); line = indent + word; }
+                else line = tryLine;
+            }
+            _wrapLines.Add(line);
+        }
+        return _wrapLines;
+    }
+
+    /// <summary>This build's version in the bottom-left corner of the main page.</summary>
+    void VersionTag(Vector2 screen) => Text(new Vector2(20 * S, screen.Y - 44 * S), "v" + Updater.Current, false, false, new Color(0.45f, 0.45f, 0.45f));
+
+    /// <summary>UPDATE: the installed and latest versions, the latest release's notes, and the action for the
+    /// updater's state (check, download and install, progress with cancel, or the download page).</summary>
+    void UpdateTab(float x, float y, float w)
+    {
+        // wider and taller than the other pages: the change list can run to hundreds of lines
+        w = 1000 * S;
+        float h = 480 * S;
+        Frame(new Rect2(x, y, w, h));
+        var grey = new Color(0.7f, 0.7f, 0.7f);
+        float tx = x + 25 * S, ty = y + 20 * S;
+        Text(new Vector2(tx, ty), $"Installed version: v{Updater.Current}");
+        ty += 30 * S;
+        var st = Updater.State;
+        string status = st switch
+        {
+            Updater.Phase.Idle => "Not checked yet.",
+            Updater.Phase.Checking => "Checking GitHub for a new version...",
+            Updater.Phase.UpToDate => $"You have the latest version (v{Updater.LatestVersion}).",
+            Updater.Phase.Available => $"Version v{Updater.LatestVersion} is available ({Updater.DownloadSize / 1048576} MB).",
+            Updater.Phase.Downloading => $"Downloading v{Updater.LatestVersion}...",
+            Updater.Phase.Verifying => "Checking the download...",
+            Updater.Phase.Installing => "Starting the installer...",
+            _ => "Update failed:",
+        };
+        Text(new Vector2(tx, ty), status, false, false, st == Updater.Phase.Available ? new Color(1, 1, 0.5f) : Colors.White);
+        ty += 30 * S;
+        int fs = (int)(16 * S) + 4;
+        if (st == Updater.Phase.Failed)
+        {
+            DrawMultilineString(_font!, new Vector2(tx, ty + fs), Updater.Error, HorizontalAlignment.Left, w - 50 * S, fs, 3, new Color(1, 0.5f, 0.5f));
+            ty += 3 * fs * 1.2f;
+        }
+        if (st is Updater.Phase.Downloading or Updater.Phase.Verifying or Updater.Phase.Installing)
+        {
+            float f = Updater.DownloadSize > 0 ? Mathf.Clamp((float)Updater.Downloaded / Updater.DownloadSize, 0, 1) : 0;
+            var bar = new Rect2(tx, ty + 4 * S, w - 50 * S, 24 * S);
+            DrawRect(bar, Colors.White, false, 2);
+            DrawRect(new Rect2(bar.Position + new Vector2(4, 4) * S, new Vector2((bar.Size.X - 8 * S) * f, bar.Size.Y - 8 * S)), Colors.White);
+            ty += 34 * S;
+            Text(new Vector2(tx, ty), $"{Updater.Downloaded / 1048576} / {Updater.DownloadSize / 1048576} MB  ({f * 100:0}%)", false, false, grey);
+            ty += 30 * S;
+        }
+        // the list of changes: Changelog.txt's sections for every version since this one (or this version's own when
+        // up to date; the release notes if the changelog couldn't be fetched), wrapped, scrolled with the wheel
+        if (st != Updater.Phase.Idle && st != Updater.Phase.Checking && (Updater.Changes != "" || Updater.Notes != ""))
+        {
+            ty += 4 * S;
+            bool newer = Updater.ChangeVersions > 0;
+            string head = Updater.Changes == "" ? "Release notes:" : !newer ? $"Changes in v{Updater.Current}:"
+                : Updater.ChangeVersions == 1 ? $"Changes in v{Updater.LatestVersion}:" : $"Changes in the {Updater.ChangeVersions} versions since v{Updater.Current}:";
+            Text(new Vector2(tx, ty), head);
+            ty += 30 * S;
+            float lh = fs * 1.2f, listW = w - 70 * S;
+            var lines = Wrapped(Updater.Changes != "" ? Updater.Changes : Updater.PlainNotes(), listW, fs);
+            int fit = Mathf.Max(1, (int)((y + h - 12 * S - ty) / lh));
+            int maxScroll = Mathf.Max(0, lines.Count - fit);
+            _notesScroll = Mathf.Clamp(_notesScroll, 0, maxScroll);
+            int first = (int)_notesScroll;
+            for (int i = 0; i < fit && first + i < lines.Count; i++)
+            {
+                string l = lines[first + i];
+                var c = l.StartsWith("v") && l.Contains(" (") ? Colors.White : l == "BugFixes:" ? new Color(0.85f, 0.85f, 0.85f) : grey;
+                DrawString(_font!, new Vector2(tx, ty + lh * i + fs), l, HorizontalAlignment.Left, -1, fs, c);
+            }
+            if (maxScroll > 0)
+            {
+                // the scroll bar on the right
+                var track = new Rect2(x + w - 30 * S, ty, 8 * S, fit * lh);
+                DrawRect(track, new Color(0.3f, 0.3f, 0.3f));
+                float th = Mathf.Max(20 * S, track.Size.Y * fit / lines.Count);
+                DrawRect(new Rect2(track.Position.X, track.Position.Y + (track.Size.Y - th) * (_notesScroll / maxScroll), track.Size.X, th), Colors.White);
+            }
+        }
+        // the action under the panel
+        var br = new Rect2(x, y + h + 20 * S, 330 * S, 60 * S);
+        switch (st)
+        {
+            case Updater.Phase.Idle or Updater.Phase.UpToDate:
+                if (Button(br, "CHECK AGAIN", false)) Updater.Check();
+                break;
+            case Updater.Phase.Available when Updater.CanInstall:
+                if (Button(br, "DOWNLOAD AND INSTALL", false)) Updater.DownloadAndInstall(GetTree());
+                Text(new Vector2(x + 350 * S, y + h + 22 * S), "Saves and settings are kept. The game closes while", false, false, grey);
+                Text(new Vector2(x + 350 * S, y + h + 46 * S), "the installer runs, then starts again.", false, false, grey);
+                break;
+            case Updater.Phase.Available or Updater.Phase.Failed:
+                // not an installed copy (or it failed): the release page, to download by hand
+                if (st == Updater.Phase.Failed && Button(br, "TRY AGAIN", false)) Updater.Check();
+                if (Button(new Rect2(x + (st == Updater.Phase.Failed ? 350 * S : 0), br.Position.Y, 330 * S, 60 * S), "OPEN DOWNLOAD PAGE", false)) OS.ShellOpen(Updater.PageUrl);
+                break;
+            case Updater.Phase.Downloading:
+                if (Button(br, "CANCEL", false)) Updater.Cancel();
+                break;
         }
     }
 

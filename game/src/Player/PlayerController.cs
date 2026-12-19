@@ -333,7 +333,7 @@ public partial class PlayerController : CharacterBody3D
         if (Deaf && Scp427Using) { Deaf = false; Messages.Show("Your hearing returns.", 70 * 5); }
         ScpcbD.Core.GameSettings.SetDeaf(Deaf);
         // not gated on Playable: SCP-061 takes your body and covering your ears is how you get it back
-        EarsCovered = KillTimer >= 0 && (Input.IsActionPressed("cover_ears") || _testEars);
+        EarsCovered = KillTimer >= 0 && (Input.IsActionPressed("cover_ears") || (_testEars && (_testEarsUntil <= 0 || (long)Engine.GetPhysicsFrames() < _testEarsUntil)));
         ScpcbD.Core.GameSettings.Ears(EarsCovered, 1f / 70f);
         if (_testEars && Engine.GetPhysicsFrames() % 70 == 0) GD.Print($"ears: covered {EarsCovered} muffle {ScpcbD.Core.GameSettings.EarMuffle:0.00} speakers {AudioServer.GetBusVolumeDb(0):0} dB, sfx muted {AudioServer.IsBusMute(1)}");
         if (Bloodloss > 0) CameraZoom = Mathf.Max(CameraZoom, (Mathf.Sin(Mathf.DegToRad(Time.GetTicksMsec() / 20f)) + 1) * Bloodloss * 0.2f);
@@ -539,7 +539,9 @@ public partial class PlayerController : CharacterBody3D
     public bool EarsCovered;
     /// <summary>Deaf or covering: what hearing-driven effects check.</summary>
     public bool CantHear => Deaf || EarsCovered;
-    static readonly bool _testEars = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--holdears") >= 0;   // test: ears held covered
+    static readonly bool _testEars = System.Array.Exists(ScpcbD.Core.CmdArgs.All, a => a == "--holdears" || a.StartsWith("--holdears="));   // test: ears held covered
+    /// <summary>--holdears=N: covered until physics frame N, then let go (0: held throughout).</summary>
+    static readonly long _testEarsUntil = System.Array.Find(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--holdears=")) is { } he ? long.Parse(he[11..]) : 0;
 
     void Footstep(float sprint)
     {

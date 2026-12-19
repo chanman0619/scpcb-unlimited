@@ -357,38 +357,5 @@ public static class StorageRooms
     /// <summary>Merges the room's static box meshes into one per material and vertex format (a room is a few
     /// thousand faces in a few hundred nodes otherwise; it's duplicated for every placement). Works on the
     /// prototype outside the scene tree, so transforms are accumulated by hand.</summary>
-    internal static void Merge(Node3D root)
-    {
-        var groups = new Dictionary<(Material, ulong), SurfaceTool>();
-        var done = new List<MeshInstance3D>();
-        void Walk(Node n, Transform3D t)
-        {
-            foreach (var c in n.GetChildren())
-            {
-                if (c is CollisionObject3D || c is Light3D) continue;
-                if (c is not Node3D c3) continue;
-                var ct = t * c3.Transform;
-                if (c3 is MeshInstance3D mi && mi.Mesh is ArrayMesh am && mi.GetChildCount() == 0 && mi.MaterialOverride != null && mi.Visible)
-                {
-                    for (int s = 0; s < am.GetSurfaceCount(); s++)
-                    {
-                        var key = (mi.MaterialOverride, (ulong)am.SurfaceGetFormat(s));
-                        if (!groups.TryGetValue(key, out var st)) { st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles); groups[key] = st; }
-                        st.AppendFrom(am, s, ct);
-                    }
-                    done.Add(mi);
-                    continue;
-                }
-                Walk(c3, ct);
-            }
-        }
-        Walk(root, Transform3D.Identity);
-        if (done.Count < 8) return;
-        foreach (var mi in done) { mi.GetParent().RemoveChild(mi); mi.Free(); }
-        foreach (var ((mat, _), st) in groups)
-        {
-            var mesh = st.Commit();
-            root.AddChild(new MeshInstance3D { Mesh = mesh, MaterialOverride = mat, Name = "Merged" });
-        }
-    }
+    internal static void Merge(Node3D root) => ScpcbD.Annex.AnnexMesh.MergeStatic(root);   // the bake's fast arrays (load time 2026-12-19)
 }
