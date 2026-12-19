@@ -10,7 +10,7 @@ $ErrorActionPreference = 'Stop'
 $repo = 'chanman0619/scpcb-unlimited'
 $root = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $root "build\installer\SCPCB-Unlimited-Setup-$Version.exe"
-if (-not (Test-Path $exe)) { throw "no installer at $exe: run build-installer.ps1 first" }
+if (-not (Test-Path $exe)) { throw "no installer at ${exe}: run build-installer.ps1 first" }
 $body = Get-Content $NotesFile -Raw -Encoding utf8
 $cred = "protocol=https`nhost=github.com`n`n" | git credential fill
 $token = ($cred | Where-Object { $_ -like 'password=*' }) -replace '^password=', ''
