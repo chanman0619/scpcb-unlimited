@@ -89,7 +89,31 @@ public sealed class SaveData
     }
 
     static readonly JsonSerializerOptions Json = new() { IncludeFields = true, WriteIndented = false };
-    public const string Dir = "user://saves";
+    /// <summary>The released game keeps its own saves (user 2026-12-18: development saves must not carry into releases),
+    /// as it keeps its own settings file.</summary>
+    public static readonly string Dir = PickDir();
+
+    /// <summary>The release's saves folder, first filled (once) from the old shared one, which held the v0.8/v0.9
+    /// releases' saves - unless a development copy ever ran here (its settings.cfg: the release writes
+    /// settings_release.cfg), whose saves must stay out.</summary>
+    static string PickDir()
+    {
+        if (OS.HasFeature("editor")) return "user://saves";
+        const string rel = "user://saves_release", old = "user://saves";
+        try
+        {
+            if (!DirAccess.DirExistsAbsolute(rel) && DirAccess.DirExistsAbsolute(old) && !FileAccess.FileExists("user://settings.cfg"))
+            {
+                DirAccess.MakeDirRecursiveAbsolute(rel);
+                using var d = DirAccess.Open(old);
+                if (d != null)
+                    foreach (var f in d.GetFiles())
+                        if (f.EndsWith(".json")) DirAccess.CopyAbsolute($"{old}/{f}", $"{rel}/{f}");
+            }
+        }
+        catch (System.Exception e) { GD.PushWarning($"saves: carrying old saves over failed: {e.Message}"); }
+        return rel;
+    }
 
     public static string PathFor(string name) => $"{Dir}/{Sanitize(name)}.json";
 

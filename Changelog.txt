@@ -31,6 +31,7 @@ BugFixes:
 - Fixed the tram station door buttons being inside the walls.
 - Fixed Containment Level 3 doors at tram stations standing over the end of the track.
 - Fixed the tram station being lit with less fog than the rest of the facility.
+- The installed game no longer lists saves made by a development copy on the same PC. Saves from earlier installed versions are carried over.
 - Improved performance with a full population and every SCP loose: people and SCPs far from the player and out of sight now think less often, and several SCPs no longer search for a route every moment. The worst case went from around 20 fps to 40-50.
 
 ----------------------------------------------------------------------------------
