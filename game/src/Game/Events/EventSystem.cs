@@ -765,8 +765,11 @@ public partial class EventSystem : Node3D
                                 if (PB.Y < 320 * RS) Player.BlinkTimer = -10;
                             }
                             s173.PlaceAt(new Vector3(r.X - 96 * RS, 0.31f, r.Z + 592 * RS)); s173.Yaw = 190;
-                            if (g.State != 1 && Player.KillTimer >= 0 && g.B.Z < r.Z - 1150 * RS)
+                            // once (user 2026-12-19: up against the wall by the exit, the door bounced back open
+                            // and this replayed every tick - the blackout, the light clicking out, the drag)
+                            if (g.State != 1 && Player.KillTimer >= 0 && g.B.Z < r.Z - 1150 * RS && e.Str != "run")
                             {
+                                e.Str = "run";
                                 exitDoor.Open = false;
                                 Player.LightBlink = 3; Sfx.Play2D(this, "SFX\\Room\\Intro\\Light2.ogg");
                                 Player.BlinkTimer = -10;

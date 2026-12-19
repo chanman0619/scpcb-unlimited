@@ -4,7 +4,7 @@ config_version=5
 [application]
 
 config/name="SCPCB-D"
-config/version="0.11"
+config/version="0.12"
 config/icon="res://assets/icon.png"
 config/description="SCP - Containment Breach rebuilt in Godot 4, aiming at a containment room for every SCP."
 run/main_scene="res://scenes/Game.tscn"

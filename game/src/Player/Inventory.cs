@@ -186,9 +186,10 @@ public partial class Inventory : Node
         {
             if (mb.ButtonIndex == MouseButton.Left && ClosestItem != null) PickItem(ClosestItem); // MouseHit1
             else if (mb.ButtonIndex == MouseButton.Left && ClosestBody != null) LootBody(ClosestBody);
-            // the S-NAV 310 / Ultimate: right click sets a waypoint instead of putting it away (user 2026-12-18)
+            // the S-NAV 310 / Ultimate: right click takes the mouse onto its screen (control mode) instead of putting it away
+            // (user 2026-12-19; it used to drop a waypoint at the middle)
             else if (mb.ButtonIndex == MouseButton.Right && SelectedItem is { } navSel && ScpcbD.Game.NavWaypoints.HasWaypoints(navSel.Data.Template.Name)
-                && ScpcbD.Game.NavWaypoints.RequestPlace?.Invoke() == true) GetViewport().SetInputAsHandled();
+                && ScpcbD.Game.NavWaypoints.RequestControl?.Invoke() == true) GetViewport().SetInputAsHandled();
             else if (mb.ButtonIndex == MouseButton.Right && SelectedItem != null) SelectedItem = null; // MouseHit2
             // any S-NAV: the wheel zooms its map
             else if (mb.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown && NavUi?.NavWheel(mb.ButtonIndex == MouseButton.WheelUp) == true) GetViewport().SetInputAsHandled();

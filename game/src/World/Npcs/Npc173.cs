@@ -151,8 +151,12 @@ public partial class Npc173 : CharacterBody3D
         float bt = Player.BlinkTimer;
         if (bt >= -16 && bt <= -6) return false;   // eyes shut
         if (!InView()) return false;
-        return EyeLine();
+        // asked a few times a tick (the hold, the peripheral scare, the kill check): the rays once per physics frame
+        ulong f = Engine.GetPhysicsFrames();
+        if (f != _eyeFrame) { _eyeFrame = f; _eyeSeen = EyeLine(); }
+        return _eyeSeen;
     }
+    ulong _eyeFrame = ulong.MaxValue; bool _eyeSeen;
 
     /// <summary>Test: the old check (the middle column only) against the whole-body one, for --173corner.</summary>
     public (bool inView, bool old, bool now) SightTest()
@@ -170,13 +174,24 @@ public partial class Npc173 : CharacterBody3D
     {
         var eye = Player.Camera.GlobalPosition;
         var space = GetWorld3D().DirectSpaceState;
-        var box = _box3;
-        var t = _obj.GlobalTransform;
-        var c = box.GetCenter();
         var cam = Player.Camera;
-        // the middle column first (the usual case: one ray), then the rest of the body: across its width and depth at
-        // five heights, so an edge of it showing past a corner still counts as seen (user 2026-12-18: it moved while
-        // watched with a corner cutting off part of the view). Only points on screen count.
+        var t = _obj.GlobalTransform;
+        // its outline as the camera sees it (user 2026-12-19: "if i can see even a sliver of him he should not be able to
+        // move" - past a door's edge or a corner): the model's box turned to face the eye, sampled out to its very edges.
+        // Points inside the box alone (a 5x5x3 grid) missed thin slivers.
+        var right = cam.GlobalBasis.X; right.Y = 0;
+        right = right.LengthSquared() < 1e-6f ? Vector3.Right : right.Normalized();
+        float lo = float.MaxValue, hi = float.MinValue, yLo = float.MaxValue, yHi = float.MinValue;
+        var mid = t * _box3.GetCenter();
+        for (int i = 0; i < 8; i++)
+        {
+            var w = t * _boxCorners[i];
+            float u = (w - mid).Dot(right);
+            lo = Mathf.Min(lo, u); hi = Mathf.Max(hi, u); yLo = Mathf.Min(yLo, w.Y); yHi = Mathf.Max(yHi, w.Y);
+        }
+        // first the body's inside (5 heights x 5 across x 3 deep: what showed past a corner before), then the outline
+        // at its front and at its middle, out to the very edges
+        var box = _box3; var c = box.GetCenter();
         float[] ys = { 0.92f, 0.5f, 0.1f, 0.72f, 0.3f };
         float[] us = { 0.5f, 0.1f, 0.9f, 0.3f, 0.7f };
         float[] ds = { 0.5f, 0.1f, 0.9f };
@@ -186,11 +201,31 @@ public partial class Npc173 : CharacterBody3D
                 {
                     var local = new Vector3(box.Position.X + box.Size.X * fx, box.Position.Y + box.Size.Y * fy, box.Position.Z + box.Size.Z * fz);
                     if (local.DistanceTo(new Vector3(c.X, local.Y, c.Z)) > 0.01f && !cam.IsPositionInFrustum(t * local)) continue;
-                    var q = ScpcbD.Core.Ray.Q(eye, t * local, 1 | DoorNode.DoorLayer);
-                    if (space.IntersectRay(q).Count == 0) return true;
+                    if (space.IntersectRay(ScpcbD.Core.Ray.Q(eye, t * local, 1 | DoorNode.DoorLayer)).Count == 0) return true;
+                }
+        var fwd = mid - eye; fwd.Y = 0;
+        fwd = fwd.LengthSquared() < 1e-6f ? -cam.GlobalBasis.Z : fwd.Normalized();
+        float near = 0;
+        for (int i = 0; i < 8; i++) near = Mathf.Min(near, (t * _boxCorners[i] - mid).Dot(fwd));
+        float[] cols = { 0.02f, 0.98f, 0.1f, 0.9f, 0.2f, 0.8f, 0.35f, 0.65f, 0.5f };
+        float[] rows = { 0.85f, 0.5f, 0.15f, 0.97f, 0.7f, 0.3f, 0.04f };
+        foreach (float depth in new[] { near * 0.9f, 0f })
+            foreach (float fu in cols)
+                foreach (float fv in rows)
+                {
+                    var p = mid + fwd * depth + right * Mathf.Lerp(lo, hi, fu);
+                    p.Y = Mathf.Lerp(yLo, yHi, fv);
+                    if (!cam.IsPositionInFrustum(p)) continue;
+                    if (space.IntersectRay(ScpcbD.Core.Ray.Q(eye, p, 1 | DoorNode.DoorLayer)).Count == 0) return true;
                 }
         return false;
     }
+
+    /// <summary>Seen a moment ago: it stays put a quarter second after the last sight (unless the player blinks), so it
+    /// can't dash off the instant a corner or a door's edge cuts it out of view (user 2026-12-19).</summary>
+    ulong _seenMs;
+    const float CornerSpeed = 0.55f;
+    const ulong SeenHoldMs = 250;
 
     // peripheral sighting: the sting when it's close just past the edge of the view (user 2026-12-18: scare only, no kill)
     ulong _lastPeripheralMs;
@@ -299,7 +334,8 @@ public partial class Npc173 : CharacterBody3D
                 }
                 else if (_drag.Playing) _drag.Stop();
                 // the player looking at it holds it, whoever it's after and however far (it never moves in view)
-                if (playerDist < CbAtmosphere.HideDistance * 1.5f && PlayerSees()) { canMove = false; _branch = "seen"; }
+                if (playerDist < CbAtmosphere.HideDistance * 1.5f && PlayerSees()) { canMove = false; _branch = "seen"; _seenMs = Time.GetTicksMsec(); }
+                else if (_seenMs != 0 && Time.GetTicksMsec() - _seenMs < SeenHoldMs && !(Player.BlinkTimer >= -16 && Player.BlinkTimer <= -6)) { canMove = false; _branch = "seen-hold"; }
                 if (playerDist < 6f) PeripheralScare(playerDist);
                 if (canMove && WatchedByOthers?.Invoke(this) == true) { canMove = false; _branch = "watched-by-puppet"; }
                 // anyone looking at it holds it too (NPCs who know it stare it down on purpose)
@@ -387,7 +423,9 @@ public partial class Npc173 : CharacterBody3D
                         if (new Vector2(me.X - EnemyX, me.Z - EnemyZ).Length() > 0.5f)
                         {
                             _yaw = YawTo(EnemyX - me.X, EnemyZ - me.Z);
-                            move += Forward() * Speed * fps;
+                            // out of sight of its target, feeling its way round corners: slower than the straight
+                            // chase (user 2026-12-19: "moves around corners too fast")
+                            move += Forward() * Speed * CornerSpeed * fps;
                             if (Rand(500) == 1) EnemyX = EnemyY = EnemyZ = 0;
                         }
                         else EnemyX = EnemyY = EnemyZ = 0;
@@ -396,7 +434,7 @@ public partial class Npc173 : CharacterBody3D
                     {
                         _branch = "wandering";
                         if (Rand(400) == 1) _yaw = Rnd(360);
-                        move += Forward() * Speed * fps;
+                        move += Forward() * Speed * CornerSpeed * fps;
                     }
                 }
             }

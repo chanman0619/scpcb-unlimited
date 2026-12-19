@@ -3,6 +3,23 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.12 (2026-12-19)
+Save files from v0.11 are compatible with this version: they keep the facility layout they were made with.
+
+- Added a control mode to the S-NAV 310 and S-NAV Navigator Ultimate: right click with one out puts a cursor on its screen. Move the mouse to look around the map (pushing past the edge scrolls it, or drag with the middle button), hold the left button to draw on the map, double click to place a waypoint, and right click to leave control mode with the S-NAV still out. A middle click changes the pen colour, Backspace undoes the last line and Delete clears the drawings on that floor. Drawings are saved with the game.
+- Waypoints can now be given one of six markers and can hide their name on the map, as well as a name and a colour. Right click closes the waypoint panel.
+- The S-NAV's map now stays readable when zoomed out, and zooms out further.
+- SCP-173 moves more slowly while it is working its way around corners toward you out of sight.
+
+BugFixes:
+- Fixed SCP-173 moving while a thin sliver of it was still visible past a door or a corner.
+- Fixed SCP-173 being able to move the instant it left your view; it now stays put for a moment unless you blink.
+- Fixed the S-NAV's map markers and labels drawing outside its screen.
+- Fixed the lights going out over and over in the starting hallway after the guard backs away from SCP-173, when standing against the wall by the exit door.
+- Fixed people walking into SCP-022's morgue and staying there; they now vanish, as the player does.
+
+----------------------------------------------------------------------------------
+
 v0.11 (2026-12-19)
 Save files from v0.10 are compatible with this version: they keep the facility layout they were made with.
 

@@ -363,6 +363,7 @@ public sealed class Scp022 : AnnexModule
             if (!ScpcbD.Player.PlayerController.GodMode) Player.KillTimer = Mathf.Min(Player.KillTimer, -240);   // ~2 s of black and noise, then the death screen
             _vanished = true;
         }
+        NpcsIntoMorgue();
         // the death screen cuts the noise off (user 2026-12-11)
         if (_vanished && Player.KillTimer < -360)
         {
@@ -386,6 +387,24 @@ public sealed class Scp022 : AnnexModule
     const float OutD = 1.9f;   // how far a drawer runs out: the whole tray
     const float SlideT = 70 * 2.5f, SitT0 = 70 * 3.5f, SitT1 = 70 * 4.6f, SwingT1 = 70 * 6.2f, PerchT1 = 70 * 7.0f, Step1T = 70 * 7.6f, Step2T = 70 * 8.3f, BackT0 = 70 * 10f, BackT1 = 70 * 12.5f;
     Node3D? _tray;
+    /// <summary>Anyone else who steps into the morgue is gone too (user 2026-12-19: "npc's that enter scp-022 do not
+    /// disappear"): no body, nothing dropped but what they let fall, a drawer slamming in the dark. SCP-022-1 (out of
+    /// the drawers, on its way out) is left alone.</summary>
+    void NpcsIntoMorgue()
+    {
+        if (Annex.PhotoMode || _photoShots) return;
+        foreach (var h in NpcHuman.All)
+        {
+            if (!GodotObject.IsInstanceValid(h) || h.IsDead || h.Vanished || h == _rising || h.ScpTag == "022-1" || _walkers.Any(w => w.N == h)) continue;
+            var l = L(h.GlobalPosition);
+            if (!InsideLocal(l) || l.Z <= Vz + WallT / 2 + 0.25f || l.Y >= UpY - 0.5f) continue;
+            Sound("SFX\\Door\\Door2Close1.ogg", new Vector3(l.X, 1f, l.Z), 10, 0.8f);
+            GD.Print($"[022] {h.Name} stepped into the morgue and vanished");
+            h.LeaveParty();
+            h.Vanish();
+        }
+    }
+
     NpcHuman? _rising;
     Vector3 _trayTop;          // where the body lies: the tray's outer end, on its top
 
@@ -806,6 +825,7 @@ public sealed class Scp022 : AnnexModule
             case "drawerdies": _shortLife = true; goto case "drawer";
             case "drawer": _forceRise = true; _started = true; _nextT = 70 * 999; OpenDrawer(6 * 3 + 1); break;   // back wall, middle column, middle row
             case "drawerdie": _started = true; _nextT = 70 * 999; OpenDrawer(6 * 3 + 1); _willRise = false; break;
+            case "npcin": { var d = Human(NpcHuman.Kind.ClassD, new Vector3(0.5f, 0.1f, Vz - 1.5f), 0, "D-022test"); d.PlaceAt(ToBlitz(W(new Vector3(0.5f, 0.3f, Vz + 2.5f)))); break; }   // a Class-D put in the morgue: gone next tick
             case "enter": Player.Teleport(W(new Vector3(0, 0.1f, Vz + 2f)), Mathf.DegToRad(RootYawDeg) + Mathf.Pi); break;
             case "arm": _breaker = true; _armed = true; _started = true; _nextT = 0; break;
             case "burst": Burst(); break;

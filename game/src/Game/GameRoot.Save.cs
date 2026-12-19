@@ -146,6 +146,7 @@ public partial class GameRoot
         s.Statics["RemoteDoorOn"] = DoorNode.RemoteDoorOn.ToString();
         s.Statics["Tram"] = ScpcbD.World.TramNetwork.Save();
         s.Statics["NavWp"] = ScpcbD.Game.NavWaypoints.Save();
+        s.Statics["NavInk"] = ScpcbD.Game.NavWaypoints.SaveInk();
         if (ScpcbD.Annex.Annex.Current is { } ax) { ax.SaveAfflictions(s.Statics); ax.SaveState(s.Statics); }   // what the annex SCPs have done to you
         s.Statics["Achievements"] = Achievements.Serialize();
         s.Statics["DocsFound"] = ScpcbD.Player.DocCollection.Save();
@@ -229,6 +230,7 @@ public partial class GameRoot
         if (s.Statics.TryGetValue("RemoteDoorOn", out var rdo)) DoorNode.RemoteDoorOn = bool.Parse(rdo);
         if (s.Statics.TryGetValue("Tram", out var tram)) ScpcbD.World.TramNetwork.Load(tram); else ScpcbD.World.TramNetwork.Reset();
         if (s.Statics.TryGetValue("NavWp", out var navWp)) ScpcbD.Game.NavWaypoints.Load(navWp); else ScpcbD.Game.NavWaypoints.Reset();
+        if (s.Statics.TryGetValue("NavInk", out var navInk)) ScpcbD.Game.NavWaypoints.LoadInk(navInk); else ScpcbD.Game.NavWaypoints.Strokes.Clear();
         if (s.Statics.TryGetValue("Achievements", out var ach)) Achievements.Deserialize(ach);
         if (s.Statics.TryGetValue("DocsFound", out var docs)) ScpcbD.Player.DocCollection.Load(docs); else ScpcbD.Player.DocCollection.Reset();
         Achievements.MergeKept();   // and everything earned since that save, in this playthrough
