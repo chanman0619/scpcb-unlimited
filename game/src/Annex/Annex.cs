@@ -138,6 +138,7 @@ public partial class Annex : Node3D
         ScpcbD.Game.InventoryUi.PaperOverlay = null; ScpcbD.Game.Events.EventSystem.Annex914 = null;   // SCP-085
         ScpcbD.Player.Radio.TowerClip = null; ScpcbD.Player.Radio.TowerText = "";   // SCP-084's radio channel
         Scp043.Turntables.Clear();
+        ScpcbD.World.Npcs.NpcHuman.StationPlanners.Remove("030");   // SCP-030's NPC clients (set again by its Build)
         ScpcbD.World.Npcs.NpcHuman.HearsPlayerThoughts = null;
         ScpcbD.World.Npcs.NpcHuman.HeadWatch = null;   // SCP-099's paranoia
         ScpcbD.Player.PlayerController.SprintBlocks.Clear();   // SCP-098's cut tendon

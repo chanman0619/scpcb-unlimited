@@ -272,6 +272,7 @@ public partial class PlayerGun : Node
             case NpcHuman h: h.TakeBullet(dmg, byPlayer: true); LastHit = h.Name; break;
             case NpcMtf m: m.TakeBullet(dmg); LastHit = m.Name; break;
             case NpcZombie z when ScpAttack.Allows("049-2"): z.TakeBullet(dmg); LastHit = z.Name; break;
+            case Npc966 s966 when !s966.SeenByPlayer: break;   // unseen (no night vision): the round goes through nothing
             case IShootable sh when ScpAttack.Allows(sh.ScpNumber): sh.Shot(dmg); LastHit = ((Node3D)who).Name; break;
             case IShootable sh: ScpAttack.Attempt(sh.ScpNumber); break;
             case Node3D scp:

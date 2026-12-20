@@ -14,7 +14,8 @@ namespace ScpcbD.Annex;
 /// battery; a dead battery or a dropped remote makes the puppet panic and run. Sneaking: crouch to
 /// lower noise and guards' detection range; sneak up behind an unaware guard and click with a
 /// spare collar to take control of them. If they see you, they shoot. (A guard post in this
-/// module is the test.)
+/// module is the test.) Omega-7's SCPs answer the remote too (user 2026-12-20): within 10 m of SCP-076-2 or SCP-105,
+/// their channel shows; tuned to, they're yours (Able attacks with his blades, Iris photographs) until you're 25 m away.
 /// </summary>
 public sealed class Scp010 : AnnexModule
 {
@@ -31,7 +32,7 @@ public sealed class Scp010 : AnnexModule
     {
         public NpcHuman Npc = null!;
         public int Collar;
-        public enum Cmd { Idle, Follow, Goto, Hold, Panic, Attack }
+        public enum Cmd { Idle, Follow, Goto, Hold, Panic, Attack, Hunt }
         public NpcHuman? Victim;
         public float ShotTimer;
         public int Shots;
@@ -40,6 +41,13 @@ public sealed class Scp010 : AnnexModule
         public float HoldYaw, PanicTimer;
         public string Name = "";
         public bool Linked;
+        /// <summary>"076" (Able's control collar) or "105" (Iris's tracking implant): an Omega-7 SCP the remote can
+        /// pick up when you're near them with it (user 2026-12-20). Empty for SCP-010's own collars.</summary>
+        public string Scp = "";
+        public bool Controlled;
+        public float FarT;          // ticks spent far behind while following (catch-up)
+        public Node3D? Prey;        // Able's hunt: who he's going for
+        public float PreyT;   // an SCP: tuned to at least once and still in range (its own AI is off)
         public Color Color = Colors.White;
         public Label3D? Tag;
         public Node3D? Marker;
@@ -53,6 +61,11 @@ public sealed class Scp010 : AnnexModule
     NpcHuman _guard = null!;
     bool _guardAlert;
     int _collarsLeft = 2;
+    /// <summary>Able and Iris: the remote picks up their channel within ScpPickup metres of you, and holds them while
+    /// they stay within ScpRange; past that, or with the remote dead or gone, they're let go (back to Omega-7).</summary>
+    const float ScpPickup = 10f, ScpRange = 25f;
+    /// <summary>Able's hunt order: hostiles within this of the player (user 2026-12-20).</summary>
+    const float HuntRange = 15f;
 
     public override (Vector3 eye, Vector3 at) Photo => (new Vector3(-3.8f, 0, 13.5f), new Vector3(-4f, 1.55f, 12f));
 
@@ -177,6 +190,10 @@ public sealed class Scp010 : AnnexModule
         new(1f, 0.65f, 0.2f), new(0.7f, 0.55f, 1f), new(1f, 0.92f, 0.3f),
     };
 
+    /// <summary>The channel, short (HUD tags) and long (messages).</summary>
+    static string Ch(Puppet w) => w.Scp == "" ? $"#{w.Collar}" : w.Scp;
+    static string Chan(Puppet w) => w.Scp == "" ? $"Collar #{w.Collar}" : w.Scp == "076" ? "SCP-076-2's collar" : "SCP-105's implant";
+
     ItemNode? Remote()
     {
         foreach (var s in Inv.Slots) if (s?.Data.TempName == "scp010remote") return s;
@@ -222,15 +239,22 @@ public sealed class Scp010 : AnnexModule
     void TuneMenu()
     {
         var opts = new List<string>();
+        var chans = new List<int>();
         for (int c = 2; c <= 7; c++)
         {
             var w = _wearers.Find(x => x.Collar == c && x.Linked);
             opts.Add($"Collar #{c}" + (w != null ? $"  ({w.Name})" : ""));
+            chans.Add(c);
+        }
+        foreach (var w in _wearers.Where(x => x.Scp != ""))
+        {
+            opts.Add($"{(w.Scp == "076" ? "Omega-7 collar (SCP-076-2)" : "Tracking implant (SCP-105)")}" + (w.Controlled ? $"  ({w.Name})" : "  - in range"));
+            chans.Add(w.Collar);
         }
         A.Ui.ShowDialog("", "SCP-010-1 — select a collar channel.", opts.ToArray(), pick =>
         {
-            if (pick < 0) return;
-            _remoteCollar = pick + 2;
+            if (pick < 0 || pick >= chans.Count) return;
+            _remoteCollar = chans[pick];
             Retune();
             if (_tuned == null) Say($"Collar #{_remoteCollar}: no response.", 3);
         });
@@ -249,8 +273,27 @@ public sealed class Scp010 : AnnexModule
             opts.Add(("Take an item from them...", () => TakeMenu(w)));
             opts.Add(("Drop everything they carry", () => DropAll(w)));
         }
-        opts.Add(("Rename...", () => A.Ui.Prompt($"Name for collar #{w.Collar}:", w.Name, n => { if (n.Trim() != "") Rename(w, n.Trim()); })));
-        if (w.Npc.Type == NpcHuman.Kind.Guard)
+        opts.Add(("Rename...", () => A.Ui.Prompt($"Name for {Chan(w)}:", w.Name, n => { if (n.Trim() != "") Rename(w, n.Trim()); })));
+        if (w.Scp == "076")
+            opts.Add(($"Attack every hostile within {HuntRange:0} m of me", () =>
+            {
+                w.Mode = Puppet.Cmd.Hunt; w.Prey = null; w.PreyT = 0; ClearMarker(w);
+                Say($"{w.Name}'s blades come out. He keeps close to you, and goes for anything that turns on you.", 5);
+            }));
+        if (w.Scp == "105")
+            opts.Add(("Photograph where I'm looking", () =>
+            {
+                if (AnnexIris105.Busy) { Say($"{w.Name} is already taking one."); return; }
+                if (AnnexIris105.Photos.Count >= AnnexIris105.MaxPhotos) { Say($"{w.Name} has no film left."); return; }
+                var at = AimPoint();
+                w.Mode = Puppet.Cmd.Hold; ClearMarker(w);
+                AnnexIris105.ShootNow(A, at + Vector3.Up * 0.4f);
+                w.HoldYaw = w.Npc.Yaw;
+                Say($"{w.Name} lifts the camera. The flash goes off.", 3);
+            }));
+        if (w.Scp != "")
+            opts.Add(("Let go of them", () => DropScp(w, $"You release {Chan(w)}. {w.Name} shakes it off and goes back to Omega-7.")));
+        if (w.Npc.Type == NpcHuman.Kind.Guard && w.Scp == "")
             opts.Add(("Attack who I'm looking at", () =>
             {
                 var target = LookedAtHuman(w.Npc);
@@ -260,14 +303,14 @@ public sealed class Scp010 : AnnexModule
             }));
         opts.Add(("Tune to another collar", TuneMenu));
         string carrying = w.Items.Count == 0 ? "nothing" : string.Join(", ", w.Items.ConvertAll(i => i.Data.Name));
-        A.Ui.ShowDialog("", $"SCP-010-1 — collar #{w.Collar}: {w.Name}\nCarrying: {carrying}.   Battery {Remote()?.Data.State ?? 0:0}%", opts.ConvertAll(o => o.text).ToArray(),
+        A.Ui.ShowDialog("", $"SCP-010-1 — {Chan(w)}: {w.Name}\nCarrying: {carrying}.   Battery {Remote()?.Data.State ?? 0:0}%", opts.ConvertAll(o => o.text).ToArray(),
             pick => { if (pick >= 0 && pick < opts.Count) opts[pick].act(); });
     }
 
     void GiveMenu(Puppet w)
     {
         var items = new List<ItemNode>();
-        foreach (var s in Inv.Slots) if (s != null && s.Data.TempName != "scp010remote") items.Add(s);
+        foreach (var s in Inv.Slots) if (s != null && s.Data.TempName != "scp010remote") items.Add(s);   // never the remote (to Able or anyone)
         if (items.Count == 0) { Say("You have nothing to give them."); return; }
         if (w.Npc.GlobalPosition.DistanceTo(Player.GlobalPosition) > 2.5f) { Say($"{w.Name} is too far away to hand anything to."); return; }
         var shown = items.GetRange(0, Mathf.Min(items.Count, 8));
@@ -318,9 +361,9 @@ public sealed class Scp010 : AnnexModule
     void Rename(Puppet w, string name)
     {
         w.Name = name.Length > 24 ? name[..24] : name;
-        w.Npc.Name = w.Name.Replace(".", "").Replace(":", "").Replace("/", "");
-        if (w.Tag != null) w.Tag.Text = $"#{w.Collar} {w.Name}";
-        Say($"Collar #{w.Collar} is now \"{w.Name}\".", 3);
+        if (w.Scp == "") w.Npc.Name = w.Name.Replace(".", "").Replace(":", "").Replace("/", "");   // the SCPs keep their node names
+        if (w.Tag != null) w.Tag.Text = $"{Ch(w)} {w.Name}";
+        Say($"{Chan(w)} is now \"{w.Name}\".", 3);
     }
 
     /// <summary>Scroll wheel (user request 2026-12-09): step through the collars you have a signal
@@ -331,7 +374,7 @@ public sealed class Scp010 : AnnexModule
         if (!Held) return false;
         if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } mb)
         {
-            var live = _wearers.Where(w => w.Linked && GodotObject.IsInstanceValid(w.Npc) && !w.Npc.IsDead).OrderBy(w => w.Collar).ToList();
+            var live = _wearers.Where(w => (w.Linked || w.Scp != "") && GodotObject.IsInstanceValid(w.Npc) && !w.Npc.IsDead).OrderBy(w => w.Collar).ToList();
             if (live.Count == 0) { Say("No collar is answering the remote.", 2); return true; }
             int i = _tuned == null ? -1 : live.IndexOf(_tuned);
             int step = mb.ButtonIndex == MouseButton.WheelDown ? 1 : -1;
@@ -355,10 +398,65 @@ public sealed class Scp010 : AnnexModule
         _tuned = _wearers.Find(w => w.Collar == _remoteCollar && GodotObject.IsInstanceValid(w.Npc) && !w.Npc.IsDead);
         Sfx.Play2D(Player, "SFX\\Interact\\Button2.ogg");
         if (_tuned == null) return;
-        if (quiet) { Link(_tuned); Say($"Collar #{_tuned.Collar}: {_tuned.Name} ({StatusText(_tuned)}).", 2); return; }
+        if (_tuned.Scp != "" && !_tuned.Controlled) { Take(_tuned); return; }
+        if (quiet) { Link(_tuned); Say($"{Chan(_tuned)}: {_tuned.Name} ({StatusText(_tuned)}).", 2); return; }
         _tuned.Mode = Puppet.Cmd.Hold; _tuned.HoldYaw = _tuned.Npc.Yaw;
         Link(_tuned);
-        Say($"Collar #{_remoteCollar}: signal acquired. {_tuned.Name} goes rigid.");
+        Say($"{Chan(_tuned)}: signal acquired. {_tuned.Name} goes rigid.");
+    }
+
+    // ---------------------------------------------------------------- Able and Iris (user 2026-12-20)
+
+    /// <summary>Omega-7's SCPs on the remote: a channel appears while one of them is within ScpPickup of you (and the
+    /// remote works); tuned to, it's yours while it stays within ScpRange. Past that, with the remote dead or gone,
+    /// Able's own collar failing, or the body gone (recalled, dead), it's let go.</summary>
+    void ScpSignals(ItemNode? remote)
+    {
+        bool live = remote != null && remote.Data.State > 0;
+        var pp = Player.GlobalPosition;
+        Consider("076", AnnexAble.Alive && !AnnexAble.Rampage ? AnnexAble.Body : null, "Able");
+        Consider("105", AnnexOmega7.IrisUp ? AnnexOmega7.Iris : null, "Iris");
+
+        void Consider(string scp, NpcHuman? body, string name)
+        {
+            var w = _wearers.Find(x => x.Scp == scp);
+            if (w != null)
+            {
+                bool gone = w.Npc != body || !GodotObject.IsInstanceValid(w.Npc) || w.Npc.IsDead;
+                float d = gone ? 0 : w.Npc.GlobalPosition.DistanceTo(pp);
+                string? why = null;
+                if (gone) why = scp == "076" && AnnexAble.Alive && AnnexAble.Rampage ? "SCP-076-2's collar channel goes dead on the remote's screen." : "";
+                else if (!live) why = remote == null ? $"Without the remote, {w.Name} is let go." : $"The remote's battery dies. {w.Name} is let go.";
+                else if (d > (w.Controlled ? ScpRange : ScpPickup * 1.2f) && !(w.Controlled && w.Mode is Puppet.Cmd.Follow or Puppet.Cmd.Hunt)) why = $"{w.Name} is out of the remote's range, and their own again.";
+                if (why != null) { DropScp(w, why); w = null; }
+            }
+            if (w == null && live && body != null && body.GlobalPosition.DistanceTo(pp) <= ScpPickup)
+                _wearers.Add(new Puppet { Npc = body, Scp = scp, Collar = scp == "076" ? 76 : 105, Name = name, Mode = Puppet.Cmd.Hold, HoldYaw = body.Yaw });
+        }
+    }
+
+    void Take(Puppet w)
+    {
+        w.Controlled = true;
+        w.Mode = Puppet.Cmd.Hold; w.HoldYaw = w.Npc.Yaw;
+        w.Npc.ExtraMove = 0;
+        if (w.Scp == "076") AnnexAble.Puppeted = true; else AnnexOmega7.IrisPuppeted = true;
+        Link(w);
+        Say(w.Scp == "076"
+            ? "SCP-076-2's control collar answers SCP-010-1. Able stops dead mid-stride, and his eyes find you."
+            : "SCP-105's tracking implant answers SCP-010-1. Iris goes rigid, the camera halfway to her eye.", 6);
+    }
+
+    /// <summary>Off the remote: back to their own AI (Omega-7's pack; Able's hunt).</summary>
+    void DropScp(Puppet w, string why)
+    {
+        if (w.Controlled) { if (w.Scp == "076") AnnexAble.Puppeted = false; else AnnexOmega7.IrisPuppeted = false; }
+        if (w.Controlled && why != "") Say(why, 4);
+        ClearMarker(w);
+        if (w.Tag != null && GodotObject.IsInstanceValid(w.Tag)) w.Tag.QueueFree();
+        if (GodotObject.IsInstanceValid(w.Npc)) w.Npc.ExtraMove = 0;
+        if (_tuned == w) _tuned = null;
+        _wearers.Remove(w);
     }
 
     /// <summary>First signal from a collar: give its wearer a colour and a name tag.</summary>
@@ -369,7 +467,7 @@ public sealed class Scp010 : AnnexModule
         w.Color = Palette[(_wearers.FindAll(x => x.Linked).Count - 1) % Palette.Length];
         w.Tag = new Label3D
         {
-            Name = "NameTag", Text = $"#{w.Collar} {w.Name}", Position = new Vector3(0, w.Npc.Type == NpcHuman.Kind.Guard ? 1.95f : 1.55f, 0), PixelSize = 0.0015f, FontSize = 40,
+            Name = "NameTag", Text = $"{Ch(w)} {w.Name}", Position = new Vector3(0, w.Npc.Type == NpcHuman.Kind.Guard ? 1.95f : 1.55f, 0), PixelSize = 0.0015f, FontSize = 40,
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Modulate = w.Color, OutlineSize = 8, OutlineModulate = new Color(0, 0, 0, 0.85f),
             NoDepthTest = false, FixedSize = false, VisibilityRangeEnd = 14,
         };
@@ -421,7 +519,7 @@ public sealed class Scp010 : AnnexModule
     {
         var r = Inv.SelectedItem;
         if (!Held || r == null) return;
-        string line = _tuned == null ? $"CH #{_remoteCollar}  — NO SIGNAL" : $"CH #{_tuned.Collar}  {_tuned.Name}  — {StatusText(_tuned)}";
+        string line = _tuned == null ? $"CH #{_remoteCollar}  — NO SIGNAL" : $"CH {Ch(_tuned)}  {_tuned.Name}  — {StatusText(_tuned)}";
         A.Ui.RemoteScreen(line + $"\nBATT {r.Data.State:0}%   LMB floor: go   LMB subject: orders   Wheel / 2-7: channel   RMB: put away", _tuned?.Color ?? new Color(0.5f, 0.9f, 0.5f));
     }
 
@@ -431,6 +529,7 @@ public sealed class Scp010 : AnnexModule
         Puppet.Cmd.Goto => "moving",
         Puppet.Cmd.Hold => w.Npc.EyesClosed ? "staring (blink)" : "staring",
         Puppet.Cmd.Attack => "attacking",
+        Puppet.Cmd.Hunt => w.Prey != null ? "hunting" : "guarding you",
         Puppet.Cmd.Panic => "PANICKING",
         _ => "idle",
     } + (w.Items.Count > 0 ? $", carrying {w.Items.Count}" : "");
@@ -448,7 +547,7 @@ public sealed class Scp010 : AnnexModule
         NpcHuman? h = null; float bestScore = float.MinValue;
         foreach (var c in A.Humans.Concat(NpcHuman.All).Distinct())   // the annex's own people aren't all in NpcHuman.All
         {
-            if (!GodotObject.IsInstanceValid(c) || c.IsDead || !c.Visible || _wearers.Exists(w => w.Npc == c)) continue;
+            if (!GodotObject.IsInstanceValid(c) || c.IsDead || !c.Visible || _wearers.Exists(w => w.Npc == c) || c.ScpTag is "076" or "105") continue;
             var d = c.GlobalPosition - Player.GlobalPosition;
             float flat = new Vector2(d.X, d.Z).Length();
             if (CollarLog) GD.Print($"[010] collar candidate {c.Name}: flat {flat:0.00} dy {d.Y:0.00}");
@@ -501,7 +600,7 @@ public sealed class Scp010 : AnnexModule
     {
         foreach (var w in _wearers)
         {
-            if (w.Mode != Puppet.Cmd.Hold || !GodotObject.IsInstanceValid(w.Npc) || w.Npc.IsDead || w.Npc.EyesClosed) continue;
+            if (w.Mode != Puppet.Cmd.Hold || (w.Scp != "" && !w.Controlled) || !GodotObject.IsInstanceValid(w.Npc) || w.Npc.IsDead || w.Npc.EyesClosed) continue;
             var eye = w.Npc.GlobalPosition + Vector3.Up * 0.8f;
             var to = scp.GlobalPosition + Vector3.Up * 0.6f - eye;
             if (to.Length() > 24) continue;
@@ -552,7 +651,7 @@ public sealed class Scp010 : AnnexModule
         foreach (var w in _wearers)
         {
             var n = w.Npc;
-            if (n == _guard || !GodotObject.IsInstanceValid(n) || n.IsDead) continue;
+            if (n == _guard || w.Scp != "" || !GodotObject.IsInstanceValid(n) || n.IsDead) continue;
             float dn = _guard.GlobalPosition.DistanceTo(n.GlobalPosition);
             var tn = n.GlobalPosition - _guard.GlobalPosition; tn.Y = 0;
             bool fr = fwd.Dot(tn.Normalized()) > 0.3f;
@@ -642,6 +741,15 @@ public sealed class Scp010 : AnnexModule
             }
         }
         var remote = Remote();
+        // the remote never goes to Able (user 2026-12-20): should it ever turn up in his pack, it's back in your hands
+        if (AnnexAble.Body is { } ab && ab.Pack.Find(i => i.Data.TempName == "scp010remote") is { } took)
+        {
+            ab.Pack.Remove(took); took.Data.Picked = false;
+            if (System.Array.IndexOf(Inv.Slots, null) >= 0) Inv.PickItem(took);
+            else { took.GlobalPosition = Player.GlobalPosition + Vector3.Up * 0.3f; took.Visible = true; took.Wake(); }
+            remote = Remote();
+        }
+        ScpSignals(remote);
         if (_tuned != null)
         {
             if (remote == null || remote.Data.State <= 0)
@@ -659,7 +767,7 @@ public sealed class Scp010 : AnnexModule
             foreach (var w in _wearers)
             {
                 if (!w.Linked || !GodotObject.IsInstanceValid(w.Npc) || w.Npc.IsDead) continue;
-                A.Ui.NpcMeter(row++, $"#{w.Collar} {w.Name}" + (w == _tuned ? "  ◄" : ""), w.Color,
+                A.Ui.NpcMeter(row++, $"{Ch(w)} {w.Name}" + (w == _tuned ? "  ◄" : ""), w.Color,
                     w.Npc.EyesClosed ? 0 : w.Npc.BlinkTimer / NpcHuman.BlinkFreq, StatusText(w));
             }
         RemoteHud();
@@ -667,6 +775,7 @@ public sealed class Scp010 : AnnexModule
         {
             var n = w.Npc;
             if (!GodotObject.IsInstanceValid(n) || n.IsDead) continue;
+            if (w.Scp != "" && !w.Controlled) continue;   // in range, not tuned to: still Omega-7's
             if (n == _guard && _guardAlert) continue;
             n.State = 99;
             Drive(w, ft);
@@ -685,6 +794,13 @@ public sealed class Scp010 : AnnexModule
         switch (w.Mode)
         {
             case Puppet.Cmd.Follow:
+                if (CatchUp(w, ft)) break;
+                if (n.GlobalPosition.DistanceTo(Player.GlobalPosition) > 2.6f) goal = Player.GlobalPosition;
+                break;
+            case Puppet.Cmd.Hunt:
+                if ((w.PreyT -= ft) <= 0 || w.Prey == null || !Hostile(w.Prey)) { w.PreyT = 35; w.Prey = NearestHostile(w.Npc); }
+                if (w.Prey != null) { AnnexAble.PuppetAttack(A, w.Prey); return; }
+                if (CatchUp(w, ft)) break;
                 if (n.GlobalPosition.DistanceTo(Player.GlobalPosition) > 2.6f) goal = Player.GlobalPosition;
                 break;
             case Puppet.Cmd.Goto:
@@ -696,6 +812,7 @@ public sealed class Scp010 : AnnexModule
                 break;
             case Puppet.Cmd.Attack:
                 if (w.Victim == null || !GodotObject.IsInstanceValid(w.Victim) || w.Victim.IsDead) { w.Mode = Puppet.Cmd.Hold; w.HoldYaw = n.Yaw; break; }
+                if (w.Scp == "076") { AnnexAble.PuppetAttack(A, w.Victim); return; }   // runs them down with his blades
                 n.Yaw = Mathf.RadToDeg(Mathf.LerpAngle(Mathf.DegToRad(n.Yaw), Mathf.DegToRad(YawToward(n.GlobalPosition, w.Victim.GlobalPosition)), 0.2f));
                 n.Animate(245, 248, 0.35f);
                 w.ShotTimer -= ft;
@@ -724,6 +841,7 @@ public sealed class Scp010 : AnnexModule
             if (speed == 0) speed = w.Mode == Puppet.Cmd.Follow && n.GlobalPosition.DistanceTo(Player.GlobalPosition) > 6 ? 0.03f : 0.016f;
             if (n.Crouching) speed = Mathf.Min(speed, 0.012f);
             n.ExtraMove = speed;
+            if (w.Scp == "076") AnnexAble.PuppetStep(speed);
             if (n.Crouching) n.Animate(382, 406, speed * 18); // CB's crouched shuffle
             else if (guard) n.Animate(speed > 0.02f ? 39 : 1, speed > 0.02f ? 76 : 38, speed * 18);
             else n.Animate(speed > 0.02f ? 301 : 236, speed > 0.02f ? 319 : 260, speed * 18);
@@ -733,6 +851,40 @@ public sealed class Scp010 : AnnexModule
             if (n.Crouching) n.Animate(366, 381, 0.05f, false); // squat down and stay
             else if (guard) n.Animate(77, 201, 0.2f); else n.Animate(210, 235, 0.1f);
         }
+    }
+
+    /// <summary>Following and fallen far behind (or a floor apart): after three seconds they jump to a spot near you
+    /// out of your sight, as convinced Class-D do (user 2026-12-20). True on the tick they jump.</summary>
+    bool CatchUp(Puppet w, float ft)
+    {
+        var n = w.Npc; var pp = Player.GlobalPosition;
+        float flat = new Vector2(pp.X - n.GlobalPosition.X, pp.Z - n.GlobalPosition.Z).Length();
+        if (flat <= NpcHuman.CatchUpDistance && Mathf.Abs(pp.Y - n.GlobalPosition.Y) <= 3) { w.FarT = 0; return false; }
+        if ((w.FarT += ft) < 70 * 3 || !n.CatchUpToPlayer()) return false;
+        w.FarT = 0;
+        if (CollarLog) GD.Print($"[010] {w.Name} caught up with the player");
+        return true;
+    }
+
+    /// <summary>Able's hunt: anyone fighting the player, MTF hunting them, and hostile SCPs he can hurt, within
+    /// HuntRange of the player.</summary>
+    bool Hostile(Node3D t)
+    {
+        if (!GodotObject.IsInstanceValid(t) || t.GlobalPosition.DistanceTo(Player.GlobalPosition) > HuntRange) return false;
+        if (t is NpcHuman h) return !h.IsDead && !h.Vanished && h.FightsPlayer && !_wearers.Exists(w => w.Npc == h);
+        if (t is NpcMtf m) return !m.IsDead && m.State is 1 or 6;
+        foreach (var th in NpcHuman.AnnexThreats) if (th.Node == t) return th.IsActive && th.Hostile && th.Target != null && th.Label != "073";
+        return false;
+    }
+
+    Node3D? NearestHostile(NpcHuman able)
+    {
+        Node3D? best = null; float bd = float.MaxValue;
+        void Try(Node3D t) { if (t == able || !Hostile(t)) return; float d = t.GlobalPosition.DistanceTo(able.GlobalPosition); if (d < bd) { bd = d; best = t; } }
+        foreach (var h in NpcHuman.All) Try(h);
+        foreach (var m in NpcMtf.All) Try(m);
+        foreach (var th in NpcHuman.AnnexThreats) Try(th.Node);
+        return best;
     }
 
     public override void Test(string arg)
@@ -838,6 +990,43 @@ public sealed class Scp010 : AnnexModule
             _wearers.Add(gp); Link(gp);
             _guardWalkLog = 70 * 4;
         }
+        if (arg is "able" or "ablerange" or "ablekill" or "iris" or "irisshot" or "irisfar")
+        {
+            // Omega-7's SCPs on the remote: one of them 4 m in front of you; tune to it, then follow / walk off / attack
+            var fwd = -Player.Camera.GlobalBasis.Z; fwd.Y = 0; fwd = fwd.Normalized();
+            var at = Player.GlobalPosition + fwd * 4f;
+            bool able = arg.StartsWith("able");
+            if (able) AnnexAble.Release(A, at, YawToward(at, Player.GlobalPosition));
+            else AnnexOmega7.DeployIrisOnly(A, ToBlitz(at + Vector3.Up * 0.7f));
+            var tree = (SceneTree)Engine.GetMainLoop();
+            NpcHuman? victim = null;
+            if (arg == "ablekill") victim = Human(NpcHuman.Kind.ClassD, L(at + fwd * 3f) with { Y = 0 }, 0, "D-ablekill");
+            tree.CreateTimer(0.5).Timeout += () =>
+            {
+                _remoteCollar = able ? 76 : 105; Inv.SelectedItem = r; Retune();
+                GD.Print($"scp remote test: tuned {(_tuned == null ? "-" : Chan(_tuned) + " " + _tuned.Name)} controlled {_tuned?.Controlled} able.puppeted {AnnexAble.Puppeted} iris.puppeted {AnnexOmega7.IrisPuppeted}");
+                if (_tuned == null) return;
+                if (arg is "able" or "iris" or "irisfar") _tuned.Mode = Puppet.Cmd.Follow;
+                if (arg == "irisfar") tree.CreateTimer(1.0).Timeout += () => { _tuned.Npc.GlobalPosition = CorridorFar(30) + Vector3.Up * 0.7f; };
+                if (arg == "ablekill" && victim != null) { victim.AttackPlayer(false); _tuned.Mode = Puppet.Cmd.Hunt; }
+                if (arg == "irisshot") { AnnexIris105.ShootNow(A, at + fwd * 6 + Vector3.Up * 0.4f); }
+                if (arg == "ablerange") { _tuned.Mode = Puppet.Cmd.Follow; tree.CreateTimer(1.0).Timeout += () => Player.Teleport(CorridorFar(28) + Vector3.Up * 0.05f, Player.Camera.GlobalRotation.Y); }
+                if (arg == "able") tree.CreateTimer(2.0).Timeout += () =>
+                {   // feet: his lowest boot point against the floor under him
+                    var q = ScpcbD.Core.Ray.Q(_tuned.Npc.GlobalPosition, _tuned.Npc.GlobalPosition + Vector3.Down * 3, 1);
+                    var hit = _tuned.Npc.GetWorld3D().DirectSpaceState.IntersectRay(q);
+                    float low = float.MaxValue;
+                    foreach (var mi in _tuned.Npc.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
+                        if (mi.IsVisibleInTree()) low = Mathf.Min(low, mi.GlobalTransform * mi.GetAabb().Position is var p0 ? (mi.GlobalTransform * mi.GetAabb()).Position.Y : low);
+                    GD.Print($"scp remote test: able feet lowest mesh y {low:0.000} floor y {(hit.Count > 0 ? ((Vector3)hit["position"]).Y : float.NaN):0.000}");
+                };
+                for (int i = 1; i <= 6; i++) tree.CreateTimer(i * 1.0).Timeout += () =>
+                {
+                    var s = _wearers.Find(x => x.Scp != "");
+                    GD.Print($"scp remote test: {(s == null ? "no scp channel" : $"{s.Name} {s.Mode} controlled {s.Controlled} {s.Npc.GlobalPosition.DistanceTo(Player.GlobalPosition):0.0} m, y {s.Npc.GlobalPosition.Y:0.0}")} player y {Player.GlobalPosition.Y:0.0} photos {AnnexIris105.Photos.Count} able.puppeted {AnnexAble.Puppeted} iris.puppeted {AnnexOmega7.IrisPuppeted} victim {(victim == null ? "-" : victim.IsDead ? "dead" : "alive")} msg \"{ScpcbD.Core.Messages.Text}\"");
+                };
+            };
+        }
         if (arg == "drop") { Inv.RemoveItem(r); }
         if (arg == "collar") foreach (var w in _wearers) { var c = w.Npc.GetNodeOrNull<Node3D>("Collar"); foreach (var ch in w.Npc.GetChildren()) GD.Print($"  child {ch.Name} {ch.GetType().Name} {(ch is Node3D n3 ? n3.Position.ToString() + " vis " + n3.Visible : "")}");
             GD.Print($"collar test: npc {w.Npc.GlobalPosition} scale {w.Npc.Scale} collar {(c == null ? "MISSING" : c.GlobalPosition.ToString() + " vis " + c.IsVisibleInTree() + " kids " + c.GetChildCount())}"); }
@@ -850,6 +1039,14 @@ public sealed class Scp010 : AnnexModule
             if (_tuned != null) { _tuned.Mode = Puppet.Cmd.Hold; _tuned.HoldYaw = YawToward(_tuned.Npc.GlobalPosition, scp.GlobalPosition) + (arg == "173away" ? 180 : 0); }
             _test173 = scp;
         }
+    }
+
+    /// <summary>Test: a point on the annex test corridor's floor about 'd' metres along it from this room's door.</summary>
+    Vector3 CorridorFar(float d)
+    {
+        var door = A.ToLocal(W(new Vector3(0, 0, -1.5f)));
+        float x = door.X + d < A.CorridorLength ? door.X + d : door.X - d;
+        return A.ToGlobal(new Vector3(x, door.Y, 0));
     }
 
     public override string Describe() => (_test173 != null ? $"173 at {L(_test173.GlobalPosition):0.0} " : "") + $"crouch {(_tuned?.Npc.Crouching ?? false)} target {(_guardTarget?.Name ?? "-")} shots {_guardShots} remote #{_remoteCollar} tuned {(_tuned?.Npc.Name ?? "-")} {(_tuned?.Mode.ToString() ?? "")} guard {(_guardAlert ? "ALERT" : "calm")} wearers {_wearers.Count}";

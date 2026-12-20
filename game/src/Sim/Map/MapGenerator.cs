@@ -714,6 +714,7 @@ public sealed partial class MapGenerator
     void FinishLayout()
     {
         ResolveRoomLocal();
+        DropCoveredSeals();
         DedupeAnnex();
         foreach (var r in _map.Rooms)
             if (IsAnnex(r.Template) && _annexAt.TryGetValue((r.GridX, r.GridY), out var ap) && !_map.Annex.Any(x => x.Number == ap.spec.Number))
@@ -924,6 +925,22 @@ public sealed partial class MapGenerator
     {
         int gx = (int)fx, gy = (int)fy;
         return gx >= 0 && gy >= 0 && gx < _t.GetLength(0) && gy < _t.GetLength(1) ? _t[gx, gy] : 0;
+    }
+
+    /// <summary>Layout 6+: a checkpoint's "GEAR" seal (CB seals the far side when the grid cell there is empty) that ends
+    /// up on another room's door is dropped. CB's check looks at the unturned -z cell at fill time; the multi-zone
+    /// layout turns and moves checkpoints afterwards, so the seal landed on the next room's door: two doors in one
+    /// frame, the keypad over the button (user report 2026-12-20, seed mq3xbtgwpg33h: 4 doubled checkpoint doors).
+    /// Gated on the layout version because saves keep door state by list position.</summary>
+    void DropCoveredSeals()
+    {
+        if (LayoutVersion < 6) return;
+        var referenced = new HashSet<DoorInstance>();
+        foreach (var r in _map.Rooms) foreach (var rd in r.RoomDoors) if (rd != null) referenced.Add(rd);
+        foreach (var d in _map.Doors) if (d.LinkedDoor != null) referenced.Add(d.LinkedDoor);
+        int dropped = _map.Doors.RemoveAll(d => d.Code == "GEAR" && !referenced.Contains(d) && d.LinkedDoor == null
+            && _map.Doors.Any(o => o != d && MathF.Abs(o.Y - d.Y) < 1f && MathF.Abs(o.X - d.X) < 1f && MathF.Abs(o.Z - d.Z) < 1f));
+        if (dropped > 0) for (int i = 0; i < _map.Doors.Count; i++) _map.Doors[i].Index = i;
     }
 
     /// <summary>True while FillRoom runs: entities it creates are relative to the room.</summary>

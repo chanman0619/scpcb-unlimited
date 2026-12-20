@@ -42,6 +42,7 @@ public sealed class Scp030 : AnnexModule
 
     public override void Build()
     {
+        NpcHuman.StationPlanners["030"] = PlanAriel;   // NPCs bring Ariel things too (user 2026-12-20)
         var wall = AnnexKit.Mat("whitewall.jpg", new Color(0.92f, 0.88f, 0.78f));
         var wood = AnnexKit.Mat("wood.jpg", new Color(0.55f, 0.38f, 0.24f));
         Shell(AnnexKit.Mat("tilefloor.jpg"), wall, AnnexKit.Mat("ceiling.jpg"), H);
@@ -327,6 +328,7 @@ public sealed class Scp030 : AnnexModule
 
     void Finish()
     {
+        if (_npcClient != null) { NpcFinish(); return; }
         var r = _making; _making = null;
         if (r == null) return;
         // the ingredients are spent; whatever else is in the boxes stays there
@@ -362,6 +364,153 @@ public sealed class Scp030 : AnnexModule
         Say(r.Done, 6);
         GD.Print($"[030] made {string.Join(", ", r.Out.Select(o => o.temp))}");
         if (r.Forbidden) Forbidden(false);
+    }
+
+    // ---------------------------------------------------------------- NPCs at Ariel's desk (user 2026-12-20)
+    // Scientists and guards know what Ariel can make from what they carry, and bring it what they need: keycards up a
+    // level first, then the navigator, goggles, radio and armour. Class-D hand over whatever's in their pockets and see.
+
+    NpcHuman? _npcClient;
+    static readonly bool NpcLog = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--914npclog") >= 0;
+
+    /// <summary>How much an NPC wants what a recipe makes (0: not worth the trip).</summary>
+    static int Worth(Recipe r, HumanRole role)
+    {
+        if (r.Forbidden) return 0;
+        int best = 0;
+        foreach (var (_, temp) in r.Out)
+        {
+            int w = NpcHuman.CardLevelOf(temp) > 0 ? 10 + NpcHuman.CardLevelOf(temp)
+                : temp is "nav" ? (role == HumanRole.Scientist ? 8 : 5)
+                : temp is "supernv" or "finenvgoggles" ? (role == HumanRole.Guard ? 8 : 5)
+                : temp is "fineradio" or "18vradio" or "veryfineradio" ? 4
+                : temp is "finevest" or "veryfinevest" or "gasmask3" or "supergasmask" or "hazmatsuit3" ? (role == HumanRole.Guard ? 6 : 3)
+                : 0;
+            best = Mathf.Max(best, w);
+        }
+        return best;
+    }
+
+    /// <summary>Pack items that would make the recipe (each used once), or null.</summary>
+    static System.Collections.Generic.List<ItemNode>? Ingredients(Recipe r, System.Collections.Generic.List<ItemNode> pack)
+    {
+        var left = new System.Collections.Generic.List<ItemNode>(pack);
+        var use = new System.Collections.Generic.List<ItemNode>();
+        foreach (var need in r.In)
+        {
+            var hit = left.FirstOrDefault(n => need(n));
+            if (hit == null) return null;
+            left.Remove(hit); use.Add(hit);
+        }
+        return use;
+    }
+
+    NpcHuman.StationJob? PlanAriel(NpcHuman h)
+    {
+        bool dark = _atDesk && _dimmer == 0;   // it sleeps in the dark: the NPC puts the light on first
+        if (!GodotObject.IsInstanceValid(Root) || !_atDesk || _carried || _work > 0 || _npcClient != null || _box.Any(b => b != null) || (!dark && !Awake())) return null;
+        var door = W(new Vector3(0, 0, 0));
+        if (h.GlobalPosition.DistanceTo(door) > 10 || Mathf.Abs(h.GlobalPosition.Y - door.Y) > 2.5f) return null;
+        var pack = h.Pack.Where(i => GodotObject.IsInstanceValid(i) && !ScpcbD.World.Guns.IsGun(i.Data.TempName)).ToList();
+        if (pack.Count == 0) return null;
+        System.Collections.Generic.List<ItemNode>? give = null;
+        if (h.Role is HumanRole.Scientist or HumanRole.Guard)
+        {
+            int bestW = 0;
+            foreach (var r in Table)
+            {
+                int w = Worth(r, h.Role);
+                if (w <= bestW || Ingredients(r, pack) is not { } ing) continue;
+                bestW = w; give = ing;
+            }
+        }
+        else if (h.Role == HumanRole.ClassD)
+        {
+            // fumbling: one to three things from its pockets
+            var rng = System.Random.Shared;
+            give = pack.OrderBy(_ => rng.Next()).Take(1 + rng.Next(Mathf.Min(3, pack.Count))).ToList();
+        }
+        if (give == null || give.Count == 0) return null;
+        var front = W(DeskAt + new Vector3(0, 0, -0.95f)); front.Y = h.GlobalPosition.Y;
+        var inside = W(new Vector3(0, 0, 1.3f)); inside.Y = h.GlobalPosition.Y;
+        var job = new NpcHuman.StationJob { Name = "030" };
+        job.Step(inside, 0, null);
+        if (dark)
+        {
+            var sw = W(DimmerAt + new Vector3(0, 0, 0.7f)); sw.Y = h.GlobalPosition.Y;
+            job.Step(sw, 25, n =>
+            {
+                if (_dimmer == 0)
+                {
+                    _dimmer = 2; ApplyDimmer(); Sound("SFX\\General\\LightSwitch.ogg", DimmerAt, 4);
+                    if (_awakeT <= 0) { _awakeT = 1; SayNear(_ariel, "At the little desk, Ariel blinks, and draws a long breath. \"Ah. Light. I thank thee.\"", 5, 5); }
+                    if (NpcLog) GD.Print($"[030npc] {n.Name} turns the light on");
+                }
+                return true;
+            }, W(DimmerAt));
+        }
+        job.Step(front, 50, n => { HandOver(n, give); return true; }, _ariel.GlobalPosition);
+        job.Step(null, 0, n => _npcClient != n || _work <= 0, _ariel.GlobalPosition, WorkLen + 70 * 10);
+        job.End = (n, done) => n.StationRest(70 * 400);
+        if (NpcLog) GD.Print($"[030npc] {h.Name} ({h.Role}) brings {string.Join(", ", give.Select(i => i.Data.TempName))}");
+        return job;
+    }
+
+    void HandOver(NpcHuman n, System.Collections.Generic.List<ItemNode> give)
+    {
+        if (_work > 0 || _npcClient != null || !Awake()) return;
+        var given = give.Where(i => GodotObject.IsInstanceValid(i) && n.Pack.Contains(i)).Take(3).ToList();
+        if (given.Count == 0) return;
+        for (int i = 0; i < given.Count; i++)
+        {
+            n.Pack.Remove(given[i]); n.PackChanged();
+            if (n.Carried == given[i].Data.TempName) n.Carried = null;
+            _box[i] = given[i];
+        }
+        var r = Match(given);
+        if (r == null)
+        {
+            for (int i = 0; i < 3; i++) if (_box[i] is { } b) { n.TakeIntoPack(b); _box[i] = null; }
+            SayNear(_ariel, "Ariel turns the things over and hands them back. \"These will not marry, friend.\"", 4, 5);
+            if (NpcLog) GD.Print($"[030npc] nothing to make from {string.Join(", ", given.Select(g => g.Data.TempName))}");
+            return;
+        }
+        _npcClient = n; _making = r; _work = WorkLen; _workSfx = 0;
+        SayNear(_ariel, $"{n.DisplayName} sets something down on Ariel's desk. Its little hands begin to fly.", 4, 5);
+        if (NpcLog) GD.Print($"[030npc] {n.Name} hands over {string.Join(", ", given.Select(g => g.Data.TempName))}: making {string.Join(", ", r.Out.Select(o => o.temp))}");
+    }
+
+    /// <summary>The NPC's order is done: the ingredients spent, what was made into its pack (or on the desk, if it
+    /// has gone), anything unused back to it.</summary>
+    void NpcFinish()
+    {
+        var n = _npcClient; _npcClient = null;
+        var r = _making; _making = null;
+        bool here = n != null && GodotObject.IsInstanceValid(n) && !n.IsDead && n.GlobalPosition.DistanceTo(_ariel.GlobalPosition) < 4;
+        if (r == null) return;
+        var used = new System.Collections.Generic.List<ItemNode>();
+        foreach (var need in r.In)
+        {
+            int i = System.Array.FindIndex(_box, b => b != null && !used.Contains(b) && need(b));
+            if (i >= 0) used.Add(_box[i]!);
+        }
+        foreach (var u in used) { for (int i = 0; i < 3; i++) if (_box[i] == u) _box[i] = null; Inv.WorldItems.Remove(u); u.QueueFree(); }
+        var made = new System.Collections.Generic.List<string>();
+        foreach (var (name, temp) in r.Out)
+        {
+            var it = Item(name, temp, _ariel.Position + new Vector3(0, 0.5f, -0.4f));
+            if (here) n!.TakeIntoPack(it);
+            made.Add(temp);
+        }
+        for (int i = 0; i < 3; i++)
+            if (_box[i] is { } b)
+            {
+                _box[i] = null;
+                if (here) n!.TakeIntoPack(b);
+                else { b.Data.Picked = false; b.GlobalPosition = _ariel.GlobalPosition + new Vector3(0, 0.3f, 0); b.Visible = true; b.Wake(); }
+            }
+        if (here) SayNear(_ariel, $"Ariel hands {n!.DisplayName} what it made. \"Use it well.\"", 4, 5);
+        if (NpcLog) GD.Print($"[030npc] made {string.Join(", ", made)} for {(n == null ? "-" : n.Name)}{(here ? "" : " (left on the desk)")}");
     }
 
     sealed class Recipe
@@ -479,6 +628,22 @@ public sealed class Scp030 : AnnexModule
 
     public override void Test(string arg)
     {
+        if (arg is "npcsci" or "npcd" or "npcdark")
+        {
+            if (arg == "npcdark") { _dimmer = 0; ApplyDimmer(); arg = "npcsci"; }
+            else if (_dimmer == 0) { _dimmer = 2; ApplyDimmer(); }
+            // an NPC beside Ariel's door with things for it (two Level 2 cards; a Class-D: a battery, a coin, a card)
+            var h = Human(arg == "npcsci" ? NpcHuman.Kind.Clerk : NpcHuman.Kind.ClassD, new Vector3(0.6f, 0, 2.2f), 180, arg == "npcsci" ? "Dr. Test" : "D-0030");
+            h.Role = arg == "npcsci" ? HumanRole.Scientist : HumanRole.ClassD;
+            foreach (var (nm, tn) in arg == "npcsci" ? new[] { ("Level 2 Key Card", "key2"), ("Level 2 Key Card", "key2") } : new[] { ("9V Battery", "bat"), ("Gas Mask", "gasmask"), ("Level 1 Key Card", "key1") })
+                h.TakeIntoPack(Item(nm, tn, new Vector3(0, 0.5f, 2)));
+            var job = PlanAriel(h);
+            if (job != null) h.StartStationJob(job);
+            GD.Print($"030 npc test: {h.Name} {(job != null ? "starts" : "has NO job")} pack {string.Join(",", h.Pack.Select(i => i.Data.TempName))}");
+            var tree = (SceneTree)Engine.GetMainLoop();
+            for (int i = 1; i <= 16; i++) tree.CreateTimer(i * 1.0).Timeout += () => GD.Print($"030 npc test: {h.StationState} goal {h.GoalName} work {_work:0} pack {string.Join(",", h.Pack.Where(GodotObject.IsInstanceValid).Select(x => x.Data.TempName))} at {L(h.GlobalPosition):0.0}");
+            return;
+        }
         switch (arg)
         {
             case "dark": _dimmer = 0; ApplyDimmer(); break;

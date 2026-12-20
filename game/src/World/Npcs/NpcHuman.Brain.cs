@@ -183,7 +183,7 @@ public partial class NpcHuman
 
     // ---------------------------------------------------------------- brain state (not saved)
 
-    enum Goal { Idle, Wander, Escape, Flee, Fight, Comply, Follow, Hold, Order, Escort, Shoot, Return, Surrender, Explore, Fetch, Loot, Group, Counter, Party }
+    enum Goal { Idle, Wander, Escape, Flee, Fight, Comply, Follow, Hold, Order, Escort, Shoot, Return, Surrender, Explore, Fetch, Loot, Group, Counter, Party, Station }
     Goal _goal = Goal.Idle;
     float _goalTimer, _thinkTimer = (float)System.Random.Shared.NextDouble() * 20, _attackCd, _reloadCd, _barkCd, _orderTimer, _stuckTimer;
     readonly List<Vector3> _route = new();
@@ -481,6 +481,8 @@ public partial class NpcHuman
         if (_goal == Goal.Fight && !grudge && (Stamina < 15 || Fear > FleeAt + 15)) SetGoal(Goal.Flee, 70 * 6);
         if (_goal == Goal.Fight && HasGun) SetGoal(Goal.Shoot);
         if (_goal is Goal.Fight or Goal.Shoot) return;
+        // SCP-914, SCP-030: a machine job (user 2026-12-20; NpcHuman.Stations.cs)
+        if (_goal is not (Goal.Flee or Goal.Surrender or Goal.Comply or Goal.Follow) && DecideStation()) return;
 
         // a guard's order
         if (_goal == Goal.Comply || _goal == Goal.Follow)
@@ -509,7 +511,8 @@ public partial class NpcHuman
 
         // a body nearby with something worth taking (user design 2026-12-09): a Class-D goes through
         // its pockets once nobody in authority is watching (and right after knocking someone down)
-        if (Role == HumanRole.ClassD && _goal != Goal.Loot && !_seen.Exists(g => g.Seen == HumanRole.Guard && !g.Down) && FindLoot(10) is { } body)
+        // everyone else only for gear (user 2026-12-20), and openly
+        if (_goal != Goal.Loot && (Role != HumanRole.ClassD || !_seen.Exists(g => g.Seen == HumanRole.Guard && !g.Down)) && FindLoot(10) is { } body)
         {
             _lootBody = body; SetGoal(Goal.Loot, 70 * 15);
             var bp = body.Body.GlobalPosition;
@@ -518,6 +521,14 @@ public partial class NpcHuman
             return;
         }
         if (_goal == Goal.Loot && _goalTimer > 0 && _lootBody != null) return;
+        // gear lying nearby (night vision, S-NAV, radio, a battery, a first aid kit): anyone picks it up
+        if (_goal != Goal.Fetch && FindKit(10) is { } kit)
+        {
+            SetGoal(Goal.Fetch); _fetch = kit; _routeGoal = kit.GlobalPosition;
+            if (!PlanTo(kit.GlobalPosition)) { _route.Clear(); _route.Add(kit.GlobalPosition); }
+            if (PopLog) GD.Print($"[KIT] {Name} goes for the {kit.Data.Name}");
+            return;
+        }
         // a gun on the floor nearby: Class-D (and scared scientists) arm themselves with it
         if ((Role == HumanRole.ClassD || (Role == HumanRole.Scientist && Fear > 20)) && !HasGun && _goal != Goal.Fetch && FindGun(10) is { } gun)
         {
@@ -615,6 +626,10 @@ public partial class NpcHuman
                 return;
             }
         }
+
+        // gear lying about or on a body (NpcHuman.Gear.cs), then SCP-914 / SCP-030 (NpcHuman.Stations.cs): user 2026-12-20
+        if (_goal != Goal.Escape && GearUp()) return;   // a guard on post (Hold) steps away for it too
+        if (_goal != Goal.Escape && DecideStation()) return;
 
         // 2) help scientists escape: escort a scared/fleeing scientist out to the nearest gate; only if
         //    no other guard already has them (guards protect staff and the way out, design 2026-11-30)
@@ -847,6 +862,7 @@ public partial class NpcHuman
             case Goal.Counter: want = ActCounter(); break;
             case Goal.Group: { long __a = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0; want = ActGroup(); if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("(group follow)", __a); break; }
             case Goal.Party: want = ActParty(); break;
+            case Goal.Station: want = ActStation(); break;   // a machine job (NpcHuman.Stations.cs)
             case Goal.Order: want = ActOrder(); break;
             case Goal.Escort: want = ActEscort(); break;
             case Goal.Shoot: want = ActShoot(); break;
@@ -1442,15 +1458,18 @@ public partial class NpcHuman
 
     ILootable? _lootBody;
 
-    /// <summary>What a Class-D takes off a body: better keycards, guns, weapons, first aid.</summary>
+    /// <summary>What an NPC takes off a body: gear (one each: night vision, S-NAV, radio, battery, first aid kit:
+    /// NpcHuman.Gear.cs); a Class-D also better keycards, guns, weapons.</summary>
     bool Wants(ItemNode it)
     {
         var t = it.Data.TempName;
+        if (WantsKit(it)) return true;
+        if (Role != HumanRole.ClassD) return false;
         if (CardLevel(t) > KeyLevel) return true;
         if (ScpcbD.World.Guns.IsGun(t)) return !HasGun && it.Data.State + it.Data.State2 > 0;
         if (ScpcbD.World.Guns.IsMag(t)) return Gun != null && it.Data.State > 0;   // ammunition for the gun they carry
         if (WeaponItems.Contains(t)) return !Armed;
-        return t is "firstaid" or "finefirstaid" or "firstaid2";
+        return false;   // first aid: one, as gear (WantsKit)
     }
 
     /// <summary>The nearest body in sight (a human or MTF, dead or knocked out) carrying something it wants.</summary>
@@ -1523,6 +1542,15 @@ public partial class NpcHuman
 
     void PickUpCard(ItemNode card)
     {
+        if (KitOf(card.Data.TempName) != Kit.None)
+        {
+            // gear: in the pack (worn or carried, not shown)
+            Stash(card);
+            Sfx.Play3D(this, "SFX\\Interact\\PickItem2.ogg", 6);
+            if (PopLog) GD.Print($"[KIT] {Name} took {card.Data.TempName}");
+            _fetch = null; SetGoal(Goal.Idle);
+            return;
+        }
         if (ScpcbD.World.Guns.IsGun(card.Data.TempName))
         {
             // a gun: armed from now on (guards see a Class-D carrying it as lethal)

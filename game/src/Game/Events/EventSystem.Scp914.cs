@@ -25,6 +25,7 @@ public partial class EventSystem
     {
         if (r.Objects.TryGetValue(0, out var k)) _914Key = MakeProp("GFX\\map\\914key.x", new Vector3(k.X, k.Y, k.Z), RS, 0, r.Angle);
         if (r.Objects.TryGetValue(1, out var n)) _914Knob = MakeProp("GFX\\map\\914knob.x", new Vector3(n.X, n.Y, n.Z), RS, 0, r.Angle);
+        Register914Npc();   // NPCs use it too (EventSystem.Scp914Npc.cs)
     }
 
     /// <summary>EntityPick(Camera, 1.0) on the key or the knob.</summary>
@@ -50,14 +51,17 @@ public partial class EventSystem
     bool Scp914(EventInstance e)
     {
         var r = e.Room;
-        if (PlayerRoom != r) { _914Grab = -1; return false; }
-        if (Facility.DoorFor(r.RoomDoors[2]) is { Open: true }) { e.State2 = 1; ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A914); }
-        if (e.State2 == 1 && Audio != null) Audio.EventMusic = 22;
+        // the player's hands on the key and the knob only in the room; the machine itself runs a cycle to the end with
+        // the player anywhere (user 2026-12-20: it stopped whenever they left - and NPCs use it now)
+        bool here = PlayerRoom == r;
+        if (!here) _914Grab = -1;
+        if (here && Facility.DoorFor(r.RoomDoors[2]) is { Open: true }) { e.State2 = 1; ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A914); }
+        if (here && e.State2 == 1 && Audio != null) Audio.EventMusic = 22;
 
-        bool down = Input.IsMouseButtonPressed(MouseButton.Left) && Input.MouseMode == Input.MouseModeEnum.Captured;
+        bool down = here && Input.IsMouseButtonPressed(MouseButton.Left) && Input.MouseMode == Input.MouseModeEnum.Captured;
         bool hit = down && !_mouseWasDown914;
         _mouseWasDown914 = down;
-        int picked = Picked914();
+        int picked = here ? Picked914() : -1;
         if (picked >= 0 && Interaction != null) Interaction.EventHand = picked == 0 ? _914Key!.Holder : _914Knob!.Holder;
         if (hit && picked >= 0) _914Grab = picked;
         if (!down) _914Grab = -1;
@@ -114,6 +118,10 @@ public partial class EventSystem
                 d0.Open = false;
             }
             var pl = PB;
+            // someone in the intake: the same crunch (rough, coarse) for an NPC
+            if ((setting is "rough" or "coarse") && e.State > 70 * 2.6f && e.State - 1 < 70 * 2.6f)
+                foreach (var h in ScpcbD.World.Npcs.NpcHuman.All)
+                    if (IsInstanceValid(h) && !h.IsDead && new Vector2(B(h.GlobalPosition).X - o2.X, B(h.GlobalPosition).Z - o2.Z).Length() < 160 * RS) { Sfx.Play3D(h, "SFX\\SCP\\914\\PlayerDeath.ogg", 12); break; }
             float inBooth = new Vector2(pl.X - o2.X, pl.Z - o2.Z).Length();
             if (inBooth < 170 * RS)
             {
@@ -141,6 +149,8 @@ public partial class EventSystem
                     var ib = B(it.GlobalPosition);
                     if (new Vector2(ib.X - o2.X, ib.Z - o2.Z).Length() < 180 * RS) Use914(it, setting, o3);
                 }
+                foreach (var h in ScpcbD.World.Npcs.NpcHuman.All.ToList())
+                    if (IsInstanceValid(h) && !h.IsDead && new Vector2(B(h.GlobalPosition).X - o2.X, B(h.GlobalPosition).Z - o2.Z).Length() < 160 * RS) Refine914Npc(h, setting, o3);
                 if (new Vector2(pl.X - o2.X, pl.Z - o2.Z).Length() < 160 * RS)
                 {
                     switch (setting)

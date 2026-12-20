@@ -153,3 +153,41 @@ public partial class GameRoot
         if (moved > 0) GD.Print($"buttons: {moved} pushed back against their walls");
     }
 }
+
+public partial class GameRoot
+{
+    /// <summary>--dooroverlap: doors standing in (nearly) the same spot, and door buttons / keypads that overlap
+    /// each other (user report 2026-12-20 on seed mq3xbtgwpg33h: "a door overlayed by a door, the button and keypad
+    /// overlayed each other"). Logs every pair and quits.</summary>
+    void DoorOverlapAudit()
+    {
+        if (_frames != 160 || !CmdArgs.All.Contains("--dooroverlap")) return;
+        float k = Units.BlitzToMeters;
+        var doors = _facility.Doors.Where(d => IsInstanceValid(d)).ToList();
+        string Where(DoorNode d) => $"#{d.Data.Index} {d.Data.Room?.Template.Name ?? _facility.RoomAt(d.GlobalPosition)?.Template.Name ?? "-"} kind {d.Data.Kind} key {d.Data.KeyCard} code '{d.Data.Code}' at ({d.Data.X:0.0},{d.Data.Y:0.0},{d.Data.Z:0.0}) ang {d.Data.Angle}";
+        int dd = 0, bb = 0;
+        for (int a = 0; a < doors.Count; a++)
+            for (int b = a + 1; b < doors.Count; b++)
+            {
+                var pa = doors[a].GlobalPosition; var pb = doors[b].GlobalPosition;
+                float dist = pa.DistanceTo(pb);
+                if (dist < 0.6f * k)
+                {
+                    dd++;
+                    GD.Print($"dooroverlap: DOORS {dist:0.00} m apart: {Where(doors[a])}  <->  {Where(doors[b])}");
+                }
+            }
+        var btns = new System.Collections.Generic.List<(DoorNode d, int i, Node3D n)>();
+        foreach (var d in doors) for (int i = 0; i < 2; i++) if (d.Buttons[i] is { } n && IsInstanceValid(n) && n.IsVisibleInTree()) btns.Add((d, i, n));
+        for (int a = 0; a < btns.Count; a++)
+            for (int b = a + 1; b < btns.Count; b++)
+            {
+                float dist = btns[a].n.GlobalPosition.DistanceTo(btns[b].n.GlobalPosition);
+                if (dist >= 0.15f) continue;
+                bb++;
+                GD.Print($"dooroverlap: BUTTONS {dist * 100:0} cm apart: btn{btns[a].i} ({btns[a].n.Name}) of {Where(btns[a].d)}  <->  btn{btns[b].i} ({btns[b].n.Name}) of {Where(btns[b].d)}");
+            }
+        GD.Print($"dooroverlap: {doors.Count} doors, {btns.Count} buttons; {dd} door pairs and {bb} button pairs overlap");
+        GetTree().Quit();
+    }
+}

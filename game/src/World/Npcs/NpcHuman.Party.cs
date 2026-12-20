@@ -292,6 +292,15 @@ public partial class NpcHuman
     /// pocket dimension or 1499.</summary>
     bool TryCatchUp(Vector3 pp)
     {
+        return CatchUpCore(pp);
+    }
+    /// <summary>The same catch-up for a body someone else drives (SCP-010's collared followers): a jump to a spot near
+    /// the player, neither end in their sight. False when there's no such spot yet.</summary>
+    public bool CatchUpToPlayer() => Player != null && CatchUpCore(PlayerPos);
+    public const float CatchUpDistance = CatchUpDist;
+
+    bool CatchUpCore(Vector3 pp)
+    {
         var cam = Player?.Camera;
         if (cam == null || !IsInstanceValid(cam)) return false;
         string pr = Population.RoomAt(pp)?.Template.Name ?? "";

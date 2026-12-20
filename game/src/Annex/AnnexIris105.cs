@@ -130,9 +130,10 @@ public static partial class AnnexIris105
             if (_shootT >= 0) { _shootT = -1; EndShot(iris); }
             return;
         }
-        if (_shootT < 0 && ShotQueue.Count > 0 && Photos.Count < MaxPhotos) ShootNow(a, ShotQueue.Dequeue());
+        bool own = !AnnexOmega7.IrisPuppeted;   // on SCP-010-1's remote she photographs only when told to
+        if (own && _shootT < 0 && ShotQueue.Count > 0 && Photos.Count < MaxPhotos) ShootNow(a, ShotQueue.Dequeue());
         // the test wing has no rooms: every so far along the corridor she turns and photographs the way she came
-        if (AnnexOmega7.InWing(a, iris.GlobalPosition))
+        if (own && AnnexOmega7.InWing(a, iris.GlobalPosition))
         {
             if (_lastShotAt is not { } ls) _lastShotAt = iris.GlobalPosition;
             else if (_shootT < 0 && (_cool -= 0) <= 0 && Photos.Count < MaxPhotos && iris.GlobalPosition.DistanceTo(ls) > 14)
@@ -152,7 +153,7 @@ public static partial class AnnexIris105
         }
         if (Engine.GetPhysicsFrames() % 6 == 0) Watch(a);
         // a key place, not yet photographed: she stops and takes it
-        if ((_cool -= ft) <= 0 && _shootT < 0 && Photos.Count < MaxPhotos && Engine.GetPhysicsFrames() % 20 == 0
+        if ((_cool -= ft) <= 0 && own && _shootT < 0 && Photos.Count < MaxPhotos && Engine.GetPhysicsFrames() % 20 == 0
             && a.Facility.RoomAt(iris.GlobalPosition) is { } room && Key(room) && !_dropped.ContainsKey(room) && !Photos.Any(p => p.Room == room))
             StartShot(iris, room.Template.Name);
     }

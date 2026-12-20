@@ -42,6 +42,7 @@ public partial class NpcHuman
     /// hostile, unless a guard has a gun and it's something a bullet stops (they stand and shoot).</summary>
     bool RunsFrom(Node3D n)
     {
+        if (n is Npc966 && HasGun && HasNightVision) return false;   // it can see it, and shoot it (Shoot966)
         if (HostileScp(n)) return true;
         var t = ThreatFor(n);
         if (t == null || !t.Hostile) return false;
@@ -101,6 +102,7 @@ public partial class NpcHuman
     /// every 10 ticks). True if it fired.</summary>
     bool ShootAnnexThreat(Vector3 eye)
     {
+        if (Shoot966(eye)) return true;   // anyone armed with night vision (NpcHuman.Gear.cs)
         if (Role != HumanRole.Guard || Down || AnnexThreats.Count == 0) return false;
         if ((_annexShotCd -= 10) > 0) return false;
         var gun = Gun;

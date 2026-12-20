@@ -30,7 +30,7 @@ public static class AnnexAble
     /// <summary>Test: Able held still in one pose (run 0..1, strike loops, blades out) for screenshots.</summary>
     public static (float run, bool strike, bool hunt)? HoldPose;
 
-    public static void Reset() { AnnexOmega7.Reset(); AbleModel.Preload(); _model = null; HoldPose = null; _wait = -1; _able = null; _target = null; _gone = false; _rampage = false; _announced = false; Forced = false; Scp073.Able = null; _at = null; }
+    public static void Reset() { _puppeted = false; AnnexOmega7.Reset(); AbleModel.Preload(); _model = null; HoldPose = null; _wait = -1; _able = null; _target = null; _gone = false; _rampage = false; _announced = false; Forced = false; Scp073.Able = null; _at = null; }
 
     // ---------------------------------------------------------------- the test wing's stand-in chamber (Scp076Test)
 
@@ -39,7 +39,28 @@ public static class AnnexAble
     public static bool Rampage => _rampage;
     public static NpcHuman? Body => Alive ? _able : null;
     /// <summary>Someone SCP-105 pulled through a photograph: he goes for them now, leash or no leash.</summary>
-    public static void ForceTarget(Node3D t) { if (!Alive) return; _target = t; _think = 70 * 6; }
+    public static void ForceTarget(Node3D t) { if (!Alive || _puppeted) return; _target = t; _think = 70 * 6; }
+
+    // ---------------------------------------------------------------- SCP-010-1's remote (user 2026-12-20)
+
+    static bool _puppeted;
+    /// <summary>SCP-010-1 has his collar (Scp010, the player within range with the remote): his own hunt stops and the
+    /// remote's orders drive the body. The collar check still runs: near SCP-079 or a jammer it fails as ever, and the
+    /// remote loses him.</summary>
+    public static bool Puppeted
+    {
+        get => _puppeted;
+        set { if (_puppeted == value) return; _puppeted = value; _target = null; _think = 0; _run = 0; }
+    }
+    /// <summary>The remote's walk this tick (Blitz units a tick): his own body's run pose follows it.</summary>
+    public static void PuppetStep(float speed) => _run = speed / Speed;
+    /// <summary>The remote's "attack": he runs the victim down and cuts them, as on his own hunt.</summary>
+    public static void PuppetAttack(Annex a, Node3D victim)
+    {
+        if (!Alive || !_puppeted) return;
+        _target = victim;
+        Pursue(a, _able!, victim);
+    }
     /// <summary>The whole of Omega-7 comes in with him (the map's arrival, --076now, the test chamber's DEPLOY); a bare
     /// release from SCP-076-1 is Able alone.</summary>
     public static bool WithSquad = true;
@@ -115,7 +136,8 @@ public static class AnnexAble
             return;
         }
         long td = ScpcbD.Core.Prof.Detail ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-        Drive(a, ft);
+        if (_puppeted) { if (_swing > 0) _swing -= ft; if (_target is NpcHuman th && (th.IsDead || !GodotObject.IsInstanceValid(th))) _target = null; CheckCollar(a, ft); }   // SCP-010's module walks the body
+        else Drive(a, ft);
         if (td != 0) ScpcbD.Core.Prof.Add("(able drive)", td);
         if (_model != null && GodotObject.IsInstanceValid(_model))
         {
@@ -149,7 +171,9 @@ public static class AnnexAble
         n.BodyHidden = true;
         _model = AbleModel.Make();
         n.AddChild(_model);
-        _model.Position = new Vector3(0, -0.64f, 0);
+        // feet on the floor: a guard-type body's origin is its 0.2-unit sphere's centre, 0.4 m up (it was -0.64, a
+        // Class-D's 0.32-unit sphere: his boots sank 0.24 m into the floor - user 2026-12-20)
+        _model.Position = new Vector3(0, -0.2f * Units.BlitzToMeters, 0);
         _model.Scale = Vector3.One * 1.03f;   // about two metres
         _hp = Pool;
         n.DamageHook = (dmg, from, byPlayer) =>
@@ -176,11 +200,10 @@ public static class AnnexAble
         return h.Role == HumanRole.ClassD || h.Type == NpcHuman.Kind.ClassD || h.ScpTag != "";
     }
 
-    static void Drive(Annex a, float ft)
+    /// <summary>The collar: SCP-079's room, or anything jamming electronics nearby, and it fails.</summary>
+    static void CheckCollar(Annex a, float ft)
     {
-        var n = _able!;
-        var me = n.GlobalPosition;
-        // the collar: SCP-079's room, or anything jamming electronics nearby
+        var me = _able!.GlobalPosition;
         if (!_rampage)
         {
             // every 10 ticks, over the doors within 8 m (it scanned all ~2000 doors every tick: stress test 2026-12-18)
@@ -198,6 +221,13 @@ public static class AnnexAble
                 if (Log) GD.Print("[076] collar failed: rampage");
             }
         }
+    }
+
+    static void Drive(Annex a, float ft)
+    {
+        var n = _able!;
+        var me = n.GlobalPosition;
+        CheckCollar(a, ft);
         // choose: SCP-073 on sight first, then the nearest prey (the player too - you're Class-D)
         if ((_think -= ft) <= 0 || _target == null || !GodotObject.IsInstanceValid(_target) || (_target is NpcHuman th && (th.IsDead || th.Vanished)))
         {
@@ -224,7 +254,7 @@ public static class AnnexAble
             }
         }
         if (_swing > 0) _swing -= ft;
-        if (_target is not { } tg)
+        if (_target is not { } tg0)
         {
             // nothing near: back to the pack (on the lead's other side from SCP-105), as NTF followers keep to theirs
             if (!_rampage && AnnexOmega7.Slot(1) is { } slot)
@@ -239,6 +269,13 @@ public static class AnnexAble
             if (p.DistanceTo(me) > 25) Walk(a, n, p, 0.03f); else Stand(n);
             return;
         }
+        Pursue(a, n, tg0);
+    }
+
+    /// <summary>Run the target down; in reach, strike.</summary>
+    static void Pursue(Annex a, NpcHuman n, Node3D tg)
+    {
+        var me = n.GlobalPosition;
         var tp = tg.GlobalPosition;
         float dist = new Vector2(tp.X - me.X, tp.Z - me.Z).Length();
         if (dist > Reach) { Walk(a, n, tp, Speed); return; }

@@ -3,6 +3,25 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.16 (2026-12-20)
+Save files from v0.15 are compatible with this version: they keep the facility layout they were made with.
+
+- SCP-010's remote now also controls SCP-076 and SCP-105 when you're close enough to them with it.
+- SCP-076 under the remote attacks every hostile within 15 metres of you, instead of only the one you're looking at.
+- NPCs wearing SCP-010's collar now catch up to you when they fall far behind, like Class-D who follow you.
+- SCP-966 can now be killed, by you or by armed NPCs, while wearing night vision goggles. It has a death animation.
+- NPCs now pick up useful gear they find: night vision goggles, an S-NAV, a battery, a radio and a first aid kit.
+- NPCs now use SCP-914: scientists and guards refine their key cards, Class-D try random items and settings, and a group of Class-D may send one of their own through it.
+- NPCs now bring things to SCP-030 to be made into something better, and turn its light on if it's dark.
+- SCP-914 now finishes a run when you leave the room, instead of stopping.
+- New games use a new facility layout.
+
+BugFixes:
+- Fixed SCP-076's feet sinking into the floor.
+- Fixed a second door spawning inside some checkpoint doors, with its keypad and button on top of each other.
+
+----------------------------------------------------------------------------------
+
 v0.15 (2026-12-19)
 Save files from v0.14 are compatible with this version: they keep the facility layout they were made with.
 

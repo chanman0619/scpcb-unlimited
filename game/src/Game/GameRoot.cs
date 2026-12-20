@@ -1435,6 +1435,7 @@ public partial class GameRoot : Node3D
         }
         // --goto-event=<name>: stand in the room of the first event with that name (room centre, facing +x)
         GunTest();
+        Test966();
         PunchTest();
         NpcLineup();
         TeslaNpcTest();
@@ -1449,6 +1450,7 @@ public partial class GameRoot : Node3D
             GetTree().Quit();
         }
         ButtonSweep();
+        DoorOverlapAudit();
         DoorPairTest();
         if (_testInjuries > 0 && _frames % 140 == 0)
         {
@@ -1627,6 +1629,7 @@ public partial class GameRoot : Node3D
         }
         if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--914test=")) is { } t914 && (_frames == 20 || _frames % 300 == 0))
             GD.Print($"t={_frames}: {_events.Test914(t914[10..], _frames)}");
+        if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--914npc=")) is { } t914n) _events.Test914Npc(t914n[9..], _frames);
         if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--294test=")) is { } t294 && _frames == 30)
         {
             foreach (var q in new[] { "coffee", "cup of tea", "a cup of water", "vod", "zzzqq", "nothing", "blood" })

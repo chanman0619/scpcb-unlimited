@@ -32,6 +32,8 @@ public static class ScpAttack
         "039",   // SCP-039's monkeys (user 2026-12-12: "allow the player to hurt and kill the monkeys")
         "035",   // SCP-035's host (user 2026-12-12: yes, the player may fight it)
         "098",   // SCP-098's crabs (approved card 2026-12-17: "guns and stomping kill them one by one")
+        "966",   // SCP-966 (user 2026-12-20: "allow players and npcs to kill 966 instances as long as they can see them with
+                 // nightvision"): Npc966 takes hits only while it's visible (night vision, within its 15-unit range)
     };
 
     public static bool Allows(string number) => Allowed.Contains(number);

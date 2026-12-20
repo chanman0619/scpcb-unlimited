@@ -10,8 +10,60 @@ namespace ScpcbD.World.Npcs;
 /// stamina for 5 seconds every instance hunts you (state 8) and slashes within 1 unit (state 10).
 /// Without goggles you only get the feeling something is next to you.
 /// </summary>
-public partial class Npc966 : NpcBasic
+public partial class Npc966 : NpcBasic, IShootable, IMeleeable
 {
+    // ---------------------------------------------------------------- killable (user 2026-12-20)
+    // The player hurts it only while it's visible to them (night vision on, within HideDistance): PlayerGun and Melee
+    // check SeenByPlayer / Alive. NPCs need night vision of their own (NpcHuman.Shoot966).
+
+    public float Hp = 150;
+    public bool Dead { get; private set; }
+    public string ScpNumber => "966";
+    public bool SeenByPlayer => !Dead && IsInsideTree() && Obj.Visible;
+    public Node3D Body => this;
+    public bool Alive => SeenByPlayer;
+    public float ChestHeight => 0.9f;
+
+    public void Shot(float dmg) => Hit(dmg);
+    public void Punched(bool shove, Vector3 from) => Hit(shove ? 3 : 10);
+
+    void Hit(float dmg)
+    {
+        if (Dead) return;
+        Hp -= dmg;
+        if (Hp > 0) { if (State < 8) State = 8; return; }   // hurt: it hunts
+        bool seen = SeenByPlayer && GlobalPosition.DistanceTo(Player.GlobalPosition) < 12;
+        Dead = true;
+        All.Remove(this);
+        IMeleeable.All.Remove(this);
+        CollisionLayer = 0;   // bullets, people and the player go through the body
+        CurrSpeed = 0; State = 0; _deathT = 0;
+        Sfx.Play3D(this, $"SFX\\SCP\\966\\Echo{Rand(1, 3)}.ogg", 12);
+        if (seen) Messages.Show("The thin grey shape in the goggles shudders, folds at the knees and goes down. It doesn't get up.", 70 * 5);
+    }
+
+    // ---------------------------------------------------------------- death (user 2026-12-20: "give 966 a death animation")
+    // CB's model has no death frames: a jolt (its echo-recoil frames, sped up), then the body pitches forward stiffly
+    // from the feet under gravity, bounces once and lies there - only visible through night vision, like it was alive.
+
+    float _deathT;
+    const float JoltEnd = 22, FallTime = 34;
+
+    void DeathTick()
+    {
+        _deathT += 1;
+        var me = B;
+        Obj.Visible = Player.WearingNightVision > 0 && me.DistanceTo(PB) < HideDistance;
+        if (_deathT <= JoltEnd) { Animate(214, 257, 0.9f, false); return; }   // hit: the head snaps back, the arms jerk
+        float t = Mathf.Min((_deathT - JoltEnd) / FallTime, 1);
+        float fall = t * t;   // a dead weight speeding up
+        float bounce = _deathT - JoltEnd > FallTime ? Mathf.Max(0, Mathf.Sin((_deathT - JoltEnd - FallTime) / 10f * Mathf.Pi)) * 7 * Mathf.Exp(-(_deathT - JoltEnd - FallTime) / 12f) : 0;
+        ObjPitch = -90 + 90 * fall - bounce;
+        ObjYOffset = -0.2f + 0.175f * fall;   // lying, it rests on the floor rather than in it (the model pivots above its feet: measured 0.19 m low)
+        if (Mathf.Abs(t - 1) < 0.001f && _deathT - JoltEnd - FallTime == 1) Sfx.Play3D(this, "SFX\\General\\BodyFall.ogg", 10);
+        if (_deathT > JoltEnd + FallTime + 60) Dormant = true;   // settled: no more physics work
+    }
+
     public static readonly System.Collections.Generic.List<Npc966> All = new();
     const float HideDistance = 15;
 
@@ -31,9 +83,10 @@ public partial class Npc966 : NpcBasic
         }
         Visit(Obj);
         All.Add(this);
+        IMeleeable.All.Add(this);
     }
 
-    public override void _ExitTree() => All.Remove(this);
+    public override void _ExitTree() { All.Remove(this); IMeleeable.All.Remove(this); }
 
     void Echo(string kind) => Sfx.Play3D(this, $"SFX\\SCP\\966\\{kind}{Rand(1, 3)}.ogg", 10);
 
@@ -41,6 +94,7 @@ public partial class Npc966 : NpcBasic
 
     protected override void Tick()
     {
+        if (Dead) { DeathTick(); return; }
         if (_tpCd > 0) _tpCd--;
         var me = B; var pl = PB;
         float dist = me.DistanceTo(pl);

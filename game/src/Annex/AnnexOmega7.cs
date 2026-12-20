@@ -26,7 +26,7 @@ public static class AnnexOmega7
     static readonly bool Log = System.Array.IndexOf(CmdArgs.All, "--annexlog") >= 0;
     static readonly Color Kit = new(0.32f, 0.32f, 0.34f);   // the NTF uniform darkened to near-black
 
-    public static void Reset() { AnnexIris105.Reset(); PackLog = false; _leadStart = null; Adrian = Beatrix = null; Iris = null; _announced = _lostSaid = false; _irisRun = 0; _soloGoal = null; _stuckFrom = null; _detour = null; }
+    public static void Reset() { AnnexIris105.Reset(); IrisPuppeted = false; PackLog = false; _leadStart = null; Adrian = Beatrix = null; Iris = null; _announced = _lostSaid = false; _irisRun = 0; _soloGoal = null; _stuckFrom = null; _detour = null; }
 
     static bool Up(NpcMtf? m) => m != null && GodotObject.IsInstanceValid(m) && !m.IsDead;
     public static bool IrisUp => Iris != null && GodotObject.IsInstanceValid(Iris) && !Iris.IsDead && !Iris.Vanished;
@@ -34,6 +34,9 @@ public static class AnnexOmega7
     public static NpcMtf? Lead => Up(Adrian) ? Adrian : Up(Beatrix) ? Beatrix : null;
     public static bool Deployed => Lead != null || IrisUp;
     public static bool IsMember(Node3D n) => n == Adrian || n == Beatrix || n == Iris;
+    /// <summary>SCP-010-1's remote has SCP-105 (Scp010, user 2026-12-20): she stops walking with the pack and
+    /// photographing on her own; the remote's orders move her.</summary>
+    public static bool IrisPuppeted;
 
     /// <summary>The team arrives at 'blitz' (Blitz units, on the floor + 0.7 as the MTF spawns are): Adrian, Beatrix,
     /// SCP-105. AnnexAble places Able beside them.</summary>
@@ -194,7 +197,7 @@ public static class AnnexOmega7
             GD.Print($"[pack] lead {pl.Callsign} moved {pl.GlobalPosition.DistanceTo(_leadStart.Value):0.0} m state {pl.State} | beatrix {D(Beatrix)} iris {D(Iris)} able {D(AnnexAble.Body)} m from lead");
         }
         WingPatrol(a);
-        if (!IrisUp) return;
+        if (!IrisUp || IrisPuppeted) return;
         var n = Iris!;
         if (AnnexIris105.Busy && !AnnexAble.Rampage) return;   // stopped for a photograph
         // the collar gone, she runs from Able
