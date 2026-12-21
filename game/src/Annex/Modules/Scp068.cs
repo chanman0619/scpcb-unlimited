@@ -462,7 +462,56 @@ public sealed class Scp068 : AnnexModule
 
     // ---------------------------------------------------------------- the giant
 
-    void MakeGiant()
+    // the giant across a save (user 2026-12-20: "scp-068's merged instance disappears on reload"): the module is rebuilt
+    // from the seed, boxed and asleep, so the giant is saved by where it stands and what's left of it, and remade there
+    public override void SaveLive(Dictionary<string, string> into)
+    {
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        // the dormant ones it leaves behind: x,y,z,yaw,pose,hp each, ';' between
+        var st = _statues.Where(GodotObject.IsInstanceValid).Select(n => string.Join(",", new float[] { n.GlobalPosition.X, n.GlobalPosition.Y, n.GlobalPosition.Z, n.Rotation.Y, (int)n.GetMeta("pose", 0), _statueHp.GetValueOrDefault(n, 3) }.Select(v => v.ToString("R", c))));
+        if (st.Any()) into["Annex068.statues"] = string.Join(";", st);
+        // the box and the figure (user 2026-12-21: "scp-068's box spawns in again after a reload"): carried off (it's an
+        // item now, saved with the others), open, the figure taken out or awake and wandering
+        var m = _main.Node.GlobalPosition;
+        into["Annex068.box"] = string.Join(",", new float[] { _boxCarried ? 1 : 0, _boxOpen ? 1 : 0, _boxed ? 1 : 0, _held ? 1 : 0, _awake && _giant == null ? 1 : 0, m.X, m.Y, m.Z }.Select(v => v.ToString("R", c)));
+        if (_giant == null || !GodotObject.IsInstanceValid(_giant)) return;
+        var g = _giant.GlobalPosition;
+        into["Annex068.giant"] = string.Join(",", new[] { g.X, g.Y, g.Z, _giant.Rotation.Y, _giantHp, _gCollected }.Select(v => v.ToString("R", c)));
+    }
+
+    public override void LoadLive(Dictionary<string, string> from)
+    {
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        if (from.TryGetValue("Annex068.statues", out var ss))
+            foreach (var one in ss.Split(';', System.StringSplitOptions.RemoveEmptyEntries))
+            {
+                var f = one.Split(',').Select(x => float.Parse(x, c)).ToArray();
+                var n = MakeStatue(new Vector3(f[0], f[1], f[2]), f[3], Mathf.Clamp((int)f[4], 0, Poses.Length - 1));
+                _statueHp[n] = (int)f[5];
+            }
+        if (from.TryGetValue("Annex068.box", out var bs) && bs.Split(',').Select(x => float.Parse(x, c)).ToArray() is { Length: >= 8 } b)
+        {
+            _boxCarried = b[0] > 0; _boxOpen = b[1] > 0; _boxed = b[2] > 0; _held = b[3] > 0;
+            _boxNode.Visible = !_boxCarried;
+            // the figure: in the box on the plinth, in the carried box or a pocket (hidden), or out and awake
+            _main.Node.Visible = _boxed && !_boxCarried;
+            if (b[4] > 0) Wake(new Vector3(b[5], b[6], b[7]));
+            if (Log) GD.Print($"[068] after load: box carried {_boxCarried} open {_boxOpen} boxed {_boxed} held {_held} awake {_awake}");
+        }
+        if (!from.TryGetValue("Annex068.giant", out var s)) return;
+        var v = s.Split(',').Select(x => float.Parse(x, c)).ToArray();
+        var at = new Vector3(v[0], v[1], v[2]);
+        Wake(at);
+        _converge = true; _rally = at;
+        MakeGiant(quiet: true);
+        _giant!.GlobalPosition = at;
+        _giant.Rotation = new Vector3(0, v[3], 0);
+        _giantHp = v[4]; _gCollected = (int)v[5];
+        _main.Node.GlobalPosition = at + new Vector3(0.3f, 0, 0.2f);
+        if (Log) GD.Print($"[068] giant back after load at {at:0.0} hp {_giantHp:0.##}");
+    }
+
+    void MakeGiant(bool quiet = false)
     {
         _giantMade = true;
         var centre = _converge ? _rally : _figs.Where(f => !f.Main).Aggregate(Vector3.Zero, (a, f) => a + f.Node.GlobalPosition) / Mathf.Max(1, _figs.Count - 1);
@@ -503,7 +552,7 @@ public sealed class Scp068 : AnnexModule
             if (Player.Injuries > 5) Player.Kill("Subject D-9341 found with severe lacerations to the hands and forearms, consistent with repeatedly striking barbed wire. Exposure to SCP-068.");
         };
         _giantBody.IsAlive = () => _giant != null;
-        SayNear(_giant, "The swarm runs together - a hundred little wire bodies climbing over each other, knotting, rising - into a single figure of wire taller than you.", 7, 20);
+        if (!quiet) SayNear(_giant, "The swarm runs together - a hundred little wire bodies climbing over each other, knotting, rising - into a single figure of wire taller than you.", 7, 20);
         if (Log) GD.Print("[068] giant");
     }
 
@@ -1198,7 +1247,7 @@ public sealed class Scp068 : AnnexModule
         var body = new StaticBody3D { CollisionLayer = 1, CollisionMask = 0 };
         body.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 0.45f, Height = 2.0f - drop }, Position = Vector3.Up * (1.0f - drop / 2) });
         n.AddChild(body);
-        _statues.Add(n); _statueHp[n] = 3;
+        _statues.Add(n); _statueHp[n] = 3; n.SetMeta("pose", pose);
         if (Log) GD.Print($"[068] dormant giant ({Poses[pose].name}) at {L(at):0.0}");
         return n;
     }
@@ -1441,6 +1490,14 @@ public sealed class Scp068 : AnnexModule
                 break;
             case "giantnow": Wake(W(BoxAt)); for (int i = 0; i < GiantAt; i++) Spawn(W(new Vector3(Rnd(-2, 2), 0, Rnd(6, 9)))); MakeGiant(); Player.Teleport(W(new Vector3(0, 1.4f, 2.5f)), Mathf.DegToRad(RootYawDeg + 180)); break;
             case "giant": Wake(W(BoxAt)); for (int i = 0; i < GiantAt; i++) Spawn(W(new Vector3(Rnd(-2, 2), 0, Rnd(6, 9)))); Player.Teleport(W(new Vector3(0, 1.4f, 2.5f)), Mathf.DegToRad(RootYawDeg + 180)); break;
+            // the box picked up (a reloaded game, where it's already carried: just how things stand) - with --loadchain=1
+            case "pickbox":
+                {
+                    int boxes = Inv.WorldItems.Count(i => GodotObject.IsInstanceValid(i) && i.Data.TempName == "box068");
+                    if (boxes == 0) PickBox();
+                    GD.Print($"[068] pickbox: box items {Inv.WorldItems.Count(i => GodotObject.IsInstanceValid(i) && i.Data.TempName == "box068")}, plinth box shown {_boxNode.Visible}, carried {_boxCarried}, figure shown {_main.Node.Visible}");
+                    break;
+                }
             case "sleep": Wake(W(BoxAt)); foreach (var s in _sources) s.Mass = 0; _quietT = Dormancy - 70 * 3; break;
             // key held, box clicked: it must only be picked up, still shut; then key onto box opens it
             case "boxkey":

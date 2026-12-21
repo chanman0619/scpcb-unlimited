@@ -81,6 +81,8 @@ public partial class Inventory : Node
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.Inventory");
+        using var __focus = Players.FocusOn(Player.IsLocal ? null : Player);
+        while (!Player.IsLocal && Player.Acts.Count > 0) Apply(Player.Acts.Dequeue());
         long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         if (Engine.GetPhysicsFrames() % 35 == 0) CheckTrifoldCards();
         if (Player.EarsCovered && SelectedItem != null) SelectedItem = null;   // both hands over the ears
@@ -90,6 +92,69 @@ public partial class Inventory : Node
 
     /// <summary>"Lotta Money in this Shit" (user 2026-12-16): a Trifold Wallet carried with all 15 pockets holding
     /// keycards (any level, Omni included). Checked twice a second, also while the inventory is open.</summary>
+    /// <summary>Another player's inventory command (co-op), with the same rules as the local screens: a double-click
+    /// "use", a drag out of the window to drop, a drag onto another slot to move or combine, a keypad entry.</summary>
+    /// <summary>Network co-op (a joined player): an inventory action to send to the host, which keeps the real inventory.</summary>
+    public static System.Action<PlayerAct>? NetAct;
+
+    public void Apply(PlayerAct a)
+    {
+        if (Player.KillTimer < 0) return;
+        ItemNode? At(int i) => i >= 0 && i < Slots.Length ? Slots[i] : null;
+        var it = At(a.Slot);
+        if (CommandLog) GD.Print($"[act] player {Player.Slot}: {a.Kind} {it?.Data.TempName ?? "-"}{(a.Slot2 >= 0 ? " -> " + (At(a.Slot2)?.Data.TempName ?? "slot " + a.Slot2) : "")}{(a.Code != "" ? " code " + a.Code : "")}");
+        switch (a.Kind)
+        {
+            case PlayerActKind.Select: if (it != null) SelectedItem = it; break;
+            case PlayerActKind.Deselect: SelectedItem = null; break;
+            case PlayerActKind.Use:
+                if (it == null) break;
+                if (IsBox(it.Data)) break;   // opened on their own screen; what they do inside comes as Box* acts
+                SelectedItem = it; PlayPickSound(it); OnUsed();
+                break;
+            case PlayerActKind.Drop:
+                if (it == null) break;
+                if (it.Data.TempName is "vest" or "finevest" or "hazmatsuit" or "hazmatsuit2" or "hazmatsuit3") { Messages.Show("Double click on this item to take it off.", 70 * 5); break; }
+                if (SelectedItem == it) SelectedItem = null;
+                DropItem(it);
+                break;
+            case PlayerActKind.Move:
+                if (it == null || a.Slot2 < 0 || a.Slot2 >= Slots.Length || Slots[a.Slot2] != null) break;
+                Slots[a.Slot] = null; Slots[a.Slot2] = it;
+                break;
+            case PlayerActKind.Combine:
+                if (it == null || At(a.Slot2) is not { } target || target == it) break;
+                SelectedItem = it; Combine(it, target); SelectedItem = null;
+                break;
+            case PlayerActKind.Sort: SortSlots(); break;
+            case PlayerActKind.BoxMove:
+                WithBox(it, () =>
+                {
+                    if (a.Slot2 < 0 || a.Slot2 >= OtherSlots.Length || a.Slot3 < 0 || a.Slot3 >= OtherSlots.Length || OtherSlots[a.Slot2] is not { } m || OtherSlots[a.Slot3] != null) return;
+                    OtherSlots[a.Slot2] = null; OtherSlots[a.Slot3] = m;
+                });
+                break;
+            case PlayerActKind.BoxDrop:
+                WithBox(it, () => { if (a.Slot2 >= 0 && a.Slot2 < OtherSlots.Length && OtherSlots[a.Slot2] is { } d) DropFromContainer(d); });
+                break;
+            case PlayerActKind.BoxEmpty: WithBox(it, () => EmptyOther()); break;
+            case PlayerActKind.BoxSort: WithBox(it, SortOther); break;
+            case PlayerActKind.Code:
+                if (Player.Act?.ClosestDoor is not { } door || door.Data.Code == "") break;
+                if (a.Code == door.Data.Code)
+                {
+                    Sfx.Play3D(door, "SFX\\Interact\\ScannerUse1.ogg");
+                    door.Locked = false; door.Use(this);
+                }
+                else { Sfx.Play3D(door, "SFX\\Interact\\ScannerUse2.ogg"); Messages.Show("ACCESS DENIED", 70 * 3); }
+                break;
+        }
+    }
+
+    // co-op: a dead player keeps their items on the body, as dead NPCs do (PlayerBody: the living can search it)
+
+    static readonly bool CommandLog = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--mpactlog") >= 0;
+
     void CheckTrifoldCards()
     {
         if (ScpcbD.Core.Achievements.Unlocked[ScpcbD.Core.Achievements.LottaMoney]) return;
@@ -107,7 +172,7 @@ public partial class Inventory : Node
 
     void PhysicsBody(double delta)
 {
-        if (GetTree().Paused) return;
+        if (Player.IsLocal ? ScpcbD.Core.Menus.Paused(GetTree()) : GetTree().Paused) return;   // the local screen stops only the local hands
         UpdateSelectedItem();
         ClosestItem = null;
         var cam = Player.Camera;
@@ -150,6 +215,7 @@ public partial class Inventory : Node
         }
         foreach (var h in ScpcbD.World.Npcs.NpcHuman.All) Consider(h);
         foreach (var m in ScpcbD.World.Npcs.NpcMtf.All) Consider(m);
+        foreach (var p in Players.All) if (p != Player && p.KillTimer < 0) Consider(p.BodyLoot);   // co-op: a dead teammate
     }
 
     /// <summary>A searchable body under the hand icon (see LootBody).</summary>
@@ -168,10 +234,11 @@ public partial class Inventory : Node
             PickItem(it);
             if (it.Data.Picked) got.Add(it.Data.Name); else left.Add(it);
         }
-        if (left.Count > 0) { h.LootPack.AddRange(left); h.SpillItems(left); }
+        if (h is PlayerBody pb) pb.Taken(left);   // a teammate's: the rest stays in their pockets
+        else if (left.Count > 0) { h.LootPack.AddRange(left); h.SpillItems(left); }
         if (h is ScpcbD.World.Npcs.NpcHuman nh) nh.PackChanged(); else if (h is ScpcbD.World.Npcs.NpcMtf nm) nm.PackChanged();
         string msg = got.Count > 0 ? "You search the body and take: " + string.Join(", ", got) + "." : "You search the body but find nothing.";
-        if (left.Count > 0) msg += $" You can't carry {(left.Count == 1 ? "the rest" : "everything")}; it falls beside the body.";
+        if (left.Count > 0) msg += h is PlayerBody ? $" You can't carry {(left.Count == 1 ? "the rest" : "everything")}; it stays on them." : $" You can't carry {(left.Count == 1 ? "the rest" : "everything")}; it falls beside the body.";
         Messages.Show(msg, 70 * 5);
     }
 
@@ -180,8 +247,17 @@ public partial class Inventory : Node
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e.IsActionPressed("inventory") && (InvOpen || !GetTree().Paused)) { ToggleInventory(); GetViewport().SetInputAsHandled(); return; }
-        if (InvOpen || GetTree().Paused || Player.EarsCovered) return;
+        if (!Player.IsLocal) return;   // another player's: their commands come over the wire (Use/Pick/Drop called directly)
+        if (e.IsActionPressed("inventory") && (InvOpen || !ScpcbD.Core.Menus.Paused(GetTree()))) { ToggleInventory(); GetViewport().SetInputAsHandled(); return; }
+        if (InvOpen || ScpcbD.Core.Menus.Paused(GetTree()) || Player.EarsCovered) return;
+        if (ScpcbD.Game.GameRoot.NetPuppet)
+        {
+            // co-op client: the host picks things up for us; putting the held item away goes there too
+            if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } && Input.MouseMode == Input.MouseModeEnum.Captured && SelectedItem != null
+                && !ScpcbD.Game.NavWaypoints.HasWaypoints(SelectedItem.Data.Template.Name))
+            { SelectedItem = null; NetAct?.Invoke(new PlayerAct(PlayerActKind.Deselect)); }
+            return;
+        }
         if (e is InputEventMouseButton { Pressed: true } mb && Input.MouseMode == Input.MouseModeEnum.Captured)
         {
             if (mb.ButtonIndex == MouseButton.Left && ClosestItem != null) PickItem(ClosestItem); // MouseHit1
@@ -222,7 +298,7 @@ public partial class Inventory : Node
         for (int i = 0; i < OtherSlots.Length; i++) OtherSlots[i] = c.Data.SecondInv[i] is { } d ? NodeFor(d) : null;
         InvOpen = true;
         SelectedItem = null;
-        GetTree().Paused = true;
+        ScpcbD.Core.Menus.Pause(this, true);
         Input.MouseMode = Input.MouseModeEnum.Visible;
     }
 
@@ -242,6 +318,26 @@ public partial class Inventory : Node
             }
         }
         if (empty && c.Data.TempName == "clipboard") c.Data.UseInvImg2 = true;
+    }
+
+    /// <summary>Co-op (the host, for another player): <paramref name="box"/>'s pockets bound as OtherSlots for one
+    /// change and written back - without the screen, which only their own machine shows (and which would pause here).</summary>
+    void WithBox(ItemNode? box, System.Action change)
+    {
+        if (box == null || !IsBox(box.Data) || OtherOpen != null) return;
+        OtherOpen = box;
+        box.Data.EnsureSlots();
+        OtherSlots = new ItemNode?[box.Data.InvSlots];
+        for (int i = 0; i < OtherSlots.Length; i++) OtherSlots[i] = box.Data.SecondInv[i] is { } d ? NodeFor(d) : null;
+        change();
+        CloseContainer();
+    }
+
+    /// <summary>Co-op (a joined player): the host's word on the open container's contents, put on screen.</summary>
+    public void RefreshOther()
+    {
+        if (OtherOpen is not { } c || SelectedItem != null) return;
+        for (int i = 0; i < OtherSlots.Length; i++) OtherSlots[i] = i < c.Data.SecondInv.Length && c.Data.SecondInv[i] is { } d ? NodeFor(d) : null;
     }
 
     public void CloseContainer()
@@ -383,7 +479,7 @@ public partial class Inventory : Node
         TradeSlots = slots; TradeTitle = title; _onTradeClose = onClose;
         InvOpen = true;
         SelectedItem = null;
-        GetTree().Paused = true;
+        ScpcbD.Core.Menus.Pause(this, true);
         Input.MouseMode = Input.MouseModeEnum.Visible;
         Input.WarpMouse(GetViewport().GetVisibleRect().Size / 2);
     }
@@ -404,14 +500,14 @@ public partial class Inventory : Node
         if (InvOpen && TradeSlots != null)
         {
             InvOpen = false; SelectedItem = null;
-            GetTree().Paused = false;
+            ScpcbD.Core.Menus.Pause(this, false);
             Input.MouseMode = Input.MouseModeEnum.Captured;
             EndTrade();
             return;
         }
         InvOpen = !InvOpen;
         SelectedItem = null;
-        GetTree().Paused = InvOpen;
+        ScpcbD.Core.Menus.Pause(this, InvOpen);
         Input.MouseMode = InvOpen ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
         if (InvOpen) Input.WarpMouse(GetViewport().GetVisibleRect().Size / 2);
     }
@@ -421,7 +517,7 @@ public partial class Inventory : Node
     {
         EndTrade();
         InvOpen = false;
-        GetTree().Paused = false;
+        ScpcbD.Core.Menus.Pause(this, false);
         Input.MouseMode = Input.MouseModeEnum.Captured;
     }
 
@@ -535,13 +631,15 @@ public partial class Inventory : Node
     public static event System.Action<ItemInstance>? DocumentTaken;
     public static void ClearDocumentTaken() => DocumentTaken = null;
 
-    /// <summary>Pockets full: a keycard picked up goes straight into a carried wallet with room (user 2026-12-13).</summary>
+    /// <summary>Pockets full: anything a wallet takes goes straight into a carried wallet with room - keycards (user
+    /// 2026-12-13), and quarters, coins, Mastercards, playing cards, badges and tickets (user 2026-12-21): the same list
+    /// as putting it in by hand (FitsContainer).</summary>
     bool IntoWallet(ItemNode item)
     {
-        if (!item.Data.TempName.StartsWith("key") || item.Data.TempName.Length != 4) return false;   // key0..key6
         foreach (var w in Slots)
         {
             if (w == null || w.Data.TempName != "wallet" || w.Data.SecondInv == null) continue;
+            if (FitsContainer(item, w) != true) continue;
             for (int c = 0; c < w.Data.InvSlots; c++)
             {
                 if (w.Data.SecondInv[c] != null) continue;
@@ -555,7 +653,7 @@ public partial class Inventory : Node
                 item.Data.Dropped = -1;
                 item.Data.Template.Found = true;
                 item.Visible = false;
-                Messages.Show($"You put {item.Data.Template.Name} into the wallet.", 70 * 5);
+                Messages.Show($"Your hands are full: the {item.Data.Template.Name} went into the wallet.", 70 * 5);
                 return true;
             }
         }
@@ -703,6 +801,8 @@ public partial class Inventory : Node
     /// <summary>Runs once when an item is double-clicked; items whose use isn't ported yet say so.</summary>
     /// <summary>SCP annex item uses (src/Annex): return true when the item was handled.</summary>
     public static System.Func<Inventory, ItemNode, bool>? ExtraUse;
+    /// <summary>Network co-op (the host): a cure-all used over a dead teammate revives them; true = handled.</summary>
+    public static System.Func<Inventory, ItemNode, bool>? ReviveUse;
     /// <summary>Changes how item names read in the inventory (SCP-008 dementia garbles them).</summary>
     public static System.Func<string, string>? NameFilter;
     /// <summary>SCP-500 was swallowed (annex conditions it cures).</summary>
@@ -713,6 +813,7 @@ public partial class Inventory : Node
         if (SelectedItem == null) return;
         { var sel = SelectedItem; if (PlayerGate.Stop("item", () => { SelectedItem = sel; OnUsed(); })) { SelectedItem = null; return; } }   // SCP-078
         // the annex first: a room may take any item (044's open breech swallows a wallet, a P90 or a magazine as well)
+        if (ReviveUse?.Invoke(this, SelectedItem) == true) { SelectedItem = null; return; }
         if (ExtraUse?.Invoke(this, SelectedItem) == true) return;
         if (SelectedItem == null) return;
         if (SelectedItem.Data.TempName == "smartwallet")
@@ -762,7 +863,7 @@ public partial class Inventory : Node
             case "battery": case "bat":
                 if (name is "S-NAV Navigator" or "S-NAV 300 Navigator" or "S-NAV 310 Navigator") Swap(100, "You replaced the navigator's battery.");
                 else if (name == "S-NAV Navigator Ultimate") msg = "There seems to be no place for batteries in this navigator.";
-                else if (name == "Radio Transceiver")
+                else if (name is "Radio Transceiver" or "O5 Radio")
                 {
                     if (tn is "fineradio" or "veryfineradio") msg = "There seems to be no place for batteries in this radio.";
                     else if (tn == "18vradio") msg = "The battery does not fit inside this radio.";
@@ -777,7 +878,7 @@ public partial class Inventory : Node
             case "18vbat":
                 if (name is "S-NAV Navigator" or "S-NAV 300 Navigator" or "S-NAV 310 Navigator") msg = "The battery does not fit inside this navigator.";
                 else if (name == "S-NAV Navigator Ultimate") msg = "There seems to be no place for batteries in this navigator.";
-                else if (name == "Radio Transceiver")
+                else if (name is "Radio Transceiver" or "O5 Radio")
                 {
                     if (tn is "fineradio" or "veryfineradio") msg = "There seems to be no place for batteries in this radio.";
                     else if (tn == "18vradio") Swap(100, "You replaced the radio's battery.");

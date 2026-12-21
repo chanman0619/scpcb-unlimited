@@ -35,7 +35,7 @@ public partial class EventSystem
     {
         foreach (var c in GetParent().GetChildren())
         {
-            if (c is CharacterBody3D cb && cb != Player || c is Npc106)
+            if (c is CharacterBody3D cb && cb != Player && c is not ScpcbD.Player.PlayerController || c is Npc106)   // never a player (co-op)
             {
                 var n = (Node3D)c;
                 n.ProcessMode = ProcessModeEnum.Disabled;

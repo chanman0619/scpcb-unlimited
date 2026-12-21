@@ -12,6 +12,10 @@ public static class GameSettings
     /// also runs the development copy (user 2026-12-18). Saves are kept apart too (SaveSystem.Dir).</summary>
     static readonly string File = OS.HasFeature("editor") ? "user://settings.cfg" : "user://settings_release.cfg";
     public static float MouseSensitivity = 1f, MusicVolume = 0.5f, SoundVolume = 1f, MasterVolume = 1f;
+    /// <summary>Co-op voice (user 2026-12-20): always on instead of push to talk; the microphone; other players' volume.</summary>
+    public static bool VoiceAlwaysOn;
+    public static string MicDevice = "Default";
+    public static float VoiceVolume = 1f;
     /// <summary>Silence everything while the game's window isn't focused (AUDIO page).</summary>
     public static bool MuteUnfocused;
     public static bool InvertMouse, IntroEnabled = true;
@@ -35,6 +39,12 @@ public static class GameSettings
     /// <summary>New game, advanced: how many of each the facility's population starts with (user
     /// request 2026-12-09). Kept between games; 0..30 each.</summary>
     public static int PopClassD = 8, PopGuards = 6, PopScientists = 8;
+    /// <summary>The co-op lobby's INTRO box (user 2026-12-21): the game starts with the cell block and the escort, every
+    /// player in a cell of their own. Off by default.</summary>
+    public static bool CoopIntro;
+    /// <summary>Co-op is offered (the CO-OP menu, the voice options, the chat and voice keys): in the dev build, or a
+    /// release started with --coop. v0.17 shipped without it (user 2026-12-21: "we will not include coop in this update").</summary>
+    public static readonly bool CoopOn = OS.IsDebugBuild() || System.Array.Exists(ScpcbD.Core.CmdArgs.All, a => a is "--coop" or "--lobby" || a.StartsWith("--join=") || a.StartsWith("--steam"));
     public const int PopMax = 30;
 
     // ---------------------------------------------------------------- video (user 2026-12-16: "put video settings in the option menu")
@@ -155,7 +165,11 @@ public static class GameSettings
         SoundVolume = (float)cfg.GetValue("audio", "sound_volume", 1f);
         MasterVolume = (float)cfg.GetValue("audio", "master_volume", 1f);
         MuteUnfocused = (bool)cfg.GetValue("audio", "mute_unfocused", false);
+        VoiceAlwaysOn = (bool)cfg.GetValue("audio", "voice_always_on", false);
+        MicDevice = (string)cfg.GetValue("audio", "mic_device", "Default");
+        VoiceVolume = (float)cfg.GetValue("audio", "voice_volume", 1f);
         IntroEnabled = (bool)cfg.GetValue("game", "intro_enabled", true);
+        CoopIntro = (bool)cfg.GetValue("coop", "intro", false);
         CheckUpdates = (bool)cfg.GetValue("game", "check_updates", true);
         PopClassD = Mathf.Clamp((int)cfg.GetValue("population", "class_d", 8), 0, PopMax);
         PopGuards = Mathf.Clamp((int)cfg.GetValue("population", "guards", 6), 0, PopMax);
@@ -190,7 +204,11 @@ public static class GameSettings
         cfg.SetValue("audio", "sound_volume", SoundVolume);
         cfg.SetValue("audio", "master_volume", MasterVolume);
         cfg.SetValue("audio", "mute_unfocused", MuteUnfocused);
+        cfg.SetValue("audio", "voice_always_on", VoiceAlwaysOn);
+        cfg.SetValue("audio", "mic_device", MicDevice);
+        cfg.SetValue("audio", "voice_volume", VoiceVolume);
         cfg.SetValue("game", "intro_enabled", IntroEnabled);
+        cfg.SetValue("coop", "intro", CoopIntro);
         cfg.SetValue("game", "check_updates", CheckUpdates);
         cfg.SetValue("population", "class_d", PopClassD);
         cfg.SetValue("population", "guards", PopGuards);
@@ -212,6 +230,7 @@ public static class GameSettings
     public static void Apply()
     {
         AudioServer.SetBusVolumeDb(AudioServer.GetBusIndex("Sfx"), Mathf.LinearToDb(Mathf.Max(SoundVolume, 0.0001f)));
+        ScpcbD.Net.Voice.ApplyVolume();
         ApplyOut();
     }
 

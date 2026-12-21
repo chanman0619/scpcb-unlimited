@@ -17,6 +17,8 @@ public partial class KeypadUi : Control
     public PlayerController Player = null!;
     /// <summary>CB's AccessCode (Maynard's office): entering it is an achievement, as is "7816".</summary>
     public static string AccessCode = "";
+    /// <summary>Network co-op (a joined player): the right code goes to the host, which opens the door; true = sent.</summary>
+    public static System.Func<ScpcbD.World.DoorNode, string, bool>? NetSubmit;
     public Inventory Inv = null!;
 
     DoorNode? _door;
@@ -96,7 +98,7 @@ public partial class KeypadUi : Control
         var b = button.GlobalTransform;
         var pos = b.Origin + b.Basis.Z.Normalized() * 0.22f * Units.BlitzToMeters;
         cam.GlobalTransform = new Transform3D(Basis.Identity, pos).LookingAt(b.Origin, Vector3.Up);
-        GetTree().Paused = true;
+        ScpcbD.Core.Menus.Pause(this, true);
         Input.MouseMode = Input.MouseModeEnum.Visible;
         MouseFilter = MouseFilterEnum.Stop;
     }
@@ -105,7 +107,7 @@ public partial class KeypadUi : Control
     {
         _active = false; _door = null; _button = null; _onOk = null;
         Player.Camera.Transform = _savedCam;
-        GetTree().Paused = false;
+        ScpcbD.Core.Menus.Pause(this, false);
         Input.MouseMode = Input.MouseModeEnum.Captured;
         MouseFilter = MouseFilterEnum.Ignore;
     }
@@ -172,7 +174,7 @@ public partial class KeypadUi : Control
                             Sfx.Play2D(this, "SFX\\Interact\\ScannerUse1.ogg");
                             var d = _door; var ok = _onOk;
                             Close();
-                            if (d != null) { d.Locked = false; d.Use(Inv); }
+                            if (d != null && NetSubmit?.Invoke(d, _code) != true) { d.Locked = false; d.Use(Inv); }
                             ok?.Invoke();
                         }
                         else

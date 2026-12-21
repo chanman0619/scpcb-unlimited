@@ -2,6 +2,7 @@ using System.Linq;
 using Godot;
 using ScpcbD.Core;
 using ScpcbD.Player;
+using ScpcbD.Game.Events;
 
 namespace ScpcbD.World.Npcs;
 
@@ -23,7 +24,10 @@ public partial class Npc106 : Node3D
 
     const float K = Units.BlitzToMeters;
 
-    public PlayerController Player = null!;
+    /// <summary>The player this one is about: retargeted each tick to the nearest (co-op; Players.Retarget).</summary>
+    public ScpcbD.Player.PlayerController Player { get => _pl; set => _pl = value; }
+    ScpcbD.Player.PlayerController _pl = null!;
+    bool RetargetPlayer => true;
     public Facility Facility = null!;
     public System.Action? OnCatch;
 
@@ -196,6 +200,9 @@ public partial class Npc106 : Node3D
     void SetFrame(float f) { if (Mathf.Abs(Frame - f) < 0.001f && _anim?.Frame >= 0) return; Frame = f; _anim?.SetFrame(f); }
 
     /// <summary>AnimateNPC(n, start, quit, speed, loop).</summary>
+    float _swingCd;
+    static readonly bool PdLog = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--pdlog") >= 0;
+
     void Animate(float start, float quit, float speed, bool loop = true)
     {
         float t;
@@ -239,6 +246,16 @@ public partial class Npc106 : Node3D
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.Npc106");
+        if (ScpcbD.Player.Players.Multi && RetargetPlayer)
+        {
+            var t = ScpcbD.Player.Players.Retarget(GlobalPosition, _pl);
+            // never after someone it can't reach while another player is in the facility (or its own dimension)
+            if (t == null || !Reachable(t))
+                t = ScpcbD.Player.Players.All.Where(p => ScpcbD.Player.Players.Usable(p, true) && Reachable(p))
+                    .OrderBy(p => p.GlobalPosition.DistanceSquaredTo(GlobalPosition)).FirstOrDefault() ?? t;
+            _pl = t ?? _pl;
+        }
+        using var __pf = ScpcbD.Player.Players.FocusOn(_pl);
         using var __scp = NpcHuman.ScpScope();
         long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         PhysicsBody(delta);
@@ -249,6 +266,19 @@ public partial class Npc106 : Node3D
 {
         const float fps = 1f;
         if (Idle) { Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0); _eyes.Visible = false; if (_glow != null) _glow.Visible = false; if (_breath.Playing) _breath.Stop(); return; }
+        if (HuntsPeople && !Reachable(Player))
+        {
+            // its target is in another dimension (SCP-1499's, SCP-860's forest): CB's spawn106 = False - back under the map
+            // and wait there until someone is in reach (user report 2026-12-21: it walked up to the player in 1499's
+            // dimension). With Gate A going it only holds still where it is, as CB's Idle did.
+            if (State <= 0 && EventSystem.Current?.Find("gatea") is not { State: not 0 })
+            { State = Rand(22000, 27000); B = new Vector3(0, 500, 0); _prey.Prey = null; CurrSpeed = 0; }
+            if (Trace106 && Engine.GetPhysicsFrames() % 70 == 0) GD.Print($"[106] out of reach ({Player.Room?.Template.Name}): st={State:0} me={B.ToString("0.0")}");
+            ChasesPlayer = false; PlayerDistance = 9999;
+            _eyes.Visible = false; if (_glow != null) _glow.Visible = false; if (_breath.Playing) _breath.Stop();
+            Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0);
+            return;
+        }
         var me = B; var pl = PB;
         float dist = me.DistanceTo(pl);
         string room = RoomName;
@@ -388,12 +418,19 @@ public partial class Npc106 : Node3D
                 else if (room != "gatea")
                 {
                     CurrSpeed = dist > 0.5f ? Units.CurveValue(Speed * 2.5f, CurrSpeed, 10) : 0;
+                    // one hit per swing (user 2026-12-20: in the pocket dimension under god mode the swing held on its last
+                    // frame and re-hit every tick - the hit sounds looped and it never got anywhere): a swing that didn't
+                    // finish them winds up again after a pause
+                    if (_swingCd > 0 && (_swingCd -= fps) <= 0) Frame = 105;
+                    float prevFrame = Frame;
                     Animate(105, 110, 0.15f, false);
                     if (Player.KillTimer >= 0 && Player.FallTimer >= 0)
                     {
                         _yaw = CurveAngle(YawTo(me, pl), _yaw, 10);
-                        if (Mathf.CeilToInt(Frame) == 110)
+                        if (Mathf.CeilToInt(Frame) == 110 && Mathf.CeilToInt(prevFrame) < 110)
                         {
+                            _swingCd = 70 * 2;
+                            if (PdLog) GD.Print($"[106] swing hits in {room}");
                             Sfx.Play2D(this, "SFX\\Character\\D9341\\Damage2.ogg");
                             Sfx.Play2D(this, "SFX\\Horror\\Horror5.ogg");
                             if (room == "pocketdimension")
@@ -463,6 +500,17 @@ public partial class Npc106 : Node3D
             _eyes.Visible = true;
             ((StandardMaterial3D)_eyes.MaterialOverride).AlbedoColor = new Color(1, 1, 1, Mathf.Min(dist - fogFar * 0.6f, 1f));
         }
+    }
+
+    /// <summary>Whether 106 can get to this player: anywhere in the facility or in its own pocket dimension, never in
+    /// another dimension - SCP-1499's, or SCP-860's forest while it's open (CB's spawn106 rule, per player in co-op).</summary>
+    public static bool Reachable(ScpcbD.Player.PlayerController? p)
+    {
+        if (p == null) return true;
+        string rn = p.Room?.Template.Name ?? "";
+        if (rn == "dimension1499") return false;
+        if (rn == "room860" && EventSystem.Current?.Find("room860") is { State: 1 }) return false;
+        return true;
     }
 
     readonly ScpPrey _prey = new("106");

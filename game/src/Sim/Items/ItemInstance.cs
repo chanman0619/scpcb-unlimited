@@ -44,6 +44,9 @@ public sealed class ItemFactory
     public readonly List<ItemInstance> Items = new();
     int _lastId;
 
+    /// <summary>A loaded save's items keep their ids: new ones are numbered after the highest of them.</summary>
+    public void Reserve(int id) { if (id > _lastId) _lastId = id; }
+
     public ItemInstance Create(string name, string tempName, float x, float y, float z, BlitzRandom rng,
                                int r = 0, int g = 0, int b = 0, float a = 1f, int invSlots = 0)
     {
@@ -58,6 +61,8 @@ public sealed class ItemFactory
         else if (t.TempName == "bandolier" && invSlots == 0) invSlots = 6;   // two rows of three ammunition pouches (user 2026-12-17)
         else if (t.TempName == "smartwallet" && invSlots == 0) invSlots = 1;   // the one card it reads (kept shut)
         else if (t.TempName == "storageclip" && invSlots == 0) invSlots = 400;   // one of every document (user 2026-12-19)
+        // the battery-free radios run forever (State over 100 never drains): made by Ariel they came out flat, and took no battery
+        if (t.TempName is "fineradio" or "veryfineradio") i.State = 101;
         i.InvSlots = invSlots;
         i.EnsureSlots();
         i.Id = ++_lastId;

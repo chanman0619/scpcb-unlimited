@@ -11,13 +11,22 @@ namespace ScpcbD.Player;
 /// </summary>
 public static class Drinks
 {
-    public static float CameraShakeTimer, VomitTimer, DeathTimer, BlurTimer;
+    // co-op (2026-12-20): each player has their own (PlayerController.DrinkFx); these read the focused player's, so the
+    // code below and every caller elsewhere still say Drinks.BlurTimer and get the right player's.
+    static readonly DrinkState _none = new();
+    static DrinkState S => Players.Focus?.DrinkFx ?? _none;
+    public static float CameraShakeTimer { get => S.CameraShakeTimer; set => S.CameraShakeTimer = value; }
+    public static float VomitTimer { get => S.VomitTimer; set => S.VomitTimer = value; }
+    public static float DeathTimer { get => S.DeathTimer; set => S.DeathTimer = value; }
+    public static float BlurTimer { get => S.BlurTimer; set => S.BlurTimer = value; }
     // public so the save keeps them (a game saved mid-vomit loads mid-vomit, with the injuries to give back)
-    public static bool _vomit, _regurgitate;
-    public static float _prevInjuries, _prevBloodloss;
+    public static bool _vomit { get => S.Vomit; set => S.Vomit = value; }
+    public static bool _regurgitate { get => S.Regurgitate; set => S.Regurgitate = value; }
+    public static float _prevInjuries { get => S.PrevInjuries; set => S.PrevInjuries = value; }
+    public static float _prevBloodloss { get => S.PrevBloodloss; set => S.PrevBloodloss = value; }
 
     /// <summary>A new game or a load starts clean: nothing drunk in the last game carries over.</summary>
-    public static void Reset() { CameraShakeTimer = VomitTimer = DeathTimer = BlurTimer = 0; _vomit = _regurgitate = false; _prevInjuries = _prevBloodloss = 0; }
+    public static void Reset() { foreach (var p in Players.All) p.DrinkFx.Reset(); _none.Reset(); }
     static readonly System.Random Rng = new();
 
     /// <summary>Returns true when the cup was emptied (the caller swaps it for an Empty Cup).</summary>
@@ -97,4 +106,12 @@ public static class Drinks
         if (DeathTimer > 0) { DeathTimer -= 1; if (DeathTimer < 1) DeathTimer = -1; }
         else if (DeathTimer < 0) { DeathTimer = 0; p.Kill(p.DeathMsg); }
     }
+}
+
+/// <summary>One player's lingering drink effects (see <see cref="Drinks"/>).</summary>
+public sealed class DrinkState
+{
+    public float CameraShakeTimer, VomitTimer, DeathTimer, BlurTimer, PrevInjuries, PrevBloodloss;
+    public bool Vomit, Regurgitate;
+    public void Reset() { CameraShakeTimer = VomitTimer = DeathTimer = BlurTimer = PrevInjuries = PrevBloodloss = 0; Vomit = Regurgitate = false; }
 }

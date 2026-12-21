@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using Godot;
 using ScpcbD.Core;
@@ -28,7 +29,16 @@ public partial class EventSystem
     IEnumerable<CharacterBody3D> AllNpcs()
     {
         foreach (var c in GetParent().GetChildren())
-            if (c is CharacterBody3D cb && cb != Player && IsInstanceValid(cb)) yield return cb;
+            if (c is CharacterBody3D cb && cb is not ScpcbD.Player.PlayerController && IsInstanceValid(cb)) yield return cb;
+    }
+
+    /// <summary>Co-op: every living player standing in the cabin (alone: the player).</summary>
+    List<ScpcbD.Player.PlayerController> PlayersInCabin(Vector3 cabin)
+    {
+        var list = new List<ScpcbD.Player.PlayerController>();
+        foreach (var pl in ScpcbD.Player.Players.All.Count > 0 ? ScpcbD.Player.Players.All : new List<ScpcbD.Player.PlayerController> { Player })
+            if (pl != null && IsInstanceValid(pl) && pl.KillTimer >= 0 && InCabin(B(pl.GlobalPosition) + new Vector3(0, 0.3f, 0), cabin)) list.Add(pl);
+        return list;
     }
 
     /// <summary>Moves a node from cabin <paramref name="from"/> to cabin <paramref name="to"/>, keeping its offset.</summary>
@@ -41,7 +51,9 @@ public partial class EventSystem
 
     float UpdateElevators(float state, DoorNode door1, DoorNode door2, Vector3 room1, Vector3 room2, EventInstance e)
     {
+        // co-op: anyone's press on either of its doors
         var pressed = Interaction?.PressedDoor;
+        foreach (var pl in ScpcbD.Player.Players.All) if (pl.Act?.PressedDoor is { } pd && (pd == door1 || pd == door2)) pressed = pd;
         door1.IsElevatorDoor = 1;
         door2.IsElevatorDoor = 1;
         if (door1.Open && !door2.Open && door1.OpenState >= 180)
@@ -62,18 +74,17 @@ public partial class EventSystem
             door2.IsElevatorDoor = 2;
         }
 
-        var pc = PlayerCollider;
         door1.Locked = true;
         door2.Locked = true;
         if (door1.Open)
         {
             door1.IsElevatorDoor = 3;
-            if (InCabin(pc, room1)) { door1.Locked = false; door1.IsElevatorDoor = 1; }
+            if (PlayersInCabin(room1).Count > 0) { door1.Locked = false; door1.IsElevatorDoor = 1; }
         }
         if (door2.Open)
         {
             door2.IsElevatorDoor = 3;
-            if (InCabin(pc, room2)) { door2.Locked = false; door2.IsElevatorDoor = 1; }
+            if (PlayersInCabin(room2).Count > 0) { door2.Locked = false; door2.IsElevatorDoor = 1; }
         }
 
         if (!door1.Open && !door2.Open)
@@ -88,26 +99,28 @@ public partial class EventSystem
                 var arrive = down ? door2 : door1;
                 var leave = down ? door1 : door2;
                 state += down ? -1 : 1;
-                bool inside = InCabin(pc, from);
+                // co-op (user 2026-12-21): everyone in the cabin rides, not only the player the event is about
+                var riders = PlayersInCabin(from);
+                bool inside = riders.Contains(Player);
                 if (inside)
                 {
                     _elevatorSfx.TryGetValue(e, out var chn);
                     if (chn == null || !IsInstanceValid(chn) || !chn.Playing) _elevatorSfx[e] = Sfx.Play2D(this, "SFX\\General\\Elevator\\Moving.ogg");
-                    Player.CameraShake = Mathf.Sin(Mathf.DegToRad(Mathf.Abs(state) / 3f)) * 0.3f;
                 }
+                foreach (var rp in riders) rp.CameraShake = Mathf.Sin(Mathf.DegToRad(Mathf.Abs(state) / 3f)) * 0.3f;
                 if (Mathf.Abs(state) > 500)
                 {
                     leave.Locked = true;
                     arrive.Locked = false;
                     state = 0;
-                    if (inside)
+                    foreach (var rp in riders)
                     {
-                        var np = CabinMove(pc, from, to) - new Vector3(0, 0.3f, 0);
-                        Player.Teleport(Units.FromBlitz(np.X, np.Y, np.Z), Player.Rotation.Y);
-                        Player.DropSpeed = 0;
-                        Facility.UpdatePlayerRoom(Player.GlobalPosition);
-                        Sfx.Play2D(this, $"SFX\\Door\\ElevatorOpen{Rand(1, 3)}.ogg");
+                        var np = CabinMove(B(rp.GlobalPosition) + new Vector3(0, 0.3f, 0), from, to) - new Vector3(0, 0.3f, 0);
+                        rp.Teleport(Units.FromBlitz(np.X, np.Y, np.Z), rp.YawDeg * Mathf.Pi / 180f);
+                        rp.DropSpeed = 0;
+                        if (rp == Player) { Facility.UpdatePlayerRoom(Player.GlobalPosition); Sfx.Play2D(this, $"SFX\\Door\\ElevatorOpen{Rand(1, 3)}.ogg"); }
                     }
+                    if (riders.Count > 0 && ScpcbD.Net.CoopNet.Log) GD.Print($"[elevator] {e.Name}: carried {string.Join(", ", riders.Select(r => r.Name))}");
                     foreach (var n in AllNpcs())
                     {
                         var nb = B(n.GlobalPosition);
@@ -125,7 +138,7 @@ public partial class EventSystem
                         var t = CabinMove(ib, from, to);
                         it.GlobalPosition = Units.FromBlitz(t.X, t.Y, t.Z);
                     }
-                    arrive.Use(null, false, !inside);
+                    arrive.Use(null, false, riders.Count == 0);
                     leave.Open = false;
                     var beep = new Node3D { Position = Units.FromBlitz(from.X, from.Y, from.Z) };
                     AddChild(beep);
@@ -135,6 +148,29 @@ public partial class EventSystem
             }
         }
         return state;
+    }
+
+    /// <summary>Test (--netelevtest=room2tunnel|gateaentrance): the elevator's door on the floor where the cabin is, the
+    /// far door, and both cabins (Blitz units).</summary>
+    public (DoorNode here, DoorNode far, Vector3 cabin, Vector3 farCabin)? ElevatorForTest(string name)
+    {
+        if (Find(name) is not { } e) return null;
+        var r = e.Room;
+        DoorNode? d1, d2; System.Numerics.Vector3 o1, o2;
+        if (name == "gateaentrance")
+        {
+            var gatea = Facility.FindRoom("gatea");
+            if (gatea == null || !r.Objects.TryGetValue(0, out o1) || !gatea.Objects.TryGetValue(100, out o2)) return null;
+            d1 = Facility.DoorFor(r.RoomDoors[0]); d2 = Facility.DoorFor(gatea.RoomDoors[1]);
+        }
+        else
+        {
+            if (!r.Objects.TryGetValue(2, out o1) || !r.Objects.TryGetValue(3, out o2)) return null;
+            d1 = Facility.DoorFor(r.RoomDoors[0]); d2 = Facility.DoorFor(r.RoomDoors[1]);
+        }
+        if (d1 == null || d2 == null) return null;
+        var c1 = new Vector3(o1.X, o1.Y, o1.Z); var c2 = new Vector3(o2.X, o2.Y, o2.Z);
+        return d2.Open && !d1.Open ? (d2, d1, c2, c1) : (d1, d2, c1, c2);
     }
 
     /// <summary>UpdateElevators for room doors [a],[b] and room objects [oa],[ob].</summary>

@@ -17,7 +17,9 @@ namespace ScpcbD.Game.Events;
 public partial class EventSystem : Node3D
 {
     public Facility Facility = null!;
-    public PlayerController Player = null!;
+    /// <summary>The player the running event is about (co-op: the one in or nearest its room; Players.For).</summary>
+    public PlayerController Player { get => Players.Focus ?? _player; set => _player = value; }
+    PlayerController _player = null!;
     public Npc173? Scp173;
     public Npc106? Scp106;
     public AudioDirector? Audio;
@@ -62,7 +64,7 @@ public partial class EventSystem : Node3D
     public EventInstance? Find(string name) => _events.Find(x => x.Name == name);
     public EventInstance? Find(string name, ScpcbD.Sim.Map.RoomInstance room) => _events.Find(x => x.Name == name && x.Room == room);
     readonly Dictionary<EventInstance, Node3D> _visuals = new();
-    public RoomInstance? PlayerRoom { get; private set; }
+    public RoomInstance? PlayerRoom { get => Facility.PlayerRoom; private set => Facility.PlayerRoom = value; }
     static readonly System.Random Rng = new();
     static int Rand(int a, int b = 1) { if (a > b) (a, b) = (b, a); return Rng.Next(a, b + 1); }
     static float Rnd(float a, float b = 0) => a + (float)Rng.NextDouble() * (b - a);
@@ -95,6 +97,8 @@ public partial class EventSystem : Node3D
     }
 
     Vector3 PB => B(Player.GlobalPosition);
+    static readonly List<PlayerController> _solo = new();
+    static List<PlayerController> _soloList(PlayerController p) { _solo.Clear(); if (p != null) _solo.Add(p); return _solo; }
     static Vector3 B(Vector3 g) => new(g.X / K, g.Y / K, -g.Z / K);
     static Vector3 G(System.Numerics.Vector3 b) => new(b.X * K, b.Y * K, -b.Z * K);
 
@@ -105,32 +109,87 @@ public partial class EventSystem : Node3D
 
     bool InView(Vector3 godot) => Player.Camera.IsPositionInFrustum(godot);
 
+    // ---- co-op: who an event is about, and what everyone in its room feels
+    readonly Dictionary<EventInstance, PlayerController> _eventOwner = new();
+    readonly List<PlayerController> _inEventRoom = new();
+    static readonly bool EventLog = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--mpeventlog") >= 0;
+
+    /// <summary>The player an event acts on (null alone: the local player). Not started yet, it takes each living
+    /// player in its room in turn, so any of them can set it off; started, it stays with that player while they're
+    /// alive and in the room (a sequence doesn't jump between people half-way), else the one in or nearest its room.</summary>
+    PlayerController? EventFocus(EventInstance e)
+    {
+        if (!Players.Multi) return null;
+        // the intro is the host's (co-op intro: the others follow from cells of their own, EventSystem.IntroCoop)
+        if (e.Name == "173" && Players.Local is { } host && Players.Usable(host, false)) return host;
+        _inEventRoom.Clear();
+        foreach (var p in Players.All) if (p.Room == e.Room && Players.Usable(p, true)) _inEventRoom.Add(p);
+        bool started = e.State != 0 || e.State2 != 0 || e.State3 != 0;
+        if (_eventOwner.TryGetValue(e, out var o) && Players.Usable(o, true) && (o.Room == e.Room || _inEventRoom.Count == 0) && (started || _inEventRoom.Count <= 1))
+            return o;
+        var pick = _inEventRoom.Count > 1 && !started ? _inEventRoom[(int)(Engine.GetPhysicsFrames() % (ulong)_inEventRoom.Count)]
+            : _inEventRoom.Count > 0 ? _inEventRoom[0] : Players.For(e.Room);
+        if (pick != null)
+        {
+            if (EventLog && started && _eventOwner.GetValueOrDefault(e) != pick) GD.Print($"[mpevent] {e} now about player {pick.Slot}");
+            _eventOwner[e] = pick;
+        }
+        return pick;
+    }
+
+    /// <summary>What an event did to its player's senses this tick (a shake, the lights flickering, a blackout shutting
+    /// their eyes) happens to everyone alive in that room too (co-op: room2closets' blackout blinded one player and
+    /// left 173 watched by the other).</summary>
+    void ShareRoomEffects(EventInstance e, PlayerController fx, float shake, float blink, float eyes)
+    {
+        bool sh = fx.CameraShake != shake, lb = fx.LightBlink != blink, ey = fx.BlinkTimer != eyes && fx.BlinkTimer <= 0;
+        if (!(sh || lb || ey)) return;
+        foreach (var p in Players.All)
+        {
+            if (p == fx || !Players.Usable(p, true) || p.Room != fx.Room) continue;
+            if (sh) p.CameraShake = Mathf.Max(p.CameraShake, fx.CameraShake);
+            if (lb) p.LightBlink = Mathf.Max(p.LightBlink, fx.LightBlink);
+            if (ey) p.BlinkTimer = Mathf.Min(p.BlinkTimer, fx.BlinkTimer);
+            if (EventLog && Engine.GetPhysicsFrames() % 35 == 0) GD.Print($"[mpevent] {e.Name}: player {p.Slot} shares {(sh ? "shake " : "")}{(lb ? "flicker " : "")}{(ey ? "blackout" : "")}");
+        }
+    }
+
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.EventSystem");
-        using (ScpcbD.Core.LoadProf.T("EV.UpdatePlayerRoom")) Facility.UpdatePlayerRoom(Player.GlobalPosition);
-        PlayerRoom = Facility.PlayerRoom;
-        using (ScpcbD.Core.LoadProf.T("EV.TunnelPlayerRoom")) TunnelPlayerRoom();
+        // every player's own room (co-op): each one's CB PlayerRoom, the tunnels' override, and the S-NAV's found cells
+        foreach (var pl in Players.All.Count > 0 ? Players.All : _soloList(Player))
+            using (Players.FocusOn(pl))
+            {
+                using (ScpcbD.Core.LoadProf.T("EV.UpdatePlayerRoom")) Facility.UpdatePlayerRoom(pl.GlobalPosition);
+                using (ScpcbD.Core.LoadProf.T("EV.TunnelPlayerRoom")) TunnelPlayerRoom();
+                if (PlayerRoom != null)
+                {
+                    int gx = (int)Mathf.Floor(PlayerRoom.X / 8f), gz = (int)Mathf.Floor(PlayerRoom.Z / 8f);
+                    if (gx >= 0 && gz >= 0 && gx < Facility.MapFound.GetLength(0) && gz < Facility.MapFound.GetLength(1)) Facility.MapFound[gx, gz] = true;
+                }
+            }
+        if (ScpcbD.Game.GameRoot.NetPuppet) { JoinerTunnels(); JoinerIntroCells(); return; }   // co-op client: the host runs the events (the tunnels' floor is built here too)
         if (Audio != null) Audio.EventMusic = -1;
+        foreach (var pl in Players.All) if (pl.Act != null) pl.Act.EventHand = null;
         if (Interaction != null) Interaction.EventHand = null;
         DoorNode.PlayerInRoom2Elevator = PlayerRoom?.Template.Name == "room2elevator";
-        if (PlayerRoom != null)
-        {
-            int gx = (int)Mathf.Floor(PlayerRoom.X / 8f), gz = (int)Mathf.Floor(PlayerRoom.Z / 8f);
-            if (gx >= 0 && gz >= 0 && gx < Facility.MapFound.GetLength(0) && gz < Facility.MapFound.GetLength(1)) Facility.MapFound[gx, gz] = true;
-        }
-        // On the surface CB runs UpdateEndings instead of UpdateEvents.
-        string here = PlayerRoom?.Template.Name ?? "";
-        bool surface = here == "gatea" || (here == "exit1" && PB.Y + 0.3f > 1040 * RS);
         for (int i = _events.Count - 1; i >= 0; i--)
         {
             var e = _events[i];
+            // co-op: the event is about the player in its room, else the nearest one (the local player when alone)
+            using var __focus = Players.FocusOn(EventFocus(e));
+            // On the surface CB runs UpdateEndings instead of UpdateEvents (per player: the one this event is about).
+            string here = PlayerRoom?.Template.Name ?? "";
+            bool surface = here == "gatea" || (here == "exit1" && PB.Y + 0.3f > 1040 * RS);
             if (surface && e.Name is not ("exit1" or "gatea")) continue;
             if (NoEvent.Contains(e.Name)) continue;
             long t0 = Profile ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             using var __ev = ScpcbD.Core.LoadProf.On ? ScpcbD.Core.LoadProf.T("EV." + e.Name) : default;
             using var __scp = NpcHuman.ScpScope();   // the map's events are SCP code (tesla gates, 008, 012...)
             bool remove;
+            var fx = Players.Multi ? Player : null;
+            float fxShake = fx?.CameraShake ?? 0, fxBlink = fx?.LightBlink ?? 0, fxEyes = fx?.BlinkTimer ?? 0;
             try
             {
             remove = e.Name switch
@@ -218,8 +277,9 @@ public partial class EventSystem : Node3D
                 e.State = e.State2 = e.State3 = 0; e.Str = "";
                 remove = false;
             }
+            if (fx != null) ShareRoomEffects(e, fx, fxShake, fxBlink, fxEyes);
             if (Profile) { ProfileTimes[e.Name] = ProfileTimes.GetValueOrDefault(e.Name) + (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; }
-            if (remove) RemoveEvent(e);
+            if (remove) { RemoveEvent(e); _eventOwner.Remove(e); }
         }
         using (ScpcbD.Core.LoadProf.T("EV.TimeCheckpointMonitors")) TimeCheckpointMonitors();
         using (ScpcbD.Core.LoadProf.T("EV.UpdateInfect")) UpdateInfect();
@@ -228,6 +288,7 @@ public partial class EventSystem : Node3D
         using (ScpcbD.Core.LoadProf.T("EV.UpdateGasVents")) UpdateGasVents();
         using (ScpcbD.Core.LoadProf.T("EV.UpdateMtf")) UpdateMtf();
         using (ScpcbD.Core.LoadProf.T("EV.UpdateExplosion")) UpdateExplosion();
+        foreach (var pl in Players.All) if (pl.Act != null) pl.Act.PressedDoor = null;
         if (Interaction != null) Interaction.PressedDoor = null;
     }
 

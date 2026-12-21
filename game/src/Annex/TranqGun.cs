@@ -22,15 +22,26 @@ public partial class TranqGun : Node
     public Interaction Interaction = null!;
     /// <summary>A dart hit this person: return true if a module dealt with it (SCP-027-02's host).</summary>
     public static System.Func<NpcHuman, bool>? OnDart;
-    static TranqGun? _one;
+    static readonly System.Collections.Generic.Dictionary<PlayerController, TranqGun> _guns = new();
+    static Node? _parent;
 
+    /// <summary>A pistol for every player (co-op: one each, players who join later get theirs on the next check).</summary>
     public static void Ensure(Node parent, PlayerController p, Inventory inv, Interaction inter)
     {
-        if (_one != null && IsInstanceValid(_one)) return;
-        _one = new TranqGun { Name = "TranqGun", Player = p, Inv = inv, Interaction = inter, ProcessMode = ProcessModeEnum.Pausable };
-        parent.AddChild(_one);
+        _parent = parent;
+        foreach (var k in _guns.Keys.Where(k => !IsInstanceValid(k) || !IsInstanceValid(_guns[k])).ToList()) _guns.Remove(k);
+        foreach (var pl in Players.All.Count > 0 ? Players.All : new System.Collections.Generic.List<PlayerController> { p })
+        {
+            if (_guns.ContainsKey(pl)) continue;
+            var pinv = pl.Inv ?? (pl == p ? inv : null); var pact = pl.Act ?? (pl == p ? inter : null);
+            if (pinv == null || pact == null) continue;
+            var g = new TranqGun { Name = $"TranqGun{pl.Slot}", Player = pl, Inv = pinv, Interaction = pact, ProcessMode = ProcessModeEnum.Pausable };
+            _guns[pl] = g;
+            parent.AddChild(g);
+        }
     }
 
+    static readonly bool DartLog = System.Array.IndexOf(CmdArgs.All, "--tranqlog") >= 0;
     static readonly bool Side = System.Array.IndexOf(CmdArgs.All, "--tranqside") >= 0, Below = System.Array.IndexOf(CmdArgs.All, "--tranqback") >= 0;
     static readonly Vector3 HipPos = new(0.11f, -0.125f, -0.36f);
     const int LoadTicks = 100;
@@ -140,34 +151,37 @@ public partial class TranqGun : Node
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.TranqGun");
+        using var __focus = Players.FocusOn(Player.IsLocal ? null : Player);
+        if (Player.IsLocal && Engine.GetPhysicsFrames() % 70 == 0 && _parent != null && IsInstanceValid(_parent)) Ensure(_parent, Player, Inv, Interaction);   // late joiners
         var g = Held;
-        _view.Visible = g != null;
-        _hud.Visible = g != null;
+        _view.Visible = g != null && Player.IsLocal;   // another player's pistol: their own screen draws it
+        _hud.Visible = g != null && Player.IsLocal;
         if (g == null) { _held = null; _load = 0; return; }
         if (g != _held) { _held = g; _raise = 1; _load = 0; Messages.Show("Tranquilizer pistol: left click to fire a dart, R to load one, right click to put it away.", 70 * 4); }
         if (_cool > 0) _cool--;
-        bool captured = Input.MouseMode == Input.MouseModeEnum.Captured;
+        bool captured = Player.IsLocal && Input.MouseMode == Input.MouseModeEnum.Captured;
+        bool force = Player.IsLocal;   // the test hooks drive the local pistol
         // loading: a dart from the inventory into the breech
-        bool r = (Input.IsKeyPressed(Key.R) && captured) || ForceLoad;
+        bool r = (Player.IsLocal ? Input.IsKeyPressed(Key.R) && captured : Player.Cmd.Reload) || (force && ForceLoad);
         if (r && !_rWas && _load == 0)
         {
             if (g.Data.State >= 1) Messages.Show("There's already a dart in the breech.", 70 * 2);
             else if (Inv.SlotsAndPouches().FirstOrDefault(s => s.Data.TempName == Dart) is not { } dart) Messages.Show("You have no tranquilizer darts.", 70 * 3);
             else { Inv.RemoveItem(dart); _load = LoadTicks; Sfx.Play2D(Player, AnnexMesh.AssetPath("tranq027_load.wav"), 0.8f); }
         }
-        _rWas = r; ForceLoad = false;
+        _rWas = r; if (force) ForceLoad = false;
         if (_load > 0 && --_load == 0) g.Data.State = 1;
         // firing: one dart, then load another
-        bool trigger = ForceTrigger || (Input.IsMouseButtonPressed(MouseButton.Left) && captured);
+        bool trigger = (force && ForceTrigger) || (Player.IsLocal ? Input.IsMouseButtonPressed(MouseButton.Left) && captured : Player.Cmd.UseHeld);
         bool busy = Interaction.ClosestDoor != null || Interaction.ClosestLever != null || Interaction.EventHand != null || Interaction.ScreenHand != null
                     || Inv.ClosestItem != null || Inv.ClosestBody != null;
-        if (trigger && !_lWas && (!busy || ForceTrigger) && _load == 0 && _raise < 0.35f && _cool <= 0)
+        if (trigger && !_lWas && (!busy || (force && ForceTrigger)) && _load == 0 && _raise < 0.35f && _cool <= 0)
         {
             if (g.Data.State >= 1) Fire(g);
             else { Sfx.Play2D(Player, "SFX\\Interact\\Button2.ogg", 0.5f); Messages.Show(Spare() > 0 ? "No dart loaded. Press R to load one." : "No dart loaded, and you have none left.", 70 * 2); }
             _cool = 25;
         }
-        _lWas = trigger; ForceTrigger = false;
+        _lWas = trigger; if (force) ForceTrigger = false;
         _dartInBreech.Visible = g.Data.State >= 1 || _load > 0 && _load < LoadTicks / 2;
         Animate();
         int spare = Spare();
@@ -216,6 +230,7 @@ public partial class TranqGun : Node
             float t = RayCapsule(from, dir, m.GlobalPosition + Vector3.Down * 0.2f, m.GlobalPosition + Vector3.Up * 1.3f, 0.28f);
             if (t > 0 && t < best) { best = t; who = m; }
         }
+        if (DartLog) GD.Print($"[tranq] player {Player.Slot} fires: wall {(wall.Count > 0 ? ((Node)wall["collider"]).Name + " at " + from.DistanceTo((Vector3)wall["position"]).ToString("0.00") + "m" : "none")}, hit {(who as Node)?.Name ?? "nobody"}, nearest npc {NpcHuman.All.Where(IsInstanceValid).OrderBy(h => h.GlobalPosition.DistanceTo(from)).Select(h => h.Name + " " + h.GlobalPosition.DistanceTo(from).ToString("0.0") + "m").FirstOrDefault()}");
         switch (who)
         {
             case NpcHuman h when OnDart?.Invoke(h) == true: break;

@@ -179,8 +179,23 @@ void fragment(){
     }
 
     /// <summary>A line from someone, with numbered replies (empty = just "[1] ..." to continue).</summary>
-    public void ShowDialog(string speaker, string text, string[] options, Action<int>? onPick)
+    /// <summary>Co-op: the code calling is about another player (Players.Focus isn't the local one) - their screen
+    /// isn't this one; logged with --mpclicklog until the network carries it to them.</summary>
+    /// <summary>Network co-op (host): what this screen would have shown a joined player, sent to their machine to show
+    /// there (the method's name and arguments; a dialog's or prompt's answer comes back and runs its callback here).</summary>
+    public static System.Action<ScpcbD.Player.PlayerController, string, object?[]>? Relay;
+
+    static bool ForOther(string what, params object?[] args)
     {
+        if (ScpcbD.Player.Players.Focus is not { IsLocal: false } p) return false;
+        Relay?.Invoke(p, what, args);
+        if (OtherLog && Engine.GetPhysicsFrames() % 35 == 0) GD.Print($"[annexui] {what} for player {p.Slot} (not shown here)");
+        return true;
+    }
+    static readonly bool OtherLog = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--mpclicklog") >= 0;
+
+    public void ShowDialog(string speaker, string text, string[] options, Action<int>? onPick)
+    { if (ForOther("ShowDialog", speaker, text, options, onPick)) return;
         _onPick = onPick;
         _options = options.Length;
         var s = speaker != "" ? $"{speaker}:\n\"{text}\"\n" : text + "\n";
@@ -212,7 +227,7 @@ void fragment(){
     /// <summary>Shows a document as a CB-style page (AnnexDocs), centred and scaled to the screen like CB's; a long one (or one
     /// with form feeds) as pages to flip through, a comic (AnnexComics.Books) as its drawn pages.</summary>
     public void ShowDocument(string title, string body)
-    {
+    { if (ForOther("ShowDocument", title, body)) return;
         if (DocFilter != null) body = DocFilter(title, body);
         _pages.Clear(); _pageIx = 0; _pageTitle = title;
         _binderTitles.Clear(); _binderStarts.Clear();
@@ -256,7 +271,7 @@ void fragment(){
     /// (or W/S, Up/Down) goes to the next or previous item, the page corners (or A/D, Left/Right) turn pages, a click
     /// elsewhere or Esc closes it.</summary>
     public void ShowBinder(System.Collections.Generic.List<ScpcbD.Sim.Items.ItemInstance> items)
-    {
+    { if (ForOther("ShowBinder", new object?[] { System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(items, i => i.Id.ToString())) })) return;
         if (items.Count == 0) return;
         _pages.Clear(); _binderTitles.Clear(); _binderStarts.Clear(); _pageIx = 0; _pageTitle = "";
         foreach (var it in items)
@@ -342,9 +357,21 @@ void fragment(){
         _binderBar.Text = $"STORAGE CLIPBOARD  {k + 1} / {_binderStarts.Count}{docs}   |   wheel: next / previous   corners or A / D: turn page   click: close";
     }
 
+    /// <summary>Co-op: a picture made in the game (SCP-105's photos have no file) as JPEG bytes for the other player's
+    /// screen, at most 768 px across; empty when it has a file to load there instead.</summary>
+    static byte[] NetPicture(Texture2D? tex)
+    {
+        if (tex == null || tex.ResourcePath != "" || tex.GetImage() is not { } img) return System.Array.Empty<byte>();
+        img = (Image)img.Duplicate();
+        if (img.IsCompressed()) img.Decompress();
+        int big = System.Math.Max(img.GetWidth(), img.GetHeight());
+        if (big > 768) img.Resize(img.GetWidth() * 768 / big, img.GetHeight() * 768 / big, Image.Interpolation.Bilinear);
+        return img.SaveJpgToBuffer(0.85f);
+    }
+
     /// <summary>A picture held up to read like a document (SCP-105's thrown-away Polaroids); closed the same way.</summary>
     public void ShowPicture(Texture2D tex, string caption)
-    {
+    { if (ScpcbD.Player.Players.Focus is { IsLocal: false } && ForOther("ShowPicture", tex?.ResourcePath ?? "", caption, NetPicture(tex))) return;
         ShowDocument("", "");
         if (_docPage != null) _docPage.Texture = tex;
         _pages[0] = (tex, "");
@@ -380,7 +407,7 @@ void fragment(){
     Control? _bar; ColorRect? _barFill; Label? _barText; float _barSeen;
     /// <summary>A progress bar in the middle of the screen for this frame (SCP-078: hands that won't do it).</summary>
     public void Progress(string text, float frac)
-    {
+    { if (ForOther("Progress", text, frac)) return;
         if (_bar == null)
         {
             _bar = new Control { MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -402,7 +429,7 @@ void fragment(){
     Label? _big; float _bigSeen;
     /// <summary>Big text over the whole screen for this frame (SCP-079's ASCII X).</summary>
     public void BigText(string text, Color color)
-    {
+    { if (ForOther("BigText", text, color)) return;
         if (_big == null)
         {
             _big = new Label { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
@@ -419,15 +446,15 @@ void fragment(){
     }
 
     /// <summary>Request a full-screen tint for this tick; the strongest request wins.</summary>
-    public void Tint(Color c) { if (c.A > _tintWant.A) _tintWant = c; }
+    public void Tint(Color c) { if (ForOther("Tint", c)) return; if (c.A > _tintWant.A) _tintWant = c; }
     ShaderMaterial _vinesMat = null!;
     ColorRect _vines = null!;
     float _vinesWant;
     /// <summary>Vines grown over the view, 0 none .. 1 covered; call every tick while it should show.</summary>
-    public void Vines(float grow) => _vinesWant = Mathf.Max(_vinesWant, grow);
+    public void Vines(float grow) { if (ForOther("Vines", grow)) return; _vinesWant = Mathf.Max(_vinesWant, grow); }
 
     /// <summary>Request an edge vignette for this tick (0..1 how far it has crept in).</summary>
-    public void Vignette(Color c, float amount) { if (amount > _vigWant) { _vigWant = amount; _vigColor = c; } }
+    public void Vignette(Color c, float amount) { if (ForOther("Vignette", c, amount)) return; if (amount > _vigWant) { _vigWant = amount; _vigColor = c; } }
 
     /// <summary>
     /// A controlled NPC's meter row for this frame, stacked above the player's meters: its name and
@@ -435,7 +462,7 @@ void fragment(){
     /// frac = share of its blink interval left (0 = eyes shut).
     /// </summary>
     public void NpcMeter(int row, string name, Color color, float frac, string status)
-    {
+    { if (ForOther("NpcMeter", row, name, color, frac, status)) return;
         while (_meters.Count <= row) _meters.Add(MakeRow(_meters.Count));
         var m = _meters[row];
         m.Seen = 0.2f;
@@ -469,7 +496,7 @@ void fragment(){
 
     /// <summary>The held remote's screen for this frame (bottom right).</summary>
     public void RemoteScreen(string text, Color color)
-    {
+    { if (ForOther("RemoteScreen", text, color)) return;
         _remoteSeen = 0.2f;
         _remoteText.Text = text;
         _remoteText.AddThemeColorOverride("font_color", color.Lightened(0.2f));
@@ -477,7 +504,7 @@ void fragment(){
 
     /// <summary>Ask for a line of text (e.g. a name). The game stops taking movement while it's open.</summary>
     public void Prompt(string title, string initial, System.Action<string> done)
-    {
+    { if (ForOther("Prompt", title, initial, done)) return;
         _promptTitle.Text = title;
         _promptEdit.Text = initial;
         _promptDone = done;
@@ -499,7 +526,7 @@ void fragment(){
     }
 
     public void Caption(string text, float seconds)
-    {
+    { if (ForOther("Caption", text, seconds)) return;
         if (Annex.PhotoMode && System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--loadshot") >= 0) return;   // no subtitles on a loading-screen shot
         _caption.Text = text; _captionTimer = seconds;
     }

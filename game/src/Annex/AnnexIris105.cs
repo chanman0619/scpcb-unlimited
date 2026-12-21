@@ -539,7 +539,7 @@ public static partial class AnnexIris105
 
         public override void _PhysicsProcess(double delta)
         {
-            if (Annex.PhotoMode || GetTree().Paused) return;
+            if (Annex.PhotoMode || ScpcbD.Core.Menus.Paused(GetTree())) return;
             float ft = (float)delta * 70;
             _t += ft;
             if (!GodotObject.IsInstanceValid(Target) || Target is NpcHuman { IsDead: true } || Target is PlayerController { KillTimer: < 0 }) { if (_s != S.Withdraw) { _s = S.Withdraw; _t = 0; } }

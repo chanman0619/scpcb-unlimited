@@ -34,16 +34,32 @@ public partial class Radio : Node
     public static string TowerText = "";
     public static string TowerBed = "";
 
+    // ---- co-op: channel 7 is the team's (user 2026-12-20: "let the radio be used on channel 7 to talk to players over
+    // long distances"). A working radio in hand on 7: the voice key talks over it, and anyone else with theirs up on 7
+    // hears it wherever they are (Net/Voice.cs). Interference (the pocket dimension, SCP-895's coffin, electronics
+    // trouble) drowns it in static as it does the other channels.
+    public const int TeamChannel = 6;   // State2 is the key's index: key 7
+    public static Radio? Current { get; private set; }
+    public static bool TestTeam;        // tests: as if a radio on 7 were in hand
+    bool _clear;
+    /// <summary>The local player's radio is up on the team channel and can talk/hear.</summary>
+    public static bool OnTeam => TestTeam || Current is { } r && IsInstanceValid(r) && r._clear && r.Shown is { } it
+        && it.Data.State > 0 && (int)it.Data.State2 == TeamChannel && it.Data.TempName != "veryfineradio";
+    static bool Coop => ScpcbD.Net.CoopNet.Active;
+
+    public override void _Ready() => Current = this;
+    public override void _ExitTree() { if (Current == this) Current = null; }
+
     public static bool IsRadio(string tn) => tn is "radio" or "18vradio" or "fineradio" or "veryfineradio";
 
     bool Playing(int i) => _chn[i] is { } p && IsInstanceValid(p) && (p.Playing || p.StreamPaused);
 
-    void Play(int i, string file)
+    void Play(int i, string file, float db = 0)
     {
         if (_chn[i] is { } old && IsInstanceValid(old)) old.QueueFree();
         var s = Sfx.Get(file);
         if (s == null) { _chn[i] = null; return; }
-        var p = new AudioStreamPlayer { Stream = s };
+        var p = new AudioStreamPlayer { Stream = s, VolumeDb = db };
         AddChild(p);
         p.Finished += () => { if (_chn[i] == p) _chn[i] = null; p.QueueFree(); };
         p.Play();
@@ -66,7 +82,8 @@ public partial class Radio : Node
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e is InputEventKey { Pressed: true, Echo: false } k && k.Keycode >= Key.Key1 && k.Keycode <= (TowerClip != null ? Key.Key6 : Key.Key5))
+        if (ScpcbD.Core.Menus.Shared && ScpcbD.Core.Menus.LocalOpen) return;
+        if (e is InputEventKey { Pressed: true, Echo: false } k && (k.Keycode >= Key.Key1 && k.Keycode <= (TowerClip != null ? Key.Key6 : Key.Key5) || Coop && k.Keycode == Key.Key7))
             _keyHit = (int)(k.Keycode - Key.Key1);
     }
 
@@ -90,12 +107,15 @@ public partial class Radio : Node
 
         if (_state[5] == 0)
         {
-            Messages.Show("Use the numbered keys 1 through 5 to cycle between various channels.", 70 * 5);
+            Messages.Show(Coop ? "Use the numbered keys 1 through 5 to cycle between various channels. Channel 7 reaches your team."
+                : "Use the numbered keys 1 through 5 to cycle between various channels.", 70 * 5);
             _state[5] = 1;
             _state[0] = -1;
         }
         Text = ""; Digit = "";
+        _clear = false;
         if (d.State <= 0) return;
+        if (!Coop && (int)d.State2 == TeamChannel) d.State2 = 4;   // a save from co-op, played alone
 
         string strtemp = "";
         if (Facility.PlayerRoom?.Template.Name == "pocketdimension" || WorldState.CoffinDistance < 4.0f || Electronics.Now > 0.5f)
@@ -165,6 +185,13 @@ public partial class Radio : Node
                         }
                     }
                     break;
+                case TeamChannel:   // co-op: the team (Net/Voice.cs carries the talk)
+                    _clear = true;
+                    Resume(7);
+                    if (!Playing(7)) Play(7, Static, -16);
+                    strtemp = GameSettings.VoiceAlwaysOn ? "        CO-OP TEAM CHANNEL - OPEN MIC          "
+                        : $"        CO-OP TEAM CHANNEL - HOLD {KeyBinds.Name(KeyBinds.Get("voice")).ToUpperInvariant()} TO TALK          ";
+                    break;
                 case 5:
                     if (TowerClip == null) { Resume(5); if (!Playing(5)) Play(5, Static); break; }
                     // SCP-084's tower: a static bed with a drifting carrier, the broadcasts over it
@@ -211,9 +238,11 @@ public partial class Radio : Node
                     Sfx.Play2D(this, "SFX\\Radio\\squelch.ogg");
                     Pause((int)d.State2);
                     if (d.State2 == 5) { Pause(8); Pause(9); }
+                    if (d.State2 == TeamChannel) Pause(7);
+                    if (d.State2 == 4) Pause(6);   // channel 4's static bed (it kept hissing under the next channel)
                 }
                 d.State2 = key;
-                Resume(key);
+                Resume(key == TeamChannel ? 7 : key);   // the team channel's static lives in slot 7
             }
             Digit = ((int)d.State2 + 1).ToString();
         }

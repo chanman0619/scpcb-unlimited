@@ -117,6 +117,10 @@ public static class ItemTemplates
         T(@"Radio Transceiver", @"radio", @"GFX\items\radio.x", @"GFX\items\INVradio.jpg", @"GFX\items\radioHUD.png", 1.0f);
         T(@"Radio Transceiver", @"fineradio", @"GFX\items\radio.x", @"GFX\items\INVradio.jpg", @"GFX\items\radioHUD.png", 1.0f);
         T(@"Radio Transceiver", @"veryfineradio", @"GFX\items\radio.x", @"GFX\items\INVradio.jpg", @"GFX\items\radioHUD.png", 1.0f);
+        // the O5 Radio (user 2026-12-20): a normal radio that needs no batteries - 914 on fine/very fine, or Ariel from two
+        // radios. It's a "fineradio" underneath (CB's battery-free radio), so it works everywhere a radio does.
+        // its own look (user 2026-12-21: "black with red tints"): CB's pictures recoloured, in the game's assets
+        T(@"O5 Radio", @"fineradio", @"GFX\items\radio.x", O5("INVo5radio.png"), O5("o5radioHUD.png"), 1.0f, O5("o5radio.png"));
         T(@"Radio Transceiver", @"18vradio", @"GFX\items\radio.x", @"GFX\items\INVradio.jpg", @"GFX\items\radioHUD.png", 1.02f);
         T(@"Cigarette", @"cigarette", @"GFX\items\420.x", @"GFX\items\INV420.jpg", @"", 0.0004f).Snd(2);
         T(@"Joint", @"420s", @"GFX\items\420.x", @"GFX\items\INV420.jpg", @"", 0.0004f).Snd(2);
@@ -166,6 +170,8 @@ public static class ItemTemplates
         var old = All.Find(t => t.Name == name && t.TempName == tempName);
         return old ?? T(name, tempName, obj, inv, img, scale, tex, "", anim);
     }
+
+    static string O5(string file) => ScpcbD.Core.GamePaths.Res("res://assets/annex/items/" + file);
 
     static ItemTemplate T(string name, string tempName, string obj, string inv, string img, float scale,
                           string tex = "", string inv2 = "", int anim = 0, int texFlags = 9)

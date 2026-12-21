@@ -95,9 +95,12 @@ public partial class EventSystem
         {
             if (Player.KillTimer < 0 && _in[3]?.State == 1) Sfx.Play2D(this, @"SFX\Room\Intro\Guard\Ulgrin\EscortTerminated.ogg");
             e.State2 = 1;
+            // co-op: the host died in the intro - it's over for everyone (the others to SCP-173's chamber)
+            if (Players.Multi && !_introDone) { IntroCoopOver(r); _introDone = true; GD.Print("[intro] the host died: the intro is over"); }
             return false;
         }
 
+        IntroCoopTick(e);   // co-op: the others' cells, and the escort's leash (EventSystem.IntroCoop)
         if (e.State3 > 0) { Escort(e); return false; }
         Chamber(e);
         return false;
@@ -159,11 +162,12 @@ public partial class EventSystem
             if (ulgrin.State == 7)
             {
                 if (e.Str != "door") { Say(ref _ulgrinVoice, ulgrin, @"SFX\Room\Intro\Guard\Ulgrin\BeforeDoorOpen.ogg"); e.Str = "door"; }
-                if (!Playing(_ulgrinVoice))
+                if (!Playing(_ulgrinVoice) && IntroCellsMayOpen())   // co-op: not till everyone has loaded in
                 {
                     Say(ref _ulgrinVoice, ulgrin, @"SFX\Room\Intro\Guard\Ulgrin\ExitCell.ogg");
                     ulgrin.State = 9; partner.State = 9; if (musicGuard != null) musicGuard.State = 9;
                     OpenLocked(r, 6);
+                    IntroCellsOpen(r);   // co-op: the other players' cells too
                 }
             }
             else
@@ -774,6 +778,7 @@ public partial class EventSystem
                     an[1] = _in[6];    // r\NPC[1] = the scientist
                 }
                 for (int i = 3; i <= 4; i++) { _in[i]?.QueueFree(); _in[i] = null; }
+                IntroCoopOver(r);   // co-op: the others (and the ones shot or killed in the intro) to SCP-173's chamber
                 PlayerRoom = start; Facility.PlayerRoom = start;
                 if (Atmosphere != null) Atmosphere.Outdoor = null;
                 _chamberHum?.Stop();

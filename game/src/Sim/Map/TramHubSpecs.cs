@@ -100,12 +100,14 @@ public static class TramHubSpecs
     public const float TrackZ0 = -16f, TrackZ1 = -9.4f, PlatformEdgeZ = -9.4f, TrackDepth = 1.2f, Height = 7f;
 
     /// <summary>Loot spots (canonical hub-local metres; y = the surface): the platform benches, the kiosk counter (north-west
-    /// corner), the crates by the west wall's middle, the floor. Clear of every edge's door and heavy-door vestibule (the
+    /// corner, either side of the monitor and keyboard), the crates' lids by the west wall's middle, the floor. Each one
+    /// stands on its surface's collider, never inside it (an item starting inside a collider falls through it: user
+    /// report 2026-12-21, loot under the benches and inside the crates). Clear of every edge's door and heavy-door vestibule (the
     /// walls' +-8 m stretches) and of the power room (north-east corner).</summary>
     public static readonly Vector3[] LootSpots =
     {
-        new(-10.5f, 0.46f, -4.8f), new(-4.5f, 0.46f, -4.8f), new(4.5f, 0.46f, -4.8f), new(10.5f, 0.46f, -4.8f),
-        new(-14.9f, 1.02f, 13.1f), new(-13.5f, 1.02f, 13.1f), new(-14.8f, 0.82f, -0.7f), new(-14.6f, 0.82f, 0.7f),
+        new(-10.5f, 0.46f, -4.85f), new(-4.5f, 0.46f, -4.85f), new(4.5f, 0.46f, -4.85f), new(10.5f, 0.46f, -4.85f),
+        new(-15.3f, 1.0f, 13.1f), new(-13.1f, 1.0f, 13.1f), new(-14.8f, 0.645f, -0.7f), new(-14.6f, 0.245f, 0.9f),
         new(0.4f, 0.02f, 3.2f), new(-2.0f, 0.02f, 9.0f),
     };
 

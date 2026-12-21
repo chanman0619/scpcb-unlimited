@@ -549,6 +549,7 @@ public sealed class Scp030 : AnnexModule
             // power: cells and the machines they run
             R(new[] { bat, bat }, "Ariel wires the two cells in series and wraps them in waxed paper. \"Twice the lightning.\"", ("18V Battery", "18vbat")),
             R(new[] { T("radio"), T("18vbat") }, "Ariel opens the back of the radio and fits the larger cell. \"Now it will speak further.\"", ("Radio Transceiver", "18vradio")),
+            R(new[] { T("radio"), T("radio") }, "Ariel takes both radios apart and builds one from the best of them, its cell sealed in for good. \"It will never tire. Thy masters keep such things for themselves.\"", ("O5 Radio", "fineradio")),
             R(new[] { T("radio"), N("Electronical components") }, "Ariel rebuilds the radio's heart. It hums on frequencies you didn't know it had.", ("Radio Transceiver", "veryfineradio")),
             R(new[] { T("radio"), bat }, "Ariel trims the radio's coils. \"It hears better now.\"", ("Radio Transceiver", "fineradio")),
             R(new[] { T("nav"), N("Electronical components") }, "Ariel rebuilds the navigator. Its screen now shows rooms nobody has walked into.", ("S-NAV Navigator Ultimate", "nav")),

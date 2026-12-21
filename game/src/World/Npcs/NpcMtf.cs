@@ -18,7 +18,10 @@ public partial class NpcMtf : CharacterBody3D, ILootable
 {
     const float K = Units.BlitzToMeters, RS = 8f / 2048f, HideDistance = CbAtmosphere.HideDistance;
 
-    public PlayerController Player = null!;
+    /// <summary>The player this one is about: retargeted each tick to the nearest (co-op; Players.Retarget).</summary>
+    public ScpcbD.Player.PlayerController Player { get => _pl; set => _pl = value; }
+    ScpcbD.Player.PlayerController _pl = null!;
+    bool RetargetPlayer => true;
     public Facility Facility = null!;
     /// <summary>The other NPCs the squad reacts to (filled by the event system).</summary>
     public System.Func<IEnumerable<Node3D>> Others = () => System.Array.Empty<Node3D>();
@@ -406,6 +409,8 @@ public partial class NpcMtf : CharacterBody3D, ILootable
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.NpcMtf");
+        if (ScpcbD.Player.Players.Multi && RetargetPlayer) _pl = ScpcbD.Player.Players.Retarget(GlobalPosition, _pl) ?? _pl;
+        using var __pf = ScpcbD.Player.Players.FocusOn(_pl);
         if (!_kitted && !IsDead) Kit();
         if (IsDead && (CollisionLayer != 0 || CollisionMask != 1)) { CollisionLayer = 0; CollisionMask = 1; } // CB EntityType HIT_DEAD: only the map
         const float fps = 1f;

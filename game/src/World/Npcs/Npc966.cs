@@ -88,9 +88,11 @@ public partial class Npc966 : NpcBasic, IShootable, IMeleeable
 
     public override void _ExitTree() { All.Remove(this); IMeleeable.All.Remove(this); }
 
-    void Echo(string kind) => Sfx.Play3D(this, $"SFX\\SCP\\966\\{kind}{Rand(1, 3)}.ogg", 10);
+    static readonly bool LogSound = System.Array.Exists(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--966kill="));
+    void Echo(string kind) { if (LogSound) GD.Print($"966 sound: {Name} {kind} at frame {Frame:0}"); Sfx.Play3D(this, $"SFX\\SCP\\966\\{kind}{Rand(1, 3)}.ogg", 10); }
 
     float _tpCd;   // ticks until the next stalk teleport may happen
+    int _crowdCheck; bool _crowded;
 
     protected override void Tick()
     {
@@ -132,7 +134,10 @@ public partial class Npc966 : NpcBasic, IShootable, IMeleeable
             State = Mathf.Max(State, 8);
             State3 = 1000;
         }
-        if (Player.Stamina < 10) State3 += 1;
+        // CB: it turns on the exhausted (stamina under 10). Also on anyone who stays close in its sight - in its cell with
+        // it, say - for about 5 s (user report 2026-12-20: it never attacked a player standing in its cell)
+        bool crowded = dist < 4 && Player.KillTimer >= 0 && (_crowdCheck = (_crowdCheck + 1) % 10) == 0 ? (_crowded = Visible(me, pl)) : dist < 4 && _crowded;
+        if (Player.Stamina < 10 || crowded) State3 += 1;
         else if (State3 < 900) State3 = Mathf.Max(State3 - 0.2f, 0);
         if (State != 10) LastDist = 0; // LastSeen
         // someone nearer than the player (user design 2026-12-10): hunted the same way
@@ -177,7 +182,8 @@ public partial class Npc966 : NpcBasic, IShootable, IMeleeable
             case 3: case 4:
                 if (State == 3) { Animate(257, 332, 0.25f, false); if (Frame > 331) State = 0; }
                 else { Animate(332, 457, 0.25f, false); if (Frame > 456) State = 0; }
-                if ((Frame > 271 && prev <= 271) || Frame > 354 || (Frame > 314 && prev <= 314) || (Frame > 301 && prev <= 301)) Echo("Idle");
+                // once at each of these frames (the 354 one had no edge check: the clip restarted every tick to 457 - user report 2026-12-20)
+                if ((Frame > 271 && prev <= 271) || (Frame > 354 && prev <= 354) || (Frame > 314 && prev <= 314) || (Frame > 301 && prev <= 301)) Echo("Idle");
                 Yaw = CurveAngle(YawTo(me, pl), Yaw, 20);
                 break;
             case 5: case 6: case 8:

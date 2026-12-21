@@ -15,7 +15,8 @@ namespace ScpcbD.Game.Events;
 public partial class EventSystem
 {
     public Npc049? Scp049;
-    public ScpcbD.Player.Inventory? Inventory;
+    public ScpcbD.Player.Inventory? Inventory { get => ScpcbD.Player.Players.Focus?.Inv ?? _inv; set => _inv = value; }
+    ScpcbD.Player.Inventory? _inv;
     readonly List<NpcZombie> _zombies = new();
     AudioStreamPlayer3D? _fuelPump;
 

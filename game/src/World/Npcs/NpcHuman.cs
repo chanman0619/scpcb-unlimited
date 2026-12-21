@@ -21,7 +21,14 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     const float K = Units.BlitzToMeters;
 
     public Kind Type;
-    public PlayerController Player = null!;
+    /// <summary>The player this one is about: retargeted each tick to the nearest (co-op; Players.Retarget).</summary>
+    public ScpcbD.Player.PlayerController Player { get => _pl; set => _pl = value; }
+    ScpcbD.Player.PlayerController _pl = null!;
+    int _grudgeT;
+    /// <summary>Co-op: a player hit it - it's about them (not whoever is nearest) for the next 20 s.</summary>
+    void HitByPlayer() { if (ScpcbD.Player.Players.Focus is { } p) { _pl = p; _grudgeT = 70 * 20; } }
+    /// <summary>A Class-D following a player, or partying with one, stays with that player.</summary>
+    bool RetargetPlayer => !(_leader == null && _goal is Goal.Comply or Goal.Follow or Goal.Party);
     public Facility Facility = null!;
     public float State, State2, State3, Frame, CurrSpeed, Speed, Angle, PrevState, Reload, DropSpeed, PathTimer;
     public int PathStatus, PathLocation;
@@ -337,6 +344,11 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     /// bone of every NPC each tick was most of the population's cost.</summary>
     public void SetFrame(float f) { if (Mathf.Abs(Frame - f) < 0.001f) return; Frame = f; }
 
+    /// <summary>A co-op joiner's puppet (its processing is off: the host runs it): the skeleton posed to the frame the
+    /// host sent. Nothing did that before (2026-12-21): NPCs the host made mid-game stood in a T-pose on the joiners,
+    /// the rest frozen in the pose they loaded with.</summary>
+    public void PuppetPose() => PoseIfSeen();
+
     /// <summary>In the camera's view last tick (the brain's think-rate LOD keeps full rate for anyone you can see).</summary>
     public bool CamSeen = true;
 
@@ -604,6 +616,9 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.NpcHuman");
+        if (_grudgeT > 0) _grudgeT--;
+        if (ScpcbD.Player.Players.Multi && RetargetPlayer && _grudgeT <= 0) _pl = ScpcbD.Player.Players.Retarget(GlobalPosition, _pl) ?? _pl;
+        using var __pf = ScpcbD.Player.Players.FocusOn(_pl);
         // every guard starts with a P90 in its pack if it hasn't been given one (user 2026-12-11): the annex's own
         // guards (SCP-010, 016, 030...) were made without the population's loadout
         if (!_gunChecked)

@@ -20,7 +20,10 @@ public partial class Npc173 : CharacterBody3D
 {
     const float K = Units.BlitzToMeters;
 
-    public PlayerController Player = null!;
+    /// <summary>The player this one is about: retargeted each tick to the nearest (co-op; Players.Retarget).</summary>
+    public ScpcbD.Player.PlayerController Player { get => _pl; set => _pl = value; }
+    ScpcbD.Player.PlayerController _pl = null!;
+    bool RetargetPlayer => true;
     public Facility Facility = null!;
 
     public float Speed = 0.38f; // NPCs.ini speed 38 / 100
@@ -146,6 +149,26 @@ public partial class Npc173 : CharacterBody3D
     /// near it (prey) that let it creep forward and kill a watching player (173.log, 2026-12-17/18).
     /// </summary>
     public bool PlayerSees()
+    {
+        if (!ScpcbD.Player.Players.Multi) return SeenBy();
+        // co-op: frozen while any living player has it in sight (each player's eye checked in turn)
+        ulong fr = Engine.GetPhysicsFrames();
+        if (fr == _anyFrame) return _anySeen;
+        var keep = _pl; bool any = false;
+        foreach (var p in ScpcbD.Player.Players.All)
+        {
+            if (!IsInstanceValid(p) || p.KillTimer < 0) continue;
+            _pl = p; _eyeFrame = ulong.MaxValue;
+            if (SeenBy()) { any = true; break; }
+        }
+        _pl = keep; _eyeFrame = ulong.MaxValue;
+        _anyFrame = fr; _anySeen = any;
+        return any;
+    }
+    ulong _anyFrame = ulong.MaxValue; bool _anySeen;
+
+    /// <summary>The focused player (<see cref="Player"/>) is looking at it.</summary>
+    bool SeenBy()
     {
         if (Player.KillTimer < 0 || !ModelVisible) return false;
         float bt = Player.BlinkTimer;
@@ -273,6 +296,8 @@ public partial class Npc173 : CharacterBody3D
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.Npc173");
+        if (ScpcbD.Player.Players.Multi && RetargetPlayer) _pl = ScpcbD.Player.Players.Retarget(GlobalPosition, _pl) ?? _pl;
+        using var __pf = ScpcbD.Player.Players.FocusOn(_pl);
         using var __scp = NpcHuman.ScpScope();
         if (IsDead && CollisionLayer != 0) CollisionLayer = 0; // CB EntityType HIT_DEAD: only the map
         long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;

@@ -93,6 +93,10 @@ public abstract class AnnexModule
 
     /// <summary>After a load restored Afflictions: rebuild whatever goes with them (overlays, sounds, flags).</summary>
     public virtual void AfflictionsRestored() { }
+    /// <summary>A save: live state the seed can't rebuild (keys "Annex{Number}.*").</summary>
+    public virtual void SaveLive(Dictionary<string, string> into) { }
+    /// <summary>A load, after the schedules: put that live state back.</summary>
+    public virtual void LoadLive(Dictionary<string, string> from) { }
     /// <summary>Starts this SCP's breach now, if it has one and it hasn't happened (SCP-090's disasters). False = nothing to break out.</summary>
     public virtual bool ForceBreach() => false;
     /// <summary>ForceBreach would start something now.</summary>

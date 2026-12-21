@@ -105,13 +105,7 @@ public partial class EventSystem
 
     bool _clickWas;
     /// <summary>MouseHit1: the left button went down this tick.</summary>
-    bool ClickedThisTick()
-    {
-        bool down = Input.IsMouseButtonPressed(MouseButton.Left) && Input.MouseMode == Input.MouseModeEnum.Captured;
-        bool hit = down && !_clickWas;
-        _clickWas = down;
-        return hit;
-    }
+    bool ClickedThisTick() => Player.UseHit;   // the event's player's click (co-op: not only the local mouse)
 
     // ---------------------------------------------------------------- room3servers
 

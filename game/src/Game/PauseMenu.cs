@@ -37,6 +37,12 @@ public partial class PauseMenu : Control
     string? _waitBind;     // the action waiting for its new key
 
     /// <summary>While a binding waits, the next key or mouse-button press is the new bind (Esc cancels; see KeyBinds.Capture), and nothing else sees it.</summary>
+    // the Audio page's microphone monitor moves on its own: redraw every frame while it's up (else only on input)
+    public override void _Process(double delta)
+    {
+        if (Open && _options && _optPage == 3) QueueRedraw();
+    }
+
     public override void _Input(InputEvent e)
     {
         if (!Open || _waitBind == null || !KeyBinds.Capture(_waitBind, e)) return;
@@ -81,7 +87,7 @@ public partial class PauseMenu : Control
     {
         Open = !Open;
         _options = false; _achv = false; _waitBind = null;
-        GetTree().Paused = Open;
+        ScpcbD.Core.Menus.Pause(this, Open);
         MouseFilter = Open ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
         Input.MouseMode = Open ? Input.MouseModeEnum.Visible : Input.MouseModeEnum.Captured;
         if (!Open) GameSettings.Save();
@@ -120,7 +126,7 @@ public partial class PauseMenu : Control
         DrawRect(r, Colors.White, false, 2);
         bool over = r.HasPoint(_mouse);
         if (over) DrawRect(r.Grow(-2), new Color(0.15f, 0.15f, 0.15f));
-        Txt(r.GetCenter(), label, true, size);
+        Txt(r.GetCenter(), label, true, size, r.Size.X - 8 * S);   // a long label shrinks to fit its button
         if (over && _clicked) { _clicked = false; Sfx.Play2D(this, @"SFX\Interact\Button.ogg"); return true; }
         return false;
     }
@@ -277,17 +283,31 @@ public partial class PauseMenu : Control
             {
                 // AUDIO (user 2026-12-18: "put sound settings in the options menu")
                 float Vol(int id, float c, float v) { Txt(new Vector2(col + cw - 52 * S, c - 12 * S), $"{Mathf.RoundToInt(v * 100)}%"); return Slider(id, new Vector2(col, c - 10 * S), cw - 62 * S, v); }
+                const float r = 37;   // rows a little tighter than the other pages: co-op voice added four
                 Label(cy, "Master volume:");
                 GameSettings.MasterVolume = Vol(20, cy, GameSettings.MasterVolume);
-                cy += 50 * S; Label(cy, "Music volume:");
+                cy += r * S; Label(cy, "Music volume:");
                 GameSettings.MusicVolume = Vol(1, cy, GameSettings.MusicVolume);
-                cy += 50 * S; Label(cy, "Sound effects:");
+                cy += r * S; Label(cy, "Sound effects:");
                 GameSettings.SoundVolume = Vol(2, cy, GameSettings.SoundVolume);
-                cy += 50 * S; Label(cy, "Mute in background:");
+                cy += r * S; Label(cy, "Mute in background:");
                 GameSettings.MuteUnfocused = Tick(new Vector2(col, cy - 10 * S), GameSettings.MuteUnfocused);
+                if (GameSettings.CoopOn) {
+                cy += r * S; Label(cy, "Co-op voice:");
+                if (Button(new Rect2(col, cy - 12 * S, cw, 26 * S), GameSettings.VoiceAlwaysOn ? "ALWAYS ON" : "PUSH TO TALK", 15)) GameSettings.VoiceAlwaysOn = !GameSettings.VoiceAlwaysOn;
+                cy += r * S; Label(cy, "Microphone:");
+                if (Button(new Rect2(col, cy - 12 * S, cw, 26 * S), ScpcbD.Net.Voice.MicName() is var mn && mn.Length > 16 ? mn[..14] + ".." : mn, 13)) ScpcbD.Net.Voice.NextMic();
+                cy += r * S; Label(cy, "Voice volume:");
+                GameSettings.VoiceVolume = Vol(21, cy, GameSettings.VoiceVolume);
+                cy += r * S; Label(cy, "Microphone test:");
+                var voice = ScpcbD.Net.Voice.Ensure(GetTree());
+                voice.KeepTest();
+                if (Button(new Rect2(col, cy - 12 * S, cw, 26 * S), voice.MicTest ? "STOP" : "TEST", 15)) voice.MicTest = !voice.MicTest;
+                // the monitor: beside the panel, where there's room for a proper trace
+                ScpcbD.Net.Voice.DrawScope(this, new Rect2(x + w + 50 * S, cy - 150 * S, 380 * S, 160 * S), _font, S);
+                }
                 GameSettings.Apply();
-                cy += 44 * S; Label(cy, "Cover ears: hold " + ScpcbD.Core.KeyBinds.Name(ScpcbD.Core.KeyBinds.Get("cover_ears")));
-                if (Button(new Rect2(x, y + 330 * S, w, h), "BACK")) { _options = false; _waitBind = null; GameSettings.Save(); }
+                if (Button(new Rect2(x, y + 405 * S, w, h), "BACK")) { _options = false; _waitBind = null; GameSettings.Save(); }
             }
             else if (_optPage == 4 && MainMenu.PadBindsOpen)
             {
@@ -319,13 +339,15 @@ public partial class PauseMenu : Control
             else
             {
                 cy = y + 46 * S;
-                foreach (var b in KeyBinds.All)
+                foreach (var b in KeyBinds.Shown)
                 {
                     Label(cy, b.Label + ":");
                     bool wait = _waitBind == b.Action;
-                    if (Button(new Rect2(col, cy - 12 * S, cw, 24 * S), wait ? "Press key/button..." : KeyBinds.Name(KeyBinds.Get(b.Action))))
+                    // 14 binds since co-op chat/voice: rows a little tighter so DEFAULTS/BACK stay inside the panel
+                    bool many = KeyBinds.Shown.Length > 12;
+                    if (Button(new Rect2(col, cy - (many ? 11 : 12) * S, cw, (many ? 22 : 24) * S), wait ? "Press key/button..." : KeyBinds.Name(KeyBinds.Get(b.Action))))
                         _waitBind = wait ? null : b.Action;
-                    cy += 28 * S;
+                    cy += (many ? 25 : 28) * S;
                 }
                 if (Button(new Rect2(x, cy, 150 * S, h), "DEFAULTS")) { KeyBinds.ResetDefaults(); _waitBind = null; }
                 if (Button(new Rect2(x + 170 * S, cy, w - 170 * S, h), "BACK")) { _options = false; _waitBind = null; GameSettings.Save(); }
@@ -352,8 +374,9 @@ public partial class PauseMenu : Control
     {
         GameSettings.Launch = false;
         GameSettings.BackToMenu = true;
+        ScpcbD.Net.CoopNet.Leave();
         GameRoot.LastSeed = null;
-        tree.Paused = false;
+        tree.Paused = false; ScpcbD.Core.Menus.Reset();
         tree.ReloadCurrentScene();
     }
 }

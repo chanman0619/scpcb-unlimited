@@ -58,8 +58,7 @@ public partial class EventSystem
     /// <summary>UpdateButton + MouseHit1 on a free-standing button: within 0.7 units, in view, clicked.</summary>
     bool ButtonPressed(Node3D button)
     {
-        bool down = Input.IsMouseButtonPressed(MouseButton.Left) && Input.MouseMode == Input.MouseModeEnum.Captured;
-        bool hit = down && !_mouseWasDown;
+        bool hit = Player.UseHit;
         var cam = Player.Camera;
         var to = button.GlobalPosition - cam.GlobalPosition;
         bool close = to.Length() / K < 0.7f + 0.3f && to.Normalized().Dot(-cam.GlobalBasis.Z) > 0.9f;
@@ -98,7 +97,7 @@ public partial class EventSystem
     bool Room106(EventInstance e)
     {
         var r = e.Room;
-        bool mouseDown = Input.IsMouseButtonPressed(MouseButton.Left);
+        bool mouseDown = Player.UseDown;
         if (_soundTransmission)
         {
             if (e.State == 1) e.State3 = Mathf.Min(e.State3 + 1, 4000);

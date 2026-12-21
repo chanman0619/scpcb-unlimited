@@ -18,6 +18,11 @@ public partial class EventSystem
 {
     Prop? _914Key, _914Knob;
     float _914KeyRoll, _914KnobRoll;
+    /// <summary>Test hooks: the knob and key, and the setting the knob reads.</summary>
+    public Node3D? Knob914 => _914Knob?.Holder;
+    public Node3D? Key914 => _914Key?.Holder;
+    public string Setting914 => KnobSetting(Mathf.Wrap(_914KnobRoll, 0, 360));
+    public int Grab914 => _914Grab;
     int _914Grab = -1; // 0 key, 1 knob
     AudioStreamPlayer3D? _914Machine;
 
@@ -58,8 +63,8 @@ public partial class EventSystem
         if (here && Facility.DoorFor(r.RoomDoors[2]) is { Open: true }) { e.State2 = 1; ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A914); }
         if (here && e.State2 == 1 && Audio != null) Audio.EventMusic = 22;
 
-        bool down = here && Input.IsMouseButtonPressed(MouseButton.Left) && Input.MouseMode == Input.MouseModeEnum.Captured;
-        bool hit = down && !_mouseWasDown914;
+        bool down = here && Player.UseDown;
+        bool hit = here && Player.UseHit;
         _mouseWasDown914 = down;
         int picked = here ? Picked914() : -1;
         if (picked >= 0 && Interaction != null) Interaction.EventHand = picked == 0 ? _914Key!.Holder : _914Knob!.Holder;
@@ -393,8 +398,15 @@ public partial class EventSystem
             case "Radio Transceiver":
                 if (destroy) Swap914(item, "Electronical components", "misc", at);
                 else if (setting == "1:1") Swap914(item, "Radio Transceiver", "18vradio", at, 100);
+                // a plain radio refined: the O5 Radio (user 2026-12-20); the other radios keep CB's results
+                else if (item.Data.TempName == "radio") Swap914(item, "O5 Radio", "fineradio", at, 101);
                 else if (setting == "fine") Swap914(item, "Radio Transceiver", "fineradio", at, 101);
                 else Swap914(item, "Radio Transceiver", "veryfineradio", at, 101);
+                break;
+            case "O5 Radio":
+                if (destroy) Swap914(item, "Electronical components", "misc", at);
+                else if (setting == "1:1") Swap914(item, "Radio Transceiver", "radio", at, 100);
+                else Swap914(item, "O5 Radio", "fineradio", at, 101);
                 break;
             case "SCP-513":
                 if (destroy) { Sfx.Play2D(this, "SFX\\SCP\\513\\914Refine.ogg"); Destroy914(item, at, 0, 0.2f, 0.8f); }

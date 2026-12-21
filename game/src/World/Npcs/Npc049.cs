@@ -16,7 +16,10 @@ public partial class Npc049 : CharacterBody3D
 
     const float K = Units.BlitzToMeters, HideDistance = CbAtmosphere.HideDistance;
 
-    public PlayerController Player = null!;
+    /// <summary>The player this one is about: retargeted each tick to the nearest (co-op; Players.Retarget).</summary>
+    public ScpcbD.Player.PlayerController Player { get => _pl; set => _pl = value; }
+    ScpcbD.Player.PlayerController _pl = null!;
+    bool RetargetPlayer => true;
     public Facility Facility = null!;
     public Inventory? Inv;
     /// <summary>Called instead of Kill() when the player is caught in room049's chamber (EventState = -1).</summary>
@@ -237,6 +240,8 @@ public partial class Npc049 : CharacterBody3D
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.Npc049");
+        if (ScpcbD.Player.Players.Multi && RetargetPlayer) _pl = ScpcbD.Player.Players.Retarget(GlobalPosition, _pl) ?? _pl;
+        using var __pf = ScpcbD.Player.Players.FocusOn(_pl);
         using var __scp = NpcHuman.ScpScope();
         Target = null;
         const float fps = 1f;

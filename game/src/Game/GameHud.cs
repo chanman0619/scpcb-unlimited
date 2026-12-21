@@ -106,9 +106,9 @@ public partial class GameHud : CanvasLayer
     {
         var screen = GetViewport().GetVisibleRect().Size;
         _dark.Color = new Color(0, 0, 0, Player.DarkA);
-        _deathTint.Color = Player.KillTimer < 0 ? Player.DeathTint : new Color(0, 0, 0, 0);
-        _gasOverlay.Visible = Player.WearingGasMask > 0 || Player.WearingHazmat > 0 || Player.Wearing1499 > 0;
-        _nvOverlay.Visible = Player.WearingNightVision > 0;
+        _deathTint.Color = Player.KillTimer < 0 && !Player.Spectating ? Player.DeathTint : new Color(0, 0, 0, 0);
+        _gasOverlay.Visible = !Player.Spectating && (Player.WearingGasMask > 0 || Player.WearingHazmat > 0 || Player.Wearing1499 > 0);
+        _nvOverlay.Visible = !Player.Spectating && Player.WearingNightVision > 0;
         if (NvTexture != _nvTexShown)
         {
             _nvTexShown = NvTexture;
@@ -142,7 +142,7 @@ public partial class GameHud : CanvasLayer
         }
 
         // Hand icon: offset toward the button by the sine of the yaw/pitch difference (clamped to 90).
-        bool gui = !Inventory.InvOpen && !GetTree().Paused && !ScpcbD.Annex.Annex.PhotoMode; // no hand icons in the inventory, keypad or a label photo
+        bool gui = !Inventory.InvOpen && !ScpcbD.Core.Menus.Paused(GetTree()) && !ScpcbD.Annex.Annex.PhotoMode; // no hand icons in the inventory, keypad or a label photo
         PlaceHand(_hand, gui ? (Interaction.ClosestButton ?? Interaction.Grabbed?.Handle ?? Interaction.ClosestLever?.Handle ?? Interaction.EventHand ?? Interaction.ScreenHand) : null, screen);
         PlaceHand(_hand2, gui ? (Inventory.ClosestItem ?? (Node3D?)Inventory.ClosestBody) : null, screen);
         bool search = gui && Inventory.ClosestItem == null && Inventory.ClosestBody != null;
@@ -178,6 +178,7 @@ public partial class GameHud : CanvasLayer
         public override void _Draw()
         {
             var p = Hud.Player;
+            if (p.Spectating) return;   // co-op, dead and watching someone: their bars aren't ours
             // options: HUD size - drawn at CB's size in a screen shrunk (or grown) by the scale, then scaled back up, so
             // everything keeps its distance from the screen's edges in proportion
             _s = Mathf.Clamp(ScpcbD.Core.GameSettings.HudScale, 0.5f, 2f);
@@ -369,6 +370,7 @@ public partial class GameHud : CanvasLayer
 
     void PlaceHand(TextureRect hand, Node3D? target, Vector2 screen)
     {
+        if (Player.Spectating) target = null;   // co-op, dead: nothing's in reach
         hand.Visible = target != null;
         if (target == null) return;
         var local = Camera.GlobalTransform.AffineInverse() * target.GlobalPosition;

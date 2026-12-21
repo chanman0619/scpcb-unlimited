@@ -41,7 +41,7 @@ public partial class AnnexDialLock : Control
         d._dials = new int[code.Length];
         d._msg = ""; d._open = false; d._shake = 0;
         d.Visible = true;
-        d.GetTree().Paused = true;
+        ScpcbD.Core.Menus.Pause(d, true);
         Input.MouseMode = Input.MouseModeEnum.Visible;
         d.QueueRedraw();
     }
@@ -51,7 +51,7 @@ public partial class AnnexDialLock : Control
     void Close()
     {
         Visible = false;
-        GetTree().Paused = false;
+        ScpcbD.Core.Menus.Pause(this, false);
         Input.MouseMode = Input.MouseModeEnum.Captured;
     }
 

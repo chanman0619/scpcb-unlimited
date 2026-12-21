@@ -13,7 +13,10 @@ namespace ScpcbD.World.Npcs;
 public partial class Scp035Mask : Node3D
 {
     public static readonly List<Scp035Mask> All = new();
-    public ScpcbD.Player.PlayerController Player = null!;
+    /// <summary>The player this one is about: retargeted each tick to the nearest (co-op; Players.Retarget).</summary>
+    public ScpcbD.Player.PlayerController Player { get => _pl; set => _pl = value; }
+    ScpcbD.Player.PlayerController _pl = null!;
+    bool RetargetPlayer => true;
     int _age, _lure;
     const float NpcRange = 8f, PlayerRange = 6f;
     static bool Log => System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--035log") >= 0;
@@ -105,6 +108,8 @@ public partial class Scp035Mask : Node3D
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.Scp035Mask");
+        if (ScpcbD.Player.Players.Multi && RetargetPlayer) _pl = ScpcbD.Player.Players.Retarget(GlobalPosition, _pl) ?? _pl;
+        using var __pf = ScpcbD.Player.Players.FocusOn(_pl);
         if (++_age < 70 * 3) return;   // a moment where it lands, before it starts to call
         var here = GlobalPosition;
         // NPCs: whoever sees it close enough walks to it; the first to reach it puts it on

@@ -47,6 +47,13 @@ public sealed class Scp058 : AnnexModule
     Vector3 _goal;
     bool _listening, _ceiling;
     AnnexWorld.Prey? _prey;
+    bool _testShut;
+    /// <summary>Shut doors in its way: it burns through them like SCP-060-Alpha (user 2026-12-20), and nothing it does
+    /// reaches past one until it's gone (its spit and its whips used to land through doors).</summary>
+    AnnexDoorBurn? _burnDoors;
+    AnnexDoorBurn Burn => _burnDoors ??= new AnnexDoorBurn(this, "058",
+        "The stinger drips onto the door. The fluid catches - and the steel under it starts to glow.",
+        "The door sags in its frame, glowing - and SCP-058 heaves itself through the softened steel.");
 
     public override (Vector3 eye, Vector3 at) Photo => (new Vector3(-4.6f, 0, 6.2f), CubeAt + new Vector3(0.5f, 1.4f, -2.5f));
 
@@ -185,15 +192,21 @@ public sealed class Scp058 : AnnexModule
                 _cubeDoor.RotationDegrees = new Vector3(-Mathf.Min(85, _stateT * 3), 0, 0);
                 _beast.GlobalPosition = W(CubeAt + new Vector3(0, 0.1f, -Mathf.Min(4.2f, _stateT * 0.03f)));
                 Pose(0.03f, ft);
-                if (_stateT > 70 * 2.5f) { _state = State.Hunting; _blast.Open = true; _blast.Locked = false; _goal = _beast.GlobalPosition; }
+                if (_stateT > 70 * 2.5f)
+                {
+                    _state = State.Hunting; _blast.Open = true; _blast.Locked = false; _goal = _beast.GlobalPosition;
+                    if (_testShut) { _blast.Open = false; if (Entrance != null) Entrance.Open = false; }
+                }
                 break;
-            case State.Hunting: Hunt(ft); break;
+            case State.Hunting: if (Burn.Target != null) BurnDoor(ft); else Hunt(ft); break;
             case State.Pinned:
+                Burn.Abort();
                 _stateT += ft; Pose(0, ft);
                 if (_stateT > 70 * 40) { _state = State.Hunting; SayNear(_beast, "The door groans. Something heaves it up and drags itself out from under.", 4); }
                 break;
-            case State.Fed: GoHome(ft); break;
+            case State.Fed: if (Burn.Target != null) BurnDoor(ft); else GoHome(ft); break;
         }
+        Burn.KeepOpen();
     }
 
     void BreakOut()
@@ -224,6 +237,9 @@ public sealed class Scp058 : AnnexModule
         float speed = (_slow > 0 ? 1.4f : 3.0f) / 70 * ft;
         if (_slow > 0) _slow -= ft;
         float dist = _prey is { } pr ? new Vector2(pr.At.X - at.X, pr.At.Z - at.Z).Length() : 99;
+        // a shut door in the way: it stops and burns through it (off the ceiling to do it)
+        if (Burn.Scan(at, _goal, _prey != null ? dist : at.DistanceTo(_goal), _walk.Path.Count > 0 ? _walk.Path[0] : null, ft)) { BurnDoor(ft); return; }
+        bool inReach = _prey is { } rp && AnnexDoorBurn.Clear(A, at with { Y = AnnexWorld.Floor(A, at) }, rp.At);
         Vector3 next = at;
         if (dist > 2.4f) next = _walk.Advance(A, at with { Y = AnnexWorld.Floor(A, at) }, Via(at, _goal, (OpsZ, 2.0f)), speed, ft);
         var d = next - at; d.Y = 0;
@@ -235,7 +251,7 @@ public sealed class Scp058 : AnnexModule
         else { _beast.GlobalPosition = new Vector3(next.X, floor, next.Z); _beast.Rotation = new Vector3(0, yaw, 0); }
         Pose(d.Length(), ft);
         // whips at ~3 m, the stinger now and then
-        if ((_whipT -= ft) <= 0 && _prey is { } t && dist < 3.2f && Mathf.Abs(t.At.Y - floor) < 2)
+        if ((_whipT -= ft) <= 0 && _prey is { } t && dist < 3.2f && Mathf.Abs(t.At.Y - floor) < 2 && inReach)
         {
             _whipT = 70 * 1.2f;
             Sound("SFX\\General\\Slash" + Rand(1, 2) + ".ogg", L(at) + Vector3.Up, 10);
@@ -247,7 +263,7 @@ public sealed class Scp058 : AnnexModule
             }
             else t.Npc.Hurt(45);
         }
-        if ((_stingT -= ft) <= 0 && _prey is { } s && dist < 12)
+        if ((_stingT -= ft) <= 0 && _prey is { } s && dist < 12 && inReach)
         {
             _stingT = 70 * Rnd(6, 11);
             // it lands between them: a wall of fire to cut them off, not on top of them
@@ -255,8 +271,13 @@ public sealed class Scp058 : AnnexModule
             back = back.LengthSquared() > 0.01f ? back.Normalized() : Vector3.Forward;
             var spot = s.At + back * Rnd(1.3f, 2.2f) + back.Cross(Vector3.Up) * Rnd(-0.8f, 0.8f);
             spot.Y = AnnexWorld.Floor(A, spot);
-            AnnexFires.Start(A, spot, 0.8f, 25, "058");
-            SayNear(spot, "The stinger flicks. Fluid spatters the floor - and bursts into flame.", 3);
+            if (!AnnexDoorBurn.Clear(A, at with { Y = floor }, spot)) spot = s.At with { Y = spot.Y } + back * 1.0f;   // short of a wall: nearer them
+            if (!AnnexDoorBurn.Clear(A, at with { Y = floor }, spot)) _stingT = 35;   // no clear spot: tries again in a moment
+            else
+            {
+                AnnexFires.Start(A, spot, 0.8f, 25, "058");
+                SayNear(spot, "The stinger flicks. Fluid spatters the floor - and bursts into flame.", 3);
+            }
         }
         Pinning();
     }
@@ -283,10 +304,19 @@ public sealed class Scp058 : AnnexModule
         }
     }
 
+    /// <summary>At a shut door (AnnexDoorBurn): dropped to the floor, stinger to the steel, until it gives.</summary>
+    void BurnDoor(float ft)
+    {
+        _ceiling = false;
+        Pose(0, ft);
+        if (Burn.Tick(_beast, ft)) { _prey = null; _walk.Path.Clear(); }
+    }
+
     void GoHome(float ft)
     {
         var at = _beast.GlobalPosition;
         var home = W(CubeAt + new Vector3(0, 0, -3.6f));
+        if (Burn.Scan(at, home, at.DistanceTo(home), _walk.Path.Count > 0 ? _walk.Path[0] : null, ft)) { BurnDoor(ft); return; }
         var next = _walk.Advance(A, at, Via(at, home, (OpsZ, 2.0f)), 3.2f / 70 * ft, ft);
         var d = next - at; d.Y = 0;
         _beast.GlobalPosition = next with { Y = AnnexWorld.Floor(A, next) };
@@ -305,7 +335,7 @@ public sealed class Scp058 : AnnexModule
         _stinger.Rotation = new Vector3(Mathf.Sin(tt * 0.5f) * 0.12f, 0, 0);
     }
 
-    public override string Describe() => $"{_state} timer {_timer / 70:0}s cows {_cows} prey {(_prey?.Npc?.Name ?? (_prey != null ? "player" : "-"))} ceiling {_ceiling} at {L(_beast.GlobalPosition):0.0} inj {Player.Injuries:0.0}";
+    public override string Describe() => $"{_state} timer {_timer / 70:0}s cows {_cows} prey {(_prey?.Npc?.Name ?? (_prey != null ? "player" : "-"))} ceiling {_ceiling}{(Burn.Target != null ? " burning a door" : "")} burnt {Burn.Melted.Count} at {L(_beast.GlobalPosition):0.0} inj {Player.Injuries:0.0}";
 
     public override bool CanBreach => _state == State.Contained;
     public override bool ForceBreach() { if (!CanBreach) return false; _timer = 1; return true; }
@@ -315,6 +345,8 @@ public sealed class Scp058 : AnnexModule
         switch (arg)
         {
             case "breach": _timer = 1; break;
+            // test: out of the cube with the blast door and the entrance shut behind the player (it burns through both)
+            case "door": _timer = 1; _testShut = true; break;
             case "soon": _timer = 70 * 65; break;
             case "listen": Player.Teleport(W(new Vector3(-5.0f, 0, 2.5f)), Mathf.DegToRad(RootYawDeg) - Mathf.Pi / 2); Listen(); break;
         }

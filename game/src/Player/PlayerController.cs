@@ -30,6 +30,19 @@ public partial class PlayerController : CharacterBody3D
     public Camera3D Camera { get; private set; } = null!;
     public bool Noclip;
 
+    // ---- co-op (user 2026-12-20: up to 4 players)
+    /// <summary>At this machine's keyboard and screen. The others are driven through <see cref="Cmd"/> (a bot for
+    /// now, the network later): no camera of their own on screen, no HUD, their sounds placed in the world.</summary>
+    public bool IsLocal = true;
+    /// <summary>Index in <see cref="Players.All"/> (0 = the host).</summary>
+    public int Slot;
+    /// <summary>This player's sticky CB PlayerRoom (Facility.UpdatePlayerRoom).</summary>
+    public ScpcbD.Sim.Map.RoomInstance? Room;
+    /// <summary>What a non-local player asks for this tick; one-shot presses are cleared once read.</summary>
+    public PlayerInput Cmd;
+    /// <summary>SCP-294's drink effects and the like, per player (Drinks reads the focused player's).</summary>
+    public readonly DrinkState DrinkFx = new();
+
     // CB player state
     public float Stamina = 100f, StaminaEffect = 1f;
     /// <summary>CB Sanity: recovers toward 0; below -200 the screen darkens (up to 0.6).</summary>
@@ -39,8 +52,31 @@ public partial class PlayerController : CharacterBody3D
     public bool Crouch;
     public float CrouchState, CurrSpeed, Shake, DropSpeed, Injuries, Bloodloss;
     /// <summary>SCP-040's changes: BleedMult scales blood loss (thicker skin), StaminaBonus adds to the stamina cap (bigger lungs).</summary>
-    public static float BleedMult = 1f, StaminaBonus;
+    public static float BleedMult { get => Players.Focus?.BleedMultOwn ?? 1f; set { if (Players.Focus is { } p) p.BleedMultOwn = value; } }
+    public static float StaminaBonus { get => Players.Focus?.StaminaBonusOwn ?? 0; set { if (Players.Focus is { } p) p.StaminaBonusOwn = value; } }
+    /// <summary>Each player's own (co-op): the statics above read the focused player's.</summary>
+    public float BleedMultOwn = 1f, StaminaBonusOwn;
+    /// <summary>Guards' view of this player (NpcHuman.PlayerHostile / PlayerDetainedTimer / PlayerDisguise, per player).</summary>
+    public float GuardHostile, GuardDetained;
+    public ScpcbD.World.Npcs.HumanRole? Disguise;
+    /// <summary>The guard ordering this player about (NpcHuman.PlayerOrderedBy, per player).</summary>
+    public ScpcbD.World.Npcs.NpcHuman? OrderedBy;
+    void GuardTimers()
+    {
+        if (GuardHostile > 0) GuardHostile--;
+        if (GuardDetained > 0) GuardDetained--;
+        if (OrderedBy is { } g && (!IsInstanceValid(g) || g.IsDead || g.KnockedOut > 0)) OrderedBy = null;
+    }
     public float CameraShake;
+    /// <summary>This player's own inventory (co-op: each player carries their own; the screens show the local one's).</summary>
+    public ScpcbD.Player.Inventory? Inv;
+    PlayerBody? _bodyLoot;
+    /// <summary>Co-op: this player's body as a searchable one (see PlayerBody).</summary>
+    public PlayerBody BodyLoot => _bodyLoot ??= new PlayerBody(this);
+    /// <summary>This player's own hands on doors, buttons and levers.</summary>
+    public ScpcbD.Player.Interaction? Act;
+    /// <summary>Inventory and keypad commands waiting (co-op: another player's screens; run on their inventory's tick).</summary>
+    public readonly System.Collections.Generic.Queue<ScpcbD.Player.PlayerAct> Acts = new();
     /// <summary>CB LightBlink: the lights flicker (darkness up to LightBlink*Rnd(0.3,0.8)).</summary>
     public float LightBlink;
     /// <summary>Darkness of the screen overlay this tick (CB darkA): blinking etc.</summary>
@@ -189,6 +225,8 @@ public partial class PlayerController : CharacterBody3D
         Camera.Position = new Vector3(0, 0.6f * K, 0);
     }
     public string DeathMsg = "";
+    /// <summary>Network co-op: dead and watching someone else (no fade to black).</summary>
+    public bool Spectating;
 
     /// <summary>Shoot's miss with particles on (the helicopter): the bullet carries on past the player,
     /// 2.5 units straight away from the shooter; where it hits there's a ricochet and a bullet hole
@@ -262,7 +300,7 @@ public partial class PlayerController : CharacterBody3D
         AddChild(_collider);
         CollisionLayer = 4; // players; rooms/props/doors are layer 1, button picks layer 2
         CollisionMask = 1 | DoorNode.DoorLayer | 8 | DoorNode.PlayerOnlyLayer; // NPCs are solid (CB HIT_PLAYER vs HIT_PLAYER)
-        Camera = new Camera3D { Position = new Vector3(0, 0.6f * K, 0), Near = 0.02f, Far = 120f, Fov = 74f, Current = true };
+        Camera = new Camera3D { Position = new Vector3(0, 0.6f * K, 0), Near = 0.02f, Far = 120f, Fov = 74f, Current = IsLocal };
         AddChild(Camera);
         FloorMaxAngle = Mathf.DegToRad(55);
         FloorSnapLength = 0.1f;
@@ -270,11 +308,18 @@ public partial class PlayerController : CharacterBody3D
         BlinkTimer = BlinkFreq;
     }
 
+    /// <summary>Co-op (the host): another player's body was moved by the game - an elevator, the tram, the pocket dimension
+    /// (user 2026-12-21). Their own machine has to be told, or it puts them straight back.</summary>
+    public static System.Action<PlayerController, float>? Moved;
+
     public void Teleport(Vector3 feet, float yaw = 0)
     {
-        GlobalPosition = feet + new Vector3(0, 0.3f * K + 0.05f, 0);
+        var to = feet + new Vector3(0, 0.3f * K + 0.05f, 0);
+        bool jump = !IsLocal && Moved != null && IsInsideTree() && GlobalPosition.DistanceTo(to) > 1.5f;
+        GlobalPosition = to;
         _yaw = yaw; _pitch = 0; Velocity = Vector3.Zero; DropSpeed = 0;
         ApplyLook(0);
+        if (jump) Moved!(this, yaw);
     }
 
     /// <summary>Scripted moves (SCP-044's climb into the breech): no collision, position set from outside.</summary>
@@ -284,6 +329,8 @@ public partial class PlayerController : CharacterBody3D
 
     public override void _UnhandledInput(InputEvent e)
     {
+        if (!IsLocal) return;
+        if (ScpcbD.Core.Menus.Shared && ScpcbD.Core.Menus.LocalOpen && e is not InputEventKey { Keycode: Key.F6 }) return;   // co-op: a screen is up, the world isn't paused
         if (e is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F6 })
         {
             GodMode = !GodMode;
@@ -316,11 +363,28 @@ public partial class PlayerController : CharacterBody3D
         Camera.Rotation = new Vector3(_pitch + shakeP, shakeY, Mathf.DegToRad(-rollDeg));
     }
 
+    /// <summary>The use button (left click) this tick: held, and gone down this tick. The local mouse for the local
+    /// player (captured, no screen up), the commands for another; world controls (annex click spots, event buttons,
+    /// 914's knob) read the focused player's instead of the mouse, so anyone can work them.</summary>
+    public bool UseDown { get; private set; }
+    public bool UseHit { get; private set; }
+    bool _useWas;
+    void UpdateUse()
+    {
+        bool down = IsLocal
+            ? Input.IsMouseButtonPressed(MouseButton.Left) && Input.MouseMode == Input.MouseModeEnum.Captured && !ScpcbD.Core.Menus.Paused(GetTree())
+            : Cmd.UseHeld || Cmd.UsePress;
+        UseHit = (down && !_useWas) || (!IsLocal && Cmd.UsePress);
+        UseDown = down; _useWas = down;
+    }
+
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.PlayerController");
         long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-        PhysicsBody(delta);
+        UpdateUse();
+        using (Players.FocusOn(this)) PhysicsBody(delta);
+        Cmd.CrouchToggle = Cmd.BlinkPress = Cmd.UsePress = false;
         if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("Player", __t);
     }
 
@@ -329,20 +393,29 @@ public partial class PlayerController : CharacterBody3D
         const float fps = 1f; // FPSfactor at 70 ticks/s
         Drinks.Tick(this);
         ScpEffects.Tick(this);
+        GuardTimers();
         // DeafPlayer: SCP-427's locket heals it
         if (Deaf && Scp427Using) { Deaf = false; Messages.Show("Your hearing returns.", 70 * 5); }
-        ScpcbD.Core.GameSettings.SetDeaf(Deaf);
+        if (IsLocal) ScpcbD.Core.GameSettings.SetDeaf(Deaf);
         // not gated on Playable: SCP-061 takes your body and covering your ears is how you get it back
-        EarsCovered = KillTimer >= 0 && (Input.IsActionPressed("cover_ears") || (_testEars && (_testEarsUntil <= 0 || (long)Engine.GetPhysicsFrames() < _testEarsUntil)));
-        ScpcbD.Core.GameSettings.Ears(EarsCovered, 1f / 70f);
+        EarsCovered = KillTimer >= 0 && (IsLocal
+            ? (Input.IsActionPressed("cover_ears") && !ScpcbD.Game.CoopComms.Typing) || (_testEars && (_testEarsUntil <= 0 || (long)Engine.GetPhysicsFrames() < _testEarsUntil))
+            : Cmd.CoverEars);
+        if (IsLocal) ScpcbD.Core.GameSettings.Ears(EarsCovered, 1f / 70f);
+        else
+        {
+            if (Cmd.HasLook && !Lying) { _yaw = Cmd.Yaw; _pitch = Mathf.Clamp(Cmd.Pitch, Mathf.DegToRad(-70), Mathf.DegToRad(70)); }
+            if (Cmd.CrouchToggle && Playable) Crouch = !Crouch;
+            if (Cmd.BlinkPress && Playable) BlinkTimer = 0;
+        }
         if (_testEars && Engine.GetPhysicsFrames() % 70 == 0) GD.Print($"ears: covered {EarsCovered} muffle {ScpcbD.Core.GameSettings.EarMuffle:0.00} speakers {AudioServer.GetBusVolumeDb(0):0} dB, sfx muted {AudioServer.IsBusMute(1)}");
         if (Bloodloss > 0) CameraZoom = Mathf.Max(CameraZoom, (Mathf.Sin(Mathf.DegToRad(Time.GetTicksMsec() / 20f)) + 1) * Bloodloss * 0.2f);
         // CameraZoom(Camera, zoom): Blitz zoom divides the view's half-width tangent
         float zoom = Mathf.Min(1 + CameraZoom / 400f, 1.1f);
         Camera.Fov = FovOverride ?? Mathf.RadToDeg(2 * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(ScpcbD.Core.GameSettings.Fov / 2)) / zoom));   // options: field of view (CB 74)
         CameraZoom = Mathf.Max(CameraZoom - 1, 0);
-        bool sprintKey = ScpcbD.Core.KeyBinds.Held(ActSprint);
-        var input = Playable ? Input.GetVector("move_left", "move_right", "move_forward", "move_back") : Vector2.Zero;
+        bool sprintKey = IsLocal ? ScpcbD.Core.KeyBinds.Held(ActSprint) : Cmd.Sprint;
+        var input = !Playable || (IsLocal && ScpcbD.Core.Menus.Paused(GetTree())) ? Vector2.Zero : IsLocal ? Input.GetVector("move_left", "move_right", "move_forward", "move_back") : Cmd.Move.LimitLength(1);
         if (ForceMove > 0) input = new Vector2(0, -1);
         if (IsZombie) { Crouch = false; sprintKey = false; }
         if (SprintBlocks.Count > 0 && SprintBlocks.Exists(f => f())) sprintKey = false;   // SCP-098's cut tendon
@@ -396,7 +469,7 @@ public partial class PlayerController : CharacterBody3D
         else if (Noclip)
         {
             if (sprintKey) sprint = 2.5f;
-            else if (Input.IsActionPressed(ActCrouch)) sprint = 0.5f;
+            else if (IsLocal ? Input.IsActionPressed(ActCrouch) : Cmd.CrouchHeld) sprint = 0.5f;
         }
 
         float temp2 = speed * sprint / (1f + CrouchState);
@@ -447,7 +520,7 @@ public partial class PlayerController : CharacterBody3D
         UpdateBleeding();
 
         // ---- blinking (KeyDown keeps the eyes shut)
-        if (Playable && Input.IsActionPressed(ActBlink) && BlinkTimer < -10) BlinkTimer = -10;
+        if (Playable && (IsLocal ? Input.IsActionPressed(ActBlink) && !ScpcbD.Game.CoopComms.Typing : Cmd.BlinkHeld) && BlinkTimer < -10) BlinkTimer = -10;
         UpdateBlink(fps);
         Sanity = Mathf.Max(-850, Sanity);
         if (Sanity < 0)
@@ -481,7 +554,7 @@ public partial class PlayerController : CharacterBody3D
     {
         KillTimer -= fps * 0.8f;
         if (_dk != DeathKind.Default) { DeathUpdate(fps); return; }
-        DarkA = Mathf.Max(0, Mathf.Min(Mathf.Abs(KillTimer / 400f), 1f));
+        DarkA = Spectating ? 0 : Mathf.Max(0, Mathf.Min(Mathf.Abs(KillTimer / 400f), 1f));
         HeadDrop();
     }
 

@@ -15,7 +15,10 @@ public partial class NpcZombie : CharacterBody3D
 
     const float K = Units.BlitzToMeters;
 
-    public PlayerController Player = null!;
+    /// <summary>The player this one is about: retargeted each tick to the nearest (co-op; Players.Retarget).</summary>
+    public ScpcbD.Player.PlayerController Player { get => _pl; set => _pl = value; }
+    ScpcbD.Player.PlayerController _pl = null!;
+    bool RetargetPlayer => true;
     public Facility Facility = null!;
 
     public int State;
@@ -171,6 +174,8 @@ public partial class NpcZombie : CharacterBody3D
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.NpcZombie");
+        if (ScpcbD.Player.Players.Multi && RetargetPlayer) _pl = ScpcbD.Player.Players.Retarget(GlobalPosition, _pl) ?? _pl;
+        using var __pf = ScpcbD.Player.Players.FocusOn(_pl);
         using var __scp = NpcHuman.ScpScope();
         if (IsDead && CollisionLayer != 0) CollisionLayer = 0; // CB EntityType HIT_DEAD: only the map
         const float fps = 1f;

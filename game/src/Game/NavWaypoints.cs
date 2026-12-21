@@ -62,17 +62,72 @@ public static class NavWaypoints
     /// <summary>Set by the HUD: right click with a waypoint S-NAV in hand (enters control mode).</summary>
     public static System.Func<bool>? RequestControl;
 
-    public static void Reset() { All.Clear(); Strokes.Clear(); ResetView(); Pen = 0; }
+    public static void Reset() { SetGlobal(false); All.Clear(); Strokes.Clear(); _stashWp.Clear(); _stashInk.Clear(); Others.Clear(); ResetView(); Pen = 0; }
+
+    // ---- the co-op global map (user 2026-12-20: "switches between the local players snav map and a global map that every
+    // player can see", 310 and Ultimate). Each player has a local layer (their own marks, as ever) and a layer of their
+    // own on the global map; the global map shows every player's global layer and where the team is. All/Strokes are
+    // always the layer being drawn on: switching swaps them with the other, so the drawing code doesn't change. Each
+    // player edits only their own marks, so nobody's drawing overwrites anybody else's (CoopNet carries them).
+
+    public static bool Global { get; private set; }
+    static readonly List<Waypoint> _stashWp = new();
+    static readonly List<Stroke> _stashInk = new();
+    /// <summary>The other players' global layers, by slot.</summary>
+    public static readonly Dictionary<int, (List<Waypoint> wp, List<Stroke> ink)> Others = new();
+
+    public static void SetGlobal(bool on)
+    {
+        if (on == Global) return;
+        var w = All.ToList(); All.Clear(); All.AddRange(_stashWp); _stashWp.Clear(); _stashWp.AddRange(w);
+        var k = Strokes.ToList(); Strokes.Clear(); Strokes.AddRange(_stashInk); _stashInk.Clear(); _stashInk.AddRange(k);
+        Global = on;
+    }
+
+    /// <summary>My global layer, as sent to the others.</summary>
+    public static string MineGlobal() => Global ? Pack(All, Strokes) : Pack(_stashWp, _stashInk);
+    public static string Pack(List<Waypoint> wp, List<Stroke> ink) => Save(wp) + "\u001e" + SaveInk(ink);
+
+    /// <summary>My own global layer put back (a co-op save loaded, or the host returning it to a player who came back).</summary>
+    public static void SetMineGlobal(string data)
+    {
+        int cut = data.IndexOf('\u001e');
+        var wp = Global ? All : _stashWp; var ink = Global ? Strokes : _stashInk;
+        wp.Clear(); ink.Clear();
+        Parse(cut < 0 ? data : data[..cut], wp);
+        if (cut >= 0) ParseInk(data[(cut + 1)..], ink);
+    }
+
+    /// <summary>A player's global layer packed for a co-op save ("" if they marked nothing).</summary>
+    public static string OthersPacked(int slot) => Others.TryGetValue(slot, out var l) && (l.wp.Count > 0 || l.ink.Count > 0) ? Pack(l.wp, l.ink) : "";
+
+    /// <summary>Someone's global layer arrived.</summary>
+    public static void SetOthers(int slot, string data)
+    {
+        int cut = data.IndexOf('\u001e');
+        var wp = new List<Waypoint>(); var ink = new List<Stroke>();
+        Parse(cut < 0 ? data : data[..cut], wp);
+        if (cut >= 0) ParseInk(data[(cut + 1)..], ink);
+        Others[slot] = (wp, ink);
+    }
+
+    // the save keeps the local layer, whichever is up
+    public static string SaveLocal() => Global ? Save(_stashWp) : Save();
+    public static string SaveLocalInk() => Global ? SaveInk(_stashInk) : SaveInk();
 
     static readonly System.Globalization.CultureInfo Ci = System.Globalization.CultureInfo.InvariantCulture;
     static string F(float v) => v.ToString("0.#", Ci);
 
-    public static string Save() => string.Join("|", All.Select(w =>
+    public static string Save() => Save(All);
+
+    static string Save(List<Waypoint> list) => string.Join("|", list.Select(w =>
         string.Join(";", w.X.ToString("0.###", Ci), w.Z.ToString("0.###", Ci), w.Y.ToString("0.###", Ci), w.Colour, Clean(w.Name), w.Icon, w.ShowLabel ? 1 : 0)));
 
-    public static void Load(string s)
+    public static void Load(string s) { SetGlobal(false); _stashWp.Clear(); _stashInk.Clear(); Others.Clear(); Parse(s, All); }
+
+    static void Parse(string s, List<Waypoint> into)
     {
-        All.Clear();
+        into.Clear();
         foreach (var part in s.Split('|', System.StringSplitOptions.RemoveEmptyEntries))
         {
             var f = part.Split(';');
@@ -82,17 +137,21 @@ public static class NavWaypoints
             var w = new Waypoint { X = x, Z = z, Y = y, Colour = Mathf.Clamp(c, 0, Palette.Length - 1), Name = f[4] };
             if (f.Length > 5 && int.TryParse(f[5], out int ic)) w.Icon = Mathf.Clamp(ic, 0, Icons.Length - 1);
             if (f.Length > 6) w.ShowLabel = f[6] != "0";
-            All.Add(w);
+            into.Add(w);
         }
     }
 
     /// <summary>The drawings: "y;colour;x,z x,z ..." per stroke, joined by '|'.</summary>
-    public static string SaveInk() => string.Join("|", Strokes.Where(k => k.Pts.Count > 0).Select(k =>
+    public static string SaveInk() => SaveInk(Strokes);
+
+    static string SaveInk(List<Stroke> list) => string.Join("|", list.Where(k => k.Pts.Count > 0).Select(k =>
         $"{F(k.Y)};{k.Colour};" + string.Join(" ", k.Pts.Select(p => F(p.X) + "," + F(p.Y)))));
 
-    public static void LoadInk(string s)
+    public static void LoadInk(string s) { SetGlobal(false); ParseInk(s, Strokes); }
+
+    static void ParseInk(string s, List<Stroke> into)
     {
-        Strokes.Clear();
+        into.Clear();
         foreach (var part in s.Split('|', System.StringSplitOptions.RemoveEmptyEntries))
         {
             var f = part.Split(';');
@@ -104,7 +163,7 @@ public static class NavWaypoints
                 if (xz.Length == 2 && float.TryParse(xz[0], System.Globalization.NumberStyles.Float, Ci, out float px) && float.TryParse(xz[1], System.Globalization.NumberStyles.Float, Ci, out float pz))
                     k.Pts.Add(new Vector2(px, pz));
             }
-            if (k.Pts.Count > 0) Strokes.Add(k);
+            if (k.Pts.Count > 0) into.Add(k);
         }
     }
 
@@ -250,8 +309,8 @@ public partial class NavWaypointDialog : PanelContainer
         _del.Visible = !isNew;
         PickColour(wp.Colour);
         PickIcon(wp.Icon);
-        _wasPaused = GetTree().Paused; _wasMouse = Input.MouseMode;
-        GetTree().Paused = true;
+        _wasPaused = ScpcbD.Core.Menus.Paused(GetTree()); _wasMouse = Input.MouseMode;
+        ScpcbD.Core.Menus.Pause(this, true);
         Input.MouseMode = Input.MouseModeEnum.Visible;
         Visible = true;
         ResetSize();
@@ -286,7 +345,7 @@ public partial class NavWaypointDialog : PanelContainer
         _wp = null;
         Visible = false;
         _name.ReleaseFocus();
-        GetTree().Paused = _wasPaused;
+        ScpcbD.Core.Menus.Pause(this, _wasPaused);
         Input.MouseMode = _wasMouse;
     }
 

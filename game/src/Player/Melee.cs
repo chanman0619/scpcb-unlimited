@@ -25,20 +25,20 @@ public partial class Melee : Node
 
     bool CanSwing => Player.KillTimer >= 0 && !Inventory.InvOpen && Inventory.SelectedItem == null && Interaction.ClosestDoor == null
                  && Interaction.ClosestLever == null && Interaction.Grabbed == null && Inventory.ClosestItem == null && Inventory.ClosestBody == null
-                 && Interaction.EventHand == null && Interaction.ScreenHand == null && Input.MouseMode == Input.MouseModeEnum.Captured;
+                 && Interaction.EventHand == null && Interaction.ScreenHand == null && (!Player.IsLocal || Input.MouseMode == Input.MouseModeEnum.Captured);
 
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.Melee");
+        using var __focus = Players.FocusOn(Player.IsLocal ? null : Player);
+        if (Player.IsLocal && ScpcbD.Game.GameRoot.NetPuppet) return;   // co-op client: the host swings for us
         if (_cooldown > 0) _cooldown--;
-        if (NpcHuman.PlayerHostile > 0) NpcHuman.PlayerHostile--;
-        if (NpcHuman.PlayerDetainedTimer > 0) NpcHuman.PlayerDetainedTimer--;
-        if (NpcHuman.PlayerOrderedBy is { } g && (!IsInstanceValid(g) || g.IsDead || g.KnockedOut > 0)) NpcHuman.PlayerOrderedBy = null;
+        // (the guards' hostility, detention and orders run down in each player's own tick now: PlayerController.GuardTimers)
         if (Log && Engine.GetPhysicsFrames() % 140 == 0)
             foreach (var h in NpcHuman.All)
                 if (h.Autonomous && h.GlobalPosition.DistanceTo(Player.GlobalPosition) < 60)
                     GD.Print($"pop {h.Name}: {h.BrainState} d{h.GlobalPosition.DistanceTo(Player.GlobalPosition):0.0} player hostile {NpcHuman.PlayerHostile:0} detained {NpcHuman.PlayerDetainedTimer:0}");
-        bool down = Input.IsMouseButtonPressed(MouseButton.Left) && Input.MouseMode == Input.MouseModeEnum.Captured;
+        bool down = Player.IsLocal ? Input.IsMouseButtonPressed(MouseButton.Left) && Input.MouseMode == Input.MouseModeEnum.Captured : Player.Cmd.UseHeld;
         // a swing only ever goes at a person: the press must start with nothing else under the hand
         // (a button, lever, clickable object, item) and a person in reach in front, and still have
         // one there on release. Clicking anything else never throws a punch.

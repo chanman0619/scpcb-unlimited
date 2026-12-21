@@ -15,7 +15,8 @@ namespace ScpcbD.Game.Events;
 /// </summary>
 public partial class EventSystem
 {
-    public Interaction? Interaction;
+    public Interaction? Interaction { get => ScpcbD.Player.Players.Focus?.Act ?? _act; set => _act = value; }
+    Interaction? _act;
 
     // ---------------------------------------------------------------- props
 
@@ -456,7 +457,7 @@ public partial class EventSystem
                 {
                     // grab the lid and pull it shut
                     if (Interaction != null) Interaction.EventHand = _container008;
-                    if (Input.IsMouseButtonPressed(MouseButton.Left) && Input.MouseMode == Input.MouseModeEnum.Captured)
+                    if (Player.UseDown)
                         lid.Frame = Mathf.Clamp(lid.Frame + Mathf.Clamp(-(Interaction?.LastMouseDy ?? 0), -10, 10), 35, 89);
                 }
                 if (Player.WearingHazmat == 0 && Player.Bloodloss > 0 && Player.Infect == 0) Player.Infect = 1;

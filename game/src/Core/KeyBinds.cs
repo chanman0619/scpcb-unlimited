@@ -30,11 +30,15 @@ public static class KeyBinds
         new("quick_save", "Quick save", Key.F5),
         new("quick_load", "Quick load", Key.F9),
         new("screenshot", "Screenshot", Key.F12),
+        new("chat", "Co-op chat", Key.T),
+        new("voice", "Co-op voice (hold)", Key.X),
     };
 
     static readonly System.Collections.Generic.Dictionary<string, long> Current = new();
 
     /// <summary>The bind code of a mouse button (negative, so it can't collide with a key).</summary>
+    /// <summary>The binds the controls pages list: co-op's chat and voice only while co-op is offered (GameSettings.CoopOn).</summary>
+    public static Bind[] Shown => GameSettings.CoopOn ? All : Array.FindAll(All, b => b.Action is not ("chat" or "voice"));
     public static long Mouse(MouseButton b) => -(long)b;
 
     /// <summary>Mouse buttons a bind may take: not left/right click or the wheel.</summary>
@@ -116,9 +120,12 @@ public static class KeyBinds
     /// send one up), and Godot then thinks the key is still down - the player sprinted on after letting go
     /// (user report 2026-12-18). If the OS says the key is up for 2 ticks in a row the action is released.
     /// </summary>
+    /// <summary>Tests: sprint held (a test can't press the real key the check below looks for).</summary>
+    public static bool TestSprint;
+
     public static bool Held(string action)
     {
-        if (action == "sprint" && Gamepad.Sprinting) return true;   // the pad's L3 toggle
+        if (action == "sprint" && (Gamepad.Sprinting || TestSprint)) return true;   // the pad's L3 toggle (or a test's)
         if (!Input.IsActionPressed(action)) { _upTicks[action] = 0; return false; }
         if (!OperatingSystem.IsWindows() || !CmdArgs.Plain) return true;   // test runs press actions themselves (Input.ActionPress)
         int vk = Vk(Get(action));

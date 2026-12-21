@@ -63,7 +63,11 @@ public partial class EventSystem
         return proto?.Duplicate() as Node3D;
     }
 
-    TunnelGrid GenerateTunnels(EventInstance e)
+    /// <summary>The maintenance tunnels from the map's seed. geometryOnly (a co-op joiner, 2026-12-21: the host builds the
+    /// tunnels when someone first goes up, and a joiner riding the elevator up fell through a floor that wasn't there on
+    /// their machine): the same pieces in the same places, without the items, doors and waypoints the host's game owns.
+    /// Every random draw still happens, so the maze comes out the same.</summary>
+    TunnelGrid GenerateTunnels(EventInstance e, bool geometryOnly = false)
     {
         var r = e.Room;
         var tg = new TunnelGrid();
@@ -188,7 +192,8 @@ public partial class EventSystem
                     tg.Entities[idx] = piece;
                 }
                 float cs = Mathf.Cos(Mathf.DegToRad(yaw)), sn = Mathf.Sin(Mathf.DegToRad(yaw));
-                if (g[idx] == 7)
+                if (g[idx] == 7 && geometryOnly) { rng.Rand(360); rng.Rand(360); }   // CreateItem's turns
+                else if (g[idx] == 7)
                 {
                     // the generator room's SCP-500-01 and night vision goggles (CreateItem turns each with a Rand)
                     var pill = Facility.ItemFactory.Create("SCP-500-01", "scp500", tx + cs * -208 * RS - sn * 1226 * RS, 8 + 80 * RS, tz + sn * -208 * RS + cs * 1226 * RS, rng);
@@ -207,6 +212,7 @@ public partial class EventSystem
                     d.ButtonPos[1] = new System.Numerics.Vector3(d.X, d.Y, d.Z) + MapGenerator.RotY(new System.Numerics.Vector3(-0.6f, 0.7f, 0.1f), d.Angle);
                     d.ButtonYaw[0] = d.Angle; d.ButtonYaw[1] = 180 + d.Angle;
                     rng.Rand(8); // CreateDoor's "Rand(8) = 1" auto-close draw
+                    if (geometryOnly) goto next;
                     var cabin = new System.Numerics.Vector3(tx + cs * 552 * RS, 8 + 240 * RS, tz + sn * 552 * RS);
                     int doorSlot = g[idx] == 6 ? 1 : 3, partner = g[idx] == 6 ? 0 : 2, cabinObj = g[idx] == 6 ? 3 : 5, endObj = g[idx] == 6 ? 1 : 0;
                     if (r.RoomDoors[doorSlot] == null)
@@ -221,6 +227,8 @@ public partial class EventSystem
                         r.Objects[endObj] = new System.Numerics.Vector3(tx, 8, tz);
                     }
                 }
+                next:
+                if (geometryOnly) continue;
                 // waypoints along the tunnels (with CB's one-sided links where its loops check the wrong node)
                 var w = new Waypoint { B = new Vector3(tx, 8.2f, tz), Room = r };
                 waypoints.All.Add(w);
@@ -244,6 +252,7 @@ public partial class EventSystem
                 if (ix > 0 && tg.Waypoints[ix - 1 + iy * GridSz] is { } left) Link(w, left, true);
                 if (ix < GridSz - 1 && tg.Waypoints[ix + 1 + iy * GridSz] is { } right) Link(w, right, true);
             }
+        if (geometryOnly) return tg;
         if (firstX >= 0) r.Objects[0] = new System.Numerics.Vector3(r.X + firstX * 2f, 8, r.Z + firstY * 2f);
         if (lastX >= 0) r.Objects[1] = new System.Numerics.Vector3(r.X + lastX * 2f, 8, r.Z + lastY * 2f);
         // items already lying in the tunnels' box are lifted clear of the new floor
@@ -253,6 +262,20 @@ public partial class EventSystem
             if (!it.Data.Picked && InTunnels(e, ib)) { it.Data.Y += 0.3f; it.GlobalPosition += new Vector3(0, 0.3f * K, 0); }
         }
         return tg;
+    }
+
+    /// <summary>A co-op joiner (no events of its own): the tunnels' pieces built and shown as the host's game does.</summary>
+    void JoinerTunnels()
+    {
+        foreach (var e in _events)
+        {
+            if (e.Name != "room2tunnel") continue;
+            _tunnels.TryGetValue(e, out var tg);
+            if (PlayerRoom != e.Room) { if (tg != null) foreach (var n in tg.Entities) if (n != null) n.Visible = false; continue; }
+            if (tg == null) { _tunnels[e] = tg = GenerateTunnels(e, geometryOnly: true); GD.Print("[net] the maintenance tunnels built here"); }
+            bool up = PC.Y > 4;
+            foreach (var n in tg.Entities) if (n != null) n.Visible = up;
+        }
     }
 
     bool Room2Tunnel(EventInstance e)

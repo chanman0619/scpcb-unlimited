@@ -102,10 +102,13 @@ public partial class NpcHuman
     /// <summary>Where escorted Class-D are taken (the Class-D area), Godot metres.</summary>
     public static Vector3 HoldPoint;
     /// <summary>The player (a Class-D) in guards' eyes: hostile until, detained, last time they hit someone.</summary>
-    public static float PlayerHostile, PlayerDetainedTimer;
+    public static float PlayerHostile { get => Me?.GuardHostile ?? 0; set { if (Me is { } p) p.GuardHostile = value; } }
+    public static float PlayerDetainedTimer { get => Me?.GuardDetained ?? 0; set { if (Me is { } p) p.GuardDetained = value; } }
+    /// <summary>Co-op: these three are each player's own; they read the focused player's (the NPC's target while it thinks).</summary>
+    static ScpcbD.Player.PlayerController? Me => ScpcbD.Player.Players.Focus;
     /// <summary>SCP-034: who the player looks like right now (null = themself, a Class-D). As a guard or a
     /// scientist they aren't ordered about or shot for carrying weapons.</summary>
-    public static HumanRole? PlayerDisguise;
+    public static HumanRole? PlayerDisguise { get => Me?.Disguise; set { if (Me is { } p) p.Disguise = value; } }
     static bool PlayerPassesAsStaff => PlayerDisguise is HumanRole.Guard or HumanRole.Scientist;
     /// <summary>SCP-034 (user 2026-12-12: "allow the player or npc pass by groups or other factions that would normally be
     /// hostile to them"): while the player wears a face, nobody who'd be hostile picks them out - until they attack.</summary>
@@ -152,7 +155,7 @@ public partial class NpcHuman
     }
     public static ulong PlayerLastAttackMs;
     /// <summary>A guard is currently giving the player an order (only one at a time).</summary>
-    public static NpcHuman? PlayerOrderedBy;
+    public static NpcHuman? PlayerOrderedBy { get => Me?.OrderedBy; set { if (Me is { } p) p.OrderedBy = value; } }
     /// <summary>Loud noises (gunshots, fights) this second: brains react to them.</summary>
     static readonly List<(Vector3 at, float loud, ulong ms)> Noises = new();
     /// <summary>The last few noises (where, how far they carry, when), for annex SCPs that react to sound (SCP-097).</summary>
@@ -731,7 +734,8 @@ public partial class NpcHuman
     }
 
     /// <summary>The player's inventory (for what they're holding), set by the population.</summary>
-    public static ScpcbD.Player.Inventory? Inventory;
+    public static ScpcbD.Player.Inventory? Inventory { get => ScpcbD.Player.Players.Focus?.Inv ?? _inv; set => _inv = value; }
+    static ScpcbD.Player.Inventory? _inv;
 
     /// <summary>Never starts a fight (SCP-056, user 2026-12-14: "should not attempt to harm any player or npc unless
     /// they attack first"): it only fights back at whoever hurt it, for half a minute after.</summary>
@@ -1656,6 +1660,7 @@ public partial class NpcHuman
     public void TakeHit(NpcHuman? from, bool shove, Vector3 fromPos)
     {
         if (IsDead) return;
+        if (from == null) HitByPlayer();
         if (DamageHook?.Invoke(shove ? 3 : 11, from, from == null) == true) return;   // SCP-073's reflection, SCP-076's own hit points
         if (from == null && ScpcbD.World.ScpAttack.Immune(this)) return;   // the player can't hurt an SCP (user rule), by any route
         Sfx.Play3D(this, "SFX\\Character\\D9341\\Damage" + (1 + System.Random.Shared.Next(9)) + ".ogg", 8, 0.8f);
@@ -1786,6 +1791,7 @@ public partial class NpcHuman
     public void TakeBullet(float dmg, bool byPlayer = false)
     {
         if (IsDead) return;
+        if (byPlayer) HitByPlayer();
         if (DamageHook?.Invoke(dmg, byPlayer ? null : All.FirstOrDefault(h => h._targetNpc == this && h.HasGun && !h.IsDead), byPlayer) == true) { Sfx.Play3D(this, "SFX\\General\\BulletHit.ogg", 10); return; }
         if (byPlayer && ScpcbD.World.ScpAttack.Immune(this)) { Sfx.Play3D(this, "SFX\\General\\BulletHit.ogg", 10); return; }
         if (Undying) { Sfx.Play3D(this, "SFX\\General\\BulletHit.ogg", 10); return; }

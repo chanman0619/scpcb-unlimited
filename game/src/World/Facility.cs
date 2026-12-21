@@ -24,7 +24,13 @@ public partial class Facility : Node3D
     /// <summary>CB MapFound: grid cells the player has been in (the S-NAV 300 only shows these).</summary>
     public bool[,] MapFound = new bool[0, 0];
     /// <summary>CB PlayerRoom: sticky, updated by UpdatePlayerRoom (UpdateRooms' search).</summary>
-    public RoomInstance? PlayerRoom;
+    /// <summary>Co-op: each player keeps their own (PlayerController.Room); this is the focused player's (Players.Focus).</summary>
+    public RoomInstance? PlayerRoom
+    {
+        get => ScpcbD.Player.Players.Focus is { } p ? p.Room : _noPlayerRoom;
+        set { if (ScpcbD.Player.Players.Focus is { } p) p.Room = value; else _noPlayerRoom = value; }
+    }
+    RoomInstance? _noPlayerRoom;
 
     /// <summary>UpdateRooms: keep the current room while the player is within 4 units of its
     /// centre (or far above/below it), else try its neighbours, else any room within 4 units at
@@ -430,6 +436,9 @@ public partial class Facility : Node3D
             foreach (var h in gen.AuditHits) GD.PushWarning($"Overlap audit: {h}");
         }
 
+        // --roomdump=FILE: every room's name and cell (to compare two runs of one seed)
+        if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--roomdump=")) is { } rd)
+            System.IO.File.WriteAllLines(rd[11..], Layout.Rooms.Select(r0 => $"{r0.Template.Name} {r0.X:0.##} {r0.Y:0.##} {r0.Z:0.##} {r0.Angle}").Prepend($"seed '{seed}' size {mapSize} intro {intro} multi {MapGenerator.MultiZoneDefault} layout {MapGenerator.LayoutVersion} margin {MapGenerator.MarginW} nohubs {MapGenerator.NoTramHubs} expectW {MapGenerator.ExpectedMapW} specs {AnnexSpecs?.Count} attempts {LastAttempts} swapped {gen.RoomsSwapped} relocated {gen.Relocated + gen.Rescued} annex {string.Join(",", Layout.Annex)}"));
         var rooms = new Node3D { Name = "Rooms" };
         AddChild(rooms);
         // the rooms' textures decoded in parallel first (RMeshBuilder then finds them cached)

@@ -83,7 +83,9 @@ public partial class EventSystem
 
             // everyone but SCP-106 and SCP-173 (which goes idle) is removed
             foreach (var c in GetParent().GetChildren())
-                if ((c is CharacterBody3D cb && cb != Player && c is not Npc173) )
+                // never a player (co-op, 2026-12-21: the others were switched off and dropped under the map when one
+                // of them came up into Gate A)
+                if (c is CharacterBody3D cb && cb != Player && c is not Npc173 && c is not ScpcbD.Player.PlayerController)
                 {
                     var n = (Node3D)c;
                     n.ProcessMode = ProcessModeEnum.Disabled; n.Visible = false; n.GlobalPosition = new Vector3(0, -5000, 0);

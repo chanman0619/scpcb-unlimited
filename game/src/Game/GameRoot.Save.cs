@@ -32,7 +32,7 @@ public partial class GameRoot
         GameSettings.LaunchLoad = path;
         GameSettings.Launch = true;
         LastSeed = null;
-        GetTree().Paused = false;
+        GetTree().Paused = false; ScpcbD.Core.Menus.Reset();
         GetTree().ReloadCurrentScene();
     }
 
@@ -98,13 +98,14 @@ public partial class GameRoot
         GameSettings.LaunchLoad = path;
         GameSettings.Launch = true;
         LastSeed = null;
-        GetTree().Paused = false;
+        GetTree().Paused = false; ScpcbD.Core.Menus.Reset();
         GetTree().ReloadCurrentScene();
     }
 
     /// <summary>KEY_SAVE (F5): the difficulty's save rule, then SaveGame.</summary>
     void TrySave()
     {
+        if (ScpcbD.Net.CoopNet.IsClient) { Messages.Show("Only the host can save a co-op game.", 70 * 4); return; }
         if (GameSettings.LaunchDifficulty == 2) { Messages.Show("Saving is only done when you quit on Keter.", 70 * 4); return; }
         if (GameSettings.LaunchDifficulty == 3) { Messages.Show("There is no saving on Chaos: one run, start to finish.", 70 * 4); return; }
         if (GameSettings.LaunchDifficulty == 1)
@@ -130,6 +131,9 @@ public partial class GameRoot
 
     public void SaveGame()
     {
+        if (ScpcbD.Net.CoopNet.IsClient && !_snapshotOnly) return;   // co-op: only the host saves (it has the world)
+        // a co-op game's save is "co-op <seed>"
+        if (ScpcbD.Net.CoopNet.IsHost && !_snapshotOnly && GameSettings.LaunchName == "coop") GameSettings.LaunchName = "co-op " + (LastSeed ?? "");
         var sw = System.Diagnostics.Stopwatch.StartNew();
         double Lap() { double t = sw.Elapsed.TotalMilliseconds; sw.Restart(); return t; }
         var s = new SaveData
@@ -145,8 +149,11 @@ public partial class GameRoot
         foreach (var kv in SaveData.Snap(null, typeof(Drinks), true)) s.Statics["Drinks." + kv.Key] = kv.Value;
         s.Statics["RemoteDoorOn"] = DoorNode.RemoteDoorOn.ToString();
         s.Statics["Tram"] = ScpcbD.World.TramNetwork.Save();
-        s.Statics["NavWp"] = ScpcbD.Game.NavWaypoints.Save();
-        s.Statics["NavInk"] = ScpcbD.Game.NavWaypoints.SaveInk();
+        s.Statics["NavWp"] = ScpcbD.Game.NavWaypoints.SaveLocal();
+        s.Statics["NavInk"] = ScpcbD.Game.NavWaypoints.SaveLocalInk();
+        // the S-NAV global map is kept in co-op saves only (user 2026-12-21): the host's own layer here, the others' in
+        // their co-op records (CoopSaveInto)
+        if (ScpcbD.Net.CoopNet.IsHost) s.Statics["NavGlobal"] = ScpcbD.Game.NavWaypoints.MineGlobal();
         if (ScpcbD.Annex.Annex.Current is { } ax) { ax.SaveAfflictions(s.Statics); ax.SaveState(s.Statics); }   // what the annex SCPs have done to you
         s.Statics["Achievements"] = Achievements.Serialize();
         s.Statics["DocsFound"] = ScpcbD.Player.DocCollection.Save();
@@ -197,6 +204,8 @@ public partial class GameRoot
         s.MapFound = sb.ToString();
         double tMap = Lap();
         s.Cleared = _savingCleared; s.NewGamePlus = _ngPlus;
+        if (_snapshotOnly) { _snapshot = s; return; }   // co-op: the state for a joining player, not written
+        if (ScpcbD.Net.CoopNet.IsHost) CoopSaveInto(s);
         s.Write();
         if (CmdArgs.All.Any(a => a.StartsWith("--savetest=")))
         {
@@ -205,6 +214,16 @@ public partial class GameRoot
         }
         if (CmdArgs.All.Contains("--savetiming") || CmdArgs.All.Any(a => a.StartsWith("--savetest=")))
             GD.Print($"save timing: base {tBase:0.0} events {tEv:0.0} npcs {tNpc:0.0} ({s.Npcs.Count}) map {tMap:0.0} write {Lap():0.0} ms");
+    }
+
+    bool _snapshotOnly;
+    SaveData? _snapshot;
+    /// <summary>The whole game as a save, in memory (co-op: what a joining player loads).</summary>
+    public SaveData BuildSnapshot()
+    {
+        _snapshotOnly = true;
+        try { SaveGame(); } finally { _snapshotOnly = false; }
+        return _snapshot!;
     }
 
     static string Vec(Vector3 v) => string.Join(";", new[] { v.X, v.Y, v.Z }.Select(f => f.ToString(System.Globalization.CultureInfo.InvariantCulture)));
@@ -235,6 +254,11 @@ public partial class GameRoot
         if (s.Statics.TryGetValue("Tram", out var tram)) ScpcbD.World.TramNetwork.Load(tram); else ScpcbD.World.TramNetwork.Reset();
         if (s.Statics.TryGetValue("NavWp", out var navWp)) ScpcbD.Game.NavWaypoints.Load(navWp); else ScpcbD.Game.NavWaypoints.Reset();
         if (s.Statics.TryGetValue("NavInk", out var navInk)) ScpcbD.Game.NavWaypoints.LoadInk(navInk); else ScpcbD.Game.NavWaypoints.Strokes.Clear();
+        if (s.IsCoop && s.Statics.TryGetValue("NavGlobal", out var navG))
+        {
+            ScpcbD.Game.NavWaypoints.SetMineGlobal(navG);
+            GD.Print($"[net] co-op save: my S-NAV global layer back ({navG.Length} chars), {s.Coop.Count(c => c.Nav != "")} other players' kept for when they join");
+        }
         if (s.Statics.TryGetValue("Achievements", out var ach)) Achievements.Deserialize(ach);
         if (s.Statics.TryGetValue("DocsFound", out var docs)) ScpcbD.Player.DocCollection.Load(docs); else ScpcbD.Player.DocCollection.Reset();
         Achievements.MergeKept();   // and everything earned since that save, in this playthrough
@@ -246,6 +270,7 @@ public partial class GameRoot
         var have = _facility.Items.ToDictionary(n => n.Data.Id);
         var savedIds = s.Items.Select(i => i.Id).ToHashSet();
         foreach (var n in _facility.Items.ToList()) if (!savedIds.Contains(n.Data.Id)) _facility.RemoveItem(n);
+        if (s.Items.Count > 0) _facility.ItemFactory.Reserve(s.Items.Max(i => i.Id));
         foreach (var i in s.Items)
         {
             // the same id in this build can be a different item (a newer build spawns things in another order): only
@@ -264,6 +289,9 @@ public partial class GameRoot
                 if (ScpcbD.Sim.Items.ItemTemplates.Find(i.Template, i.TempName) == null) ScpcbD.Annex.AnnexIris105.RestoreTemplate(i.Template, i.TempName);
                 if (ScpcbD.Sim.Items.ItemTemplates.Find(i.Template, i.TempName) == null) { GD.PushWarning($"load: no item template '{i.Template}' ({i.TempName}), item left out"); continue; }
                 n = _facility.SpawnItem(i.Template, i.TempName, i.X, i.Y, i.Z, i.R, i.G, i.B, i.A);
+                // its saved id, not a new one (2026-12-21): a co-op save's other players' pockets and the joiners' copies of
+                // the world name items by id, and an item picked up during play came back as a stranger
+                n.Data.Id = i.Id;
             }
             byId[i.Id] = n;
             var d = n.Data;
@@ -373,21 +401,25 @@ public partial class GameRoot
     void UpdatePermadeath()
     {
         // CB opens the menu once KillTimer < -360: the death menu
-        if (_player.KillTimer < -360 && WorldState.SelectedEnding == "" && _pause is { Death: false })
+        if (_player.KillTimer < -360 && WorldState.SelectedEnding == "" && _pause is { Death: false } && !WantSpectate)   // co-op: watching the living first
         {
             _pause.DeathMsg = _player.DeathMsg;
             _pause.InfoDifficulty = ScpcbD.Core.Difficulty.Name(GameSettings.LaunchDifficulty);
             _pause.InfoSave = GameSettings.LaunchName;
             _pause.InfoSeed = LastSeed ?? "";
-            _pause.CanLoad = () => HasOwnSave(out _);
+            _pause.CanLoad = () => !ScpcbD.Net.CoopNet.Active && HasOwnSave(out _);   // a co-op game isn't loaded alone
             _pause.LoadGame = LoadOwnSave;
             _pause.ShowDeath();
+            if (ScpcbD.Net.CoopNet.Active) GD.Print("[net] death menu: nobody's left alive");
         }
-        if (GameSettings.LaunchDifficulty == 3 && _player.KillTimer < 0 && !_saveDeleted) { _saveDeleted = true; DeleteChaosSave(); }
-        if (GameSettings.LaunchDifficulty == 2 && _player.KillTimer < 0 && !_saveDeleted)
+        // co-op: the run is lost only once nobody's left alive (a dead player can be revived); a joiner has no save to lose
+        bool runLost = _player.KillTimer < 0 && (!ScpcbD.Net.CoopNet.Active || (ScpcbD.Net.CoopNet.IsHost && LivingOthers().Count == 0));
+        if (GameSettings.LaunchDifficulty == 3 && runLost && !_saveDeleted) { _saveDeleted = true; DeleteChaosSave(); }
+        if (GameSettings.LaunchDifficulty == 2 && runLost && !_saveDeleted)
         {
             _saveDeleted = true;
             SaveData.Delete(GameSettings.LaunchName);
+            if (ScpcbD.Net.CoopNet.Active) GD.Print($"[net] Keter: everyone's dead - the save \"{GameSettings.LaunchName}\" is deleted");
         }
     }
 

@@ -76,6 +76,7 @@ public partial class Annex
         foreach (var m in Modules)
         {
             if (OutNow.TryGetValue(m.Number, out var isOut) && isOut(m)) into[$"AnnexOut.{m.Number}"] = "1";
+            m.SaveLive(into);
             if (!Schedules.TryGetValue(m.Number, out var fields)) continue;
             foreach (var name in fields)
             {
@@ -103,6 +104,8 @@ public partial class Annex
                 }
             // breached when saved: out again (ForceBreach after the schedules, which it would otherwise be overwritten by)
             if (from.ContainsKey($"AnnexOut.{m.Number}") && OutNow.TryGetValue(m.Number, out var isOut) && !isOut(m) && m.CanBreach && m.ForceBreach()) broken++;
+            try { m.LoadLive(from); }
+            catch (Exception e) { GD.PushWarning($"[annex] load: SCP-{m.Number} live state: {e.Message}"); }
         }
         GD.Print($"[annex] load: {restored} schedule values restored, {broken} SCPs out again ({Modules.Count} modules, {from.Keys.Count(k => k.StartsWith("AnnexS."))} saved values)");
     }

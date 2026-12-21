@@ -26,6 +26,23 @@ public partial class GameRoot
         var fwd = -_player.Camera.GlobalBasis.Z; fwd.Y = 0; fwd = fwd.Normalized();
         Vector3 B(Vector3 g) => new(g.X / Units.BlitzToMeters, g.Y / Units.BlitzToMeters, -g.Z / Units.BlitzToMeters);
 
+        // --966kill=cell: in room966 by its cells, standing still with night vision: they should turn on the player in a few
+        // seconds (user report 2026-12-20: they never did), and their idle sounds play once each
+        if (mode == "cell")
+        {
+            if (_frames == 60 && _events.Find("room966") is { } ev)
+            {
+                var o = ev.Room.Objects.TryGetValue(0, out var o0) ? o0 : new System.Numerics.Vector3(ev.Room.X, ev.Room.Y, ev.Room.Z);
+                var at = Units.FromBlitz(o.X, ev.Room.Y + 0.05f, o.Z);
+                _player.Teleport(at + new Vector3(0.8f, 0, 0), 0);
+                _facility.PlayerRoom = ev.Room;
+                _player.WearingNightVision = 1;
+                GD.Print($"966 test: in room966 by its cell at {at:0.0}");
+            }
+            if (_frames > 60 && _frames % 70 == 0)
+                GD.Print($"966 test: t {_frames / 70}s inj {_player.Injuries:0.00} kill {_player.KillTimer:0} 966s: {string.Join(" | ", Npc966.All.Select(n => $"state {n.State:0} s3 {n.State3:0} d {n.GlobalPosition.DistanceTo(_player.GlobalPosition):0.0}m"))}");
+            return;
+        }
         if (mode != null && _frames == 120)
         {
             _player.WearingNightVision = mode == "nonv" ? 0 : 1;

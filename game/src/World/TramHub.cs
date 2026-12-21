@@ -185,7 +185,10 @@ public static class TramHub
         // CB's own crates (user 2026-12-18: "make the textures look like they fit"), collision as their boxes
         kit.Prop(@"GFX\map\Props\crate1.x", new Vector3(-14.8f, 0.004f, -0.7f), 90, 1f, collide: false);
         kit.Prop(@"GFX\map\Props\crate2.x", new Vector3(-14.6f, 0.004f, 0.9f), 0, 1f, collide: false);
-        kit.Collider(new Vector3(-14.7f, 0.5f, 0.1f), new Vector3(1.0f, 1.0f, 2.4f));
+        // one box per crate, as tall as the crate (crate1 1.01 x 0.64 x 0.71 m turned 90, crate2 0.87 x 0.24 x 0.47 m):
+        // the old 1 m box over both swallowed the loot laid on their lids, which fell through to the floor inside them
+        kit.Collider(new Vector3(-14.8f, 0.32f, -0.7f), new Vector3(0.72f, 0.64f, 1.02f));
+        kit.Collider(new Vector3(-14.6f, 0.12f, 0.9f), new Vector3(0.88f, 0.24f, 0.48f));
         // the columns: concrete with a steel foot and head
         var colMat = AnnexKit.Mat("concretewall.jpg", new Color(0.78f, 0.78f, 0.76f));
         foreach (float x in new[] { -7f, 7f })
@@ -249,7 +252,10 @@ public static class TramHub
         kit.Box(at + new Vector3(0, 0.75f, 0.24f), new Vector3(2.0f, 0.4f, 0.04f), wood, collide: false);
         foreach (float x in new[] { -0.85f, 0.85f })
             kit.Box(at + new Vector3(x, 0.2f, 0.02f), new Vector3(0.06f, 0.4f, 0.5f), leg, collide: false);
-        kit.Collider(at + new Vector3(0, 0.45f, 0.05f), new Vector3(2.0f, 0.9f, 0.55f));
+        // the seat and the backrest apart: one 0.9 m box round the whole bench held the loot laid on the seat inside it,
+        // and it fell through to the floor under the bench (user report 2026-12-21)
+        kit.Collider(at + new Vector3(0, 0.2275f, 0.02f), new Vector3(2.0f, 0.455f, 0.5f));
+        kit.Collider(at + new Vector3(0, 0.7f, 0.24f), new Vector3(2.0f, 0.5f, 0.06f));
     }
 
     /// <summary>The hall's dressing (user 2026-12-18: "model the room more", textures that fit CB): a steel-panel dado with a

@@ -3,6 +3,28 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.17 (2026-12-21)
+Save files from v0.16 are compatible with this version: they keep the facility layout they were made with.
+
+- SCP-058 now burns through shut doors in its way, like SCP-060.
+- Added the O5 Radio: a radio that never needs batteries. Make it by putting a radio through SCP-914 on Fine or Very Fine, or by bringing SCP-030 two radios.
+- The random seed button now makes any random string, instead of also picking from CB's named seeds.
+- Added crash reports: if the game crashes or is closed without quitting, the next start writes a report to the "crash reports" folder where the game is installed, and the main menu says where it is. Nothing is sent anywhere.
+
+BugFixes:
+- Fixed SCP-058's stinger and whips reaching you through shut doors.
+- Fixed SCP-096 getting stuck after being triggered: it now follows you across the whole facility.
+- Fixed SCP-966 never attacking a player standing in its cell.
+- Fixed SCP-966's sounds looping over and over.
+- Fixed SCP-106's attack looping in the pocket dimension, its hit sounds repeating while it never moved on.
+- Fixed SCP-106 reaching players in SCP-1499's dimension and in SCP-860's forest.
+- Fixed SCP-068's merged giant disappearing after loading a save.
+- Fixed SCP-068's box appearing again after loading a save.
+- Fixed tram hall items lying under the benches and inside the crates.
+- Fixed the Butterbug: with your inventory full, quarters, coins, Mastercards, playing cards, badges and tickets you pick up now go into a wallet you're carrying, if it has room.
+
+----------------------------------------------------------------------------------
+
 v0.16 (2026-12-20)
 Save files from v0.15 are compatible with this version: they keep the facility layout they were made with.
 

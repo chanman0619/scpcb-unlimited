@@ -16,7 +16,7 @@ public partial class MainMenu : Control
 {
     Texture2D? _back, _173, _text, _white, _black, _unlimited;
     Font? _font, _fontBig;
-    int _tab; // 0 main, 1 new game, 2 load game, 3 options, 4 new game+, 5 update
+    int _tab; // 0 main, 1 new game, 2 load game, 3 options, 4 new game+, 5 update, 6 co-op, 7 co-op lobby
     float _blinkTimer0 = 5000, _blinkDur0 = 300, _blinkTimer1 = 750, _blinkDur1 = 20;
     float _strX, _strY;
     string _str = "";
@@ -50,6 +50,7 @@ public partial class MainMenu : Control
         _font ??= ThemeDB.FallbackFont; _fontBig ??= ThemeDB.FallbackFont;
         _name = MakeEdit(GameSettings.LaunchName, 15);
         _seed = MakeEdit(RandomSeed(), 15);
+        CoopReady();
         _difficulty = GameSettings.LaunchDifficulty;
         if (System.Linq.Enumerable.FirstOrDefault(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--menudiff=")) is { } md) _difficulty = int.Parse(md[11..]);   // screenshot test
         if (System.Linq.Enumerable.FirstOrDefault(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--menutab=")) is { } t) _tab = int.Parse(t[10..]);
@@ -88,16 +89,16 @@ public partial class MainMenu : Control
         return e;
     }
 
-    /// <summary>The New Game tab's suggested seed: one of CB's words, or random letters and digits.</summary>
+    /// <summary>The New Game tab's (and the lobby's) suggested seed: a random string of letters (either case) and digits.
+    /// CB's named seeds (DONTBLINK, larry...) are no longer mixed in (user 2026-12-21: "any random string").</summary>
     static string RandomSeed()
     {
-        string[] named = { "NIL", "NO", "d9341", "5CP_I73", "DONTBLINK", "CRUNCH", "die", "HTAED", "rustledjim", "larry", "JORGE", "dirtymetal", "whatpumpkin" };
-        if (Rand(1, 8) == 1) return named[Rand(0, named.Length - 1)];
-        // 12-15 letters and digits: CB's seed number layers each character one bit up, so short
+        // 12-15 characters: CB's seed number layers each character one bit up, so short
         // seeds only reach 16,384 maps; this length reaches all 2,097,152 a typed seed can
+        const string chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
         var sb = new System.Text.StringBuilder();
         int len = Rand(12, 15);
-        for (int i = 0; i < len; i++) sb.Append(Rand(1, 3) == 1 ? (char)('0' + Rand(0, 9)) : (char)Rand(97, 122));
+        for (int i = 0; i < len; i++) sb.Append(chars[Rand(0, chars.Length - 1)]);
         return sb.ToString();
     }
 
@@ -132,8 +133,10 @@ public partial class MainMenu : Control
     public override void _Process(double delta)
     {
         // --menushot=PATH: the menu as it stands a second in, saved, then quit (tests)
-        if (++_shotFrames == 90 && System.Linq.Enumerable.FirstOrDefault(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--menushot=")) is { } ms)
-        { GetViewport().GetTexture().GetImage().SavePng(ms[11..]); GetTree().Quit(); }
+        // --menushot-at=N: at frame N instead, and without quitting when --menushot-stay is given (co-op lobby shots)
+        int shotAt = System.Linq.Enumerable.FirstOrDefault(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--menushot-at=")) is { } sa ? int.Parse(sa[14..]) : 90;
+        if (++_shotFrames == shotAt && System.Linq.Enumerable.FirstOrDefault(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--menushot=")) is { } ms)
+        { GetViewport().GetTexture().GetImage().SavePng(ms[11..]); if (!System.Linq.Enumerable.Contains(ScpcbD.Core.CmdArgs.All, "--menushot-stay")) GetTree().Quit(); }
         float fps = (float)delta * 70f;
         _blinkTimer1 -= fps;
         if (_blinkTimer1 < 0)
@@ -164,11 +167,13 @@ public partial class MainMenu : Control
         else DrawRect(inner, Colors.Black);
     }
 
-    void Text(Vector2 p, string s, bool big = false, bool centre = false, Color? c = null, int px = 0)
+    void Text(Vector2 p, string s, bool big = false, bool centre = false, Color? c = null, int px = 0, float maxW = -1)
     {
         var f = big ? _fontBig! : _font!;
         int size = px > 0 ? (int)(px * S) + 4 : (int)((big ? 58 : 19) * S) + 4;
         var sz = f.GetStringSize(s, HorizontalAlignment.Left, -1, size);
+        // too wide for its space: a smaller size until it fits
+        while (maxW > 0 && sz.X > maxW && size > 8) { size--; sz = f.GetStringSize(s, HorizontalAlignment.Left, -1, size); }
         var at = centre ? p - new Vector2(sz.X / 2, -sz.Y / 4) : p + new Vector2(0, sz.Y * 0.8f);
         DrawString(f, at, s, HorizontalAlignment.Left, -1, size, c ?? Colors.White);
     }
@@ -179,9 +184,24 @@ public partial class MainMenu : Control
         Frame(r);
         bool over = r.HasPoint(_mouse);
         if (over) DrawRect(r.Grow(-3 * S), new Color(0.12f, 0.12f, 0.12f));
-        Text(r.GetCenter(), label, big, true, null, px);
+        Text(r.GetCenter(), label, big, true, null, px, r.Size.X - 10 * S);   // a long label shrinks to fit its button
         if (over && _clicked) { _clicked = false; Sfx.Play2D(this, @"SFX\Interact\Button.ogg"); return true; }
         return false;
+    }
+
+    /// <summary>The last game crashed: where its report is (CrashReport).</summary>
+    void CrashNotice(Vector2 screen, string path)
+    {
+        var r = new Rect2(screen.X - 640 * S, 286 * S, 580 * S, 230 * S);
+        Frame(r);
+        float tx = r.Position.X + 20 * S, ty = r.Position.Y + 18 * S, tw = r.Size.X - 40 * S;
+        Text(new Vector2(tx, ty), "THE GAME CLOSED UNEXPECTEDLY LAST TIME", false, false, new Color(1, 0.35f, 0.3f), 0, tw);
+        Text(new Vector2(tx, ty + 36 * S), "A crash report was saved. Please attach it when you", false, false, null, 16, tw);
+        Text(new Vector2(tx, ty + 60 * S), "report the bug:", false, false, null, 16, tw);
+        Text(new Vector2(tx, ty + 90 * S), System.IO.Path.GetFileName(path), false, false, new Color(0.6f, 0.9f, 0.6f), 16, tw);
+        float by = r.End.Y - 66 * S;
+        if (Button(new Rect2(tx, by, 260 * S, 48 * S), "OPEN FOLDER", false)) ScpcbD.Core.CrashReport.OpenFolder();
+        if (Button(new Rect2(r.End.X - 20 * S - 200 * S, by, 200 * S, 48 * S), "DISMISS", false)) ScpcbD.Core.CrashReport.Pending = null;
     }
 
     bool _advanced = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--menuadvanced") >= 0;
@@ -258,14 +278,20 @@ public partial class MainMenu : Control
         if (_text != null) DrawTextureRect(_text, new Rect2(new Vector2(screen.X / 2 - _text.GetWidth() * S / 2, screen.Y - 20 * S - _text.GetHeight() * S), _text.GetSize() * S), false);
 
         _name.Visible = _seed.Visible = _tab == 1;
+        _coopName.Visible = _tab == 6; _coopAddr.Visible = false;   // co-op is Steam only: no address to type
+        _lobbySeed.Visible = _tab == 7 && ScpcbD.Net.CoopNet.IsHost;
+        _lobbyChat.Visible = _lobbyChatShown && _tab == 7; _lobbyChatShown = false;   // LobbyChat places it each frame it's drawn
         float x = 159 * S, y = 286 * S, w = 400 * S, h = 70 * S;
+        if (_tab == 0 && ScpcbD.Core.CrashReport.Pending is { } crash) CrashNotice(screen, crash);
         if (_tab == 0)
         {
             // NEW GAME+ appears once a run has been beaten (user 2026-12-18); tab 4
             _hasBeaten ??= SaveData.List().Any(s => s.data.Cleared);
             var items = new System.Collections.Generic.List<(string label, int tab)> { ("NEW GAME", 1) };
             if (_hasBeaten == true) items.Add(("NEW GAME+", 4));
-            items.AddRange(new[] { ("LOAD GAME", 2), ("OPTIONS", 3), ("QUIT", -1) });
+            items.Add(("LOAD GAME", 2));
+            if (GameSettings.CoopOn) items.Add(("CO-OP", 6));
+            items.AddRange(new[] { ("OPTIONS", 3), ("QUIT", -1) });
             for (int i = 0; i < items.Count; i++)
                 if (Button(new Rect2(x, (286 + 100 * i) * S, w, h), items[i].label))
                 {
@@ -282,14 +308,16 @@ public partial class MainMenu : Control
             return;
         }
         Frame(new Rect2(x, y, w, h));
-        if (Button(new Rect2(x + w + 20 * S, y, 580 * S - w - 20 * S, h), "BACK", false))
+        if (Button(new Rect2(x + w + 20 * S, y, 580 * S - w - 20 * S, h), _tab == 7 ? "LEAVE" : "BACK", false))
         {
             if (_tab == 3) GameSettings.Save();
             if (_tab == 5 && Updater.State == Updater.Phase.Downloading) Updater.Cancel();   // a download never outlives its page
             _waitBind = null;
+            if (_tab == 7) { ScpcbD.Net.CoopNet.Leave(); _tab = 6; _clicked = false; return; }   // LEAVE: back to CO-OP
+            if (_tab == 6) { ScpcbD.Net.CoopNet.Leave(); _finder?.Close(); _finder = null; }
             _tab = 0; _clicked = false; return;
         }
-        Text(new Vector2(x + w / 2, y + h / 2), _tab switch { 1 => "NEW GAME", 2 => "LOAD GAME", 4 => "NEW GAME+", 5 => "UPDATE", _ => "OPTIONS" }, true, true);
+        Text(new Vector2(x + w / 2, y + h / 2), _tab switch { 1 => "NEW GAME", 2 => "LOAD GAME", 4 => "NEW GAME+", 5 => "UPDATE", 6 => "CO-OP", 7 => "LOBBY", _ => "OPTIONS" }, true, true);
         x = 160 * S; y += h + 20 * S; w = 580 * S;
         switch (_tab)
         {
@@ -357,6 +385,12 @@ public partial class MainMenu : Control
             case 5:
                 UpdateTab(x, y, w);
                 break;
+            case 6:
+                CoopTab(x, y, w);
+                break;
+            case 7:
+                LobbyTab(x, y, w);
+                break;
             default:
                 OptionsTab(x, y, w);
                 break;
@@ -381,7 +415,7 @@ public partial class MainMenu : Control
             if (_optPage == i) DrawRect(new Rect2(tr.Position.X + 8 * S, tr.End.Y - 7 * S, tr.Size.X - 16 * S, 3 * S), Colors.White);
         }
         y += 55 * S;
-        float h = _optPage == 0 ? 180 * S : _optPage == 2 ? 430 * S : _optPage == 3 ? 345 * S : _optPage == 4 ? (PadBindsOpen ? 545 * S : 385 * S) : 570 * S;
+        float h = _optPage == 0 ? 180 * S : _optPage == 2 ? 430 * S : _optPage == 3 ? 545 * S : _optPage == 4 ? (PadBindsOpen ? 545 * S : 385 * S) : 570 * S;
         Frame(new Rect2(x, y, w, h));
         float col = x + 330 * S, row = 50 * S;
         // a row's label, top-aligned so its centre is cy
@@ -412,6 +446,21 @@ public partial class MainMenu : Control
             GameSettings.SoundVolume = Vol(2, cy, GameSettings.SoundVolume);
             cy += row; Label(cy, "Mute in background:");
             GameSettings.MuteUnfocused = Tick(new Vector2(col, cy - 10 * S), GameSettings.MuteUnfocused);
+            // co-op voice (user 2026-12-20): push to talk or always on, the microphone, the others' volume, and a test
+            if (GameSettings.CoopOn) {
+            cy += row; Label(cy, "Co-op voice:");
+            if (Button(new Rect2(col, cy - 16 * S, 200 * S, 32 * S), GameSettings.VoiceAlwaysOn ? "ALWAYS ON" : "PUSH TO TALK", false, 15)) GameSettings.VoiceAlwaysOn = !GameSettings.VoiceAlwaysOn;
+            cy += row; Label(cy, "Microphone:");
+            if (Button(new Rect2(col, cy - 16 * S, 200 * S, 32 * S), Fit(ScpcbD.Net.Voice.MicName(), 18), false, 13)) ScpcbD.Net.Voice.NextMic();
+            cy += row; Label(cy, "Voice volume:");
+            GameSettings.VoiceVolume = Vol(21, cy, GameSettings.VoiceVolume);
+            cy += row; Label(cy, "Microphone test:");
+            var voice = ScpcbD.Net.Voice.Ensure(GetTree());
+            voice.KeepTest();
+            if (Button(new Rect2(col, cy - 16 * S, 200 * S, 32 * S), voice.MicTest ? "STOP" : "TEST (HEAR YOURSELF)", false, 13)) voice.MicTest = !voice.MicTest;
+            // the monitor: its own panel beside the options (room for a proper trace)
+            ScpcbD.Net.Voice.DrawScope(this, new Rect2(x + w + 20 * S, cy - 150 * S, 420 * S, 170 * S), _font, S);
+            }
             GameSettings.Apply();
             cy += row - 6 * S;
             var grey = new Color(0.6f, 0.6f, 0.6f);
@@ -445,13 +494,13 @@ public partial class MainMenu : Control
             return;
         }
         float ky = y + 30 * S;
-        foreach (var b in KeyBinds.All)
+        foreach (var b in KeyBinds.Shown)
         {
             Label(ky, b.Label + ":");
             bool wait = _waitBind == b.Action;
             if (Button(new Rect2(col, ky - 16 * S, 200 * S, 32 * S), wait ? "Press key/button..." : KeyBinds.Name(KeyBinds.Get(b.Action)), false))
                 _waitBind = wait ? null : b.Action;
-            ky += 40 * S;
+            ky += (KeyBinds.Shown.Length > 12 ? 34 : 40) * S;   // 14 binds since co-op chat/voice: a little tighter to fit
         }
         if (Button(new Rect2(x + 25 * S, ky, 160 * S, 34 * S), "DEFAULTS", false)) { KeyBinds.ResetDefaults(); _waitBind = null; }
         Text(new Vector2(x + 200 * S, ky + 6 * S), "Esc cancels a bind.", false, false, new Color(0.6f, 0.6f, 0.6f));
@@ -574,6 +623,8 @@ public partial class MainMenu : Control
             }
             Text(new Vector2(x + 30 * S, ry + 36 * S), $"{(sd.Date.Length == 19 ? sd.Date[..16] : sd.Date)}  {diff[Mathf.Clamp(sd.Difficulty, 0, 3)]}{(sd.NewGamePlus > 0 ? $" NG+{sd.NewGamePlus}" : "")}{(ngPlus ? " -> " + diff[Mathf.Min(sd.Difficulty + 1, 3)] : sd.Cleared ? "  BEATEN" : "")}  seed {sd.Seed}", false, false, new Color(0.7f, 0.7f, 0.7f));
             // a beaten run: NEW GAME+ - a fresh facility one difficulty up (Chaos stays Chaos), the inventory carried over
+            // a co-op save is continued from a lobby (the host's CREATE LOBBY), where the others can come back to it
+            if (sd.IsCoop && !ngPlus) Text(new Vector2(x + w - 470 * S, ry + 36 * S), "CO-OP: continue it from CREATE LOBBY", false, false, new Color(0.6f, 0.8f, 1f), 14);
             if (sd.Cleared && Button(new Rect2(x + w - 240 * S, ry + 6 * S, 100 * S, 28 * S), ngPlus ? "START" : "NG+", false))
             {
                 GameSettings.LaunchName = sd.Name;
@@ -586,7 +637,7 @@ public partial class MainMenu : Control
                 GetTree().ReloadCurrentScene();
                 return;
             }
-            if (!sd.Cleared && Button(new Rect2(x + w - 240 * S, ry + 6 * S, 100 * S, 28 * S), "LOAD", false))
+            if (!sd.Cleared && !sd.IsCoop && Button(new Rect2(x + w - 240 * S, ry + 6 * S, 100 * S, 28 * S), "LOAD", false))
             {
                 GameSettings.LaunchLoad = path;
                 GameSettings.Launch = true;

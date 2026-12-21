@@ -54,7 +54,7 @@ public partial class TramUi : Control
     {
         _title = title; _status = status; _stops = stops; _pick = pick; _linked = linked;
         Visible = true;
-        GetTree().Paused = true;
+        ScpcbD.Core.Menus.Pause(this, true);
         Input.MouseMode = Input.MouseModeEnum.Visible;
         Sfx.Play2D(this, "SFX\\Interact\\PickItem0.ogg");
         QueueRedraw();
@@ -64,7 +64,7 @@ public partial class TramUi : Control
     {
         if (!Visible) return;
         Visible = false;
-        GetTree().Paused = false;
+        ScpcbD.Core.Menus.Pause(this, false);
         Input.MouseMode = Input.MouseModeEnum.Captured;
     }
 

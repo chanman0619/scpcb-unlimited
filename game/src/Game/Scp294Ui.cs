@@ -41,7 +41,7 @@ public partial class Scp294Ui : Control
     {
         Open = true; _input = "";
         Input.MouseMode = Input.MouseModeEnum.Visible;
-        GetTree().Paused = true;
+        ScpcbD.Core.Menus.Pause(this, true);
         QueueRedraw();
     }
 
@@ -49,7 +49,7 @@ public partial class Scp294Ui : Control
     {
         Open = false; _input = "";
         Input.MouseMode = Input.MouseModeEnum.Captured;
-        GetTree().Paused = false;
+        ScpcbD.Core.Menus.Pause(this, false);
         QueueRedraw();
     }
 

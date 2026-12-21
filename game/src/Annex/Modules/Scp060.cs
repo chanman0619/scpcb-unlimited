@@ -38,11 +38,11 @@ public sealed class Scp060 : AnnexModule
         _spine = null!, _head = null!, _elbowL = null!, _elbowR = null!, _footL = null!, _footR = null!;
     Vector3 _hipsAt, _legLAt, _legRAt;
     // doors it burns through (user 2026-12-14): the one it is at, how long it has been at it, the ones already gone
-    DoorNode? _melting;
-    float _meltT, _doorScan;
-    StandardMaterial3D? _hot;
-    Node3D? _meltFx;
-    readonly HashSet<DoorNode> _melted = new();
+    AnnexDoorBurn? _burnDoors;
+    AnnexDoorBurn Burn => _burnDoors ??= new AnnexDoorBurn(this, "060",
+        "The burning skeleton presses its hands flat to the door. The steel under them starts to glow.",
+        "The door sags in its frame, glowing - and the burning thing shoulders through the softened steel.");
+    DoorNode? _melting => Burn.Target;
     // the guards' fire team (user 2026-12-14): who carries an extinguisher while it's loose, and each one's next burst
     readonly Dictionary<Node3D, (Node3D prop, float cd)> _team = new();
     float _teamScan;
@@ -317,7 +317,7 @@ public sealed class Scp060 : AnnexModule
                 }
                 break;
         }
-        foreach (var d in _melted) if (GodotObject.IsInstanceValid(d) && !d.Open) d.Open = true;   // melted: they don't shut again
+        Burn.KeepOpen();   // melted: they don't shut again
         FireTeam(ft);
     }
 
@@ -366,11 +366,7 @@ public sealed class Scp060 : AnnexModule
                 _leaping = true; _leapT = 0; _leapFrom = at; _leapTo = p.At with { Y = at.Y } + (at - p.At).Normalized() * 0.6f;
                 Sound("SFX\\General\\Slash1.ogg", L(at) + Vector3.Up, 8);
             }
-            else if (((_doorScan -= ft) <= 0) && (_doorScan = 8) > 0 && DoorAhead(at, p.At, dist) is { } door)
-            {
-                _melting = door; _meltT = 0;
-                if (Log) GD.Print($"[060] melting the door at {door.GlobalPosition:0.0}");
-            }
+            else if (Burn.Scan(at, p.At, dist, _walk.Path.Count > 0 ? _walk.Path[0] : null, ft)) { }
             else
             {
                 var next = _walk.Advance(A, at, Via(at, p.At, (CheckZ, 2.5f), (GreenZ, 0f)), speed, ft);
@@ -509,70 +505,12 @@ public sealed class Scp060 : AnnexModule
 
     // ---------------------------------------------------------------- doors
 
-    /// <summary>A shut door within reach, between it and what it's after (and nearer than that).</summary>
-    DoorNode? DoorAhead(Vector3 at, Vector3 goal, float preyDist)
-    {
-        var to = goal - at; to.Y = 0;
-        if (to.LengthSquared() < 0.01f) return null;
-        to = to.Normalized();
-        var head = _walk.Path.Count > 0 ? (_walk.Path[0] - at) with { Y = 0 } : to;
-        if (head.LengthSquared() > 0.01f) head = head.Normalized();
-        foreach (var d in A.Facility.Doors)
-        {
-            if (d.Open || d.OpenState > 20 || !GodotObject.IsInstanceValid(d)) continue;
-            var dp = d.GlobalPosition - at;
-            if (Mathf.Abs(dp.Y) > 2) continue;
-            dp.Y = 0;
-            float dd = dp.Length();
-            if (dd > 1.5f || dd > preyDist) continue;
-            if (dd > 0.2f && dp.Normalized().Dot(head) < 0.3f && dp.Normalized().Dot(to) < 0.3f) continue;
-            return d;
-        }
-        return null;
-    }
-
-    /// <summary>At a shut door: hands flat on it, the steel heating through dull red to yellow-white, sagging - then
-    /// it gives, and stays open, scorched. Three seconds (a big door, six).</summary>
+    /// <summary>At a shut door (AnnexDoorBurn): hands flat on it, gripping, until it gives.</summary>
     void Melt(float ft)
     {
-        var d = _melting!;
-        if (!GodotObject.IsInstanceValid(d)) { _melting = null; return; }
-        _meltT += ft;
         _stateT += ft;
-        float need = 70 * (d.Data.Kind == 1 ? 6 : 3), k = Mathf.Clamp(_meltT / need, 0, 1);
-        var at = _skel.GlobalPosition; var dp = d.GlobalPosition - at; dp.Y = 0;
-        if (dp.LengthSquared() > 0.01f) _skel.Rotation = new Vector3(0, Mathf.Atan2(-dp.X, -dp.Z), 0);
-        if (dp.Length() > 0.75f) { var n = at + dp.Normalized() * Mathf.Min(dp.Length() - 0.7f, 3f / 70 * ft); n.Y = AnnexWorld.Floor(A, n); _skel.GlobalPosition = n; }
-        GripPose(_meltT / 70);
-        if (_meltT <= ft * 1.01f)
-        {
-            _hot = new StandardMaterial3D { AlbedoColor = new Color(0.45f, 0.45f, 0.47f), Metallic = 0.5f, Roughness = 0.5f, EmissionEnabled = true };
-            d.SetLeafMaterial(_hot);
-            _meltFx = new Node3D();
-            A.AddChild(_meltFx);
-            _meltFx.GlobalPosition = d.GlobalPosition;
-            var fx = AnnexFx.Fire(_meltFx, new Vector3(0, 1.1f, 0), new Vector3(0.5f, 0.7f, 0.05f), 90, 0.5f);
-            fx.flames.GlobalRotation = d.GlobalRotation;
-            Sound("SFX\\General\\Hiss.ogg", L(d.GlobalPosition) + Vector3.Up, 12, 0.7f);
-            SayNear(d.GlobalPosition, "The burning skeleton presses its hands flat to the door. The steel under them starts to glow.", 4, 14);
-        }
-        // dull red -> orange -> yellow-white, brightening
-        var glow = k < 0.5f ? new Color(0.6f, 0.05f, 0.0f).Lerp(new Color(1f, 0.35f, 0.05f), k * 2) : new Color(1f, 0.35f, 0.05f).Lerp(new Color(1f, 0.85f, 0.5f), (k - 0.5f) * 2);
-        _hot!.Emission = glow;
-        _hot.EmissionEnergyMultiplier = 0.3f + k * 3.2f;
-        _hot.AlbedoColor = new Color(0.45f, 0.45f, 0.47f).Lerp(new Color(0.25f, 0.08f, 0.03f), k);
-        if (_meltT % 35 < ft) Sound("SFX\\General\\Hiss.ogg", L(d.GlobalPosition) + Vector3.Up, 10, 0.5f + k * 0.4f);
-        if (_meltT < need) return;
-        // through
-        d.Open = true; d.Locked = true; d.AutoClose = false;
-        _melted.Add(d);
-        var burnt = new StandardMaterial3D { AlbedoColor = new Color(0.09f, 0.07f, 0.06f), Roughness = 0.95f, EmissionEnabled = true, Emission = new Color(0.6f, 0.15f, 0.02f), EmissionEnergyMultiplier = 0.4f };
-        d.SetLeafMaterial(burnt);
-        if (_meltFx != null) { var fx = _meltFx; fx.GetTree().CreateTimer(6).Timeout += () => { if (GodotObject.IsInstanceValid(fx)) fx.QueueFree(); }; _meltFx = null; }
-        AnnexFires.Start(A, d.GlobalPosition with { Y = AnnexWorld.Floor(A, d.GlobalPosition) }, 0.5f, 10, "060");
-        SayNear(d.GlobalPosition, "The door sags in its frame, glowing - and the burning thing shoulders through the softened steel.", 4, 14);
-        if (Log) GD.Print($"[060] melted through the door at {d.GlobalPosition:0.0}");
-        _melting = null; _prey = null; _walk.Path.Clear();
+        GripPose((Burn.T + ft) / 70);
+        if (Burn.Tick(_skel, ft)) { _prey = null; _walk.Path.Clear(); }
     }
 
     // ---------------------------------------------------------------- the guards' fire team
@@ -681,12 +619,7 @@ public sealed class Scp060 : AnnexModule
     void Dust(string msg)
     {
         _state = State.Dust; _regrowT = 70 * 300; _victim = null; _leaping = false;
-        if (_melting != null)
-        {
-            // put out mid-melt: the door stays shut, scorched where its hands were
-            if (GodotObject.IsInstanceValid(_melting)) _melting.SetLeafMaterial(new StandardMaterial3D { AlbedoColor = new Color(0.16f, 0.13f, 0.12f), Roughness = 0.9f, Metallic = 0.3f });
-            _melting = null; if (_meltFx != null) { _meltFx.QueueFree(); _meltFx = null; }
-        }
+        Burn.Abort();   // put out mid-melt: the door stays shut, scorched where its hands were
         Disband();
         if (_playerHelped) Achievements.Give(Achievements.Defeat060);
         _flames.Emitting = false; _skel.Visible = false; _body.CollisionLayer = 0;
@@ -712,7 +645,7 @@ public sealed class Scp060 : AnnexModule
         return false;
     }
 
-    public override string Describe() => $"{_state}{(_melting != null ? " melting" : "")} at {L(_skel.GlobalPosition):0.0} dmg {_damage:0.0} team {_team.Count} melted {_melted.Count} prey {(_prey?.Npc?.Name ?? (_prey != null ? "player" : "-"))}";
+    public override string Describe() => $"{_state}{(_melting != null ? " melting" : "")} at {L(_skel.GlobalPosition):0.0} dmg {_damage:0.0} team {_team.Count} melted {Burn.Melted.Count} prey {(_prey?.Npc?.Name ?? (_prey != null ? "player" : "-"))}";
 
     public override void Test(string arg)
     {

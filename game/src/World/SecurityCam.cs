@@ -13,7 +13,10 @@ namespace ScpcbD.World;
 public partial class SecurityCam : Node3D
 {
     const float K = Units.BlitzToMeters;
-    public ScpcbD.Player.PlayerController Player = null!;
+    /// <summary>The player this one is about: retargeted each tick to the nearest (co-op; Players.Retarget).</summary>
+    public ScpcbD.Player.PlayerController Player { get => _pl; set => _pl = value; }
+    ScpcbD.Player.PlayerController _pl = null!;
+    bool RetargetPlayer => true;
 
     /// <summary>Yaw = room angle + sc\angle; Pitch = the head's tilt; Turn = sweep amplitude.</summary>
     public float Yaw, Pitch = 20, Turn;
@@ -122,6 +125,8 @@ public partial class SecurityCam : Node3D
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.SecurityCam");
+        if (ScpcbD.Player.Players.Multi && RetargetPlayer) _pl = ScpcbD.Player.Players.Retarget(GlobalPosition, _pl) ?? _pl;
+        using var __pf = ScpcbD.Player.Players.FocusOn(_pl);
         if (Turn > 0)
         {
             if (_dir == 0) { _currAngle += 0.2f; if (_currAngle > Turn * 1.3f) _dir = 1; }

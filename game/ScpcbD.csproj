@@ -10,4 +10,9 @@
   <PropertyGroup Condition="'$(Configuration)' == 'ExportRelease'">
     <PublishReadyToRun>true</PublishReadyToRun>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Steamworks.NET" Version="2024.8.0" />
+    <!-- Valve's Steam API (redistributable, from the Steamworks.NET 2024.8.0 release, signed by Valve): beside the game's code -->
+    <None Include="steam_api64.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

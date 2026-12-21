@@ -68,6 +68,25 @@ public sealed class SaveData
         public int[] SecondInv = System.Array.Empty<int>();
     }
 
+    /// <summary>A co-op save (the host's): continued from the lobby, not the load list.</summary>
+    public bool IsCoop;
+    /// <summary>A co-op save's other players (GameRoot.CoopSave).</summary>
+    public List<CoopPlayer> Coop = new();
+
+    public sealed class CoopPlayer
+    {
+        public string Name = "", DeathMsg = "";
+        public float[] Pos = new float[3];
+        public float Yaw;
+        public Dictionary<string, string> Player = new();
+        public int[] Slots = System.Array.Empty<int>();
+        public bool Dead;
+        /// <summary>Their layer of the S-NAV global map (user 2026-12-21: kept in co-op saves only).</summary>
+        public string Nav = "";
+        /// <summary>Their Steam account (user 2026-12-21: saves follow the account, not the name); 0 off Steam and in older saves.</summary>
+        public ulong Steam;
+    }
+
     public sealed class DoorSave
     {
         public bool Open, Locked, AutoClose;
@@ -159,6 +178,9 @@ public sealed class SaveData
         });
         if (ScpcbD.Core.CmdArgs.All.Contains("--savetiming")) GD.Print($"write timing: dir {a:0.0} flush {b - a:0.0} start {sw.Elapsed.TotalMilliseconds - b:0.0} ms");
     }
+
+    public string ToJson() => JsonSerializer.Serialize(this, Json);
+    public static SaveData? FromJson(string s) { try { return JsonSerializer.Deserialize<SaveData>(s, Json); } catch (JsonException) { return null; } }
 
     public static SaveData? Read(string path)
     {

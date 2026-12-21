@@ -14,7 +14,10 @@ public partial class NpcApache : Node3D
 {
     const float K = Units.BlitzToMeters;
 
-    public ScpcbD.Player.PlayerController Player = null!;
+    /// <summary>The player this one is about: retargeted each tick to the nearest (co-op; Players.Retarget).</summary>
+    public ScpcbD.Player.PlayerController Player { get => _pl; set => _pl = value; }
+    ScpcbD.Player.PlayerController _pl = null!;
+    bool RetargetPlayer => true;
     public Facility Facility = null!;
     public int State;
     public float State2, CurrSpeed, Reload, PathTimer, EnemyX, EnemyY, EnemyZ;
@@ -91,6 +94,8 @@ public partial class NpcApache : Node3D
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.NpcApache");
+        if (ScpcbD.Player.Players.Multi && RetargetPlayer) _pl = ScpcbD.Player.Players.Retarget(GlobalPosition, _pl) ?? _pl;
+        using var __pf = ScpcbD.Player.Players.FocusOn(_pl);
         const float fps = 1f;
         var pl = Player.GlobalPosition / K * new Vector3(1, 1, -1) + new Vector3(0, 0.3f, 0);
         float dist = B.DistanceTo(pl);

@@ -190,6 +190,38 @@ public static class NpcSaves
         }
     }
 
+    /// <summary>One NPC's record (co-op: sent to a joined player when it appears).</summary>
+    public static NpcSave SaveOne(Node3D n)
+    {
+        var t = n.GetType();
+        var s = new NpcSave { Type = t.FullName!, Name = n.Name, Pos = new[] { n.GlobalPosition.X, n.GlobalPosition.Y, n.GlobalPosition.Z }, Visible = n.Visible };
+        foreach (var f in ValueFields(t)) s.Fields[f.Name] = Str(f.GetValue(n));
+        foreach (var p in ValueProps(t)) { try { s.Props[p.Name] = Str(p.GetValue(n)); } catch (Exception) { } }
+        return s;
+    }
+
+    /// <summary>Makes an NPC from its record under <paramref name="parent"/> (co-op: the host's new NPC on a joined
+    /// player's machine; it gets no event links: the host runs it).</summary>
+    public static Node3D? SpawnOne(Node parent, object events, NpcSave s)
+    {
+        var t = typeof(NpcSaves).Assembly.GetType(s.Type);
+        if (t == null || Activator.CreateInstance(t) is not Node3D n) return null;
+        foreach (var name in new[] { "Player", "Facility", "Scp173", "Scp106", "Scp096" })
+        {
+            var src = events.GetType().GetField(name, Inst)?.GetValue(events) ?? events.GetType().GetProperty(name, Inst)?.GetValue(events);
+            if (src == null) continue;
+            if (t.GetField(name, BindingFlags.Instance | BindingFlags.Public) is { } tf && tf.FieldType.IsInstanceOfType(src)) tf.SetValue(n, src);
+            else if (t.GetProperty(name, BindingFlags.Instance | BindingFlags.Public) is { CanWrite: true } tp && tp.PropertyType.IsInstanceOfType(src)) tp.SetValue(n, src);
+        }
+        n.Name = s.Name;
+        ApplyFields(n, t, s);
+        parent.AddChild(n);
+        ApplyFields(n, t, s);
+        n.GlobalPosition = new Vector3(s.Pos[0], s.Pos[1], s.Pos[2]);
+        n.Visible = s.Visible;
+        return n;
+    }
+
     static void ApplyFields(Node3D n, Type t, NpcSave s)
     {
         foreach (var f in ValueFields(t))

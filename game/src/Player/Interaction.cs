@@ -40,7 +40,8 @@ public partial class Interaction : Node
 
     void UpdateLevers()
     {
-        bool down = Input.IsMouseButtonPressed(MouseButton.Left) && Input.MouseMode == Input.MouseModeEnum.Captured;
+        bool down = Player.IsLocal ? Input.IsMouseButtonPressed(MouseButton.Left) && Input.MouseMode == Input.MouseModeEnum.Captured : Player.Cmd.UseHeld;
+        if (!Player.IsLocal) { _mouseDx = Player.Cmd.DragX; _mouseDy = Player.Cmd.DragY; }
         if (!down) Grabbed = null;
         ClosestLever = null;
         var cam = Player.Camera;
@@ -65,8 +66,10 @@ public partial class Interaction : Node
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.Interaction");
+        using var __focus = Players.FocusOn(Player.IsLocal ? null : Player);
         long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         PhysicsBody(delta);
+        if (!Player.IsLocal) RemoteUse();
         if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("Interaction", __t);
     }
 
@@ -189,15 +192,42 @@ public partial class Interaction : Node
 
     public override void _Process(double delta) => _wasCaptured = Input.MouseMode == Input.MouseModeEnum.Captured;
 
+    /// <summary>Another player's use button (co-op): what a left click does for the local player - take the item in
+    /// front of them, else grab a lever, else press the door button.</summary>
+    void RemoteUse()
+    {
+        if (!Player.UseHit || Player.KillTimer < 0 || Player.EarsCovered) return;
+        if (ScpcbD.Net.CoopNet.Log) GD.Print($"[net] remote use (player {Player.Slot + 1}) at {Player.GlobalPosition:0.00} cam {Player.Camera.GlobalPosition:0.00} pitch {Player.Camera.Rotation.X:0.00}: item {Player.Inv?.ClosestItem?.Data.TempName ?? "-"} lever {ClosestLever != null} door {(ClosestDoor == null ? "-" : ClosestDoor.GlobalPosition.ToString("0.0") + " open " + ClosestDoor.Open)}");
+        if (Player.Inv?.ClosestItem is { } it) { Player.Inv.PickItem(it); return; }
+        if (Player.Inv?.ClosestBody is { } body) { Player.Inv.LootBody(body); return; }   // a joiner searching a body
+        if (ClosestLever != null) { Grabbed = ClosestLever; return; }
+        Press();
+    }
+
     public override void _UnhandledInput(InputEvent e)
     {
+        if (!Player.IsLocal) return;
+        if (ScpcbD.Core.Menus.Shared && ScpcbD.Core.Menus.LocalOpen) return;
         if (e is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured) { _mouseDy += mm.Relative.Y * 0.1f; _mouseDx += mm.Relative.X * 0.1f; }
+        if (ScpcbD.Game.GameRoot.NetPuppet)
+        {
+            // co-op client: the click goes to the host, which presses for us; a keypad's screen is ours, its code goes there
+            if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false } && _wasCaptured && ClosestDoor is { } kd && kd.Data.Code != ""
+                && kd.Buttons[ClosestButtonIndex] is { } kb && !(Inventory?.SelectedItem?.Data.TempName == "scp005")) OpenKeypad?.Invoke(kd, kb);
+            return;
+        }
         if (Player.EarsCovered && e is InputEventMouseButton) return;   // no hands free
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } && _wasCaptured && ClosestLever != null) { Grabbed = ClosestLever; return; }
         if (e is not InputEventMouseButton { ButtonIndex: MouseButton.Left } mb) return;
         if (mb.Pressed) { _armed = _wasCaptured; return; }
         if (!_armed) return;
         _armed = false;
+        Press();
+    }
+
+    /// <summary>Presses the door button in reach (the release of a left click), with this player's held item.</summary>
+    public void Press()
+    {
         if (ClosestDoor == null) return;
 
         var door = ClosestDoor;
@@ -221,11 +251,13 @@ public partial class Interaction : Node
         }
         if (door.Data.Code != "")
         {
-            if (door.Buttons[ClosestButtonIndex] is { } b) OpenKeypad?.Invoke(door, b);
+            // the keypad screen is the local player's (a remote one's comes over the wire with its code)
+            if (door.Buttons[ClosestButtonIndex] is { } b && Player.IsLocal) OpenKeypad?.Invoke(door, b);
             return;
         }
         Sfx.Play3D(door.Buttons[ClosestButtonIndex]!, "SFX\\Interact\\Button.ogg");
         PressedDoor = door;
         door.Use(Inventory);
+        if (ScpcbD.Net.CoopNet.Log && !Player.IsLocal) GD.Print($"[net] remote press: door #{Facility?.Doors.IndexOf(door)} at {door.GlobalPosition:0.00} now open {door.Open} locked {door.Locked} card {door.Data.KeyCard} hook {door.UseHook != null} room {Player.Room?.Template.Name} msg '{Messages.Text}'");
     }
 }

@@ -1,3 +1,4 @@
+using System.Linq;
 using Godot;
 using ScpcbD.Core;
 using ScpcbD.Player;
@@ -17,7 +18,15 @@ public partial class Npc096 : CharacterBody3D
 
     const float K = Units.BlitzToMeters;
 
-    public PlayerController Player = null!;
+    /// <summary>The player this one is about: retargeted each tick to the nearest (co-op; Players.Retarget).</summary>
+    public ScpcbD.Player.PlayerController Player { get => _pl; set => _pl = value; }
+    ScpcbD.Player.PlayerController _pl = null!;
+    /// <summary>Co-op: once raging it stays on whoever set it off.</summary>
+    bool RetargetPlayer => State is 0 or 5;
+    // the chase across the whole facility (user 2026-12-20: "096 got stuck after aggro"): line of sight rechecked twice a
+    // second, a path picked up again at once when a partial one runs out, and a stuck check that re-paths and then hops on
+    float _noDirect, _stuckT; int _stuckN; Vector3 _stuckFrom;
+    public static readonly bool LogChase = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--096chaselog") >= 0;
     public Facility Facility = null!;
 
     public int State;
@@ -219,6 +228,8 @@ public partial class Npc096 : CharacterBody3D
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.Npc096");
+        if (ScpcbD.Player.Players.Multi && RetargetPlayer) _pl = ScpcbD.Player.Players.Retarget(GlobalPosition, _pl) ?? _pl;
+        using var __pf = ScpcbD.Player.Players.FocusOn(_pl);
         using var __scp = NpcHuman.ScpScope();
         const float fps = 1f;
         var me = B; var pl = PB;
@@ -293,9 +304,11 @@ public partial class Npc096 : CharacterBody3D
                 {
                     if (Time.GetTicksMsec() > _state3Ms)
                     {
-                        _lastSeen = Visible(pl, me);
-                        _state3Ms = Time.GetTicksMsec() + 3000;
+                        _lastSeen = Visible(pl, me) && _noDirect <= 0;
+                        _state3Ms = Time.GetTicksMsec() + 500;   // CB: every 3 s - it ran at walls for seconds after a corner
                     }
+                    if (_noDirect > 0) _noDirect -= fps;
+                    ChaseStuck(me, pl, fps);
                     if (_lastSeen)
                     {
                         PathTimer = Mathf.Max(70 * 3, PathTimer);
@@ -339,7 +352,8 @@ public partial class Npc096 : CharacterBody3D
                     {
                         if (_path[PathLocation] == null)
                         {
-                            if (PathLocation > 19) { PathLocation = 0; PathStatus = 0; }
+                            // the end of this stretch (CB keeps 20 points of a longer path): look again at once, not after 5 s
+                            if (PathLocation > 19) { PathLocation = 0; PathStatus = 0; PathTimer = 0; }
                             else PathLocation++;
                         }
                         else
@@ -370,10 +384,14 @@ public partial class Npc096 : CharacterBody3D
                         {
                             PathLocation = 0;
                             PathStatus = Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(me, pl + new Vector3(0, 0.2f, 0), _path, Visible);
-                            PathTimer = 70 * 5;
+                            PathTimer = PathStatus == 1 ? 70 * 5 : 70;
+                            if (LogChase) GD.Print($"[096chase] path {(PathStatus == 1 ? "found" : PathStatus == 0 ? "there" : "NONE")} dist {dist:0.0}");
+                            if (PathStatus == 2) TeleportCloser();   // nowhere to walk: closer the way CB does it from afar
                         }
                     }
-                    if ((dist > 32 || me.Y < -50) && Rand(50) == 1) TeleportCloser();
+                    // CB: Rand(50) a tick - with the corridor quirk below it jumped back and forth between two points
+                    // and kept turning round to a path point it had hopped past (2026-12-20: stuck 50-200 units off)
+                    if ((dist > 32 || me.Y < -50) && Rand(150) == 1) TeleportCloser();
                 }
                 else Animate(Mathf.Min(27, Frame), 193, 0.5f); // eating
                 break;
@@ -445,15 +463,78 @@ public partial class Npc096 : CharacterBody3D
     void TeleportCloser()
     {
         var me = B; var pl = PB;
+        if (Target != null && IsInstanceValid(Target)) pl = Target.B;
+        float now = pl.DistanceTo(me);
         Vector3? best = null; float bestDist = 0;
         foreach (var w in Facility.Waypoints)
         {
             float xt = Mathf.Abs(w.X - me.X), zt = Mathf.Abs(w.Z - me.Z);
             if (xt >= 10 || xt <= 1 || zt >= 10 || zt <= 1) continue;
             float d = pl.DistanceTo(w);
-            if (d <= 16) continue;
+            if (d <= 16 || d > now - 3) continue;   // only ever nearer (by 3 units at least)
             if (best == null || d < bestDist) { bestDist = d; best = w; }
         }
-        if (best is { } b && b.Y <= 7 && b.Y >= -10) PlaceAt(b + new Vector3(0, 0.15f, 0));
+        // CB's band (y -10..7) left out raised parts of the multi-zone facility: anywhere level with the target is fine too
+        if (best is { } b && ((b.Y <= 7 && b.Y >= -10) || Mathf.Abs(b.Y - pl.Y) < 3)) { PlaceAt(b + new Vector3(0, 0.15f, 0)); PathStatus = 0; PathTimer = 0; PathLocation = 0; if (LogChase) GD.Print($"[096chase] hops closer to {b:0} ({now:0} -> {bestDist:0})"); }
+    }
+
+    /// <summary>Raging but not getting anywhere for 1.5 s: walk the waypoints instead of straight at them, and after a
+    /// few tries hop onto the next point of its path (or closer, CB style).</summary>
+    /// <summary>A floor spot 1.2-2 units from <paramref name="pl"/> (Blitz) with room to stand and a clear line to them.</summary>
+    Vector3? SpotBeside(Vector3 pl)
+    {
+        var space = GetWorld3D().DirectSpaceState;
+        for (int ring = 0; ring < 2; ring++)
+            for (int i = 0; i < 12; i++)
+            {
+                float a = i * Mathf.Tau / 12, r = 1.2f + ring * 0.8f;
+                var c = pl + new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r);
+                if (!Visible(pl, c)) continue;
+                var g = new Vector3(c.X, c.Y, -c.Z) * K;
+                var down = space.IntersectRay(ScpcbD.Core.Ray.Q(g + Vector3.Up * 0.5f, g + Vector3.Down * 3f, 1));
+                if (down.Count == 0) continue;
+                var floor = (Vector3)down["position"];
+                if (Mathf.Abs(floor.Y / K - pl.Y) > 1.2f) continue;
+                // room to stand: nothing within its radius at chest height
+                var probe = new PhysicsShapeQueryParameters3D { Shape = new SphereShape3D { Radius = 0.3f * K }, Transform = new Transform3D(Basis.Identity, floor + Vector3.Up * 0.5f * K), CollisionMask = 1 | DoorNode.DoorLayer };
+                if (space.IntersectShape(probe, 1).Count > 0) continue;
+                return new Vector3(floor.X, floor.Y, -floor.Z) / K + new Vector3(0, 0.3f, 0);
+            }
+        return null;
+    }
+
+    void ChaseStuck(Vector3 me, Vector3 pl, float fps)
+    {
+        if (me.DistanceTo(pl) < 2.5f || CurrSpeed < Speed * 0.5f) { _stuckT = 0; _stuckFrom = me; return; }
+        _stuckT += fps;
+        if (_stuckT < 70 * 1.5f) return;
+        bool stuck = new Vector2(me.X - _stuckFrom.X, me.Z - _stuckFrom.Z).Length() < 0.6f;
+        _stuckT = 0; _stuckFrom = me;
+        if (!stuck) { _stuckN = 0; return; }
+        _stuckN++;
+        if (LogChase)
+        {
+            var nextB = _lastSeen ? pl : (PathLocation < _path.Length && _path[PathLocation] is { } nw ? nw.B : pl);
+            var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(GlobalPosition + Vector3.Up * 0.3f, new Vector3(nextB.X, nextB.Y, -nextB.Z) * K + Vector3.Up * 0.3f, 1 | DoorNode.DoorLayer));
+            string what = hit.Count > 0 ? ((Node)hit["collider"]).GetPath().ToString().Split('/')[^2..].Aggregate((x, y) => x + "/" + y) : "nothing";
+            var nd = Facility.Doors.Where(IsInstanceValid).OrderBy(d => d.GlobalPosition.DistanceTo(GlobalPosition)).FirstOrDefault();
+            GD.Print($"[096chase] stuck x{_stuckN} at {me:0.0}, target {pl.DistanceTo(me):0.0} away (dy {pl.Y - me.Y:0.0}), {(_lastSeen ? "running straight" : $"path {PathStatus} #{PathLocation} -> {nextB:0.0}")}, blocked by {what}; nearest door {(nd == null ? "-" : $"#{nd.Data.Index} {nd.GlobalPosition.DistanceTo(GlobalPosition):0.00}m open {nd.Open} locked {nd.Locked} elev {nd.IsElevatorDoor}")}; touching [{string.Join(", ", Enumerable.Range(0, GetSlideCollisionCount()).Select(i => ((Node)GetSlideCollision(i).GetCollider()).GetPath().ToString().Split('/')[^2..].Aggregate((x, y) => x + "/" + y) + " n" + GetSlideCollision(i).GetNormal().ToString("0.0")))}] mask {CollisionMask} vel {Velocity:0.00} frame {Frame:0} speed {CurrSpeed:0.000} seen {_lastSeen} noDirect {_noDirect:0} pathTimer {PathTimer:0}");
+        }
+        _lastSeen = false; _noDirect = 70 * 3;
+        if (_stuckN < 3) { PathStatus = 0; PathTimer = 0; }   // walk the waypoints, freshly planned
+        else if (me.DistanceTo(pl) < 8 && !Visible(pl, me) && SpotBeside(pl) is { } beside)
+        {
+            // right by them but walled off (the start room's cell: waypoints end on the far side): a clear spot next to them
+            _stuckN = 0; PlaceAt(beside); PathStatus = 0; PathTimer = 0;
+            if (LogChase) GD.Print($"[096chase] steps round to {beside:0.0} beside its target");
+        }
+        else
+        {
+            _stuckN = 0;
+            // onto the point it's trying to reach (a low lip or rail between them stops the body, not the eye ray), else the next
+            int i = PathStatus == 1 ? System.Array.FindIndex(_path, System.Math.Min(PathLocation, _path.Length - 1), w => w != null && w.B.DistanceTo(me) > 0.4f) : -1;
+            if (i >= 0) { PlaceAt(_path[i]!.B + new Vector3(0, 0.15f, 0)); PathLocation = i + 1; if (LogChase) GD.Print($"[096chase] hops to path point {_path[i]!.B:0}"); }
+            else { PathStatus = 0; PathTimer = 0; TeleportCloser(); }
+        }
     }
 }

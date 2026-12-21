@@ -181,6 +181,11 @@ public partial class InventoryUi : Control
         QueueRedraw();
     }
 
+    /// <summary>Network co-op, a joined player: the inventory is the host's; what's done here is sent there.</summary>
+    static bool Net => ScpcbD.Game.GameRoot.NetPuppet && ScpcbD.Player.Inventory.NetAct != null;
+    /// <summary>The open container's place in the inventory (co-op acts name it by slot).</summary>
+    int BoxSlot => Inv.OtherOpen == null ? -1 : System.Array.IndexOf(Inv.Slots, Inv.OtherOpen);
+
     public override void _GuiInput(InputEvent e)
     {
         if (!Inv.InvOpen) return;
@@ -192,13 +197,19 @@ public partial class InventoryUi : Control
         if (mb.Pressed && Inv.SelectedItem == null && SortRect() is { } sr && sr.HasPoint(mb.Position))
         {
             if (Inv.OtherOpen != null) Inv.SortOther(); else Inv.SortSlots();
+            if (Net) ScpcbD.Player.Inventory.NetAct!(Inv.OtherOpen != null ? new ScpcbD.Player.PlayerAct(ScpcbD.Player.PlayerActKind.BoxSort, BoxSlot) : new ScpcbD.Player.PlayerAct(ScpcbD.Player.PlayerActKind.Sort));
             Sfx.Play2D(this, "SFX\\Interact\\Button.ogg");
             return;
         }
         if (mb.Pressed && Inv.SelectedItem == null && EmptyRect() is { } er && er.HasPoint(mb.Position))
         {
             Sfx.Play2D(this, "SFX\\Interact\\Button.ogg");
-            if (!Inv.EmptyOther()) Messages.Show("The wallet is already empty.", 70 * 3);
+            if (Net)
+            {
+                if (Inv.OtherSlots.All(i => i == null)) Messages.Show("The wallet is already empty.", 70 * 3);
+                else { ScpcbD.Player.Inventory.NetAct!(new ScpcbD.Player.PlayerAct(ScpcbD.Player.PlayerActKind.BoxEmpty, BoxSlot)); for (int z = 0; z < Inv.OtherSlots.Length; z++) Inv.OtherSlots[z] = null; Inv.SyncContainer(); }
+            }
+            else if (!Inv.EmptyOther()) Messages.Show("The wallet is already empty.", 70 * 3);
             return;
         }
         if (mb.Pressed)
@@ -228,6 +239,9 @@ public partial class InventoryUi : Control
                 bool inBox = Inv.OtherOpen != null;
                 if (inBox) Inv.CloseContainer();
                 Inv.CloseForUse();
+                // co-op: a wallet or clipboard opens here, from the host's word on what's in it
+                if (Net && !inBox && ScpcbD.Player.Inventory.IsBox(item.Data)) { Inv.OpenContainer(item); return; }
+                if (Net && !inBox) { Inv.SelectedItem = null; ScpcbD.Player.Inventory.NetAct!(new ScpcbD.Player.PlayerAct(ScpcbD.Player.PlayerActKind.Use, System.Array.IndexOf(Inv.Slots, item))); return; }
                 if (!inBox) Inv.OnUsed();
             }
             return;
@@ -250,13 +264,20 @@ public partial class InventoryUi : Control
             if (_mouseSlot == Outside)
             {
                 Inv.SelectedItem = null;
-                Inv.DropFromContainer(sel);
+                if (Net)
+                {
+                    ScpcbD.Player.Inventory.NetAct!(new ScpcbD.Player.PlayerAct(ScpcbD.Player.PlayerActKind.BoxDrop, BoxSlot, System.Array.IndexOf(box, sel)));
+                    for (int z = 0; z < box.Length; z++) if (box[z] == sel) box[z] = null;
+                    Inv.SyncContainer();
+                }
+                else Inv.DropFromContainer(sel);
                 Inv.CloseContainer();
                 Inv.CloseForUse();
                 return;
             }
             if (box[_mouseSlot] == null)
             {
+                if (Net) ScpcbD.Player.Inventory.NetAct!(new ScpcbD.Player.PlayerAct(ScpcbD.Player.PlayerActKind.BoxMove, BoxSlot, System.Array.IndexOf(box, sel), Slot3: _mouseSlot));
                 for (int z = 0; z < box.Length; z++) if (box[z] == sel) box[z] = null;
                 box[_mouseSlot] = sel;
                 Inv.SyncContainer();
@@ -273,7 +294,8 @@ public partial class InventoryUi : Control
                     Messages.Show("Double click on this item to take it off.", 70 * 5);
                     break;
                 default:
-                    Inv.DropItem(sel);
+                    if (Net) ScpcbD.Player.Inventory.NetAct!(new ScpcbD.Player.PlayerAct(ScpcbD.Player.PlayerActKind.Drop, System.Array.IndexOf(Inv.Slots, sel)));
+                    else Inv.DropItem(sel);
                     Inv.SelectedItem = null;
                     Inv.ToggleInventory();
                     return;
@@ -281,9 +303,12 @@ public partial class InventoryUi : Control
         }
         else if (Inv.Slots[_mouseSlot] == null)
         {
+            if (Net) ScpcbD.Player.Inventory.NetAct!(new ScpcbD.Player.PlayerAct(ScpcbD.Player.PlayerActKind.Move, System.Array.IndexOf(Inv.Slots, sel), _mouseSlot));
             for (int z = 0; z < Inv.Slots.Length; z++) if (Inv.Slots[z] == sel) Inv.Slots[z] = null;
             Inv.Slots[_mouseSlot] = sel;
         }
+        else if (Inv.Slots[_mouseSlot] != sel && Net)
+            ScpcbD.Player.Inventory.NetAct!(new ScpcbD.Player.PlayerAct(ScpcbD.Player.PlayerActKind.Combine, System.Array.IndexOf(Inv.Slots, sel), _mouseSlot));
         else if (Inv.Slots[_mouseSlot] != sel)
         {
             // Clipboard/wallet storage isn't ported yet; batteries are.
@@ -453,9 +478,76 @@ public partial class InventoryUi : Control
     NavWaypoints.Stroke? _tapStroke;
     CanvasItem _cv = null!;   // where the S-NAV's screen is being drawn (its clipped canvas)
 
+    // ---- the co-op global map (user 2026-12-20): G with a 310/Ultimate in hand switches the local map and the global one
+    // (everyone's global marks, and where the team is); my global marks go to the others when they change
+    bool _gWas;
+    double _navSyncT;
+    string _navSent = "";
+
+    void NavShareTick(float dt, ItemNode? nav)
+    {
+        bool coop = ScpcbD.Net.CoopNet.Active && ScpcbD.Net.CoopNet.I != null;
+        if (!coop) { if (NavWaypoints.Global) NavWaypoints.SetGlobal(false); _navSent = ""; return; }
+        bool canMap = nav != null && NavWaypoints.HasWaypoints(nav.Data.Template.Name) && !ScpcbD.Core.Menus.Paused(GetTree()) && _wpDialog?.IsOpen != true;
+        bool g = canMap && KeyFree(Key.G) && Input.IsPhysicalKeyPressed(Key.G) && !ScpcbD.Game.CoopComms.Typing;
+        if (g && !_gWas && !_drawing)
+        {
+            NavWaypoints.SetGlobal(!NavWaypoints.Global);
+            Messages.Show(NavWaypoints.Global ? "S-NAV: global map - every player sees what you mark on it." : "S-NAV: your own map.", 70 * 3);
+            GD.Print($"[snav] {(NavWaypoints.Global ? "global" : "local")} map");
+        }
+        _gWas = g;
+        if (CmdArgs.All.Contains("--netsnavtest")) NavShareTest();
+        _navSyncT -= dt;
+        if (_navSyncT > 0 || !NavWaypoints.Global && _navSent != "") return;
+        _navSyncT = 0.3;
+        var mine = NavWaypoints.MineGlobal();
+        if (mine == _navSent) return;
+        if (_navSent == "" && mine == "\u001e") { _navSent = mine; return; }   // nothing yet: nothing to say
+        _navSent = mine;
+        ScpcbD.Net.CoopNet.I!.SendNav(mine);
+    }
+
+    // --netsnavtest: switch to the global map, mark a waypoint and a line there, then report what came from the others
+    bool _snavMarked, _snavGiven, _snavShot; double _snavT;
+    void NavShareTest()
+    {
+        _snavT += GetProcessDeltaTime();
+        // the host holds an S-NAV Ultimate for the screenshot (--netshot-snav=PNG, after the others have marked theirs)
+        if (ScpcbD.Net.CoopNet.IsHost && !_snavGiven && _snavT > 5 && Facility != null)
+        {
+            _snavGiven = true;
+            var t = ScpcbD.Sim.Items.ItemTemplates.All.Find(x => x.Name == "S-NAV Navigator Ultimate");
+            int free = System.Array.IndexOf(Inv.Slots, null);
+            if (t != null && free >= 0)
+            {
+                var b0 = Inv.Player.GlobalPosition / Units.BlitzToMeters;
+                var item = Facility.SpawnItem(t.Name, t.TempName, b0.X, b0.Y, -b0.Z);
+                item.Data.Picked = true; item.Visible = false;
+                Inv.Slots[free] = item; Inv.SelectedItem = item;
+            }
+        }
+        if (_snavGiven && !_snavShot && _snavT > 17 && CmdArgs.All.FirstOrDefault(x => x.StartsWith("--netshot-snav=")) is { } sp)
+        { _snavShot = true; GetViewport().GetTexture().GetImage().SavePng(sp[15..]); }
+        if (!_snavMarked && _snavT > 8 + ScpcbD.Net.CoopNet.MySlot * 2 && ScpcbD.Player.Players.All.Count >= 2)
+        {
+            _snavMarked = true;
+            NavWaypoints.SetGlobal(true);
+            var pb = Inv.Player.GlobalPosition / Units.BlitzToMeters;
+            NavWaypoints.All.Add(new NavWaypoints.Waypoint { X = pb.X + 4, Z = -pb.Z + 4, Y = pb.Y, Colour = 2, Name = $"{ScpcbD.Net.CoopNet.MyName.ToUpperInvariant()} WAS HERE" });
+            var k = new NavWaypoints.Stroke { Y = pb.Y, Colour = 1 + ScpcbD.Net.CoopNet.MySlot };
+            for (int i = 0; i <= 20; i++) k.Pts.Add(new Vector2(pb.X - 10 + i, -pb.Z + Mathf.Sin(i * 0.5f) * 4f));
+            NavWaypoints.Strokes.Add(k);
+            GD.Print("[snav] test: marked the global map");
+        }
+        if (_snavMarked && _snavT > 16 && _snavT < 16 + GetProcessDeltaTime() * 1.5)
+            GD.Print($"[snav] test: global map now has {NavWaypoints.All.Count} of mine and " + string.Join(", ", NavWaypoints.Others.Select(o => $"slot {o.Key}: {o.Value.wp.Count} waypoints ({string.Join("/", o.Value.wp.Select(w => w.Name))}), {o.Value.ink.Count} lines")));
+    }
+
     void NavInput(float dt)
     {
         var nav = HeldNav();
+        NavShareTick(dt, nav);
         string? held = nav?.Data.Name;
         if (held != _navHeld)
         {
@@ -478,7 +570,7 @@ public partial class InventoryUi : Control
                 }
             }
         }
-        if (nav == null || GetTree().Paused || _wpDialog?.IsOpen == true) return;
+        if (nav == null || ScpcbD.Core.Menus.Paused(GetTree()) || _wpDialog?.IsOpen == true) return;
         var d = Vector2.Zero;
         if (KeyFree(Key.Left) && Input.IsPhysicalKeyPressed(Key.Left)) d.X -= 1;
         if (KeyFree(Key.Right) && Input.IsPhysicalKeyPressed(Key.Right)) d.X += 1;
@@ -534,7 +626,7 @@ public partial class InventoryUi : Control
 
     public override void _Input(InputEvent e)
     {
-        if (!NavWaypoints.Control || _wpDialog?.IsOpen == true || GetTree().Paused) return;
+        if (!NavWaypoints.Control || _wpDialog?.IsOpen == true || ScpcbD.Core.Menus.Paused(GetTree())) return;
         var nav = HeldNav();
         if (nav == null || !NavWaypoints.HasWaypoints(nav.Data.Template.Name)) { NavWaypoints.Control = false; EndControlState(); return; }
         switch (e)
@@ -801,6 +893,16 @@ public partial class InventoryUi : Control
         if (full)
         {
             DrawWaypoints(Scr, clip, pb);
+            if (NavWaypoints.Global) DrawTeam(Scr, clip, pb);
+            if (ScpcbD.Net.CoopNet.Active)
+            {
+                // which map: a tag under the top-left corner (G switches)
+                string tag = NavWaypoints.Global ? "GLOBAL MAP  [G]" : "LOCAL MAP  [G]";
+                var ts = font.GetStringSize(tag, HorizontalAlignment.Left, -1, 11);
+                var tr = new Rect2(clip.Position.X + 2, clip.Position.Y + (level != "" ? 18 : 2), ts.X + 6, 13);
+                _cv.DrawRect(tr, NavWaypoints.Global ? new Color(0.55f, 0.85f, 0.6f, 0.85f) : new Color(0.75f, 0.8f, 0.7f, 0.8f));
+                _cv.DrawString(font, new Vector2(tr.Position.X + 3, tr.End.Y - 2), tag, HorizontalAlignment.Left, -1, 11, ink);
+            }
             if (NavWaypoints.Pan != Vector2.Zero && !NavWaypoints.Control)   // the middle
             {
                 _cv.DrawLine(new Vector2(x - 6, y), new Vector2(x + 6, y), ink); _cv.DrawLine(new Vector2(x, y - 6), new Vector2(x, y + 6), ink);
@@ -841,7 +943,7 @@ public partial class InventoryUi : Control
     void DrawInk(System.Func<float, float, Vector2> scr, Vector3 pb, float zoom)
     {
         float w = Mathf.Clamp(2f * Mathf.Sqrt(zoom), 1.5f, 3f);
-        foreach (var k in NavWaypoints.Strokes)
+        foreach (var k in InkLayers())
         {
             if (Mathf.Abs(k.Y - pb.Y) >= 3f || k.Pts.Count == 0) continue;
             var c = NavWaypoints.Palette[k.Colour].c;
@@ -1003,7 +1105,7 @@ public partial class InventoryUi : Control
     void DrawWaypoints(System.Func<float, float, Vector2> scr, Rect2 clip, Vector3 pb)
     {
         var font = _navBold ?? _font ?? ThemeDB.FallbackFont;
-        foreach (var w in NavWaypoints.All)
+        foreach (var (w, owner) in WaypointLayers())
         {
             var c = NavWaypoints.Palette[w.Colour].c;
             var p = scr(w.X, w.Z);
@@ -1012,11 +1114,58 @@ public partial class InventoryUi : Control
             float r = inside ? 6f : 4f;
             NavWaypoints.DrawIcon(_cv, w.Icon, p, r, c, Mathf.Abs(w.Y - pb.Y) < 3f);   // set on another floor: an outline
             if (!inside || !w.ShowLabel) continue;
-            var sz = font.GetStringSize(w.Name, HorizontalAlignment.Left, -1, 13);
+            string label = owner == "" ? w.Name : $"{w.Name} ({owner})";   // someone else's mark on the global map
+            var sz = font.GetStringSize(label, HorizontalAlignment.Left, -1, 13);
             var tp = p + new Vector2(9, 5);
             if (tp.X + sz.X > clip.End.X) tp.X = p.X - 9 - sz.X;
             _cv.DrawRect(new Rect2(tp.X - 2, tp.Y - sz.Y * 0.72f, sz.X + 4, sz.Y * 0.86f), new Color(0, 0, 0, 0.7f));
-            _cv.DrawString(font, tp, w.Name, HorizontalAlignment.Left, -1, 13, c.Lightened(0.35f));
+            _cv.DrawString(font, tp, label, HorizontalAlignment.Left, -1, 13, c.Lightened(0.35f));
+        }
+    }
+
+    /// <summary>The marks on the map being shown: mine, and on the global map everyone else's too.</summary>
+    static System.Collections.Generic.IEnumerable<NavWaypoints.Stroke> InkLayers()
+    {
+        foreach (var k in NavWaypoints.Strokes) yield return k;
+        if (!NavWaypoints.Global) yield break;
+        foreach (var o in NavWaypoints.Others.Values) foreach (var k in o.ink) yield return k;
+    }
+
+    static System.Collections.Generic.IEnumerable<(NavWaypoints.Waypoint w, string owner)> WaypointLayers()
+    {
+        foreach (var w in NavWaypoints.All) yield return (w, "");
+        if (!NavWaypoints.Global) yield break;
+        foreach (var (slot, o) in NavWaypoints.Others) foreach (var w in o.wp) yield return (w, ScpcbD.Net.CoopNet.I?.NameOf(slot) ?? "?");
+    }
+
+    /// <summary>The global map: where each teammate is - an arrow in their colour with their name (hollow on another floor,
+    /// a dot on the edge when off the screen; the dead as a cross).</summary>
+    void DrawTeam(System.Func<float, float, Vector2> scr, Rect2 clip, Vector3 pb)
+    {
+        var font = _navBold ?? _font ?? ThemeDB.FallbackFont;
+        foreach (var p in ScpcbD.Player.Players.All)
+        {
+            if (p == Inv.Player || !IsInstanceValid(p)) continue;
+            var c = ScpcbD.Game.CoopComms.SlotColors[Mathf.Clamp(p.Slot, 0, 3)];
+            var tb = p.GlobalPosition / Units.BlitzToMeters;
+            var at = scr(tb.X, -tb.Z);
+            bool sameFloor = Mathf.Abs(tb.Y - pb.Y) < 3f;
+            if (!clip.HasPoint(at)) { _cv.DrawCircle(EdgePoint(at, clip), 3.5f, c); continue; }
+            if (p.KillTimer < 0) { _cv.DrawLine(at + new Vector2(-4, -4), at + new Vector2(4, 4), c, 2); _cv.DrawLine(at + new Vector2(-4, 4), at + new Vector2(4, -4), c, 2); }
+            else
+            {
+                float yaw = Mathf.RadToDeg(p.Rotation.Y) - 90;
+                Vector2 P(float a, float r) => new(at.X + Mathf.Cos(Mathf.DegToRad(a)) * r, at.Y - Mathf.Sin(Mathf.DegToRad(a)) * r);
+                var tri = new[] { P(yaw, 7), P(yaw - 140, 6), P(yaw + 140, 6) };
+                if (sameFloor) _cv.DrawColoredPolygon(tri, c);
+                _cv.DrawPolyline(new[] { tri[0], tri[1], tri[2], tri[0] }, Colors.Black with { A = 0.8f }, 1);
+                if (!sameFloor) _cv.DrawPolyline(new[] { tri[0], tri[1], tri[2], tri[0] }, c, 1.5f);
+            }
+            string name = ScpcbD.Net.CoopNet.I?.NameOf(p.Slot) ?? "";
+            var sz = font.GetStringSize(name, HorizontalAlignment.Left, -1, 12);
+            var tp = at + new Vector2(-sz.X / 2, -9);
+            _cv.DrawRect(new Rect2(tp.X - 2, tp.Y - sz.Y * 0.72f, sz.X + 4, sz.Y * 0.86f), new Color(0, 0, 0, 0.7f));
+            _cv.DrawString(font, tp, name, HorizontalAlignment.Left, -1, 12, c);
         }
     }
     /// <summary>Omega-7 runs dark (user 2026-12-17): its agents and SCP-076-2 don't show on the S-NAV Ultimate until the

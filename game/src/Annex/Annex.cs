@@ -22,9 +22,14 @@ public partial class Annex : Node3D
     public static readonly Vector3 Origin = new(-1200, 0, 400);
 
     public Facility Facility = null!;
-    public PlayerController Player = null!;
-    public Inventory Inventory = null!;
-    public Interaction Interaction = null!;
+    /// <summary>The player the running code is about: co-op ticks each module focused on the player nearest it.</summary>
+    public PlayerController Player { get => ScpcbD.Player.Players.Focus ?? _player; set => _player = value; }
+    PlayerController _player = null!;
+    /// <summary>The inventory of the player the running code is about (co-op: Players.Focus's; alone, the local one).</summary>
+    public Inventory Inventory { get => ScpcbD.Player.Players.Focus?.Inv ?? _inv; set => _inv = value; }
+    Inventory _inv = null!;
+    public Interaction Interaction { get => ScpcbD.Player.Players.Focus?.Act ?? _act; set => _act = value; }
+    Interaction _act = null!;
     public AnnexUi Ui = null!;
     public readonly List<AnnexModule> Modules = new();
     /// <summary>Human NPCs the annex spawned (for "is anyone else here" checks).</summary>
@@ -583,13 +588,28 @@ public partial class Annex : Node3D
     }
 
     bool _clickWas;
-    bool ClickedThisTick()
+    bool ClickedThisTick() => Player.UseHit;   // the focused player's (co-op: each player's own click)
+
+    /// <summary>Test hook: the live click spots.</summary>
+    public IEnumerable<Clickable> ClickSpots => _clicks.Where(c => !c.Removed && GodotObject.IsInstanceValid(c.Node) && (c.Enabled?.Invoke() ?? true));
+
+    void ClickPass(bool click)
     {
-        bool down = Input.IsMouseButtonPressed(MouseButton.Left) && Input.MouseMode == Input.MouseModeEnum.Captured;
-        bool hit = down && !_clickWas;
-        _clickWas = down;
-        return hit;
+        bool local = Player.IsLocal;
+        if (Player.KillTimer < 0 || (local && (Ui.DialogOpen || Ui.ChessOpen)) || Interaction.ClosestDoor != null) return;
+        var c = PickClickable();
+        if (c != null)
+        {
+            Interaction.EventHand = c.Node;
+            if (click && !Inventory.InvOpen) { if (ClickLog && !local) GD.Print($"[annex] player {Player.Slot} works SCP-{c.Owner.Number}'s click spot {c.Node.Name}"); c.Act(); }
+        }
+        else if (click && !Inventory.InvOpen && Inventory.SelectedItem is { } held)
+        {
+            if (held.Data.TempName == "extinguisher") AnnexExtinguisher.Spray(this, Inventory, held);
+            else foreach (var m in Modules) if (m.HeldClick(held)) break;
+        }
     }
+    static readonly bool ClickLog = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--mpclicklog") >= 0;
 
     readonly HashSet<AnnexModule> _nearMods = new();
     Clickable? PickClickable()
@@ -766,6 +786,7 @@ public partial class Annex : Node3D
     int _physFrames;
     void AnnexPhysics(double delta)
     {
+        if (ScpcbD.Game.GameRoot.NetPuppet) return;   // co-op client: the host runs the annex SCPs
         float ft = (float)delta * 70f * TimeScale;
         if (++_physFrames == 120 && Args.Contains("--annex-lightscan")) AnnexWorld.LightAt(this, Player.GlobalPosition);
         _frame++;
@@ -882,28 +903,20 @@ public partial class Annex : Node3D
         }
         if (_frame == 90 && Args.Contains("--annex-exitcheck")) { ExitCheck(); GetTree().Quit(); }
         long tpk = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-        if (Player.KillTimer >= 0 && !Ui.DialogOpen && !Ui.ChessOpen && Interaction.ClosestDoor == null)
-        {
-            var c = PickClickable();
-            if (tpk != 0) ScpcbD.Core.Prof.Add("(annex pick)", tpk);
-            if (c != null)
-            {
-                Interaction.EventHand = c.Node;
-                if (click && !Inventory.InvOpen) c.Act();
-            }
-            else if (click && !Inventory.InvOpen && Inventory.SelectedItem is { } held)
-            {
-                if (held.Data.TempName == "extinguisher") AnnexExtinguisher.Spray(this, Inventory, held);
-                else foreach (var m in Modules) if (m.HeldClick(held)) break;
-            }
-        }
+        // the click spots, for each player in turn (co-op: anyone can work them; the action runs about who clicked)
+        if (!ScpcbD.Player.Players.Multi) ClickPass(click);
+        else foreach (var who in ScpcbD.Player.Players.All)
+                using (ScpcbD.Player.Players.FocusOn(who)) ClickPass(ClickedThisTick());
+        if (tpk != 0) ScpcbD.Core.Prof.Add("(annex pick)", tpk);
         bool oddTick = (Engine.GetPhysicsFrames() & 1) == 1;
         var pp = Player.GlobalPosition;
+        bool Far(Vector3 at) => ScpcbD.Player.Players.Multi ? ScpcbD.Player.Players.NearestDistance(at) > 45 : at.DistanceSquaredTo(pp) > 45 * 45;
         foreach (var m in Modules)
         {
             // think-rate LOD: far modules that opted in tick on even frames with the odd frame's time added
-            if (oddTick && !NoCoast && m.CoastBodies is { } bodies && m.Root.GlobalPosition.DistanceSquaredTo(pp) > 45 * 45 && bodies.All(b => b.DistanceSquaredTo(pp) > 45 * 45))
+            if (oddTick && !NoCoast && m.CoastBodies is { } bodies && Far(m.Root.GlobalPosition) && bodies.All(Far))
             { m.CoastOwed += ft; continue; }
+            using var __focus = ScpcbD.Player.Players.FocusOn(ScpcbD.Player.Players.Multi ? ScpcbD.Player.Players.Nearest(m.Root.GlobalPosition) : null);
             float mft = ft + m.CoastOwed; m.CoastOwed = 0;
             long t0 = _frame <= 3 && TickProbe ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             long tp = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;

@@ -39,6 +39,8 @@ public partial class GameRoot : Node3D
     {
         if (!_routed) { _routed = true; GetTree().NodeAdded += ScpcbD.Core.GameSettings.RouteSfx; }
         ScpcbD.Core.Gamepad.Ensure(this);
+        ScpcbD.Core.CrashReport.Ensure(this);   // crash reports (src/Core/CrashReport.cs)
+        ScpcbD.Core.CrashReport.State = CrashState;
         ScpcbD.Core.Screenshots.Ensure(this);   // the screenshot key (src/Core/Screenshots.cs)   // gamepad -> mouse/keys/actions (src/Core/Gamepad.cs)   // the tree outlives scene reloads
         // load time (2026-12-18): full blocking gen-2 collections (11 during one map generation, ~270 ms each on the
         // game's heap) stalled loading and the first frames; background collection instead (--gcdefault: the old mode)
@@ -51,6 +53,9 @@ public partial class GameRoot : Node3D
         ScpcbD.Core.FastExit.BeforeExit += OnFastExit;
         // --updatecheck: ask GitHub for the latest release, print it and quit (Core/Updater test hook)
         if (ScpcbD.Core.CmdArgs.All.Contains("--updatecheck")) { ScpcbD.Core.Updater.RunCheckAndQuit(GetTree()); return; }
+        // co-op over the network (Net/CoopNet.cs): --host / --join=ip; a joining player waits here for the host's game
+        ScpcbD.Net.CoopNet.Ensure(GetTree());
+        if (ScpcbD.Core.CmdArgs.All.Any(a => a.StartsWith("--join=")) && !ScpcbD.Core.CmdArgs.All.Contains("--lobby") && ScpcbD.Net.CoopNet.IsClient && !ScpcbD.Net.CoopNet.HasSnapshot) { _inMenu = true; JoinWaitScreen(); return; }
         // --menustart: as if the menu's NEW GAME > START was pressed (blank seed, settings' intro choice), loading screen and all (test)
         bool menuStart = ScpcbD.Core.CmdArgs.All.Contains("--menustart");
         if (menuStart && !_built) { GameSettings.Launch = true; GameSettings.LaunchSeed = ""; GameSettings.LaunchLoad = ""; GameSettings.LaunchName = "menustart"; }
@@ -131,6 +136,7 @@ public partial class GameRoot : Node3D
         if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--difficulty=")) is { } dfa) { GameSettings.LaunchDifficulty = int.Parse(dfa[13..]); GameSettings.LaunchName = "difftest"; }
         SaveData? load = GameSettings.Launch && GameSettings.LaunchLoad != "" ? SaveData.Read(GameSettings.LaunchLoad) : null;
         if (load != null) { seed = load.Seed; GameSettings.LaunchName = load.Name; GameSettings.LaunchDifficulty = load.Difficulty; }
+        _coopLoad = load is { IsCoop: true } ? load.Coop : null;   // a co-op save's other players (taken once this is the host)
         if (seed == "" && GameSettings.Launch && GameSettings.LaunchSeed != "" && LastSeed == null) seed = GameSettings.LaunchSeed;
         if (seed == "") seed = LastSeed ?? RandomSeed();
         LastSeed = seed;
@@ -161,7 +167,7 @@ public partial class GameRoot : Node3D
         catch { Achievements.KeepFile = null; }
         AudioDirector.ForcedMusic = -1;
         if (ScpcbD.Core.CmdArgs.All.Contains("--contained106")) WorldState.Contained106 = true;
-        bool intro = load?.Intro ?? (ScpcbD.Core.CmdArgs.All.Contains("--intro") || (GameSettings.Launch && GameSettings.IntroEnabled));
+        bool intro = load?.Intro ?? (ScpcbD.Core.CmdArgs.All.Contains("--intro") || (GameSettings.Launch && (ScpcbD.Net.CoopNet.Active ? ScpcbD.Net.CoopNet.I?.Intro == true : GameSettings.IntroEnabled)));   // co-op: the lobby's INTRO box (a cell each, EventSystem.IntroCoop)
         _intro = intro;
         // the annex SCP rooms are carved into the map (unless the --annex test wing is used instead)
         ScpcbD.Annex.AnnexModels.Hook(); ScpcbD.World.Guns.Register(); // procedural items (P90) exist in every game
@@ -222,6 +228,9 @@ public partial class GameRoot : Node3D
 
         _player = new PlayerController { Name = "Player", ProcessMode = ProcessModeEnum.Pausable };
         _player.Threatened = UnderThreat;
+        DoorNode.Players.Clear();
+        ScpcbD.Player.Players.Clear();
+        ScpcbD.Player.Players.Add(_player);   // the local player (co-op: Players.cs)
         AddChild(_player);
         _atmo = new CbAtmosphere { Name = "Atmosphere", Camera = _player.Camera, ProcessMode = ProcessModeEnum.Pausable };
         AddChild(_atmo);
@@ -242,15 +251,15 @@ public partial class GameRoot : Node3D
                         + (ScpcbD.Annex.Annex.Current is { } ax ? " annex " + ax.Describe() : "");
                 },
             });
-        DoorNode.Players.Clear();
-        DoorNode.Players.Add(_player);
         ScpcbD.Core.LoadTimer.Mark("player");
         _inventory = new Inventory { Name = "Inventory", Player = _player, WorldItems = _facility.Items };
+        _player.Inv = _inventory;
         ScpcbD.Core.LoadTimer.Mark("~Inventory");
         AddChild(_inventory);
         _interaction = new Interaction { Name = "Interaction", Player = _player, Facility = _facility, Inventory = _inventory, ProcessMode = ProcessModeEnum.Pausable };
         ScpcbD.Core.LoadTimer.Mark("~Interaction");
         AddChild(_interaction);
+        _player.Act = _interaction;
         AddChild(new Melee { Name = "Melee", Player = _player, Interaction = _interaction, Inventory = _inventory, ProcessMode = ProcessModeEnum.Pausable });
         ScpcbD.Core.LoadTimer.Mark("~Melee");
         AddChild(new ScpcbD.Annex.AnnexHeldView { Name = "AnnexHeld", Player = _player, Inventory = _inventory, ProcessMode = ProcessModeEnum.Pausable });
@@ -389,6 +398,10 @@ public partial class GameRoot : Node3D
             if (ScpcbD.Core.CmdArgs.All.Contains("--stress"))   // the worst case: 90 people (the menu's maximum)
                 ScpcbD.World.Npcs.Population.ClassDCount = ScpcbD.World.Npcs.Population.GuardCount = ScpcbD.World.Npcs.Population.ScientistCount = ScpcbD.Core.GameSettings.PopMax;
             if (ScpcbD.Core.CmdArgs.All.Any(x => x.StartsWith("--groupscene="))) // only the staged parties (nav and exits still set up)
+                ScpcbD.World.Npcs.Population.ClassDCount = ScpcbD.World.Npcs.Population.GuardCount = ScpcbD.World.Npcs.Population.ScientistCount = 0;
+            // co-op: the population is spawned once, on the host, by its lobby settings; a joining player gets the host's
+            // people with the game (user 2026-12-20) - nav and exits are still set up here
+            if (ScpcbD.Net.CoopNet.IsClient)
                 ScpcbD.World.Npcs.Population.ClassDCount = ScpcbD.World.Npcs.Population.GuardCount = ScpcbD.World.Npcs.Population.ScientistCount = 0;
             ScpcbD.World.Npcs.Population.Spawn(_facility, this, _player, _inventory, room);
             ScpcbD.Core.LoadTimer.Mark("population");
@@ -628,6 +641,18 @@ public partial class GameRoot : Node3D
     string? _wear;
     /// <summary>Seed of the running game, reused when restarting after death.</summary>
     public static string? LastSeed;
+
+    /// <summary>What a crash report says the game was doing (CrashReport keeps it every 5 s).</summary>
+    string CrashState()
+    {
+        if (!IsInstanceValid(this) || _facility == null || !IsInstanceValid(_facility) || _player == null) return "main menu";
+        var room = _facility.PlayerRoom;
+        var b = _player.GlobalPosition / Units.BlitzToMeters;
+        return $"in a game: \"{GameSettings.LaunchName}\" seed {LastSeed ?? "?"}, difficulty {ScpcbD.Core.Difficulty.Name(ScpcbD.Core.Difficulty.Level)}, {(ScpcbD.Net.CoopNet.Active ? $"co-op ({(ScpcbD.Net.CoopNet.IsHost ? "host" : "joined")}, {ScpcbD.Player.Players.All.Count} players)" : "single player")}\n" +
+               $"room {room?.Template.Name ?? "-"}, at {b.X:0},{b.Y:0},{-b.Z:0}, {(_player.KillTimer < 0 ? "dead" : "alive")}, play time {_playTime / 60:0} min\n" +
+               $"items in the world {_facility.Items.Count} ({_facility.Items.Count(i => IsInstanceValid(i) && !i.Data.Picked)} on the floor), held: {string.Join(", ", _inventory.Slots.Where(x => x != null).Select(x => x!.Data.Name))}\n" +
+               $"nodes {GetTree().GetNodeCount()}, NPCs {GetParent().GetChildren().Count(c => c is CharacterBody3D) + GetChildren().Count(c => c is CharacterBody3D)}";
+    }
     bool _loading, _built;
     LoadingScreen? _loadScreen;
 
@@ -653,7 +678,11 @@ public partial class GameRoot : Node3D
             GetTree().Quit();
             return;
         }
-        for (int f = 0; !_loadScreen.Done && !(ScpcbD.Core.CmdArgs.All.Contains("--menustart") && f > 300); f++) await Frames(1);
+        // co-op host: the lobby's players get the game now, while this one waits on its key (nothing moves meanwhile);
+        // the lobby tests (--autostart/--autoready) go on by themselves
+        bool coopAuto = ScpcbD.Net.CoopNet.Active && ScpcbD.Core.CmdArgs.All.Any(a => a == "--autoready" || a.StartsWith("--autostart="));
+        if (ScpcbD.Net.CoopNet.IsHost) { ScpcbD.Net.CoopNet.Game = this; ScpcbD.Net.CoopNet.I!.SendGameToWaiting(); }
+        for (int f = 0; !_loadScreen.Done && !(ScpcbD.Core.CmdArgs.All.Contains("--menustart") && f > 300) && !(coopAuto && f > 60); f++) await Frames(1);
         tree.Paused = false;
         Input.MouseMode = Input.MouseModeEnum.Captured;
         _loadScreen.GetParent().QueueFree();
@@ -666,6 +695,7 @@ public partial class GameRoot : Node3D
     public override void _UnhandledInput(InputEvent e)
     {
         if (_inMenu || _loading) return;
+        if (SpectateInput(e)) return;
         if (e is InputEventKey { Pressed: true, Keycode: Key.Escape, Echo: false } && _pause != null && _screens?.Open != true && _player.KillTimer >= 0 && !_inventory.InvOpen && Scp294Ui.Instance?.Open != true)
         {
             _pause.Toggle();
@@ -1275,6 +1305,7 @@ public partial class GameRoot : Node3D
     public override void _ExitTree()
     {
         ScpcbD.Core.FastExit.BeforeExit -= OnFastExit;
+        ClearNetHooks();
         if (_threatHooked) { GetTree().NodeAdded -= ThreatNodeAdded; _threatHooked = false; }
         SaveData.Flush(); if (QuitClock.IsRunning) GD.Print($"quitmenu: GameRoot exit tree at {QuitClock.ElapsedMilliseconds} ms"); }
 
@@ -1314,7 +1345,7 @@ public partial class GameRoot : Node3D
                 if (f == 72) Pad(JoyButton.A, false);
             }
             // --menu --menushot=<png>: screenshot the menu (optionally on a tab) and quit
-            if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--menushot=")) is { } ms && ++_frames == 90)
+            if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--menushot=")) is { } ms && !ScpcbD.Core.CmdArgs.All.Any(a => a.StartsWith("--menushot-at=")) && ++_frames == 90)
             {
                 GetViewport().GetTexture().GetImage().SavePng(ms[11..]);
                 GetTree().Quit();
@@ -1331,6 +1362,8 @@ public partial class GameRoot : Node3D
         _hud.Text = _hudBase + $"\nroom: {here?.Template.Name ?? "-"} ({gx},{gy})   106: {(Scp106 != null ? (Scp106.State > 0 ? $"under map, {Scp106.State / 70:0}s" : (Scp106.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters).ToString("0.0")) : "-")}   173: {(Scp173 != null ? (Scp173.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters).ToString("0.0") : "-")}   button: {(_interaction.ClosestDoor != null ? "Door" + _interaction.ClosestDoor.Data.Index : "-")}   item: {_inventory.ClosestItem?.Data.Name ?? "-"}   {_atmo.Describe()}   {Engine.GetFramesPerSecond()} fps\n{PopulationLine()}{AnnexHudLine()}";
 
         _frames++;
+        CoopBotsTick();
+        NetTick();
         if (_frames % 35 == 0) ScpcbD.Player.DocCollection.Update(_inventory, _facility.Items);   // the Paper Trail achievement
         if (_dumpAfterLoad && _frames == 3) { _dumpAfterLoad = false; StateDump.Write($"load{_reloads}", this, _facility); }   // --statedump: a few frames after a load
         if (_frames == 60 && ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--slidebench=")) is { } sb)
@@ -1398,6 +1431,12 @@ public partial class GameRoot : Node3D
             }
         }
         if (_pdTest > 0 && _frames == 10) MoveToPocketDimension();
+        // --pd106: 106 put in front of the player in the pocket dimension, attacking (the swing that re-hit every tick under god mode)
+        if (_pdTest > 0 && Scp106 != null && System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--pd106") >= 0)
+        {
+            if (_frames == 400) { Scp106.Idle = false; Scp106.State = -10; Scp106.GlobalPosition = _player.GlobalPosition + _player.GlobalBasis * new Vector3(0, 0, -1.2f) with { Y = 0 } + new Vector3(0, _player.GlobalPosition.Y - 0.3f, 0); }
+            if (_frames > 400 && _frames % 70 == 0) GD.Print($"pd106 t={(_frames - 400) / 70}s dist {Scp106.GlobalPosition.DistanceTo(_player.GlobalPosition):0.0}m frame {Scp106.Frame:0.0} state {Scp106.State:0} idle {Scp106.Idle} room {_facility.PlayerRoom?.Template.Name}");
+        }
         if (_nearObj >= 0 && _frames == 5 && _facility.PlayerRoom is { } nr && nr.Objects.TryGetValue(_nearObj, out var no))
         {
             // stand 1.5 units from the spawn room's Objects[n], on the room-centre side, facing it
@@ -1800,6 +1839,26 @@ public partial class GameRoot : Node3D
             else if (eia.State3 == 0 && eia.State > 300 && eia.State < 10000 && _frames % 70 == 0) Put(rIntro.X + 600 * rs, rIntro.Z + 700 * rs);
             else if (eia.State > 14300 && eia.State < 20000 && _frames % 70 == 0) Put(rIntro.X + 300 * rs, rIntro.Z + 700 * rs);
             if (eia.State > 14130 && eia.State < 30000) _player.BlinkTimer = _player.BlinkFreq; // keep watching SCP-173
+            // co-op intro: the others trail the escort too, then keep by the host (--introstray: player 2 wanders off
+            // down the cell block once the escort's under way, and is shot)
+            if (ScpcbD.Net.CoopNet.IsHost && _frames % 700 == 0)
+                GD.Print($"[introauto] t={_frames} s {eia.State:0} s3 {eia.State3:0} host at {me.X - rIntro.X:0.0},{me.Z - rIntro.Z:0.0} " + string.Join(" ", _remotes.Values.Where(x => x.Pc != null).Select(x => $"p{x.Slot} at {x.Pc!.GlobalPosition.X / Units.BlitzToMeters - rIntro.X:0.0},{-x.Pc.GlobalPosition.Z / Units.BlitzToMeters - rIntro.Z:0.0} alive {x.Pc.KillTimer >= 0}")) + $" D1 {_events.IntroD(1)} D2 {_events.IntroD(2)}");
+            if (ScpcbD.Net.CoopNet.IsHost && _frames % 35 == 0 && _events.IntroCell(1) == null)
+                foreach (var rm in _remotes.Values)
+                {
+                    if (rm.Pc is not { } rp || rp.KillTimer < 0) continue;
+                    var rb = rp.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1);
+                    void PutR(float x, float z) => rp.Teleport(Units.FromBlitz(x, 0.05f, z), rp.Rotation.Y);
+                    if (ScpcbD.Core.CmdArgs.All.Contains("--introstray") && rm.Slot == 1 && eia.State3 >= 750 && eia.State3 < 905)
+                    { if (rb.X > rIntro.X - 7000 * rs) PutR(rIntro.X - 7600 * rs, rIntro.Z + 768 * rs); continue; }
+                    if (eia.State3 >= 170 && eia.State3 < 905 && _events.IntroGuard is { } ug2)
+                    {
+                        float ya = Mathf.DegToRad(ug2.Yaw), side = 0.7f * rm.Slot;
+                        var behind = new Vector3(ug2.B.X + Mathf.Sin(ya) * 1.6f + Mathf.Cos(ya) * side, 0, ug2.B.Z - Mathf.Cos(ya) * 1.6f + Mathf.Sin(ya) * side);
+                        if (new Vector2(rb.X - ug2.B.X, rb.Z - ug2.B.Z).Length() > 3f) PutR(behind.X, behind.Z);
+                    }
+                    else if (new Vector2(rb.X - me.X, rb.Z - me.Z).Length() > 3f) PutR(me.X + 0.8f * rm.Slot, me.Z);
+                }
         }
         if (ScpcbD.Core.Prof.Detail && _frames % 280 == 0)
         {
@@ -1903,10 +1962,12 @@ public partial class GameRoot : Node3D
                 GD.Print($"stare173: t={(_frames - 60) / 70}s 173 {Scp173.GlobalPosition} npc {_stareNpc.GlobalPosition} dist {_stareNpc.GlobalPosition.DistanceTo(Scp173.GlobalPosition):0.0} sees {_stareNpc.CanSee(Scp173.GlobalPosition)} goal {_stareNpc.GoalTactic} know {_stareNpc.Know("173"):0.00} vis {Scp173.Visible} grp {_stareNpc.Group != null} listed {_stareNpc.ScpListed(Scp173)} parent {Scp173.GetParent()?.Name}/{_stareNpc.GetParent()?.Name}");
         }
         // --walletpick: full pockets with a wallet among them; a Level 2 keycard picked up goes into the wallet
-        if (ScpcbD.Core.CmdArgs.All.Contains("--walletpick") && _frames == 60)
+        // (--walletpick=Name:temp picks up that instead, e.g. Quarter:25ct)
+        if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x == "--walletpick" || x.StartsWith("--walletpick=")) is { } wp && _frames == 60)
         {
             var b = _player.GlobalPosition / Units.BlitzToMeters;
-            var key = _facility.SpawnItem("Level 2 Key Card", "key2", b.X, b.Y, -b.Z);
+            var what = wp.Contains('=') ? wp[13..].Split(':') : new[] { "Level 2 Key Card", "key2" };
+            var key = _facility.SpawnItem(what[0], what[1], b.X, b.Y, -b.Z);
             var wal = _inventory.Slots.FirstOrDefault(x => x?.Data.TempName == "wallet");
             GD.Print($"walletpick: slots free {_inventory.Slots.Count(x => x == null)} wallet {(wal != null)}");
             _inventory.PickItem(key);
@@ -1914,6 +1975,25 @@ public partial class GameRoot : Node3D
             GD.Print($"walletpick: msg '{Messages.Text}' picked {key.Data.Picked} visible {key.Visible} wallet slot {inWallet}");
             if (wal != null) { _inventory.OpenContainer(wal); GD.Print($"walletpick: wallet opens with [{string.Join(", ", _inventory.OtherSlots.Where(x => x != null).Select(x => x!.Data.Name))}]"); _inventory.CloseContainer(); }
         }
+        // --dropmany=N[:Name:temp]: N items (46 playing cards by default) put in the hand and dropped one a tick through the
+        // real drop (user 2026-12-21: a player crashed after dropping 46 playing cards)
+        if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--dropmany=")) is { } dm && _frames >= 60)
+        {
+            var f = dm[11..].Split(':');
+            int n = int.Parse(f[0]);
+            string dn = f.Length > 2 ? f[1] : "Playing Card", dt = f.Length > 2 ? f[2] : "misc";
+            if (_frames < 60 + n)
+            {
+                var b = _player.GlobalPosition / Units.BlitzToMeters;
+                var it = _facility.SpawnItem(dn, dt, b.X, b.Y, -b.Z);
+                it.Data.Picked = true; it.Visible = false;
+                int free = System.Array.IndexOf(_inventory.Slots, null);
+                if (free >= 0) { _inventory.Slots[free] = it; _inventory.DropItem(it); }
+                if (_frames == 60 + n - 1) GD.Print($"dropmany: dropped {n} {dn}; items in the world {_facility.Items.Count}");
+            }
+            if (_frames % 350 == 0) GD.Print($"dropmany t={_frames}: {Engine.GetFramesPerSecond()} fps, {_facility.Items.Count(i => IsInstanceValid(i) && !i.Data.Picked && i.Data.Name == dn)} {dn} on the floor");
+        }
+        if (!ScpcbD.Net.CoopNet.Active) ElevTestTick();   // --netelevtest alone (co-op runs it from NetTick)
         // --navbat: an Ultimate handed over nearly flat, held out for 5 s
         if (ScpcbD.Core.CmdArgs.All.Contains("--navbat"))
         {

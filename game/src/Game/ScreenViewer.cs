@@ -38,7 +38,7 @@ public partial class ScreenViewer : Control
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.ScreenViewer");
-        if (GetTree().Paused) return;
+        if (ScpcbD.Core.Menus.Paused(GetTree())) return;
         _closest = null;
         var cam = Player.Camera;
         var space = cam.GetWorld3D().DirectSpaceState;
@@ -84,7 +84,7 @@ public partial class ScreenViewer : Control
             if (_img != null)
             {
                 Open = true;
-                GetTree().Paused = true;
+                ScpcbD.Core.Menus.Pause(this, true);
                 QueueRedraw();
             }
             OnSelect?.Invoke();
@@ -95,7 +95,7 @@ public partial class ScreenViewer : Control
     {
         Open = false;
         _img = null;
-        GetTree().Paused = false;
+        ScpcbD.Core.Menus.Pause(this, false);
         QueueRedraw();
     }
 

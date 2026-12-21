@@ -94,9 +94,12 @@ public partial class PlayerGun : Node
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.PlayerGun");
+        using var __focus = Players.FocusOn(Player.IsLocal ? null : Player);
         var g = Held;
         _view.Visible = g != null;
-        _hud.Visible = g != null;
+        _hud.Visible = g != null && Player.IsLocal;
+        // another player's gun: only its muzzle light shows in the world (the first-person gun is drawn over everything)
+        if (!Player.IsLocal) foreach (var c in _view.GetChildren()) if (c is Node3D n && c != _flash) n.Visible = false;
         if (_flashT > 0 && --_flashT == 0) { _flash.LightEnergy = 0; _flashQuad.Visible = false; }
         if (g == null) { _held = null; _reload = 0; return; }
         if (g != _held) { _held = g; _raise = 1; _reload = 0; Messages.Show("P90: hold the left mouse button to fire, R to reload, right click to put it away.", 70 * 4); }
@@ -104,7 +107,7 @@ public partial class PlayerGun : Node
         if (_dryClick > 0) _dryClick--;
 
         // reload
-        bool r = (Input.IsKeyPressed(Key.R) && Input.MouseMode == Input.MouseModeEnum.Captured) || ForceReload;
+        bool r = (Player.IsLocal ? Input.IsKeyPressed(Key.R) && Input.MouseMode == Input.MouseModeEnum.Captured : Player.Cmd.Reload) || ForceReload;
         if (r && !_rWas && _reload == 0) StartReload(g);
         _rWas = r; ForceReload = false;
         if (_reload > 0)
@@ -119,7 +122,7 @@ public partial class PlayerGun : Node
         }
 
         // fire
-        bool trigger = ForceTrigger || (Input.IsMouseButtonPressed(MouseButton.Left) && Input.MouseMode == Input.MouseModeEnum.Captured);
+        bool trigger = ForceTrigger || (Player.IsLocal ? Input.IsMouseButtonPressed(MouseButton.Left) && Input.MouseMode == Input.MouseModeEnum.Captured : Player.Cmd.UseHeld);
         bool busy = Interaction.ClosestDoor != null || Interaction.ClosestLever != null || Interaction.EventHand != null || Interaction.ScreenHand != null
                     || Inventory.ClosestItem != null || Inventory.ClosestBody != null;
         if (trigger && !busy && _reload == 0 && _raise < 0.35f && _cool <= 0)
@@ -234,6 +237,9 @@ public partial class PlayerGun : Node
         _flashQuad.Rotation = new Vector3(0, 0, (float)System.Random.Shared.NextDouble() * 6.28f);
         Sfx.Play2D(Player, System.Random.Shared.Next(2) == 0 ? "SFX\\General\\Gunshot.ogg" : "SFX\\General\\Gunshot2.ogg", 0.8f);
         Player.CameraShake = Mathf.Max(Player.CameraShake, 0.6f);
+        // network co-op, a joined player's own gun: the flash, kick and sound here; the shot itself (hits, the round
+        // spent) is the host's, from the trigger they sent
+        if (Player.IsLocal && ScpcbD.Game.GameRoot.NetPuppet) { g.Data.State++; return; }
         NpcHuman.Noise(Player.GlobalPosition, 30);
         NpcHuman.PlayerLastAttackMs = Time.GetTicksMsec();
         // gunfire in the facility: security treats the shooter as hostile
