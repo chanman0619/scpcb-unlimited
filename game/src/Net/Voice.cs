@@ -161,14 +161,14 @@ public partial class Voice : Node
         bool ptt = coop && PttHeld();
         if (ptt) _tailUntil = _now + 0.15;   // a short tail so the last word isn't cut
         bool always = coop && GameSettings.VoiceAlwaysOn && !_testTone;
-        bool wantOpen = !_testTone && (MicTest || always || ptt || _now < _tailUntil);
+        bool wantOpen = (!_testTone || _micRate > 0) && (MicTest || always || ptt || _now < _tailUntil);
         if (wantOpen != _open)
         {
             _open = wantOpen;
-            if (_open) { _capture?.ClearBuffer(); _mic?.Play(); _resamplePos = 0; _out.Clear(); }
+            if (_open) { _capture?.ClearBuffer(); _mic?.Play(); _resamplePos = 0; _out.Clear(); _openSince = _now; _framesSinceOpen = 0; _silentWarned = false; }
             else { _mic?.Stop(); Level = 0; }
         }
-        if (_testTone && (ptt || _now < _tailUntil)) TestTone();
+        if (_testTone && _micRate <= 0 && (ptt || _now < _tailUntil)) TestTone();
         else if (_open) Capture();
         bool sendNow = coop && (ptt || _now < _tailUntil || always);
         while (_out.Count >= Piece)
@@ -183,10 +183,44 @@ public partial class Voice : Node
             if (always && !ptt) { if (rms > Gate) _gateUntil = _now + 0.5; }
             bool send = sendNow && (!always || ptt || _now < _gateUntil);
             if (send) { CoopNet.I?.SendVoice(b); _sent++; }
+            TalkLog(send, rms);
             Talking = send;
         }
-        if (!sendNow) Talking = false;
+        if (!sendNow) { TalkLog(false, 0); Talking = false; }
+        if (_open && _now - _openSince > 1.5 && _framesSinceOpen == 0 && !_silentWarned)
+        { _silentWarned = true; GD.Print($"[voice] the microphone is open but nothing is being recorded (device '{AudioServer.InputDevice}', mix rate {AudioServer.GetMixRate()})"); }
         if (!_open) Level = 0;
+    }
+
+    // the log for live tests: one line when my voice starts going out and one when it stops; one for each burst
+    // heard from someone else, with why it isn't played when it isn't
+    double _openSince, _talkFrom; int _framesSinceOpen, _talkPieces; float _talkPeak; bool _silentWarned, _talkLogged;
+    readonly Dictionary<int, double> _heardAt = new();
+
+    void TalkLog(bool sending, float rms)
+    {
+        if (sending)
+        {
+            if (!_talkLogged)
+            {
+                _talkLogged = true; _talkFrom = _now; _talkPieces = 0; _talkPeak = 0;
+                GD.Print($"[voice] talking: sending ({(GameSettings.VoiceAlwaysOn ? "open mic" : "push to talk")}, mic '{AudioServer.InputDevice}', mix rate {AudioServer.GetMixRate()}, {(MeInGame ? "in the game" : "in the lobby")})");
+            }
+            _talkPieces++; _talkPeak = Mathf.Max(_talkPeak, rms);
+        }
+        else if (_talkLogged)
+        {
+            _talkLogged = false;
+            GD.Print($"[voice] stopped talking: {_talkPieces} pieces sent in {_now - _talkFrom:0.0} s, loudest {_talkPeak:0.000}{(_talkPeak < 0.003 ? " (silence: is the right microphone picked?)" : "")}");
+        }
+    }
+
+    /// <summary>The first piece of a burst from someone: what became of it.</summary>
+    void HeardLog(int slot, string what)
+    {
+        bool burst = !_heardAt.TryGetValue(slot, out var at) || _now - at > 0.6;
+        _heardAt[slot] = _now;
+        if (burst) GD.Print($"[voice] {CoopNet.I?.NameOf(slot)} is talking: {what}");
     }
 
     void Capture()
@@ -194,14 +228,17 @@ public partial class Voice : Node
         if (_capture == null) return;
         int n = _capture.GetFramesAvailable();
         if (n <= 0) { Level *= 0.9f; return; }
+        _framesSinceOpen += n;
         var buf = _capture.GetBuffer(n);
         if (MicTest) Loopback(buf);
         Scope(buf);
-        double step = AudioServer.GetMixRate() / Rate;
+        double step = (_micRate > 0 ? _micRate : AudioServer.GetMixRate()) / Rate;
         float peak = 0;
         while (_resamplePos + step <= buf.Length)
         {
-            int a = (int)_resamplePos, e = Math.Min(buf.Length, (int)(_resamplePos + step));
+            // the last piece's leftover makes the start negative when the mix rate isn't a multiple of 16 kHz
+            // (v0.18.3: 44.1 kHz output threw here every frame and no voice was ever sent)
+            int a = Math.Max(0, (int)Math.Floor(_resamplePos)), e = Math.Clamp((int)(_resamplePos + step), a, buf.Length);
             float sum = 0; int c = 0;
             for (int i = a; i < e; i++) { sum += (buf[i].X + buf[i].Y) * 0.5f; c++; }
             float s = sum / Math.Max(1, c);
@@ -325,21 +362,22 @@ public partial class Voice : Node
         PlayerController? who = null;
         if (MeInGame)
         {
-            if (!theyInGame) return;   // someone still in the lobby
+            if (!theyInGame) { HeardLog(slot, "not played (they're in the lobby, I'm in the game)"); return; }   // someone still in the lobby
             who = Players.All.FirstOrDefault(p => p.Slot == slot && IsInstanceValid(p));
-            if (who == null) return;
+            if (who == null) { HeardLog(slot, "not played (no body for them here)"); return; }
             var me = Players.Local;
             bool theyDead = who.KillTimer < 0, meDead = me != null && me.KillTimer < 0;
             if (overRadio && !theyDead && !meDead && ScpcbD.Player.Radio.OnTeam) RadioIn(slot, who, b);
-            if (theyDead && !meDead) return;   // the dead talk among themselves
+            if (theyDead && !meDead) { HeardLog(slot, "not played (they're dead, I'm alive)"); return; }   // the dead talk among themselves
             flat = theyDead;
-            if (!flat && me != null && who.GlobalPosition.DistanceTo(me.GlobalPosition) > MaxRange) return;   // out of earshot (the radio may still carry it)
+            if (!flat && me != null && who.GlobalPosition.DistanceTo(me.GlobalPosition) > MaxRange) { HeardLog(slot, $"not played (out of earshot, {who.GlobalPosition.DistanceTo(me.GlobalPosition):0} m{(overRadio ? "; the radio may carry it" : "")})"); return; }   // out of earshot (the radio may still carry it)
         }
         else
         {
-            if (theyInGame) return;   // I'm in the lobby, they're playing
+            if (theyInGame) { HeardLog(slot, "not played (they're in the game, I'm in the lobby)"); return; }   // I'm in the lobby, they're playing
             flat = true;
         }
+        HeardLog(slot, MeInGame ? (flat ? "playing (plain: the dead)" : $"playing at their body, {who!.GlobalPosition.DistanceTo(Players.Local!.GlobalPosition):0.0} m away, voice volume {GameSettings.VoiceVolume:0.00}") : $"playing (lobby), voice volume {GameSettings.VoiceVolume:0.00}");
         var v = Mark(slot);
         v.Got++;
         AudioStreamGeneratorPlayback? pb;
@@ -432,6 +470,8 @@ public partial class Voice : Node
     // --netvoicetest: a tone instead of the microphone, each player in turn, once in the lobby (when 2 are there) and
     // once in the game (when 2 are in it). --netchattest: a chat line from each in both places.
     readonly bool _testTone = CmdArgs.All.Contains("--netvoicetest");
+    // --netmicrate=N (with --netvoicetest): the real microphone instead of the tone, resampled as if the mix rate were N
+    readonly float _micRate = CmdArgs.All.FirstOrDefault(a => a.StartsWith("--netmicrate=")) is { } mr ? float.Parse(mr[13..], System.Globalization.CultureInfo.InvariantCulture) : 0;
     bool _testTalk, _ctx, _ctxSet;
     double _t0 = -1, _tonePhase;
     bool _chatSent;

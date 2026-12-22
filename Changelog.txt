@@ -3,6 +3,14 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.18.3 (2026-12-21)
+Save files from v0.18.2 are compatible with this version. Players on v0.18.2 and v0.18.3 can play together, but a player's voice is only heard by others once that player has v0.18.3.
+
+BugFixes:
+- Fixed voice chat sending nothing: the other players never heard your microphone (the microphone test in the options still worked).
+
+----------------------------------------------------------------------------------
+
 v0.18.2 (2026-12-21)
 Save files from v0.18.1 are compatible with this version. In multiplayer, every player needs v0.18.2.
 
