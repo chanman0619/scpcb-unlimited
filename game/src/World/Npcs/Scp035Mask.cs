@@ -108,7 +108,7 @@ public partial class Scp035Mask : Node3D
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.Scp035Mask");
-        if (ScpcbD.Player.Players.Multi && RetargetPlayer) _pl = ScpcbD.Player.Players.Retarget(GlobalPosition, _pl) ?? _pl;
+        _pl = ScpcbD.Player.Players.Valid(_pl); if (ScpcbD.Player.Players.Multi && RetargetPlayer) _pl = ScpcbD.Player.Players.Retarget(GlobalPosition, _pl) ?? _pl;
         using var __pf = ScpcbD.Player.Players.FocusOn(_pl);
         if (++_age < 70 * 3) return;   // a moment where it lands, before it starts to call
         var here = GlobalPosition;

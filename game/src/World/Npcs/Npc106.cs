@@ -246,7 +246,7 @@ public partial class Npc106 : Node3D
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.Npc106");
-        if (ScpcbD.Player.Players.Multi && RetargetPlayer)
+        _pl = ScpcbD.Player.Players.Valid(_pl); if (ScpcbD.Player.Players.Multi && RetargetPlayer)
         {
             var t = ScpcbD.Player.Players.Retarget(GlobalPosition, _pl);
             // never after someone it can't reach while another player is in the facility (or its own dimension)

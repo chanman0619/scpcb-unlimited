@@ -116,6 +116,7 @@ public partial class MainMenu
         Text(new Vector2(x + 20 * S, y + 20 * S), "Invite friends:");
         if (Button(new Rect2(x + 20 * S, y + 52 * S, w - 40 * S, 36 * S), "STEAM INVITE WINDOW", false) && !sn.InviteOverlay())
             sn.Status = "The Steam overlay isn't up in this game: use the list below.";
+        if (_invitedLobby != ScpcbD.Net.SteamNet.LobbyId) { _invited.Clear(); _invitedLobby = ScpcbD.Net.SteamNet.LobbyId; }   // a new lobby: nobody invited to it yet
         _friends ??= sn.OnlineFriends();
         if (_friendsAge++ > 300) { _friends = sn.OnlineFriends(); _friendsAge = 0; }
         float ry = y + 100 * S;
@@ -123,14 +124,17 @@ public partial class MainMenu
         foreach (var (id, name, playing) in _friends.Take(7))
         {
             Text(new Vector2(x + 20 * S, ry + 8 * S), Fit(name, 16) + (playing ? " *" : ""), false, false, playing ? Green : null, 16);
-            if (Button(new Rect2(x + w - 130 * S, ry, 110 * S, 32 * S), _invited.Contains(id) ? "SENT" : "INVITE", false, 15) && !_invited.Contains(id)) { sn.Invite(id); _invited.Add(id); }
+            bool sent = _invited.TryGetValue(id, out var at) && Time.GetTicksMsec() - at < 5000;   // SENT a moment, then again
+            if (Button(new Rect2(x + w - 130 * S, ry, 110 * S, 32 * S), sent ? "SENT" : "INVITE", false, 15) && !sent) { sn.Invite(id); _invited[id] = Time.GetTicksMsec(); }
             ry += 38 * S;
         }
         Text(new Vector2(x + 20 * S, r.End.Y - 30 * S), Fit(sn.Status, 38), false, false, Grey, 14);
     }
     List<(ulong id, string name, bool inGame)>? _friends;
     int _friendsAge;
-    readonly HashSet<ulong> _invited = new();
+    // who was invited when (v0.18.1: was once per session, so a second lobby, or a lost invite, couldn't be sent again)
+    readonly Dictionary<ulong, ulong> _invited = new();
+    ulong _invitedLobby;
 
     void Join(string address)
     {

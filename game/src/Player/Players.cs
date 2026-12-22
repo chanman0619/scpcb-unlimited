@@ -94,6 +94,10 @@ public static class Players
         return best ?? (aliveOnly ? Nearest(at, false) : Local);
     }
 
+    /// <summary>An NPC's target, or the host's player once the one it had has left the game (v0.18.1: a joiner
+    /// leaving freed the player 173 and others were still after, and they threw every frame).</summary>
+    public static PlayerController Valid(PlayerController? pl) => pl != null && GodotObject.IsInstanceValid(pl) ? pl : (Local ?? pl)!;
+
     /// <summary>Keeps an NPC's target unless another player is clearly closer (2 m), so it doesn't flick between two
     /// players standing together.</summary>
     public static PlayerController? Retarget(Vector3 at, PlayerController? current)

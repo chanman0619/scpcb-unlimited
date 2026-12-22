@@ -94,7 +94,7 @@ public partial class NpcApache : Node3D
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.NpcApache");
-        if (ScpcbD.Player.Players.Multi && RetargetPlayer) _pl = ScpcbD.Player.Players.Retarget(GlobalPosition, _pl) ?? _pl;
+        _pl = ScpcbD.Player.Players.Valid(_pl); if (ScpcbD.Player.Players.Multi && RetargetPlayer) _pl = ScpcbD.Player.Players.Retarget(GlobalPosition, _pl) ?? _pl;
         using var __pf = ScpcbD.Player.Players.FocusOn(_pl);
         const float fps = 1f;
         var pl = Player.GlobalPosition / K * new Vector3(1, 1, -1) + new Vector3(0, 0.3f, 0);

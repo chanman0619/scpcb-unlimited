@@ -151,6 +151,8 @@ public partial class TranqGun : Node
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.TranqGun");
+        // its player left the game (v0.18.1: their pistol went on, on a freed camera, throwing every frame)
+        if (!IsInstanceValid(Player) || !IsInstanceValid(_view)) { if (_guns.TryGetValue(Player, out var mine) && mine == this) _guns.Remove(Player); QueueFree(); return; }
         using var __focus = Players.FocusOn(Player.IsLocal ? null : Player);
         if (Player.IsLocal && Engine.GetPhysicsFrames() % 70 == 0 && _parent != null && IsInstanceValid(_parent)) Ensure(_parent, Player, Inv, Interaction);   // late joiners
         var g = Held;

@@ -617,7 +617,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.NpcHuman");
         if (_grudgeT > 0) _grudgeT--;
-        if (ScpcbD.Player.Players.Multi && RetargetPlayer && _grudgeT <= 0) _pl = ScpcbD.Player.Players.Retarget(GlobalPosition, _pl) ?? _pl;
+        _pl = ScpcbD.Player.Players.Valid(_pl); if (ScpcbD.Player.Players.Multi && RetargetPlayer && _grudgeT <= 0) _pl = ScpcbD.Player.Players.Retarget(GlobalPosition, _pl) ?? _pl;
         using var __pf = ScpcbD.Player.Players.FocusOn(_pl);
         // every guard starts with a P90 in its pack if it hasn't been given one (user 2026-12-11): the annex's own
         // guards (SCP-010, 016, 030...) were made without the population's loadout

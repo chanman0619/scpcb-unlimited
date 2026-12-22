@@ -127,11 +127,19 @@ public partial class SteamPeer : MultiplayerPeerExtension
     {
         var conn = s.m_hConn;
         var state = s.m_info.m_eState;
+        if (_status == ConnectionStatus.Disconnected && conn != _toServer) return;   // closed: someone else's now
         if (_server)
         {
+            // Steam tells every listener about every connection: only ours (v0.18.1: a closed lobby's peer still took
+            // joiners to a second lobby, each was "connected" twice, and its stale count soon said "full")
+            bool mine = _accepted.Contains(conn.m_HSteamNetConnection) || _pending.ContainsKey(conn.m_HSteamNetConnection);
+            if (!mine && state != ESteamNetworkingConnectionState.k_ESteamNetworkingConnectionState_Connecting) return;
             switch (state)
             {
                 case ESteamNetworkingConnectionState.k_ESteamNetworkingConnectionState_Connecting:
+                    if (mine) break;
+                    var ls = s.m_info.m_hListenSocket;
+                    if (ls == HSteamListenSocket.Invalid || (ls != _listenP2P && ls != _listenIp)) return;
                     if (_refuse || _conns.Count + _pending.Count >= CoopNet.MaxPlayers - 1) { SteamNetworkingSockets.CloseConnection(conn, 0, "full", false); return; }
                     if (s.m_info.m_hListenSocket == _listenIp && _listenIp != HSteamListenSocket.Invalid) { Accept(conn); break; }   // the test port
                     _pending[conn.m_HSteamNetConnection] = (conn, s.m_info.m_identityRemote.GetSteamID64(), Time.GetTicksMsec());
@@ -151,6 +159,7 @@ public partial class SteamPeer : MultiplayerPeerExtension
                 case ESteamNetworkingConnectionState.k_ESteamNetworkingConnectionState_ClosedByPeer:
                 case ESteamNetworkingConnectionState.k_ESteamNetworkingConnectionState_ProblemDetectedLocally:
                     _pending.Remove(conn.m_HSteamNetConnection);
+                    _accepted.Remove(conn.m_HSteamNetConnection);
                     Drop(conn, s.m_info.m_szEndDebug);
                     break;
             }
@@ -172,9 +181,11 @@ public partial class SteamPeer : MultiplayerPeerExtension
 
     void Accept(HSteamNetConnection conn)
     {
+        _accepted.Add(conn.m_HSteamNetConnection);
         SteamNetworkingSockets.AcceptConnection(conn);
         SteamNetworkingSockets.SetConnectionPollGroup(conn, _poll);
     }
+    readonly HashSet<uint> _accepted = new();
 
     /// <summary>Waiting connections: in when their Steam user is in our lobby, away after <see cref="WaitMs"/>.</summary>
     void CheckPending()
@@ -324,7 +335,7 @@ public partial class SteamPeer : MultiplayerPeerExtension
     {
         if (!_server || !_conns.TryGetValue(peer, out var conn)) return;
         SteamNetworkingSockets.CloseConnection(conn, 0, "kicked", !force);
-        _idOf.Remove(conn.m_HSteamNetConnection); _conns.Remove(peer); SteamIds.Remove(peer);
+        _idOf.Remove(conn.m_HSteamNetConnection); _accepted.Remove(conn.m_HSteamNetConnection); _conns.Remove(peer); SteamIds.Remove(peer);
         EmitSignal(MultiplayerPeer.SignalName.PeerDisconnected, (long)peer);
     }
 
@@ -333,7 +344,8 @@ public partial class SteamPeer : MultiplayerPeerExtension
         foreach (var p in _pending.Values) SteamNetworkingSockets.CloseConnection(p.conn, 0, "closed", false);
         _pending.Clear();
         foreach (var c in _conns.Values) SteamNetworkingSockets.CloseConnection(c, 0, "closed", true);
-        _conns.Clear(); _idOf.Clear(); SteamIds.Clear();
+        _conns.Clear(); _idOf.Clear(); SteamIds.Clear(); _accepted.Clear();
+        _statusCb?.Dispose(); _statusCb = null;   // Steam's callbacks are global: a closed peer stops hearing them
         if (_toServer != HSteamNetConnection.Invalid) SteamNetworkingSockets.CloseConnection(_toServer, 0, "closed", true);
         _toServer = HSteamNetConnection.Invalid;
         if (_listenP2P != HSteamListenSocket.Invalid) SteamNetworkingSockets.CloseListenSocket(_listenP2P);

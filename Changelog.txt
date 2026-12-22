@@ -3,6 +3,16 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.18.1 (2026-12-21)
+Save files from v0.18 are compatible with this version. Players on v0.18 and v0.18.1 can play together.
+
+BugFixes:
+- Fixed players being unable to join a Steam lobby ("could not reach the host through Steam: full") after the host had closed an earlier lobby and made a new one.
+- Fixed a friend's INVITE button staying on "SENT" for the rest of the session, so an invite couldn't be sent again or to a new lobby.
+- Fixed SCP-173, other SCPs and NPCs, the tranquilizer pistol and security cameras causing errors every frame after a player left a multiplayer game.
+
+----------------------------------------------------------------------------------
+
 v0.18 (2026-12-21)
 Save files from v0.17 are compatible with this version: they keep the facility layout they were made with.
 

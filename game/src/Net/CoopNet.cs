@@ -161,7 +161,16 @@ public partial class CoopNet : Node
         // Steam (tests): --steamhost [--steampublic] [--steamtestport=N]; --steamjoin=<host Steam ID>; --steamjoinip=ip:port
         string? sj = CmdArgs.All.FirstOrDefault(a => a.StartsWith("--steamjoin=")), sji = CmdArgs.All.FirstOrDefault(a => a.StartsWith("--steamjoinip="));
         int tp = CmdArgs.All.FirstOrDefault(a => a.StartsWith("--steamtestport=")) is { } tps ? int.Parse(tps[16..]) : 0;
-        if (CmdArgs.All.Contains("--steamhost")) { HostSteam(tree, (MyName == "" ? "Host" : MyName) + "'s lobby", CmdArgs.All.Contains("--steampublic"), tp); if (!lobby && I != null) I.Started = true; return; }
+        if (CmdArgs.All.Contains("--steamhost"))
+        {
+            string ln = (MyName == "" ? "Host" : MyName) + "'s lobby";
+            HostSteam(tree, ln, CmdArgs.All.Contains("--steampublic"), tp);
+            if (!lobby && I != null) I.Started = true;
+            // test (v0.18.1): close that lobby after 3 s and host another, as a player backing out and hosting again
+            if (CmdArgs.All.Contains("--steamrehost"))
+                tree.CreateTimer(3).Timeout += () => { GD.Print("[net] test: closing the lobby and hosting again"); Leave(); HostSteam(tree, ln, false, tp); };
+            return;
+        }
         if (sj != null && ulong.TryParse(sj[12..], out var sid)) { JoinSteam(tree, sid); return; }
         if (sji != null) { var spec = sji[14..]; int c = spec.LastIndexOf(':'); JoinSteam(tree, 0, spec[..c], int.Parse(spec[(c + 1)..])); return; }
         if (host != null) HostLobby(tree, (MyName == "" ? "Host" : MyName) + "'s lobby", host.Length > 7 && int.TryParse(host[7..], out var hp) ? hp : DefaultPort, startedAlready: !lobby);
@@ -182,8 +191,8 @@ public partial class CoopNet : Node
             var err = steam != null ? steam.Host(_steamTestPort) : enet!.CreateServer(_port, MaxPlayers - 1);
             if (err != Error.Ok) { Fail(steam != null ? $"could not host through Steam: {steam.LastError}" : $"could not host on port {_port} ({err}): is another game already hosting?"); return; }
             mp.MultiplayerPeer = _peer;
-            mp.PeerConnected += id => { Patient(enet?.GetPeer((int)id)); if (Log) GD.Print($"[net] peer {id} connected"); };
-            mp.PeerDisconnected += id => PeerGone((int)id);
+            mp.PeerConnected += id => { if (I != this) return; Patient(enet?.GetPeer((int)id)); if (Log) GD.Print($"[net] peer {id} connected"); };
+            mp.PeerDisconnected += id => { if (I == this) PeerGone((int)id); };   // the tree's one API: a closed lobby's handlers stay hooked (v0.18.1)
             Members.Add(new Member { Peer = 1, Slot = 0, Name = MyName, Ready = true, InGame = Started, Look = MyLook });
             MySlot = 0;
             if (steam != null) { Status = "hosting through Steam"; SteamNet.I?.CreateLobby(LobbyName, _steamPublic); }
@@ -195,10 +204,11 @@ public partial class CoopNet : Node
             var err = steam == null ? enet!.CreateClient(_ip, _port) : _port > 0 ? steam.ConnectIp(_ip, _port) : steam.ConnectSteam(_steamHost);
             if (err != Error.Ok) { Fail($"could not connect to {where} ({err})"); return; }
             mp.MultiplayerPeer = _peer;
-            mp.ConnectedToServer += () => { Patient(enet?.GetPeer(1)); Status = "connected"; GD.Print("[net] connected to host"); RpcId(1, MethodName.Hello, Proto, MyName); RpcId(1, MethodName.LookIs, MyLook); };
-            mp.ConnectionFailed += () => Fail($"could not reach {where}{(steam?.LastError is { Length: > 0 } se ? ": " + se : "")}");
+            mp.ConnectedToServer += () => { if (I != this) return; Patient(enet?.GetPeer(1)); Status = "connected"; GD.Print("[net] connected to host"); RpcId(1, MethodName.Hello, Proto, MyName); RpcId(1, MethodName.LookIs, MyLook); };
+            mp.ConnectionFailed += () => { if (I == this) Fail($"could not reach {where}{(steam?.LastError is { Length: > 0 } se ? ": " + se : "")}"); };
             mp.ServerDisconnected += () =>
             {
+                if (I != this) return;
                 GD.Print("[net] host disconnected");
                 var g = LiveGame;
                 Fail(Started || HasSnapshot ? "the host closed the game" : "the host closed the lobby");
