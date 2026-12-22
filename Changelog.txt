@@ -3,6 +3,14 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.19.1 (2026-12-22)
+Save files from v0.19 are compatible with this version. Players on v0.19 and v0.19.1 can play together, but the host needs v0.19.1 for the fix.
+
+BugFixes:
+- Fixed SCP-106 being unable to capture the player: he walked up and stood there without grabbing them (since v0.17).
+
+----------------------------------------------------------------------------------
+
 v0.19 (2026-12-22)
 Save files from v0.18 are compatible with this version: they keep the facility layout they were made with, so the new checkpoints only appear in a new game. In multiplayer, every player needs v0.19.
 

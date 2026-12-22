@@ -421,13 +421,14 @@ public partial class Npc106 : Node3D
                     // one hit per swing (user 2026-12-20: in the pocket dimension under god mode the swing held on its last
                     // frame and re-hit every tick - the hit sounds looped and it never got anywhere): a swing that didn't
                     // finish them winds up again after a pause
+                    // (told by the pause alone: coming from the walk, frames 284-333, Animate lands on 110 at once as in CB,
+                    // and asking for a frame below 110 first meant he never caught anyone; user 2026-12-22)
                     if (_swingCd > 0 && (_swingCd -= fps) <= 0) Frame = 105;
-                    float prevFrame = Frame;
                     Animate(105, 110, 0.15f, false);
                     if (Player.KillTimer >= 0 && Player.FallTimer >= 0)
                     {
                         _yaw = CurveAngle(YawTo(me, pl), _yaw, 10);
-                        if (Mathf.CeilToInt(Frame) == 110 && Mathf.CeilToInt(prevFrame) < 110)
+                        if (Mathf.CeilToInt(Frame) == 110 && _swingCd <= 0)
                         {
                             _swingCd = 70 * 2;
                             if (PdLog) GD.Print($"[106] swing hits in {room}");

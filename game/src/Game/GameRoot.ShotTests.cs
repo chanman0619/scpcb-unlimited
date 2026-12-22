@@ -13,6 +13,7 @@ public partial class GameRoot
     readonly System.Collections.Generic.Dictionary<(ulong, ScpcbD.Sim.Map.RoomInstance), int> _cpSide = new();
     readonly System.Collections.Generic.Dictionary<ulong, bool> _cpIn = new(); int _cpInOut;
     readonly System.Collections.Generic.Dictionary<string, int> _cpCross = new();
+    bool _caught;
     void ShotTestsTick()
     {
         if (CmdArgs.All.FirstOrDefault(a => a.StartsWith("--cpshots=")) is { } cs)
@@ -33,6 +34,18 @@ public partial class GameRoot
                 _player.Teleport(node.ToGlobal(at + Vector3.Up * 0.1f), node.GlobalRotation.Y + Mathf.DegToRad(yaw));
             }
             if (f == 45) { System.IO.Directory.CreateDirectory(dir); GetViewport().GetTexture().GetImage().SavePng($"{dir}/{tmpl}_{i}.png"); }
+        }
+        // --catch106: SCP-106 walks up to the player standing still, 4 units off: does he take them to the pocket dimension?
+        if (CmdArgs.All.Contains("--catch106") && Scp106 is { } om)
+        {
+            if (_frames == 200) { om.HuntsPeople = false; om.B = Bz(_player.GlobalPosition) + new Vector3(0, 0.15f, 4); om.State = -10; om.Frame = 284; }
+            if (_frames > 200 && !_caught && _player.FallTimer < 0) { _caught = true; GD.Print($"[catch106] grabbed at {(_frames - 200) / 70f:0.0} s"); }
+            bool pd = _facility.PlayerRoom?.Template.Name == "pocketdimension";
+            if (pd || _frames == 200 + 70 * 25)
+            {
+                GD.Print(pd ? $"[catch106] in the pocket dimension at {(_frames - 200) / 70f:0.0} s" : $"[catch106] BAD: not taken; 106 {om.B.DistanceTo(Bz(_player.GlobalPosition)):0.00} away, frame {om.Frame:0.0}, state {om.State:0}");
+                FastExit.Quit(GetTree());
+            }
         }
         // --cpnpc: do the facility's people walk through the layout 7 checkpoints? (a crossing: from one side of the
         // middle line to the other, 1.5 m clear of it)
