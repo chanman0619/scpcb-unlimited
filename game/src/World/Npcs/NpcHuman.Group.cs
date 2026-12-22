@@ -287,6 +287,9 @@ public partial class NpcHuman
     /// <summary>In a Class-D feud: the rival group's leader, while not yet dead (worth finishing off).</summary>
     bool IsRivalLeader(NpcHuman foe) => Group?.Rival is { } r && r.Leader == foe && !foe.IsDead;
 
+    /// <summary>--escortcp with --escgroup: a guard leading a scientist as a group.</summary>
+    public static void TestPair(NpcHuman guard, NpcHuman sci) { var g = new NpcGroup { Role = HumanRole.Guard }; Groups.Add(g); Join(guard, g); g.Leader = guard; Join(sci, g); }
+
     static void Join(NpcHuman h, NpcGroup g)
     {
         if (h.Group == g) return;
@@ -440,7 +443,7 @@ public partial class NpcHuman
             {
                 // out of the player's way the follow can be looser: a fresh route every 3 s, not every second
                 // (perf 2026-12-17: these re-plans were ~33 routes a second in the stress run)
-                _gPlanCd = far ? 210 : 70;
+                _gPlanCd = !far ? 70 : lead.OnEscort ? 40 : 210;   // (being taken out: at 3 s they ran out of route and stood, and the guard with them)
                 if (!PlanTo(lead.P)) _route.Clear();
             }
             _running = toLead > 6;
@@ -545,9 +548,11 @@ public partial class NpcHuman
     /// up to 5 s at a time: one stuck for good drops out at LeaveRange instead).</summary>
     float LeaderPace(float want)
     {
-        if (Group is not { } g || g.Leader != this || want <= 0) return want;
+        if (want <= 0) return want;
         float lag = 0;
-        foreach (var m in g.Members) if (m != this && IsInstanceValid(m)) lag = Mathf.Max(lag, m.P.DistanceTo(P));
+        if (Group is not { } g) { if (!WardFollows) return want; lag = _ward!.P.DistanceTo(P); }   // a scientist being taken out
+        else if (g.Leader != this) return want;
+        else foreach (var m in g.Members) if (m != this && IsInstanceValid(m)) lag = Mathf.Max(lag, m.P.DistanceTo(P));
         if (lag > 7 && _waitFor < 70 * 5) { _waitFor++; return 0; }
         if (lag <= 7) _waitFor = Mathf.Max(0, _waitFor - 2);
         if (lag > 3.5f) return want * 0.6f;

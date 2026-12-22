@@ -78,7 +78,7 @@ public partial class GameRoot : INetGame
         CoopNet.Game = this;
         CoopSaveTick();
         if (!CoopNet.Active) return;   // left this tick (quit to the menu)
-        if (CoopNet.IsHost) { HostHooks(); HostTick(); NetGiveTick(); NetGearTick(); NetPuzzleTick(); NetDebuffTick(); NetAfflTick(); NetPropShotTick(); NetFxTick(); NetGapsTick(); NetScpTick();
+        if (CoopNet.IsHost) { HostHooks(); HostTick(); NetGiveTick(); NetGearTick(); CoopRoundHost(); NetPuzzleTick(); NetDebuffTick(); NetAfflTick(); NetPropShotTick(); NetFxTick(); NetGapsTick(); NetScpTick();
             if (_frames % 6 == 3) ScpcbD.Annex.AnnexRoomSync.Tick(_remotes.Values.Where(x => x.Pc != null && CoopNet.I?.Members.FirstOrDefault(m => m.Peer == x.Peer)?.InGame == true).Select(x => (x.Peer, x.Pc!)), (peer, b) => CoopNet.I?.SendEvent(b, peer), () => EvMirror);
             if (_frames % 10 == 5) ScpcbD.Game.Events.EventPropSync.Tick(_events, _remotes.Values.Where(x => x.Pc != null && CoopNet.I?.Members.FirstOrDefault(m => m.Peer == x.Peer)?.InGame == true).Select(x => x.Peer).ToList(), (peer, b) => CoopNet.I?.SendEvent(b, peer), EvEventProp); } else { ClientHooks(); ClientTick(); ClientJoinerTick(); SmoothPuppets((float)GetProcessDeltaTime()); NetInvCycleTick(); NetWalletCardTick(); NetAnnexShotTick(); NetTeslaTick(); NetBodyTick(); NetPuzzleTick(); NetDebuffTick(); NetAfflTick(); NetPropShotTick(); NetFxTick(); NetGapsTick(); if (!_wakeChecked) { _wakeChecked = true; _events.JoinerWakeAtStart(CoopNet.MySlot); } }
         SpectateTick();
@@ -168,6 +168,7 @@ public partial class GameRoot : INetGame
         SendDoorsAll(peer);
         ItemChanges(peer);   // every item, where it is now
         LeverChanges(peer);   // every lever
+        Send079(peer);
         _invSent.Remove(peer); _deadSent.Remove(peer); _audioSent.Clear();
     }
 
@@ -227,16 +228,10 @@ public partial class GameRoot : INetGame
 
     void HostTick()
     {
-        // NPCs appearing and going
-        var live = NetNpcs();
-        var liveSet = live.ToHashSet();
-        foreach (var gone in _npcId.Keys.Where(k => !liveSet.Contains(k)).ToList())
-        {
-            var id = _npcId[gone]; _npcId.Remove(gone);
-            if (CoopNet.Log) GD.Print($"[net] npc #{id} gone ({(IsInstanceValid(gone) ? gone.Name + (gone.IsQueuedForDeletion() ? " freed" : " moved out") : "deleted")})");
-            if (_remotes.Count > 0) CoopNet.I!.SendEvent(new[] { EvDespawn, (byte)(id & 255), (byte)(id >> 8) });
-        }
-        foreach (var n in live) if (!_npcId.ContainsKey(n)) { _npcId[n] = _nextNpcId++; if (_remotes.Any(r => r.Value.Pc != null)) Announce(n, 0); }
+        // NPCs appearing and going: looked for on the frames the world goes out, not on every one (perf 2026-12-22:
+        // the scene scan was 7% of the host's time)
+        bool send = _frames % 3 == 0;
+        if (send) NpcsComeAndGo();
         // the lobby's players (and late joiners) get the game once it's up
         if (_frames >= 20 && !_loading) CoopNet.I!.SendGameToWaiting();
         if (!CoopNet.I!.AnyoneInGame) return;
@@ -245,7 +240,26 @@ public partial class GameRoot : INetGame
         DoorChanges();
         if (_frames % 70 == 0) SendDoorsAll(0);
         // the world, ~23 times a second
-        if (_frames % 3 != 0) return;
+        if (send) SendWorldNow(_liveNpcs, _liveNpcSet);
+    }
+
+    List<Node3D> _liveNpcs = new();
+    HashSet<Node3D> _liveNpcSet = new();
+    void NpcsComeAndGo()
+    {
+        var live = NetNpcs(); _liveNpcs = live;
+        var liveSet = live.ToHashSet(); _liveNpcSet = liveSet;
+        foreach (var gone in _npcId.Keys.Where(k => !liveSet.Contains(k)).ToList())
+        {
+            var id = _npcId[gone]; _npcId.Remove(gone);
+            if (CoopNet.Log) GD.Print($"[net] npc #{id} gone ({(IsInstanceValid(gone) ? gone.Name + (gone.IsQueuedForDeletion() ? " freed" : " moved out") : "deleted")})");
+            if (_remotes.Count > 0) CoopNet.I!.SendEvent(new[] { EvDespawn, (byte)(id & 255), (byte)(id >> 8) });
+        }
+        foreach (var n in live) if (!_npcId.ContainsKey(n)) { _npcId[n] = _nextNpcId++; if (_remotes.Any(r => r.Value.Pc != null)) Announce(n, 0); }
+    }
+
+    void SendWorldNow(List<Node3D> live, HashSet<Node3D> liveSet)
+    {
         using var ms = new MemoryStream();
         using var w = new BinaryWriter(ms);
         w.Write(_frames);
@@ -274,7 +288,7 @@ public partial class GameRoot : INetGame
             bool objNew = obj != null && (!_objSent.TryGetValue(n, out var was) || !Near(was, obj.Transform) || _frames % 210 == 0);
             // 4: down (dead or knocked out) - a body a joined player can search shows them the hand
             bool down = n is ScpcbD.World.Npcs.NpcHuman dh ? dh.CanLoot : n is ScpcbD.World.Npcs.NpcMtf dm && dm.IsDead;
-            w.Write((byte)((n.Visible ? 1 : 0) | (objNew ? 2 : 0) | (down ? 4 : 0)));
+            w.Write((byte)((n.Visible ? 1 : 0) | (objNew ? 2 : 0) | (down ? 4 : 0) | (n is ScpcbD.World.Npcs.Npc173 { Caged: true } ? 8 : 0)));
             if (objNew)
             {
                 var tr = obj!.Transform; _objSent[n] = tr;
@@ -498,6 +512,7 @@ public partial class GameRoot : INetGame
             if (!_puppets.TryGetValue(id, out var n) || !IsInstanceValid(n)) continue;
             if (objT is { } ot && ObjOf(n) is { } po) po.Transform = ot;
             n.Visible = vis;
+            if (n is ScpcbD.World.Npcs.Npc173 p173) p173.ShowCage((vf & 8) != 0);
             bool down = (vf & 4) != 0;
             if (n is ScpcbD.World.Npcs.NpcHuman dh) { if (dh.CanLoot != down) { dh.IsDead = down; if (!down) dh.KnockedOut = 0; } }
             else if (n is ScpcbD.World.Npcs.NpcMtf dm) dm.IsDead = down;

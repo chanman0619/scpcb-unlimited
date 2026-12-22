@@ -312,7 +312,12 @@ public partial class Annex : Node3D
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             m.Building = true;
             AnnexModule.Reseed(ModuleSeed(f.Layout.Seed, m.Number));
-            try { using var __lp = ScpcbD.Core.LoadProf.T("Mod.Build(own code)"); m.Build(); m.MaybeBioPill(); }
+            try
+            {
+                using var __lp = ScpcbD.Core.LoadProf.T("Mod.Build(own code)"); m.Build(); m.MaybeBioPill();
+                if (outside != null && outside.Region >= 0 && outside.Region < f.Layout.Regions.Count && f.Layout.Regions[outside.Region].Kind == ScpcbD.Sim.Map.MapGenerator.KindShz)
+                    m.MaybeShzCard(ModuleSeed(f.Layout.Seed, m.Number + "/shzcard"));
+            }
             catch (Exception ex) { GD.PushError($"Annex SCP-{m.Number} build failed: {ex}"); }
             finally { m.Building = false; }
             using (ScpcbD.Core.LoadProf.T("BuildFront")) a.BuildFront(m);
@@ -326,7 +331,7 @@ public partial class Annex : Node3D
             m79.A = a;
             m79.Root = new Node3D { Name = "SCP-079", Transform = ScpcbD.World.Room079Annex.Placement(r79) * new Transform3D(Basis.Identity, ScpcbD.World.Room079Annex.ModuleAt) };
             a.AddChild(m79.Root);
-            m79.OutsideMat = AnnexKit.Mat("concretewall.jpg");
+            m79.OutsideMat = ScpcbD.World.Room079Annex.Wall;
             m79.Kit = new AnnexKit(m79.Root) { Cage = true };
             m79.Building = true;
             AnnexModule.Reseed(ModuleSeed(f.Layout.Seed, "079"));
@@ -984,6 +989,7 @@ public partial class Annex : Node3D
             foreach (var h in Halls) h.HangSign(GetWorld3D().DirectSpaceState, ex);
         }
         if (_frame == 4) AnnexSeat.Run(this);
+        AnnexScp079.JoinerTick(this, 1);
         if (!Visible && InGrid) Visible = true;
     }
 

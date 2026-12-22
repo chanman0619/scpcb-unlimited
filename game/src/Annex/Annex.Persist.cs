@@ -73,6 +73,8 @@ public partial class Annex
     {
         var c = CultureInfo.InvariantCulture;
         int n0 = into.Count;
+        AnnexAble.SaveState(into);   // Omega-7: SCP-105 and SCP-076-2
+        AnnexScp079.SaveState(into);
         foreach (var m in Modules)
         {
             if (OutNow.TryGetValue(m.Number, out var isOut) && isOut(m)) into[$"AnnexOut.{m.Number}"] = "1";
@@ -93,6 +95,8 @@ public partial class Annex
     {
         var c = CultureInfo.InvariantCulture;
         int restored = 0, broken = 0;
+        AnnexAble.LoadState(from);
+        AnnexScp079.LoadState(from);
         foreach (var m in Modules)
         {
             if (Schedules.TryGetValue(m.Number, out var fields))

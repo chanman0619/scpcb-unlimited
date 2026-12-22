@@ -305,6 +305,51 @@ public partial class Npc173 : CharacterBody3D
         if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("Npc173", __t);
     }
 
+    /// <summary>Ticks it has been in its cage with nobody of Nine-Tailed Fox near and nobody watching.</summary>
+    public float CageLoose;
+    /// <summary>How near (Blitz units; a room) a living NTF unit keeps the cage guarded, and how long the cage holds.</summary>
+    const float CageGuard = 8, CageHolds = 70 * 3;
+
+    /// <summary>User 2026-12-22: "if no ntf are alive around a captured 173 let 173 able to break out of his containment
+    /// cage if unwatched". While one is, it has the cage: the unit that boxed it may be dead (or not known, after a load).</summary>
+    void CageTick()
+    {
+        var me = B; NpcMtf? guard = null; float best = CageGuard;
+        foreach (var m in NpcMtf.All)
+        {
+            if (!IsInstanceValid(m) || m.IsDead) continue;
+            float d = m.B.DistanceTo(me);
+            if (d < best) { best = d; guard = m; }
+        }
+        bool carried = Target is NpcMtf t && IsInstanceValid(t) && !t.IsDead;
+        if (guard != null || carried)
+        {
+            CageLoose = 0;
+            if (!carried) Target = guard!.Leader is { } l && IsInstanceValid(l) && !l.IsDead ? l : guard;
+            return;
+        }
+        Target = null;
+        if (PlayerSees() || WatchedByOthers?.Invoke(this) == true || NpcHuman.Watching(this)) return;
+        float was = CageLoose; CageLoose += 1;
+        if ((int)(was / 70) != (int)(CageLoose / 70) && CageLoose < CageHolds) Sfx.Play3D(this, $"SFX\\SCP\\173\\Rattle{Rand(1, 3)}.ogg");
+        if (CageLoose < CageHolds) return;
+        CageLoose = 0; Idle = 0; IdleTimer = 0; IsDead = false;
+        EnemyX = EnemyY = EnemyZ = 0;
+        Sfx.Play3D(this, "SFX\\Door\\DoorOpen173.ogg", 15);
+        LogLine($"t={Time.GetTicksMsec() / 1000.0:0.0} BROKE OUT of the cage");
+    }
+
+    /// <summary>In its containment cage (co-op: told to the joined players, whose puppet runs none of this).</summary>
+    public bool Caged => Idle == 2;
+    /// <summary>A joined player's machine: the cage round it or not, as the host says.</summary>
+    public void ShowCage(bool on)
+    {
+        if (_box == null) return;
+        _box.Visible = on;
+        if (on) _box.Position = _obj.Position + Vector3.Down * 0.1f * K;
+    }
+    public bool CageShown => _box is { Visible: true };
+
     void PhysicsBody(double delta)
 {
         const float fps = 1f;
@@ -467,6 +512,7 @@ public partial class Npc173 : CharacterBody3D
         else
         {
             // Idle 2: boxed by the MTF; the box follows its leader (snaps to it when out of sight)
+            CageTick();
             if (Target != null && IsInstanceValid(Target))
             {
                 var tb = Target.GlobalPosition / K * new Vector3(1, 1, -1);

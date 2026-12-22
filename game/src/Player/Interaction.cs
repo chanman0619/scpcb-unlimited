@@ -73,12 +73,16 @@ public partial class Interaction : Node
         if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("Interaction", __t);
     }
 
+    /// <summary>A gun out: both hands are on it, so no door button is in reach (user 2026-12-22) - no hand icon, and a click
+    /// beside one fires. Every player's own (co-op: the host reads each one's held item).</summary>
+    bool GunInHand => Inventory?.SelectedItem is { } s && (ScpcbD.World.Guns.IsGun(s.Data.TempName) || s.Data.TempName == ScpcbD.Annex.TranqGun.Gun);
+
     void PhysicsBody(double delta)
 {
         UpdateLevers();
         ClosestDoor = null;
         ClosestButtonIndex = -1;
-        if (Player.Noclip) return;
+        if (Player.Noclip || GunInHand) return;
 
         float k = Units.BlitzToMeters, best = float.MaxValue;
         var pp = Player.GlobalPosition;

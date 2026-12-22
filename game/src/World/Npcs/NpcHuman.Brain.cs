@@ -190,6 +190,8 @@ public partial class NpcHuman
     Goal _goal = Goal.Idle;
     float _goalTimer, _thinkTimer = (float)System.Random.Shared.NextDouble() * 20, _attackCd, _reloadCd, _barkCd, _orderTimer, _stuckTimer;
     readonly List<Vector3> _route = new();
+    /// <summary>Test: the way it means to go (--roomwalk --walklog).</summary>
+    public IEnumerable<Vector3> TestRoute => _route;
     Vector3 _routeGoal, _lastPos;
     NpcHuman? _targetNpc;      // fight / order / escort / shoot target (null + _targetPlayer = player)
     bool _targetPlayer;
@@ -633,37 +635,46 @@ public partial class NpcHuman
             if (_goal == Goal.Fetch) GiveUpFetch(); else _fetch = null;
             if (_needControl != null && GuardGoToControls()) return;
             if (PopLog) GD.Print($"[KNOWS] {Name} {_goal} ended at {Population.RoomAt(P)?.Template.Name ?? "-"} (route empty)");
+            // the trip to the controls came to nothing: back to the post for now, not straight at the checkpoint again
+            if (_needControl != null) _escortRest = Engine.GetPhysicsFrames() + 70 * 120;
             _needControl = null; _fetch = null; SetGoal(Goal.Idle);
         }
         // in a group: a follower keeps its place; a leader with scientists in tow takes them to a gate
         if (Group is { } grp)
         {
             if (grp.Leader != this) { if (_goal != Goal.Group) SetGoal(Goal.Group); return; }
-            if (grp.HasScientists && Population.AnyExit(P) is { } safe)
+            if (grp.HasScientists && !EscortResting && Population.GuideExit(this) is { } safe)
             {
                 if (P.DistanceTo(safe) <= 3) SetGoal(Goal.Hold);   // there: hold the gate while they go through
-                else if (_goal != Goal.Escape || _route.Count == 0) { SetGoal(Goal.Escape); PlanTo(safe); GuardClearWay(); }
+                else if ((_goal != Goal.Escape || _route.Count == 0) && !LeadOut(safe)) goto post;
                 return;
             }
         }
 
+        post:
         // gear lying about or on a body (NpcHuman.Gear.cs), then SCP-914 / SCP-030 (NpcHuman.Stations.cs): user 2026-12-20
         if (_goal != Goal.Escape && GearUp()) return;   // a guard on post (Hold) steps away for it too
         if (_goal != Goal.Escape && DecideStation()) return;
 
         // 2) help scientists escape: escort a scared/fleeing scientist out to the nearest gate; only if
         //    no other guard already has them (guards protect staff and the way out, design 2026-11-30)
-        if (Group == null && Population.AnyExit(P) is { } exit)
+        if (Group == null && !EscortResting && Population.GuideExit(this) is { } exit)
         {
-            var sci = _seen.Find(s => s.Seen == HumanRole.Scientist && !s.Down && s._leader == null && (s.Fear > 35 || s._goal == Goal.Flee || s._goal == Goal.Escape)
+            // (one who already follows this guard too: they came over for protection, and the two just stood there)
+            var sci = WardFollows ? _ward : All.Find(s => s.Seen == HumanRole.Scientist && !s.Down && s._leader == this && s._goal == Goal.Follow && P.DistanceTo(s.P) < 20)   // behind their back too
+                ?? _seen.Find(s => s.Seen == HumanRole.Scientist && !s.Down
+                && (s._leader == this && s._goal == Goal.Follow || s._leader == null && (s.Fear > 35 || s._goal == Goal.Flee || s._goal == Goal.Escape))
                 && P.DistanceTo(s.P) < 20 && !All.Exists(g => g != this && g._targetNpc == s));
             if (sci != null)
             {
-                _targetNpc = sci; _targetPlayer = false; _toExit = true; _escortWait = 0; sci.SetGoal(Goal.Follow); sci._leader = this;
+                _targetNpc = sci; _targetPlayer = false; _toExit = true; _escortWait = 0; sci.SetGoal(Goal.Follow); sci._leader = this; _ward = sci;
                 // the way out cut by a lockdown or a door above their card: sort that first, the scientist in tow
-                SetGoal(Goal.Escape); PlanTo(exit);
-                if (GuardClearWay()) return;
-                SetGoal(Goal.Escort); PlanTo(exit); return;
+                if (LeadOut(exit))
+                {
+                    if (_goal == Goal.Escape) { SetGoal(Goal.Escort); PlanTo(exit); }
+                    return;
+                }
+                _targetNpc = null;   // no way for now: back to the post, the scientist with them
             }
         }
 
@@ -891,7 +902,7 @@ public partial class NpcHuman
             case Goal.Party: want = ActParty(); break;
             case Goal.Station: want = ActStation(); break;   // a machine job (NpcHuman.Stations.cs)
             case Goal.Order: want = ActOrder(); break;
-            case Goal.Escort: want = ActEscort(); break;
+            case Goal.Escort: want = ActEscort(); if (_toExit) want = LeaderPace(want); break;
             case Goal.Shoot: want = ActShoot(); break;
         }
         if (_goal is Goal.Escape or Goal.Wander or Goal.Explore or Goal.Return) want = LeaderPace(want);
@@ -914,6 +925,7 @@ public partial class NpcHuman
     float Walk()
     {
         if (_route.Count == 0) return 0;
+        SlimIn(WaypointGraph.Tight(P));
         var next = _route[0];
         var flat = new Vector3(next.X - P.X, 0, next.Z - P.Z);
         if (flat.Length() < (_route.Count == 1 ? 0.6f : 0.5f)) { _route.RemoveAt(0); return WalkSpeed; }
@@ -941,10 +953,32 @@ public partial class NpcHuman
                 PlanTo(g);
                 if (_route.Count > 0 && _route[0].DistanceTo(bad) < 0.5f) _route.RemoveAt(0);
                 else if (_route.Count > 1 && _route[1].DistanceTo(bad) < 0.5f) _route.RemoveRange(0, 2);
+                ThroughDoorway(bad);
             }
         }
         _lastPos = P;
         return WalkSpeed;
+    }
+
+    /// <summary>Stuck beside a doorway the way leads through (pressed against its frame: a point well to the side beyond it,
+    /// as at the entrance checkpoint's far end): line up with the middle of the doorway, then through it.</summary>
+    void ThroughDoorway(Vector3 toward)
+    {
+        if (_route.Count > 0) toward = _route[0];
+        foreach (var d in Facility.Doors)
+        {
+            if (!IsInstanceValid(d) || d.Data.Kind == 3) continue;
+            var dp = d.GlobalPosition; var me = P;
+            if (Mathf.Abs(dp.Y - me.Y) > 2 || new Vector2(dp.X - me.X, dp.Z - me.Z).Length() > 1.8f) continue;
+            var nz = d.GlobalBasis.Z; nz.Y = 0; nz = nz.Normalized();
+            float s0 = (me - dp).Dot(nz), s1 = (toward - dp).Dot(nz);
+            if (Mathf.Abs(s1) < 0.8f || s0 * s1 > 0 && Mathf.Abs(s0) > 0.6f) continue;   // not through this one, or past it already
+            var mid = new Vector3(dp.X, me.Y, dp.Z); float far = Mathf.Sign(s1);
+            _route.Insert(0, mid + nz * far * 1.0f);
+            _route.Insert(0, mid - nz * far * 0.8f);
+            if (PopLog) GD.Print($"[UNSTICK] {Name} lines up with door #{d.Data.Index}");
+            return;
+        }
     }
 
     /// <summary>
@@ -1255,6 +1289,15 @@ public partial class NpcHuman
                 float t = ab.LengthSquared() > 0.01f ? Mathf.Clamp(rel.Dot(ab) / ab.LengthSquared(), 0, 1.5f) : 0;
                 if ((rel - ab * t).Length() > 0.8f) continue;
             }
+            // an elevator beside the way (SCP-049's corridor): nobody rides them, so only one the next point lies behind stops them
+            if (door.Data.Kind == 3 && _route.Count > 0)
+            {
+                var nz = door.GlobalBasis.Z;
+                float s0 = (me - dp).Dot(nz), s1 = (_route[0] - dp).Dot(nz);
+                if (s0 * s1 > 0) continue;
+                var cross = me.Lerp(_route[0], Mathf.Abs(s0 - s1) < 0.001f ? 0 : s0 / (s0 - s1)) - dp; cross.Y = 0;
+                if (cross.Length() > 1.0f) continue;   // past the doorway, not through it (a corner beyond the elevator)
+            }
             long __n = ScpcbD.Core.Prof.Detail ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             NotePass(door);
             if (ScpcbD.Core.Prof.Detail) { ScpcbD.Core.Prof.Add("(door notepass)", __n); __n = System.Diagnostics.Stopwatch.GetTimestamp(); }
@@ -1361,7 +1404,7 @@ public partial class NpcHuman
             }
             return GuardGoToControls();
         }
-        if (!d.Locked && d.Data.Code == "" && d.Data.KeyCard > KeyLevel)
+        if (!d.Locked && d.Data.Code == "" && d.Data.KeyCard > DoorLevel)
         {
             // no card it could reach for this door a moment ago: not again for a minute (up to six route searches a think,
             // every think: ~70 a second from guards waiting at card doors - 4-player stress test, user 2026-12-21)
@@ -1391,7 +1434,11 @@ public partial class NpcHuman
         Sim.Map.RoomInstance? best = null; Vector3 at = default; float bc = float.MaxValue;
         foreach (var (r, (wp, cost)) in Population.ReachableRooms(this))
             if (r.Template.Name == _needControl && cost < bc) { bc = cost; best = r; at = wp; }
-        if (best == null) { if (PopLog) GD.Print($"[KNOWS] {Name} can't reach {_needControl}"); _needControl = null; return false; }
+        Sim.Map.DoorInstance? cut = null;
+        if (best == null)   // further off than that search goes
+            foreach (var r in Facility.Layout.Rooms)
+                if (r.Template.Name == _needControl && Population.WayInto(this, r) is { } way) { if (way.reach) { best = r; at = way.at; bc = P.DistanceTo(at); break; } cut = way.block; }
+        if (best == null) { if (PopLog) GD.Print($"[KNOWS] {Name} can't reach {_needControl}{(cut != null ? $": door #{cut.Index} in {cut.Room?.Template.Name} key {cut.KeyCard} locked {Facility.DoorFor(cut)?.Locked}" : "")}"); _needControl = null; return false; }
         SetGoal(Goal.Explore); _exploreRoom = best;
         if (!PlanTo(at)) { _exploreRoom = null; return false; }   // into the room; once there TryLiftLockdown walks to the controls
         if (PopLog) GD.Print($"[KNOWS] {Name} heading for the controls in {best.Template.Name} ({bc:0} m)");
@@ -1562,6 +1609,7 @@ public partial class NpcHuman
     /// <summary>A loaded gun lying in sight nearby (one dropped by a dead guard), or null.</summary>
     ItemNode? FindGun(float range)
     {
+        var P = this.P;
         ItemNode? best = null; float bd = range;
         foreach (var it in Facility.Items)
         {
@@ -1603,7 +1651,7 @@ public partial class NpcHuman
         _fetch = null; _cutDoor = null; _knownShut.Clear(); SetGoal(Goal.Idle);
     }
 
-    bool CanOpen(DoorNode door) => !door.Locked && door.Data.Code == "" && door.Data.KeyCard <= KeyLevel && door.Data.Kind != 3 && !(NoKeyDoors && door.Data.KeyCard != 0);
+    bool CanOpen(DoorNode door) => !door.Locked && door.Data.Code == "" && door.Data.KeyCard <= DoorLevel && door.Data.Kind != 3 && !(NoKeyDoors && door.Data.KeyCard != 0);
 
     // ---------------------------------------------------------------- combat
 
@@ -1868,7 +1916,73 @@ public partial class NpcHuman
         return WalkSpeed;
     }
 
-    float _escortWait;
+    // ---- taking scientists out (user 2026-12-22: "guards escorting scientists get stuck at the ez checkpoint since i
+    // guess they dont know they need to contain scp-008"). They knew, but SCP-008's chamber takes a Level 4 card and the
+    // checkpoint a Level 5, and theirs is a 3; and one that locked with them on the way was never looked at again
+    NpcHuman? _ward;       // the scientist this guard is taking out on their own (a group's leader has the group)
+    ulong _escortRest;     // no way through a moment ago: back to the post until this tick
+    bool EscortResting => Engine.GetPhysicsFrames() < _escortRest;
+    bool WardFollows => _ward != null && IsInstanceValid(_ward) && !_ward.Down && _ward._leader == this;
+    bool OnEscort => Role == HumanRole.Guard && !Down && (WardFollows || Group is { HasScientists: true } g && g.Leader == this);
+    /// <summary>On an errand that may cross the whole map (Population.Route searches as far as it takes).</summary>
+    public bool LongTrip => OnEscort;
+    /// <summary>The clearance the doors see: a guard getting staff out is let through up to Level 5 (the checkpoints, the
+    /// way to SCP-008's canister), and so are the people with them. The card they carry, and drop, stays what it is.</summary>
+    public int DoorLevel
+    {
+        get
+        {
+            if (KeyLevel >= 5) return KeyLevel;
+            var l = Group is { } g && g.HasScientists ? g.Leader : _goal == Goal.Follow ? _leader : this;
+            return l != null && IsInstanceValid(l) && l.OnEscort && (l == this || P.DistanceTo(l.P) < 25) ? 5 : KeyLevel;
+        }
+    }
+
+    /// <summary>Sets off for the gate with whoever is in tow; a way out cut by a lockdown or a card door is cleared first.
+    /// False when there is no way at all: they go back to the post for two minutes rather than stand at the door (one
+    /// "found the checkpoint shut" 355 times in a minute).</summary>
+    bool LeadOut(Vector3 exit)
+    {
+        SetGoal(Goal.Escape); _cutDoor = null;
+        bool planned = PlanTo(exit);
+        if (_cutDoor == null && planned && ShorterByControls(exit)) return true;
+        if (_cutDoor == null) return planned || _deadEndGoal.DistanceTo(exit) >= 2 || Engine.GetPhysicsFrames() >= _deadEndUntil;   // on the way (or not this tick: asked again)
+        if (GuardClearWay()) return true;
+        if (PopLog) GD.Print($"[ESCORT] {Name} has no way out past door #{_cutDoor?.Data.Index} in {_cutDoor?.Data.Room?.Template.Name}: back to the post. {Population.ReachReport(this)}");
+        _escortRest = Engine.GetPhysicsFrames() + 70 * 120;
+        _route.Clear(); SetGoal(Goal.Idle);
+        return false;
+    }
+
+    /// <summary>The way out goes a long way round (back through light containment to another checkpoint) while a checkpoint
+    /// nearer by is in lockdown: lifting it is the shorter trip, so that's where they go.</summary>
+    bool ShorterByControls(Vector3 exit)
+    {
+        float way = 0; var p = P;
+        foreach (var q in _route) { way += p.DistanceTo(q); p = q; }
+        var gate = Population.GateOnceLifted(this, exit);
+        if (way < P.DistanceTo(gate) * 1.6f + 60) return false;
+        string? ctl = null; float cd = float.MaxValue;
+        foreach (var r in Facility.Layout.Rooms)
+        {
+            if (!r.Template.Name.StartsWith("checkpoint", System.StringComparison.Ordinal) || ScpcbD.Game.Events.EventSystem.ControlRoomFor(r.Template.Name) is not { } c) continue;
+            float d = P.DistanceTo(ScpcbD.Core.Units.FromBlitz(r.X, r.Y, r.Z));
+            if (d < cd && r.RoomDoors.Any(di => di != null && Facility.DoorFor(di)?.Locked == true)) { cd = d; ctl = c; }
+        }
+        if (ctl == null) return false;
+        float trip = float.MaxValue;
+        foreach (var r in Facility.Layout.Rooms)
+            if (r.Template.Name == ctl && Population.WayInto(this, r) is { reach: true } w) trip = Mathf.Min(trip, (P.DistanceTo(w.at) + w.at.DistanceTo(gate)) * 1.4f);
+        if (PopLog) GD.Print($"[KNOWS] {Name}: {way:0} m to a gate {P.DistanceTo(exit):0} m off, nearest {P.DistanceTo(gate):0} m, {(trip > 1e9f ? "no way to " + ctl : $"{trip:0} m")} by {ctl}");
+        if (trip > way * 0.8f) return false;
+        _needControl = ctl;
+        if (PopLog) GD.Print($"[KNOWS] {Name}: {way:0} m round, about {trip:0} m by lifting the lockdown from {ctl}");
+        if (GuardGoToControls()) return true;
+        SetGoal(Goal.Escape); PlanTo(exit);
+        return false;
+    }
+
+    float _escortWait; Vector3 _heldAt;
     bool _toExit;   // escorting to the gate (a scientist) rather than back to the cells (a Class-D)
     float ActEscort()
     {
@@ -1879,7 +1993,7 @@ public partial class NpcHuman
         if (_toExit && !_targetPlayer)
         {
             var s = _targetNpc!;
-            var exit = Population.AnyExit(P) ?? Home;
+            var exit = Population.GuideExit(this) ?? Home;
             if (P.DistanceTo(exit) < 4)
             {
                 Shout("Guard: \"Go, now! Out the door!\"", 70 * 4);
@@ -1889,10 +2003,21 @@ public partial class NpcHuman
             }
             // no route forward (a door I can't open blocks the way): help as far as I can, then let
             // them keep trying on their own and head back to the post
+            // (first: a checkpoint that went into lockdown on the way - to its controls, or round by another one)
             if (_route.Count == 0)
             {
-                s._leader = null; s.SetGoal(Goal.Flee, 70 * 8);
-                EndOrder(); SetGoal(Goal.Return); PlanTo(Home);
+                _ward = s;
+                // held up again and again on the same spot: something the route can't see. Enough for now
+                bool same = P.DistanceTo(_heldAt) < 3;
+                _escortWait = same ? _escortWait + 1 : 0; if (!same) _heldAt = P;
+                if (_escortWait < 12 && LeadOut(exit))
+                {
+                    if (_goal == Goal.Escape) { SetGoal(Goal.Escort); PlanTo(exit); }
+                    return 0;
+                }
+                // back to the post, the scientist with them (left at the door, one was shut in SCP-008's chamber)
+                _escortRest = Engine.GetPhysicsFrames() + 70 * 120; _escortWait = 0;
+                _targetNpc = null; SetGoal(Goal.Return); PlanTo(Home);
                 return 0;
             }
             if (s._goal != Goal.Follow) { s._leader = this; s.SetGoal(Goal.Follow); }
@@ -1985,10 +2110,15 @@ public partial class NpcHuman
     static bool _cpOpened;
     /// <summary>--levertest: told the lockdown is lifted from this room (as if it read the checkpoint's screen).</summary>
     public void TestNeedControl(string room) { _needControl = room; _thinkTimer = 0; }
+    /// <summary>--escsnag: pressed against a door frame, the way's points through the doorway gone (as a re-plan left it).</summary>
+    public void TestSnag(Vector3 at) { GlobalPosition = at; while (_route.Count > 1 && _route[0].DistanceTo(at) < 4.5f) _route.RemoveAt(0); GD.Print($"[escsnag] {Name} at {at}, next {(_route.Count > 0 ? _route[0] : Vector3.Zero)}"); }
+    public string TestLeader => _leader is { } l && IsInstanceValid(l) ? l.Name + (l.ProcessMode == ProcessModeEnum.Disabled ? " (frozen)" : "") : "-";
+    /// <summary>--escortcp: whatever it was doing, dropped (it was just set down somewhere else).</summary>
+    public void TestForget() { _route.Clear(); _leader = null; _targetNpc = null; _targetPlayer = false; _needControl = null; _fetch = null; _cutDoor = null; _ward = null; _escortRest = 0; _patrolLegs = 0; _knownShut.Clear(); _goal = Goal.Idle; _thinkTimer = 0; }
     /// <summary>--guardcp: this guard heads for the way out now; true if a lockdown or a card door cut it and they set off to clear it.</summary>
     public bool TestClearWay()
     {
-        if (Population.AnyExit(P) is not { } exit) return false;
+        if (Population.GuideExit(this) is not { } exit) return false;
         SetGoal(Goal.Escape); PlanTo(exit);
         if (PopLog) GD.Print($"[TEST] {Name} way out cut by {(_cutDoor == null ? "nothing" : $"door #{_cutDoor.Data.Index} in {_cutDoor.Data.Room?.Template.Name} lock={_cutDoor.Locked} key={_cutDoor.Data.KeyCard}")}");
         return GuardClearWay();
@@ -2070,6 +2200,7 @@ public partial class NpcHuman
         if (new Vector2(endAt.X - P.X, endAt.Z - P.Z).Length() < 1.5f && new Vector2(goal.X - P.X, goal.Z - P.Z).Length() > 3f)
         { _deadEndGoal = goal; _deadEndUntil = nowTick + 70 * 3 + (ulong)System.Random.Shared.Next(70); }
         _route.AddRange(path);
+        SkipPassed();
         if (_goal == Goal.Escape)
         {
             var bd = Population.LastBlock is { } bi ? Facility.DoorFor(bi) : null;
@@ -2079,8 +2210,39 @@ public partial class NpcHuman
         return _route.Count > 0;
     }
 
+    /// <summary>A route starts from the path point nearest the body, often one it has just left: standing between that and
+    /// the next, it's on its way already and goes on, not back (user 2026-12-22, room3servers2, points 7 m apart: SCP-105,
+    /// re-planning every second, walked two metres on and two back for good).</summary>
+    void SkipPassed()
+    {
+        while (_route.Count > 1)
+        {
+            var a = _route[0]; var ab = _route[1] - a; var ap = P - a;
+            var flat = new Vector2(ab.X, ab.Z); float len2 = flat.LengthSquared();
+            if (len2 < 0.04f) return;
+            float t = new Vector2(ap.X, ap.Z).Dot(flat) / len2;
+            if (t <= 0.02f || t > 1) return;
+            var at = a + ab * t;
+            if (new Vector2(P.X - at.X, P.Z - at.Z).Length() > 0.6f || Mathf.Abs(P.Y - at.Y) > 1.2f) return;
+            _route.RemoveAt(0);
+        }
+    }
+
+    CollisionShape3D? _bodyShape; SphereShape3D? _roundBody; CapsuleShape3D? _slimBody; bool _slim, _steep;
+    /// <summary>In a passage a wide body (a Class-D's, a clerk's: 1.28 m across) doesn't fit, it goes as slim as a guard's,
+    /// its feet and middle where they were (WaypointGraph.Tight).</summary>
+    void SlimIn(bool tight)
+    {
+        // a slim body meets the edge of those stairs' 25 cm bottom step at 66 degrees
+        if (tight != _steep) { _steep = tight; FloorMaxAngle = Mathf.DegToRad(tight ? 72 : 60); }
+        if (tight == _slim || _bodyShape == null || _roundBody == null || _roundBody.Radius <= 0.41f) return;
+        _slim = tight;
+        _slimBody ??= new CapsuleShape3D { Radius = 0.4f, Height = _roundBody.Radius * 2 };
+        _bodyShape.Shape = tight ? _slimBody : _roundBody;
+    }
+
     /// <summary>Doors on the way that this NPC can't open block the route.</summary>
-    public bool Passable(Sim.Map.DoorInstance d) => !d.Locked && d.Code == "" && d.KeyCard <= KeyLevel && d.Kind != 3 && !(NoKeyDoors && d.KeyCard != 0);
+    public bool Passable(Sim.Map.DoorInstance d) => !d.Locked && d.Code == "" && d.KeyCard <= DoorLevel && d.Kind != 3 && !(NoKeyDoors && d.KeyCard != 0);
     /// <summary>Only plain button doors: no keycard reader, no hand scanner (SCP-022's walking dead, user 2026-12-11).</summary>
     /// <summary>An NPC's spoken line on screen, only when the player is near enough to hear it (user 2026-12-11).</summary>
     void Shout(string text, float ticks)

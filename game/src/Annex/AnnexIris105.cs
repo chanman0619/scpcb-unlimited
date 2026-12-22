@@ -318,7 +318,7 @@ public static partial class AnnexIris105
     {
         if (p.Shooting == null || !GodotObject.IsInstanceValid(p.Shooting)) return;
         if (++p.ShootFrames < 3) return;
-        var img = p.Shooting.GetTexture().GetImage();
+        if (p.Shooting.GetTexture().GetImage() is not { } img) { p.Shooting.QueueFree(); p.Shooting = null; return; }   // (no renderer: a headless test)
         // a Polaroid's look: warm, faded blacks, a little soft
         img.Convert(Image.Format.Rgb8);
         var px = img.GetData();

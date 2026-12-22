@@ -27,11 +27,7 @@ public static class Room079Annex
     public const float TopY = -705 * RS;
     /// <summary>The bottom of CB's stairs: their centre line (x) and where the chamber's north wall stood (z).</summary>
     public const float StairX = 1460 * RS, WallZ = 10 * RS;
-    /// <summary>Where CB's last step's front edge is (room-local z: north of the wall, so negative there).</summary>
-    public const float StairFoot = 190 * RS;
     public const float ModuleW = 8f, ModuleD = 10f, ModuleH = 3.4f;
-    /// <summary>How high the old opening from the stairs into the chamber goes over the floor: the front is closed to here.</summary>
-    public const float OpenTop = 5.4f;
 
     /// <summary>The room079 the annex room replaced the chamber of (this game), or null.</summary>
     public static RoomInstance? Replaced;
@@ -115,25 +111,52 @@ public static class Room079Annex
         return InChamber(raw);
     }
 
+    /// <summary>room079's own materials for the annex room (user 2026-12-22: "give this room the same textures as the
+    /// original"), at the size CB's mesh lays them: the chamber's tile floor, white plaster and bare concrete vault.</summary>
+    public static Material Floor => Scaled("tilefloor.jpg", 2.8f);
+    public static Material Wall => Scaled("white.jpg", 1.6f);
+    public static Material Ceiling => Scaled("concretefloor.jpg", 2.0f);
+    static readonly Dictionary<string, StandardMaterial3D> _mats = new();
+    static Material Scaled(string tex, float metres)
+    {
+        if (_mats.TryGetValue(tex, out var m) && GodotObject.IsInstanceValid(m)) return m;
+        m = (StandardMaterial3D)Annex.AnnexKit.Mat(tex).Duplicate();
+        m.Uv1Scale = Vector3.One * (2f / metres);   // the kit lays a texture every 2 m
+        return _mats[tex] = m;
+    }
+
     /// <summary>The annex room's front, where CB's stairs come down, built in the module's frame (its front wall's
-    /// outer face at z 0, its floor y 0): the front wall the annex gives it is 3 m tall and the module's width, the old
-    /// opening into CB's chamber was taller and wider - concrete closes the rest, so nothing shows of the cut-out space
-    /// behind; a caged lamp over the door.</summary>
+    /// outer face at z 0, its floor y 0). CB's chamber was wider than its stairs and ran 1.2 m on past their foot, so with
+    /// it cut away that strip lay open to nothing on both sides (user 2026-12-22: "cuts open walls and floors around its
+    /// doorway area"): a lobby closes it - walls from the stairwell's own to the front wall, the floor, a ceiling at the
+    /// stairwell's opening - and the wall over the door goes up to it. The landing's observation window looked into the
+    /// chamber: steel shutters are down over it.</summary>
     public static void BuildFront(Node3D moduleRoot)
     {
         var root = new Node3D { Name = "Front079" };
         moduleRoot.AddChild(root);
         var kit = new Annex.AnnexKit(root) { Cage = true };
-        var wall = Annex.AnnexKit.Mat("concretewall.jpg");
-        float hw = ModuleW / 2;
-        // over the front wall, up to the top of the old opening
-        kit.Box(new Vector3(0, (3.0f + OpenTop) / 2, -0.13f), new Vector3(ModuleW + 4f, OpenTop - 3.0f, 0.26f), wall, 2f, true);
-        // either side of it, floor to top, out past the stairs
-        foreach (int sd in new[] { -1, 1 })
-            kit.Box(new Vector3(sd * (hw + 1f), OpenTop / 2, -0.13f), new Vector3(2f, OpenTop, 0.26f), wall, 2f, true);
-        // the floor at the foot of the stairs went with the chamber's (one big triangle): the bit between the last
-        // step and the door, under the step's front edge a little
-        kit.Box(new Vector3(0, -0.05f, -(StairFoot - WallZ) / 2), new Vector3(4.8f, 0.1f, StairFoot - WallZ + 0.02f), Annex.AnnexKit.Mat("concretefloor.jpg"), 2f, true);
+        // raw rmesh units to the module's frame
+        static float X(float x) => x * RS - StairX;
+        static float Y(float y) => y * RS - TopY;
+        static float Z(float z) => -z * RS - WallZ;   // (rmesh z runs the other way: the front wall is at raw z -10)
+        // the stairwell: its walls' inner faces, where they end, the underside of the beam over its opening
+        float x0 = X(1168) + 0.004f, x1 = X(1752) - 0.004f, zEnd = Z(160), top = Y(-32) - 0.004f;
+        const float T = 0.2f;
+        // over the front wall, up to the ceiling
+        kit.Box(new Vector3((x0 + x1) / 2, (3.0f + top) / 2, -0.13f), new Vector3(x1 - x0 + 2 * T, top - 3.0f, 0.26f), Wall, 2f, true);
+        // either side
+        kit.Box(new Vector3(x0 - T / 2, top / 2, zEnd / 2), new Vector3(T, top + 0.1f, -zEnd), Wall, 2f, true);
+        kit.Box(new Vector3(x1 + T / 2, top / 2, zEnd / 2), new Vector3(T, top + 0.1f, -zEnd), Wall, 2f, true);
+        kit.Box(new Vector3((x0 + x1) / 2, top + T / 2, zEnd / 2), new Vector3(x1 - x0 + 2 * T, T, -zEnd), Ceiling, 2f, true);
+        // the floor went with the chamber's (one big triangle): up to CB's last step, under its front edge a little
+        kit.Box(new Vector3((x0 + x1) / 2, -0.05f, Z(190) / 2), new Vector3(x1 - x0 + 2 * T, 0.1f, -Z(190)), Floor, 2f, true);
         kit.Light(new Vector3(0, 3.6f, -1.2f), new Color(1f, 0.92f, 0.8f), 0.8f, 7f);
+        // the observation window's shutters: behind the glass, slats across, both panes
+        float w0 = X(456), w1 = X(1130), wy0 = Y(-350), wy1 = Y(-130), wz = Z(150);
+        var steel = Annex.AnnexKit.Mat("dirtymetal.jpg");
+        kit.Box(new Vector3((w0 + w1) / 2, (wy0 + wy1) / 2, wz + 0.05f), new Vector3(w1 - w0, wy1 - wy0, 0.06f), steel, 2f, true);
+        for (float y = wy0 + 0.06f; y < wy1; y += 0.12f)
+            kit.Box(new Vector3((w0 + w1) / 2, y, wz + 0.012f), new Vector3(w1 - w0, 0.085f, 0.03f), steel, 2f, false);
     }
 }

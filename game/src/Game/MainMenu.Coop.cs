@@ -424,9 +424,11 @@ public partial class MainMenu
     void StartCoop(CoopNet net)
     {
         net.SetSettings(_lobbySeed.Text, _difficulty);
-        net.StartGame();
+        // a blank seed is picked here, not while loading: the others build the same map at the same time
+        string seed = _lobbySeed.Text != "" ? _lobbySeed.Text : RandomSeed();
+        net.StartGame(ContinueSave is { } cs ? GameRoot.CoopHeader(cs.path) : GameRoot.CoopHeader(seed, _difficulty, net.Intro));
         GameSettings.LaunchName = "coop";
-        GameSettings.LaunchSeed = _lobbySeed.Text;
+        GameSettings.LaunchSeed = seed;
         GameSettings.LaunchDifficulty = _difficulty;
         GameSettings.Launch = true;
         GameSettings.LaunchLoad = ContinueSave?.path ?? "";   // continuing a co-op save: the world from it

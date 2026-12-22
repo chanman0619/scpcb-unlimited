@@ -46,6 +46,54 @@ public partial class GameRoot
         }
     }
 
+    bool _earlyLoad;
+
+    /// <summary>What a game's map is made from, as a save with only that in it (CoopNet.Early): a new game's.</summary>
+    public static string CoopHeader(string seed, int difficulty, bool intro) => new SaveData
+    {
+        Name = "coop", Seed = seed, Difficulty = difficulty, Intro = intro, MapW = ScpcbD.Core.CmdArgs.All.Contains("--cbmap") ? 20 : 99,
+        Margin = ScpcbD.Sim.Map.MapGenerator.MarginW, Hubs = !ScpcbD.Sim.Map.MapGenerator.NoTramHubs, Layout = ScpcbD.Sim.Map.MapGenerator.CurrentLayout,
+    }.ToJson();
+
+    /// <summary>The same from a save. "" (nobody builds ahead) for one from before its margin was saved: its map is found by trying.</summary>
+    public static string CoopHeader(string path) => !ScpcbD.Net.CoopNet.IsHost || SaveData.Read(path) is not { Margin: >= 0 } s ? "" : new SaveData
+    {
+        Name = "coop", Seed = s.Seed, Difficulty = s.Difficulty, Intro = s.Intro, MapW = s.MapW, MapH = s.MapH, Margin = s.Margin, Hubs = s.Hubs, Layout = s.Layout,
+    }.ToJson();
+
+    /// <summary>A joiner whose map was built while the host loaded: with everything paused, wait for the host's game and
+    /// put it on, as LoadSave at the end of a load. False: this scene is on its way out (the host left, or its game
+    /// isn't on this map, and is loaded the long way).</summary>
+    async System.Threading.Tasks.Task<bool> TakeEarlyGame(System.Func<int, System.Threading.Tasks.Task> frames)
+    {
+        var tree = GetTree();
+        tree.Paused = true;
+        _loadScreen!.Percent = 80;
+        double t0 = Time.GetTicksMsec() / 1000.0;
+        while (CoopNet.Active && CoopNet.EarlyGame == "" && Time.GetTicksMsec() / 1000.0 - t0 < HoldMax) { ShowWaiting(_holdHave, _holdWant); await frames(1); }
+        if (!CoopNet.Active || CoopNet.EarlyGame == "")
+        {
+            GD.Print("[net] the host's game never came");
+            PauseMenu.QuitToMenu(tree);
+            return false;
+        }
+        GD.Print($"[net] the host's game is here {Time.GetTicksMsec() / 1000.0 - t0:0.0} s after the map was built");
+        var h = CoopNet.Early!;
+        var game = SaveData.Read(CoopNet.EarlyGame);
+        CoopNet.EndEarly();
+        if (game == null || game.Seed != h.Seed || game.Difficulty != h.Difficulty || game.Intro != h.Intro || game.Margin != h.Margin || game.Hubs != h.Hubs
+            || game.Layout != h.Layout || game.MapW != _facility.MapFound.GetLength(0) || game.MapH != _facility.MapFound.GetLength(1))
+        {
+            GD.Print("[net] it isn't on the map built here: loading it from the start");
+            tree.Paused = false;
+            tree.ReloadCurrentScene();
+            return false;
+        }
+        LoadSave(game); _dumpAfterLoad = StateDump.On;
+        tree.Paused = false;   // two frames run, as after any load, before the wait for the others
+        return true;
+    }
+
     /// <summary>A joiner, on its loading screen: tell the host we're loaded, then wait for its word.</summary>
     async System.Threading.Tasks.Task JoinerWaitForAll(System.Func<int, System.Threading.Tasks.Task> frames)
     {

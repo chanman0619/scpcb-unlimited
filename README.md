@@ -13,7 +13,7 @@
 
 ### Installer (recommended)
 
-1. **Download** `SCPCB-Unlimited-Setup-0.19.1.exe` from the [Releases](https://github.com/chanman0619/scpcb-unlimited/releases) page.
+1. **Download** `SCPCB-Unlimited-Setup-0.19.2.exe` from the [Releases](https://github.com/chanman0619/scpcb-unlimited/releases) page.
 2. **Run it.** It installs everything the game needs:
    - the game
    - its .NET runtime
@@ -329,9 +329,9 @@ later). Start it with `--annex` (implies `--no173 --no106`; add `--annex-scps` t
   `tools/annex_assets/textures.py`; CB-style containment labels from `tools/annex_assets/labels.py`, which
   reuses CB's label art (header, hazard icons) and an in-game photo (`--annex-photo=NNN` + `--screenshot`).
   Both write to `game/assets/annex` (`.gdignore`d; loaded at runtime).
-- SCP-010's remote: double-click it to hold it; left-click the floor to send the tuned subject there,
-  left-click the subject for orders (follow, stay and stare, give/take/drop items, rename, attack), left-click
-  another collared person to tune to them, right-click to put it away. Each linked subject has its own
+- SCP-010's remote: double-click it in the inventory to hold it; click for the tuned subject's orders
+  (follow, stay and stare, give/take/drop items, rename, attack), double-click to send them where you're aiming,
+  click another collared person to tune to them and open their orders, right-click to put it away. Each linked subject has its own
   colour: name tag over its head and a meter row on the left above the player's.
 - Doors sit in 0.4 m wall sections reaching 2.3 m to each side (CB's leaves slide ~1.4 m each way).
 - Signs are CB-style plates (`AnnexPlates`: stencil lettering on black/caution/danger/hazard/white/steel

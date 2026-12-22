@@ -262,12 +262,8 @@ public partial class Npc049 : CharacterBody3D
         }
         if (Idle == 0.1f && PlayerReachable() && Facility.PlayerRoom is { } proom)
         {
-            foreach (var a in proom.Adjacent)
-            {
-                if (a == null) continue;
-                foreach (var a2 in a.Adjacent) if (a2 != null) { PlaceAt(new Vector3(a2.X, 0.5f, a2.Z)); break; }
-                break;
-            }
+            if (ReturnRoom(proom) is not { } back) return;   // nowhere but beside a player: not yet
+            PlaceAt(new Vector3(back.X, 0.5f, back.Z));
             Idle = 0;
             me = B; dist = me.DistanceTo(pl);
         }
@@ -485,7 +481,7 @@ public partial class Npc049 : CharacterBody3D
                 _lastSnag = me; _snagT = 0; _snagAt = me;
                 var cam = Player.Camera;
                 bool watched = cam.IsPositionInFrustum(GlobalPosition + Vector3.Up) && Visible(PB + new Vector3(0, 0.5f, 0), me + new Vector3(0, 0.5f, 0));
-                if (again && !watched && !SeenThere(w.B)) { PlaceAt(w.B + new Vector3(0, 0.15f, 0)); PathLocation++; if (PathLog) GD.Print($"[049] snagged twice at {me}, unseen: stepped onto the waypoint"); return 0; }
+                if (again && !watched && !SeenThere(w.B) && !WithPlayer(w.B)) { PlaceAt(w.B + new Vector3(0, 0.15f, 0)); PathLocation++; if (PathLog) GD.Print($"[049] snagged twice at {me}, unseen: stepped onto the waypoint"); return 0; }
                 if (PathLocation < 19 && _path[PathLocation + 1] != null) { PathLocation++; if (PathLog) GD.Print($"[049] snagged at {me}, trying the next point"); return 0; }
                 if (PathLog) GD.Print($"[049] snagged at {me}, re-planning");
                 PathStatus = 0; PathTimer = 70 * 99; return 0;
@@ -586,6 +582,69 @@ public partial class Npc049 : CharacterBody3D
         return Visible(PB + new Vector3(0, 0.5f, 0), b + new Vector3(0, 0.5f, 0)) || Visible(PB + new Vector3(0, 0.5f, 0), b + new Vector3(0, 1.4f, 0));
     }
 
+    /// <summary>Is this point (Blitz coordinates) in the same room as a player, or within a room's width of one? He never
+    /// jumps there (user 2026-12-22).</summary>
+    bool WithPlayer(Vector3 b)
+    {
+        var room = Facility.RoomAt(new Vector3(b.X, b.Y, -b.Z) * K);
+        foreach (var p in ScpcbD.Player.Players.All)
+        {
+            if (!IsInstanceValid(p) || p.KillTimer < 0) continue;
+            var g = p.GlobalPosition / K;
+            if (new Vector3(g.X, g.Y, -g.Z).DistanceTo(b) < 6) return true;
+            if (room == null || Facility.RoomAt(p.GlobalPosition) is not { } pr) continue;
+            if (pr == room || HubName(pr) is { } h && h == HubName(room)) return true;
+        }
+        return false;
+    }
+    /// <summary>A tram hub is one hall of four cells (tramhub_..._1 to _4).</summary>
+    static string? HubName(ScpcbD.Sim.Map.RoomInstance r) =>
+        ScpcbD.Sim.Map.TramHubSpecs.Is(r.Template.Name) ? r.Template.Name[..r.Template.Name.LastIndexOf('_')] : null;
+
+    /// <summary>Where he comes back from his absence: two rooms from the player. CB took the first neighbour of the first
+    /// neighbour, which could be the player's own room.</summary>
+    ScpcbD.Sim.Map.RoomInstance? ReturnRoom(ScpcbD.Sim.Map.RoomInstance from)
+    {
+        foreach (var a in from.Adjacent)
+            if (a != null)
+                foreach (var a2 in a.Adjacent)
+                    if (a2 != null && a2 != from && new Vector3(a2.X, 0.5f, a2.Z) is var at && !WithPlayer(at) && !SeenThere(at)) return a2;
+        return null;
+    }
+    /// <summary>--049return: from every room of the map, where would he come back to, and by CB's rule?</summary>
+    /// <summary>Test (--netround): a joined player stands in the room he'd come back to: does he choose another? And of the
+    /// map's waypoints, how many beside any player would he still jump to?</summary>
+    public string TestCoop(ScpcbD.Player.PlayerController other)
+    {
+        int n = 0, bad = 0, moved = 0; var k0 = Player.GlobalPosition; var k1 = other.GlobalPosition;
+        foreach (var r in Facility.Layout.Rooms)
+        {
+            if (r.Y != 0 || !System.Array.Exists(r.Adjacent, a => a != null)) continue;
+            Player.GlobalPosition = new Vector3(r.X, 0.5f, -r.Z) * K; other.GlobalPosition = new Vector3(0, 100, 0);
+            if (ReturnRoom(r) is not { } first) continue;
+            n++; other.GlobalPosition = new Vector3(first.X, 0.5f, -first.Z) * K;
+            var second = ReturnRoom(r);
+            if (second == first) bad++; else if (second != null) moved++;
+        }
+        Player.GlobalPosition = k0; other.GlobalPosition = k1;
+        return $"{n} rooms: with a teammate in the room he'd pick, picks it anyway {bad}, another {moved}, waits {n - bad - moved}";
+    }
+    public void TestReturn()
+    {
+        int n = 0, none = 0, oldSame = 0, bad = 0; var keep = Player.GlobalPosition;
+        foreach (var r in Facility.Layout.Rooms)
+        {
+            if (r.Y != 0 || !System.Array.Exists(r.Adjacent, a => a != null)) continue;
+            Player.GlobalPosition = new Vector3(r.X, 0.5f, -r.Z) * K; n++;
+            var first = System.Array.Find(r.Adjacent, a => a != null)!;
+            if (System.Array.Find(first.Adjacent, a => a != null) == r) oldSame++;
+            if (ReturnRoom(r) is not { } to) { none++; continue; }
+            if (to == r || Facility.RoomAt(new Vector3(to.X, 0.5f, -to.Z) * K) == Facility.RoomAt(Player.GlobalPosition)) bad++;
+        }
+        Player.GlobalPosition = keep;
+        GD.Print($"049return: {n} rooms; CB's rule put him in the player's own room from {oldSame}; now {bad}, and waits in {none}");
+    }
+
     /// <summary>Ticks between stalk teleports (TeleportCloser), and the time left.</summary>
     const float TeleportCooldown = 60 * 70;
     float _tpCd;
@@ -600,7 +659,7 @@ public partial class Npc049 : CharacterBody3D
             float xt = Mathf.Abs(w.B.X - me.X), zt = Mathf.Abs(w.B.Z - me.Z);
             if (xt >= 10 || xt <= 1 || zt >= 10 || zt <= 1) continue;
             float d = pl.DistanceTo(w.B);
-            if (d <= 16 || SeenThere(w.B)) continue;
+            if (d <= 16 || SeenThere(w.B) || WithPlayer(w.B)) continue;
             if (best == null || d < bestDist) { bestDist = d; best = w; }
         }
         if (best != null && best.B.Y <= 7 && best.B.Y >= -10)

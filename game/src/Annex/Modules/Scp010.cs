@@ -177,9 +177,10 @@ public sealed class Scp010 : AnnexModule
     // ---------------------------------------------------------------- the remote
     //
     // Double-click SCP-010-1 to hold it. While it's in your hand:
-    //   left-click the floor          -> the tuned subject walks there and stands (a marker in its colour)
-    //   left-click the tuned subject  -> its orders: follow, stay and stare, give/take/drop items, rename, attack
-    //   left-click another subject    -> tune to its collar
+    //   double-click                  -> the tuned subject walks where you're aiming and stands (a marker in its colour)
+    //   click                         -> its orders: follow, stay and stare, give/take/drop items, rename, attack
+    //   click another subject         -> tune to its collar, and its orders
+    // (user 2026-12-22: "double click with the remote the move command and a single click to be the menu")
     //   right-click                   -> put the remote away
     // Every subject you've had a signal from gets its own colour: a blink meter and status on the left
     // (above yours), and its name above its head.
@@ -208,7 +209,7 @@ public sealed class Scp010 : AnnexModule
         if (item.Data.TempName != "scp010remote") return false;
         if (item.Data.State <= 0) { Inv.SelectedItem = null; Say("The remote's screen is dead. It needs a battery (drag one onto it)."); return true; }
         Inv.SelectedItem = item; // in hand
-        Say(_tuned == null ? "SCP-010-1 in hand. Click a collared subject to tune to it." : $"SCP-010-1 in hand: click the floor to send {_tuned.Name} there, or click them for orders.", 6);
+        Say(_tuned == null ? "SCP-010-1 in hand. Click to pick a collar." : $"SCP-010-1 in hand: click for {_tuned.Name}'s orders, double-click to send them where you're aiming.", 6);
         return true;
     }
 
@@ -218,22 +219,41 @@ public sealed class Scp010 : AnnexModule
         if (held.Data.State <= 0) { Say("The remote's screen is dead."); return true; }
         Sfx.Play2D(Player, "SFX\\Interact\\Button.ogg");
         var (point, who) = Aim();
-        var w = who == null ? null : _wearers.Find(x => x.Npc == who);
-        if (w != null)
+        // the second click of a double-click: go there (beside someone, if that's who is aimed at)
+        if (_clicks.Remove(Player) && _tuned != null)
         {
-            if (w != _tuned) { _remoteCollar = w.Collar; Retune(); return true; }
-            Orders(w);
+            if ((point ?? (who != null && who != _tuned.Npc ? who.GlobalPosition : null)) is { } p)
+            {
+                _tuned.Mode = Puppet.Cmd.Goto;
+                _tuned.Target = p;
+                PlaceMarker(_tuned, p);
+                Say($"{_tuned.Name}: moving.", 2);
+            }
             return true;
         }
-        if (_tuned == null) { TuneMenu(); return true; }
-        if (point is { } p)
-        {
-            _tuned.Mode = Puppet.Cmd.Goto;
-            _tuned.Target = p;
-            PlaceMarker(_tuned, p);
-            Say($"{_tuned.Name}: moving.", 2);
-        }
+        var w = who == null ? null : _wearers.Find(x => x.Npc == who);
+        // the menu, once it's clear no second click is coming (nobody to send anywhere: at once)
+        if (_tuned == null) Menu(w); else _clicks[Player] = (DoubleClickTicks, w);
         return true;
+    }
+
+    /// <summary>A click waiting to see whether it's half of a double-click, per player: ticks left, the subject aimed at.</summary>
+    readonly Dictionary<ScpcbD.Player.PlayerController, (float left, Puppet? at)> _clicks = new();
+    const float DoubleClickTicks = 21;   // 0.3 s
+
+    public override void PlayerTick(float ft)
+    {
+        if (_clicks.Count == 0 || !_clicks.TryGetValue(Player, out var c)) return;
+        if (!Held || Player.KillTimer < 0) { _clicks.Remove(Player); return; }   // put away meanwhile
+        if ((c.left -= ft) > 0) { _clicks[Player] = c; return; }
+        _clicks.Remove(Player);
+        Menu(c.at);
+    }
+
+    void Menu(Puppet? at)
+    {
+        if (at != null && at != _tuned && _wearers.Contains(at)) { _remoteCollar = at.Collar; Retune(); }
+        if (_tuned == null) TuneMenu(); else Orders(_tuned);
     }
 
     void TuneMenu()
@@ -520,7 +540,7 @@ public sealed class Scp010 : AnnexModule
         var r = Inv.SelectedItem;
         if (!Held || r == null) return;
         string line = _tuned == null ? $"CH #{_remoteCollar}  — NO SIGNAL" : $"CH {Ch(_tuned)}  {_tuned.Name}  — {StatusText(_tuned)}";
-        A.Ui.RemoteScreen(line + $"\nBATT {r.Data.State:0}%   LMB floor: go   LMB subject: orders   Wheel / 2-7: channel   RMB: put away", _tuned?.Color ?? new Color(0.5f, 0.9f, 0.5f));
+        A.Ui.RemoteScreen(line + $"\nBATT {r.Data.State:0}%   LMB: orders   Double-click: go there   Wheel / 2-7: channel   RMB: put away", _tuned?.Color ?? new Color(0.5f, 0.9f, 0.5f));
     }
 
     static string StatusText(Puppet w) => w.Mode switch
@@ -887,6 +907,16 @@ public sealed class Scp010 : AnnexModule
         return best;
     }
 
+    /// <summary>Test (--netround): the remote in the focused player's hand, tuned to the first collar.</summary>
+    public ItemNode? NetTestRemote()
+    {
+        if (_wearers.Count == 0) return null;
+        var r = Item("SCP-010-1 Remote", "scp010remote", PlayerLocal + Vector3.Up); r.Data.State = 100; Inv.PickItem(r); Inv.SelectedItem = r;
+        _remoteCollar = _wearers[0].Collar; Retune(); if (_tuned != null) _tuned.Mode = Puppet.Cmd.Hold;
+        return r;
+    }
+    public string NetTestState => $"{_tuned?.Name} {_tuned?.Mode}, clicks waiting {_clicks.Count}";
+
     public override void Test(string arg)
     {
         var r = Item("SCP-010-1 Remote", "scp010remote", PlayerLocal + Vector3.Up); r.Data.State = 100; Inv.PickItem(r);
@@ -915,6 +945,16 @@ public sealed class Scp010 : AnnexModule
             tree.CreateTimer(1.0).Timeout += () => Player.Teleport(W(new Vector3(5, 0.05f, -3)), Mathf.DegToRad(RootYawDeg));
             for (int i = 1; i <= 12; i++) tree.CreateTimer(1.0 + i * 2).Timeout += () =>
                 GD.Print($"followfar: puppet {L(w.Npc.GlobalPosition).ToString("0.0")}, {w.Npc.GlobalPosition.DistanceTo(Player.GlobalPosition):0.0} m from you");
+        }
+        // clicks: one click (its orders open, it stays put), then a double-click (it goes, no menu)
+        if (_tuned != null && arg == "clicks")
+        {
+            Inv.SelectedItem = r; _tuned.Mode = Puppet.Cmd.Hold; Player.SetPitch(-0.5f);
+            var tree = (SceneTree)Engine.GetMainLoop();
+            void At(double s, System.Action a) => tree.CreateTimer(s).Timeout += () => a();
+            void Log(string what) => GD.Print($"clicks test {what}: menu {A.Ui.DialogOpen}, {_tuned?.Name} {_tuned?.Mode}");
+            At(0.5, () => HeldClick(r)); At(0.6, () => Log("0.1 s after a click")); At(1.2, () => Log("0.7 s after a click"));
+            At(1.4, () => { A.Ui.CloseDialog(); HeldClick(r); }); At(1.55, () => HeldClick(r)); At(2.2, () => Log("after a double-click"));
         }
         // scroll: a second collar (the guard, #3), the remote in hand, then wheel down x3 and key 2
         if (arg == "scroll")

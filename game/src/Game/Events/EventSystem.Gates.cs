@@ -175,8 +175,15 @@ public partial class EventSystem
         if (e.State2 == 1 && DoorNode.RemoteDoorOn)
         {
             // remote door control back on: SCP-079 opens the gates
+            // (unplugged or crashed it says nothing; the gates are free all the same: user 2026-12-22)
             if (_079Voice != null && IsInstanceValid(_079Voice)) _079Voice.Stop();
-            _079Voice = Sfx.Play2D(this, "SFX\\SCP\\079\\GateB.ogg");
+            if (!ScpcbD.Annex.AnnexScp079.Dead && !ScpcbD.Player.Electronics.Crashed079)
+            {
+                // over the intercom, to everyone (co-op: only the player the event was about heard it)
+                using (ScpcbD.Player.Players.FocusOn(ScpcbD.Player.Players.Local)) _079Voice = Sfx.Play2D(this, "SFX\\SCP\\079\\GateB.ogg");
+                foreach (var p in ScpcbD.Player.Players.All.ToArray()) if (!p.IsLocal) ScpcbD.Core.Announcements.PlayFor(p, "SFX\\SCP\\079\\GateB.ogg");
+            }
+            if (System.Array.Exists(ScpcbD.Core.CmdArgs.All, x => x.StartsWith("--gate079"))) GD.Print($"gate079 gates freed, voice {VoicePlaying(_079Voice)}");
             e.State2 = 2;
             foreach (var e2 in _events) if (e2.Name is "exit1" or "gateaentrance") e2.State3 = 1;
         }

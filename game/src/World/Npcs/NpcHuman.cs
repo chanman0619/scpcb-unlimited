@@ -25,6 +25,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     public ScpcbD.Player.PlayerController Player { get => _pl; set => _pl = value; }
     ScpcbD.Player.PlayerController _pl = null!;
     int _grudgeT;
+    int _retargetIn = System.Random.Shared.Next(8);   // co-op: whose player is nearest is looked at every 8 ticks (0.1 s), not every one (perf 2026-12-22)
     /// <summary>Co-op: a player hit it - it's about them (not whoever is nearest) for the next 20 s.</summary>
     void HitByPlayer() { if (ScpcbD.Player.Players.Focus is { } p) { _pl = p; _grudgeT = 70 * 20; } }
     /// <summary>A Class-D following a player, or partying with one, stays with that player.</summary>
@@ -192,7 +193,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     {
         _all.Add(this);
         float radius = Type == Kind.Guard ? 0.2f : 0.32f;
-        AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = radius * K } });
+        AddChild(_bodyShape = new CollisionShape3D { Shape = _roundBody = new SphereShape3D { Radius = radius * K } });
         CollisionLayer = 8; CollisionMask = 1 | DoorNode.DoorLayer | 4; // map, doors, the player (CB HIT_PLAYER vs HIT_PLAYER)
         FloorMaxAngle = Mathf.DegToRad(60);
         Speed = Type == Kind.Guard ? 0.02f : 0.02f;
@@ -617,7 +618,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.NpcHuman");
         if (_grudgeT > 0) _grudgeT--;
-        _pl = ScpcbD.Player.Players.Valid(_pl); if (ScpcbD.Player.Players.Multi && RetargetPlayer && _grudgeT <= 0) _pl = ScpcbD.Player.Players.Retarget(GlobalPosition, _pl) ?? _pl;
+        _pl = ScpcbD.Player.Players.Valid(_pl); if (ScpcbD.Player.Players.Multi && _grudgeT <= 0 && (--_retargetIn <= 0 || _pl == null || _pl.KillTimer < 0) && RetargetPlayer) { _retargetIn = 8; _pl = ScpcbD.Player.Players.Retarget(GlobalPosition, _pl) ?? _pl; }
         using var __pf = ScpcbD.Player.Players.FocusOn(_pl);
         // every guard starts with a P90 in its pack if it hasn't been given one (user 2026-12-11): the annex's own
         // guards (SCP-010, 016, 030...) were made without the population's loadout
@@ -684,7 +685,13 @@ public partial class NpcHuman : CharacterBody3D, ILootable
         if (Sinkhole(ref move)) return;
 
         var me = B; var pl = PB;
-        if (Gravity && (PdState > 0 || new Vector2(me.X - pl.X, me.Z - pl.Z).Length() < 15f * 0.7f)) DropSpeed = Mathf.Max(DropSpeed - 0.005f * fps, -0.2f);
+        bool falls = false;
+        if (Gravity && !Anchored && PdState <= 0 && base.Visible && !Vanished)   // (someone an SCP took is kept far below, out of sight)
+        {
+            falls = NpcMotion.Falls(this, !IsDead, out bool back);
+            if (back) { _route.Clear(); DropSpeed = 0; }
+        }
+        if (Gravity && (falls || PdState > 0 || new Vector2(me.X - pl.X, me.Z - pl.Z).Length() < 15f * 0.7f)) DropSpeed = Mathf.Max(DropSpeed - 0.005f * fps, -0.2f);
         else DropSpeed = 0;
         float ya = Mathf.DegToRad((_moveYaw ?? _yaw) + 90); // (backing away from 173: going one way, facing another)
         Velocity = new Vector3(Mathf.Cos(ya) * move, DropSpeed, -Mathf.Sin(ya) * move) * K * 70f;

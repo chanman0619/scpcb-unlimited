@@ -235,6 +235,7 @@ public partial class EventSystem
                 TurnCheckpointMonitorsOff(cp == "checkpoint1" ? 0 : 1);
                 foreach (var di in e.Room.RoomDoors) if (Facility.DoorFor(di) is { } d) d.Locked = false;
             }
+        ScpcbD.World.Npcs.Population.DoorsChanged();   // whoever lifted it asks for the way out at once
         return true;
     }
 

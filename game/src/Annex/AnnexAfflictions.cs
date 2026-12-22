@@ -34,7 +34,7 @@ public static class AnnexAfflictions
     /// a player who's never met these SCPs has in them.</summary>
     public static void Register(Annex a)
     {
-        _slots.Clear(); _store.Clear(); _live = Players.Local; Swaps = 0;
+        _slots.Clear(); _store.Clear(); _live = Players.Local; Swaps = 0; _clean = null;
         var seen = new HashSet<System.Reflection.FieldInfo>();
         void Add(System.Type t, object? target, string name)
         {
@@ -49,10 +49,38 @@ public static class AnnexAfflictions
         foreach (var m in a.Modules)
             foreach (var name in m.PerPlayer) Add(m.GetType(), m, name);
         foreach (var (t, f) in Extra) Add(t, null, f);
+        _keepAll = null; _putAll = null;
+        if (ScpcbD.Net.CoopNet.Active) Compile();   // on the loading screen, not at the first swap
         if (Log) GD.Print($"[afflict] {_slots.Count} per-player fields: {string.Join(", ", _slots.ConvertAll(s => s.Name))}");
     }
 
-    public static void Clear() { _slots.Clear(); _store.Clear(); _live = null; }
+    // The swap itself as one compiled method each way (perf 2026-12-22: the host swaps thousands of times a second, and
+    // through reflection that was 6% of its time). Null: not compiled yet. Read-only fields still go through reflection.
+    static System.Action<object?[], object?[]>? _keepAll, _putAll;
+    static object?[] _targets = System.Array.Empty<object?>();
+    static void Compile()
+    {
+        _targets = _slots.ConvertAll(s => s.Target).ToArray();
+        var tg = System.Linq.Expressions.Expression.Parameter(typeof(object?[])); var v = System.Linq.Expressions.Expression.Parameter(typeof(object?[]));
+        var keep = new List<System.Linq.Expressions.Expression>(); var put = new List<System.Linq.Expressions.Expression>();
+        for (int i = 0; i < _slots.Count; i++)
+        {
+            var f = _slots[i].F; var ix = System.Linq.Expressions.Expression.Constant(i);
+            var at = System.Linq.Expressions.Expression.ArrayAccess(v, ix);
+            var field = System.Linq.Expressions.Expression.Field(f.IsStatic ? null : System.Linq.Expressions.Expression.Convert(System.Linq.Expressions.Expression.ArrayIndex(tg, ix), f.DeclaringType!), f);
+            keep.Add(System.Linq.Expressions.Expression.Assign(at, System.Linq.Expressions.Expression.Convert(field, typeof(object))));
+            if (!f.IsInitOnly) { put.Add(System.Linq.Expressions.Expression.Assign(field, System.Linq.Expressions.Expression.Convert(at, f.FieldType))); continue; }
+            var slot = _slots[i];
+            System.Action<object?> slow = x => slot.F.SetValue(slot.Target, x);
+            put.Add(System.Linq.Expressions.Expression.Invoke(System.Linq.Expressions.Expression.Constant(slow), at));
+        }
+        keep.Add(System.Linq.Expressions.Expression.Empty()); put.Add(System.Linq.Expressions.Expression.Empty());
+        _keepAll = System.Linq.Expressions.Expression.Lambda<System.Action<object?[], object?[]>>(System.Linq.Expressions.Expression.Block(keep), tg, v).Compile();
+        _putAll = System.Linq.Expressions.Expression.Lambda<System.Action<object?[], object?[]>>(System.Linq.Expressions.Expression.Block(put), tg, v).Compile();
+    }
+
+    public static void Clear() { _slots.Clear(); _store.Clear(); _live = null; _keepAll = _putAll = null; _targets = System.Array.Empty<object?>(); _clean = null; }
+    static object?[]? _clean;
 
     static bool On => _slots.Count > 0 && Players.All.Count > 1 && !ScpcbD.Game.GameRoot.NetPuppet;
 
@@ -60,14 +88,15 @@ public static class AnnexAfflictions
     public static void SwitchTo(PlayerController? p)
     {
         if (p == null || p == _live || !On) return;
+        if (_keepAll == null) Compile();
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         if (_live != null && GodotObject.IsInstanceValid(_live))
         {
             if (!_store.TryGetValue(_live, out var keep)) _store[_live] = keep = new object?[_slots.Count];
-            for (int i = 0; i < _slots.Count; i++) keep[i] = _slots[i].F.GetValue(_slots[i].Target);
+            _keepAll!(_targets, keep);
         }
         _store.TryGetValue(p, out var vals);
-        for (int i = 0; i < _slots.Count; i++) _slots[i].F.SetValue(_slots[i].Target, vals != null ? vals[i] : _slots[i].Clean);
+        _putAll!(_targets, vals ?? (_clean ??= _slots.ConvertAll(s => s.Clean).ToArray()));
         _live = p;
         Swaps++;
         SwapTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;

@@ -66,6 +66,22 @@ public abstract class AnnexModule
         Item("SCP-500-01", "scp500", new Vector3(Width / 2 - 0.6f, 0.05f, 1.2f));
         if (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--annexlog") >= 0) GD.Print($"[annex] SCP-{Number}: an SCP-500 pill left in the lab");
     }
+    public ItemNode? ShzCard;
+    public static bool ShzCardRoll(int mapSeed) => new Random(mapSeed).NextDouble() < 0.05;
+    Vector3? _firstDoc;   // where the chamber's first document lies (on a surface)
+    /// <summary>A chamber in a Super Heavy Containment Zone has a 5% chance of a Level 5 keycard (user 2026-12-22), left on
+    /// its paperwork. Rolled apart from the room's other loot, so that stays what the seed gave. --shzcard: always.</summary>
+    public void MaybeShzCard(int mapSeed)
+    {
+        if (Annex.PhotoMode || _firstDoc is not { } at) return;
+        if (!ShzCardRoll(mapSeed) && System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--shzcard") < 0) return;
+        // on the side away from the nearest wall, where people stand: the nearest item is the one picked up
+        float hw = Width / 2, side = hw - Mathf.Abs(at.X), front = at.Z, back = Depth - at.Z;
+        var off = side <= front && side <= back ? new Vector3(-Mathf.Sign(at.X), 0, 0) : front < back ? Vector3.Back : Vector3.Forward;
+        var b = ToBlitz(W(at + off * 0.12f + Vector3.Up * 0.015f));
+        ShzCard = Facility.SpawnItem("Level 5 Key Card", "key5", b.X, b.Y, b.Z);   // not Item(): that rolls the card's level by the door's
+        if (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--annexlog") >= 0) GD.Print($"[annex] SCP-{Number}: a Level 5 keycard left in the chamber");
+    }
     /// <summary>Runs every physics tick; ft is CB's FPSfactor (70 ticks per second).</summary>
     public virtual void Tick(float ft) { }
     /// <summary>Think-rate LOD (stress test 2026-12-18): a module that opts in by listing where its loose bodies are is
@@ -560,6 +576,7 @@ public abstract class AnnexModule
         // documents never lie on the floor (user rule 2026-12-12): one placed low gets a wall shelf (side or front
         // wall, clear of the entrance) or else a small side table, and sits on that
         if (local.Y < 0.3f) local = DocStand(local);
+        if (Building) _firstDoc ??= local;
         return Item(name, "adoc", local);
     }
 

@@ -170,9 +170,32 @@ public partial class TramNetwork : Node
         _lineLever = lv;
     }
 
-    /// <summary>Where the tram control console stands in room2ccont (room frame, RoomScale units) and which way it faces.</summary>
-    public static System.Numerics.Vector3 LineConsole = new(-240, 0, 300);
-    public static float LineConsoleYaw = 90;
+    /// <summary>--lineprobe: what stands round the tram line console: is it in the control room, on its floor, in the
+    /// clear, and can a player in front of it take the lever?</summary>
+    int _probeT;
+    void LineProbe()
+    {
+        if (_lineCab == null || ++_probeT < 60) return;
+        if (_probeT == 60) { Player!.Teleport(_lineCab.ToGlobal(new Vector3(0, 0.1f, 1.1f)), _lineCab.GlobalRotation.Y); return; }
+        if (_probeT < 200) { var to = _lineLever!.Handle.GlobalPosition - Player!.Camera.GlobalPosition; Player.SetPitch(Mathf.Atan2(to.Y, new Vector2(to.X, to.Z).Length())); return; }
+        var r = Facility.Layout.Rooms.First(x => x.Template.Name == "room2ccont");
+        var space = Facility.GetWorld3D().DirectSpaceState;
+        var ex = new Godot.Collections.Array<Rid> { _lineCab.GetChildren().OfType<StaticBody3D>().First().GetRid() };
+        GD.Print($"lineprobe: room angle {r.Angle}, console at {LineConsole}");
+        var c = _lineCab.GlobalTransform;
+        foreach (float y in new[] { 0.2f, 0.8f, 1.2f })
+            GD.Print($"lineprobe console y {y}: " + string.Join(", ", new[] { ("front", Vector3.Back), ("back", Vector3.Forward), ("left", Vector3.Left), ("right", Vector3.Right) }.Select(d => { var o = c * new Vector3(0, y, 0); var h = space.IntersectRay(ScpcbD.Core.Ray.Q(o, o + c.Basis * d.Item2 * 6, 1u, ex)); return $"{d.Item1} {(h.Count == 0 ? "open" : o.DistanceTo((Vector3)h["position"]).ToString("0.00"))}"; })));
+        var dn = space.IntersectRay(ScpcbD.Core.Ray.Q(c * new Vector3(0, 0.6f, 0), c * new Vector3(0, -3, 0), 1u, ex));
+        GD.Print($"lineprobe: floor {(dn.Count == 0 ? "none" : (((Vector3)dn["position"]).Y - _lineCab.GlobalPosition.Y).ToString("0.000"))} m from its base; door levers at {string.Join(" ", Facility.Levers.Where(l => l != _lineLever && l.GlobalPosition.DistanceTo(_lineCab.GlobalPosition) < 14).Select(l => (_lineCab.ToLocal(l.GlobalPosition)).ToString("0.0")))}");
+        GD.Print($"lineprobe: player at {_lineCab.ToLocal(Player!.GlobalPosition):0.00}, in room {Facility.RoomAt(Player.GlobalPosition)?.Template.Name}, lever in reach {Player.Act?.ClosestLever == _lineLever}");
+        ScpcbD.Core.FastExit.Quit(GetTree());
+    }
+
+    /// <summary>Where the tram control console stands in room2ccont (room frame, RoomScale units) and which way it faces: upstairs in the
+    /// control room (its floor is at 896), on the levers' own wall just past their panels (user 2026-12-22: it stood at y 0, in the
+    /// corridor under the room).</summary>
+    public static System.Numerics.Vector3 LineConsole = new(-256, 896, 800);
+    public static float LineConsoleYaw = -90;
     /// <summary>The levers' Blitz yaws in their parents' frames: the power lever out of the east wall (facing -x), the
     /// line lever out of the cabinet's front (+z).</summary>
     public static float PowerLeverYaw = 90, LineLeverYaw = 180;
@@ -195,6 +218,7 @@ public partial class TramNetwork : Node
     public override void _Process(double delta)
     {
         if (Player == null) return;
+        if (CmdArgs.All.Contains("--lineprobe")) LineProbe();
         float ft = (float)delta * 70f;
         bool wasLinked = Linked;
         if (_lineLever != null) Linked = _lineLever.On;
@@ -295,7 +319,7 @@ public partial class TramNetwork : Node
                 (new Vector3(0, 0, -6.6f), 0, -10, "e_north"),    // from the platform edge, looking north at the doors
                 (new Vector3(0, 0, -7.6f), 180, -38, "f_panel"),  // down at the console's face
             };
-            int nh = CmdArgs.All.Contains("--tramui") ? Mathf.Min(1, _hubs.Count) : _hubs.Count;   // --tramui: the first hub only, then its console's screen
+            int nh = CmdArgs.All.Contains("--lineonly") ? 0 : CmdArgs.All.Contains("--tramui") ? Mathf.Min(1, _hubs.Count) : _hubs.Count;   // --tramui: the first hub only, then its console's screen
             for (int i = 0; i < nh; i++) foreach (var v in views) _shots.Add((i, v.at, v.yaw, v.pitch, $"hub{_hubs[i].Label}_{v.n}"));
             for (int i = 0; i < nh; i++)
                 for (int e = 0; e < 8; e++)

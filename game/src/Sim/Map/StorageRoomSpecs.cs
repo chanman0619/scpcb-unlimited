@@ -104,7 +104,7 @@ public static class StorageRoomSpecs
             list.Add((P90, P90T, new(3.85f, 0.95f, -2.6f)));
             list.Add((Mag, MagT, new(4.1f, 1.65f, -4.0f)));
         }
-        list.Add(("Bandolier", "bandolier", new(4.1f, 1.65f, 0.6f)));   // on the shelf (user 2026-12-17)
+        list.Add(("Bandolier", "bandolier", new(3.85f, 0.95f, -1.9f)));   // on the bench by the door (benches and shelves: z -6.6..-1.6 and 1.6..6; it was at 0.6, over the gap, and fell to the floor)
         if (name == Armory2) list.Add(("Heavy Ballistic Vest", "finevest", new(3.85f, 0.95f, 4.8f)));
         else list.Add((Vest, VestT, new(3.85f, 0.95f, 4.8f)));
         return list.ToArray();

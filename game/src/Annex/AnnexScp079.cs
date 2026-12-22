@@ -47,7 +47,7 @@ public static class AnnexScp079
         Dead = Out = _insulted = _asked682 = _asked076 = _talked = false;
         _lastSeen = -1; _now = 0; _lockT = _xT = _sealT = 0; _nextSeal = 70 * 240;
         _locked.Clear(); _sealed.Clear(); _host = null; _plug = null;
-        _plugHead = _collar = null; _pilot = null; _flash = null; _pullT = -1; _sparks.Clear();
+        _plugHead = _collar = null; _pilot = null; _flash = null; _pullT = -1; _sparks.Clear(); _unlock = null; _puller = null;
     }
 
     static bool Alive => !Dead && !Electronics.Crashed079;
@@ -76,6 +76,45 @@ public static class AnnexScp079
         }
         GD.Print($"[079] test {arg}: {Describe()} plug at {_plug?.GlobalPosition}");
     }
+
+    // ---------------------------------------------------------------- saves (user 2026-12-22: unplugged, a load brought it back)
+
+    static List<int>? _unlock;
+    public static void SaveState(Dictionary<string, string> into)
+    {
+        string B(bool b) => b ? "1" : "0";
+        into["Annex.079"] = string.Join("|", B(Dead), B(Out), B(Electronics.Crashed079), B(_insulted), B(_asked682), B(_asked076), B(_talked));
+        // the doors it has locked for a minute or two are saved locked: a load lets them go
+        if (_host != null && _locked.Count + _sealed.Count > 0)
+            into["Annex.079.locked"] = string.Join("|", _locked.Concat(_sealed).Select(d => _host.Facility.Doors.IndexOf(d)).Where(i => i >= 0));
+    }
+
+    public static void LoadState(Dictionary<string, string> from)
+    {
+        if (from.TryGetValue("Annex.079", out var s) && s.Split('|') is { Length: >= 7 } p)
+        {
+            Dead = p[0] == "1"; Out = p[1] == "1"; if (p[2] == "1") Electronics.Crashed079 = true;
+            _insulted = p[3] == "1"; _asked682 = p[4] == "1"; _asked076 = p[5] == "1"; _talked = p[6] == "1";
+        }
+        if (from.TryGetValue("Annex.079.locked", out var l)) _unlock = l.Split('|').Select(int.Parse).ToList();
+    }
+
+    // ---------------------------------------------------------------- co-op: a joined player's machine
+
+    /// <summary>1 unplugged, 2 a copy of it out, 4 crashed.</summary>
+    public static int NetState => (Dead ? 1 : 0) | (Out ? 2 : 0) | (Electronics.Crashed079 ? 4 : 0);
+    /// <summary>Told by the host: unplugged, it's pulled out here too (seen only: the host's game did the rest).</summary>
+    public static void NetApply(int s)
+    {
+        if ((s & 1) != 0 && !Dead) { Dead = true; if (_pullT < 0) _pullT = 0; }
+        Out = (s & 2) != 0; Electronics.Crashed079 = (s & 4) != 0;
+    }
+    /// <summary>Its plug stood only on the host's machine (nothing here runs Tick).</summary>
+    public static void JoinerTick(Annex a, float ft) { if (_host != a) Setup(a); PullTick(a, ft); }
+    /// <summary>Test: how far out the plug is (-1 seated, 1 lying there), where, and is it there at all.</summary>
+    public static (bool there, Vector3 at, float pull) PlugState => _plug != null && GodotObject.IsInstanceValid(_plug) ? (true, _plug.GlobalPosition, _pullT) : (false, default, -1);
+    static AudioStreamPlayer3D? Snd(string path, float range, float vol = 1) => ScpcbD.Game.GameRoot.NetPuppet ? null : Sfx.Play3D(_plug!, path, range, vol);   // (a joiner hears the host's)
+    static PlayerController? _puller;
 
     static void Setup(Annex a)
     {
@@ -142,6 +181,13 @@ public static class AnnexScp079
         var pc = a.AddClickable(owner, _plug, 1.6f, () => PullPlug(a), () => !Dead && _pullT < 0);
         pc.Roams = true;
         pc.Half = new Vector3(0.18f, 0.35f, 0.16f);
+        if (Dead)
+        {
+            // pulled in the saved game: lying where it fell, the lamp out
+            _pullT = 1e6f;
+            _plugHead.Position = new Vector3(-0.33f, 0.048f, 0.14f); _plugHead.Rotation = new Vector3(0.2f, 0.55f, Mathf.Pi / 2);
+            _pilot.AlbedoColor = new Color(0.08f, 0.1f, 0.08f);
+        }
     }
 
     // ---------------------------------------------------------------- the terminal
@@ -230,8 +276,8 @@ public static class AnnexScp079
     static void PullPlug(Annex a)
     {
         if (Dead || _pullT >= 0) return;
-        _pullT = 0;
-        Sfx.Play3D(_plug!, "SFX\\Interact\\LeverFlip.ogg", 6);
+        _pullT = 0; _puller = a.Player;
+        Snd("SFX\\Interact\\LeverFlip.ogg", 6);
     }
 
     const float TwistEnd = 18, RockEnd = 34, YankEnd = 42, DropEnd = 66, SettleEnd = 80;
@@ -268,7 +314,7 @@ public static class AnnexScp079
         else if (t < RockEnd)
         {
             // rocked against the seal: a few short jerks, a few millimetres up
-            if (Past(TwistEnd)) Sfx.Play3D(_plug, "SFX\\Interact\\PickItem2.ogg", 5)?.Set("pitch_scale", 0.55f);
+            if (Past(TwistEnd)) Snd("SFX\\Interact\\PickItem2.ogg", 5)?.Set("pitch_scale", 0.55f);
             float k = (t - TwistEnd) / (RockEnd - TwistEnd);
             _plugHead.Position = seated + Vector3.Up * 0.012f * k;
             _plugHead.Rotation = new Vector3(Mathf.Sin(t * 1.9f) * 0.06f * (1 - k * 0.3f), 0, Mathf.Sin(t * 2.6f + 1) * 0.05f);
@@ -293,7 +339,7 @@ public static class AnnexScp079
         }
         else if (t < SettleEnd)
         {
-            if (Past(DropEnd)) { Sfx.Play3D(_plug, "SFX\\Interact\\PickItem1.ogg", 6)?.Set("pitch_scale", 0.5f); }
+            if (Past(DropEnd)) { Snd("SFX\\Interact\\PickItem1.ogg", 6)?.Set("pitch_scale", 0.5f); }
             // a small bounce and a roll on its side
             float k = (t - DropEnd) / (SettleEnd - DropEnd);
             _plugHead.Position = new Vector3(-0.3f - 0.03f * S(k), 0.048f + 0.025f * Mathf.Sin(k * Mathf.Pi) * (1 - k), 0.12f + 0.02f * S(k));
@@ -307,7 +353,7 @@ public static class AnnexScp079
     static void Sparks(Annex a)
     {
         var at = _plug!.ToGlobal(new Vector3(0, 0.27f, 0));
-        Sfx.Play3D(_plug, "SFX\\Door\\DoorSparks.ogg", 8);
+        Snd("SFX\\Door\\DoorSparks.ogg", 8);
         _flash = new OmniLight3D { LightColor = new Color(0.75f, 0.85f, 1f), LightEnergy = 4f, OmniRange = 4f };
         a.AddChild(_flash);
         _flash.GlobalPosition = at + Vector3.Up * 0.1f;
@@ -323,8 +369,10 @@ public static class AnnexScp079
         }
         if (_pilot != null) _pilot.AlbedoColor = new Color(0.08f, 0.1f, 0.08f);
         if (a.Player.GlobalPosition.DistanceTo(at) < 3) a.Player.CameraShake = Mathf.Max(a.Player.CameraShake, 1.5f);
-        Kill(a);
-        Sfx.Play3D(_plug, "SFX\\Room\\Blackout.ogg", 10, 0.7f);
+        if (ScpcbD.Game.GameRoot.NetPuppet) return;
+        // (co-op: told to whoever pulled it)
+        using (ScpcbD.Player.Players.FocusOn(_puller != null && GodotObject.IsInstanceValid(_puller) ? _puller : a.Player)) Kill(a);
+        Snd("SFX\\Room\\Blackout.ogg", 10, 0.7f);
     }
 
     static void Kill(Annex a)
@@ -345,6 +393,11 @@ public static class AnnexScp079
     {
         if (Annex.PhotoMode) return;
         if (_host != a) Setup(a);
+        if (_unlock != null)
+        {
+            foreach (int i in _unlock) if (i < a.Facility.Doors.Count) a.Facility.Doors[i].Locked = false;
+            _unlock = null;
+        }
         PullTick(a, ft);
         _now += ft;
         if (_test != null && _now > 140) { var t = _test; _test = null; Test(a, t); }

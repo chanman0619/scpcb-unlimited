@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using ScpcbD.Core;
@@ -30,7 +31,7 @@ public static class AnnexAble
     /// <summary>Test: Able held still in one pose (run 0..1, strike loops, blades out) for screenshots.</summary>
     public static (float run, bool strike, bool hunt)? HoldPose;
 
-    public static void Reset() { _puppeted = false; AnnexOmega7.Reset(); AbleModel.Preload(); _model = null; HoldPose = null; _wait = -1; _able = null; _target = null; _gone = false; _rampage = false; _announced = false; Forced = false; Scp073.Able = null; _at = null; }
+    public static void Reset() { _load = null; _puppeted = false; AnnexOmega7.Reset(); AbleModel.Preload(); _model = null; HoldPose = null; _wait = -1; _able = null; _target = null; _gone = false; _rampage = false; _announced = false; Forced = false; Scp073.Able = null; _at = null; }
 
     // ---------------------------------------------------------------- the test wing's stand-in chamber (Scp076Test)
 
@@ -103,6 +104,68 @@ public static class AnnexAble
         _able = null; _target = null; _rampage = false; _cry = false; _gone = true; Scp073.Able = null;
     }
 
+    // ---------------------------------------------------------------- saves (user 2026-12-22: SCP-105 was gone after a load)
+    // The annex's own people are left out of saves, and only the two agents (plain NTF) came back: SCP-105 and Able waited
+    // another five minutes and came in again at the entrance. Now both return where they stood, and the dead stay dead.
+
+    static Dictionary<string, string>? _load;
+    const string KAble = "Annex.o7.able", KIris = "Annex.o7.iris";
+
+    public static void SaveState(Dictionary<string, string> into)
+    {
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        string At(NpcHuman n) => string.Create(c, $"{n.GlobalPosition.X}|{n.GlobalPosition.Y}|{n.GlobalPosition.Z}|{n.Yaw}");
+        // what's become of him: still to come (and how long he's waited), here, or ash
+        into[KAble] = Alive ? string.Create(c, $"up|{At(_able!)}|{_hp}|{(_rampage ? 1 : 0)}") : _gone || _able != null ? "gone" : string.Create(c, $"wait|{_wait}");
+        if (AnnexOmega7.IrisUp) into[KIris] = string.Create(c, $"up|{At(AnnexOmega7.Iris!)}|{AnnexOmega7.Iris!.Health}");
+        else if (AnnexOmega7.Iris != null) into[KIris] = "gone";
+    }
+
+    /// <summary>A load: put back on the first tick, once the map's NPCs are in.</summary>
+    public static void LoadState(Dictionary<string, string> from) => _load = from;
+
+    static void Restore(Annex a)
+    {
+        var from = _load!; _load = null;
+        var c = System.Globalization.CultureInfo.InvariantCulture;
+        float F(string s) => float.Parse(s, c);
+        AnnexOmega7.Relink();
+        if (!from.TryGetValue(KAble, out var sa))
+        {
+            // a save from before this: with the agents on the map the team had come in, so the other two are beside them
+            if (AnnexOmega7.Lead is not { } lead || Alive) return;
+            _announced = true;
+            var g = lead.GlobalPosition;
+            Place(a, AnnexOmega7.Slot(1) ?? g, lead.Yaw);
+            AnnexOmega7.RestoreIris(a, AnnexOmega7.Slot(-1) ?? g, lead.Yaw, 100);
+            if (Log) GD.Print($"[omega7] older save: SCP-105 and Able put beside {lead.Callsign}");
+            return;
+        }
+        var p = sa.Split('|');
+        if (p[0] == "wait") _wait = F(p[1]);
+        else if (p[0] == "gone") { _gone = true; _announced = true; }
+        else
+        {
+            _announced = true;
+            Place(a, new Vector3(F(p[1]), F(p[2]), F(p[3])), F(p[4]));
+            _hp = F(p[5]); _rampage = p[6] == "1";
+        }
+        if (from.TryGetValue(KIris, out var si) && si.Split('|') is { Length: > 5 } q)
+            AnnexOmega7.RestoreIris(a, new Vector3(F(q[1]), F(q[2]), F(q[3])), F(q[4]), F(q[5]));
+        if (Log) GD.Print($"[omega7] restored: able {sa}; iris {si ?? "-"}");
+    }
+
+    /// <summary>Able alone at a body position (his origin, not the floor).</summary>
+    static void Place(Annex a, Vector3 body, float yaw)
+    {
+        _wait = 70 * 300;
+        _at = body; WithSquad = false;
+        Spawn(a);
+        _at = null; WithSquad = true;
+        _able!.PlaceAt(AnnexModule.ToBlitz(body));
+        _able.Yaw = yaw;
+    }
+
     static float Rnd(float a, float b) => a + (float)System.Random.Shared.NextDouble() * (b - a);
 
     public static string Describe() => _able == null ? (_gone ? "ash" : _wait < 0 ? "waiting for MTF" : $"in {(70 * 300 - _wait) / 70:0}s")
@@ -110,6 +173,7 @@ public static class AnnexAble
 
     public static void Tick(Annex a, float ft)
     {
+        if (_load != null) Restore(a);
         if (Annex.PhotoMode) return;
         long tq = ScpcbD.Core.Prof.Detail ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         AnnexOmega7.Tick(a, ft);

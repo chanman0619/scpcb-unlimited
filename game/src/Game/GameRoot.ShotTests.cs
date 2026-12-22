@@ -14,6 +14,9 @@ public partial class GameRoot
     readonly System.Collections.Generic.Dictionary<ulong, bool> _cpIn = new(); int _cpInOut;
     readonly System.Collections.Generic.Dictionary<string, int> _cpCross = new();
     bool _caught;
+    bool _escSnagged;
+    ScpcbD.World.Npcs.NpcHuman? _escG, _escS; ScpcbD.Sim.Map.RoomInstance? _escCp;
+    System.Collections.Generic.List<ScpcbD.Sim.Map.RoomInstance> _mzRooms = new();
     void ShotTestsTick()
     {
         if (CmdArgs.All.FirstOrDefault(a => a.StartsWith("--cpshots=")) is { } cs)
@@ -46,6 +49,69 @@ public partial class GameRoot
                 GD.Print(pd ? $"[catch106] in the pocket dimension at {(_frames - 200) / 70f:0.0} s" : $"[catch106] BAD: not taken; 106 {om.B.DistanceTo(Bz(_player.GlobalPosition)):0.00} away, frame {om.Frame:0.0}, state {om.State:0}");
                 FastExit.Quit(GetTree());
             }
+        }
+        // --mtfzone: stands 2 s each in rooms outside the entrance zones that line up with a gate (z within 30 units), one
+        // of the living quarters' and the checkpoint, then in the entrance zone: Nine-Tailed Fox may come only there
+        if (CmdArgs.All.Contains("--mtfzone") && _frames >= 100)
+        {
+            var lay = _facility.Layout;
+            string Zn(ScpcbD.Sim.Map.RoomInstance r) => r.Region >= 0 && r.Region < lay.Regions.Count ? lay.Regions[r.Region].TypeName : "-";
+            if (_frames == 100)
+            {
+                var gates = lay.Rooms.Where(r => r.Template.Name == "gateaentrance").ToList();
+                var on = lay.Rooms.Where(r => r.Y == 0 && r.Template.Name != "gateaentrance" && !ScpcbD.Sim.Map.MapGenerator.IsAnnex(r.Template)).ToList();
+                var lined = on.Where(r => Zn(r) is "HCZ" or "SHCZ" or "LCZ" && gates.Any(g => Mathf.Abs(g.Z - r.Z) < 30)).ToList();
+                GD.Print($"[mtfzone] {gates.Count} gates; lined up with one: {string.Join(", ", lined.GroupBy(Zn).Select(g => $"{g.Key} {g.Count()} of {on.Count(r => Zn(r) == g.Key)} rooms"))}");
+                _mzRooms = lined.Where((_, i) => i % Mathf.Max(1, lined.Count / 8) == 0).Take(8).ToList();
+                _mzRooms.AddRange(on.Where(r => Zn(r) == "LQZ").Take(1)); _mzRooms.AddRange(on.Where(r => r.Template.Name == "checkpoint2").Take(1));
+                _mzRooms.AddRange(on.Where(r => Zn(r) == "EZ" && !r.Template.Name.StartsWith("checkpoint")).Take(1));
+                _player.Noclip = true;
+            }
+            int k = (_frames - 100) / 140;
+            if (WorldState.MtfTimer > 0 || k >= _mzRooms.Count)
+            {
+                var pr = _facility.PlayerRoom;
+                GD.Print(WorldState.MtfTimer > 0 ? $"[mtfzone] {(pr != null && Zn(pr) == "EZ" ? "ok" : "BAD")}: they came in {(pr == null ? "-" : Zn(pr) + " " + pr.Template.Name)}, stop {k + 1} of {_mzRooms.Count}" : "[mtfzone] BAD: they never came");
+                FastExit.Quit(GetTree());
+            }
+            else { var r = _mzRooms[k]; _player.Teleport(Units.FromBlitz(r.X, r.Y + 0.6f, r.Z), 0); }
+        }
+        // --escortcp (with --poplog): a guard and a frightened scientist in heavy containment, a room short of the locked
+        // down entrance checkpoint, the player under its floor (within the 12 units that lock it): do they get through?
+        if (CmdArgs.All.Any(a => a.StartsWith("--escortcp")) && _frames >= 200)
+        {
+            var lay = _facility.Layout;
+            if (_frames == 200)
+                foreach (var cp in lay.Rooms.Where(r => r.Template.Name == "checkpoint2").OrderBy(r => lay.Rooms.Where(q => q.Template.Name == "008").Min(q => Mathf.Abs(q.X - r.X) + Mathf.Abs(q.Z - r.Z))))
+                {
+                    var side = lay.Rooms.FirstOrDefault(r => r.Y == 0 && Mathf.Abs(r.GridX - cp.GridX) + Mathf.Abs(r.GridY - cp.GridY) == 1 && r.Region >= 0 && lay.Regions[r.Region].Type == 1);
+                    if (side == null || ScpcbD.World.Npcs.Population.NearestNav(Units.FromBlitz(side.X, 0.3f, side.Z)) is not { } at) continue;
+                    var all = ScpcbD.World.Npcs.NpcHuman.All.Where(h => !h.IsDead && h.Group == null && h.ScpTag == "" && !h.WearsScp && h.KeyLevel > 0).ToList();
+                    _escG = all.FirstOrDefault(h => h.Role == ScpcbD.World.Npcs.HumanRole.Guard); _escS = all.FirstOrDefault(h => h.Role == ScpcbD.World.Npcs.HumanRole.Scientist);
+                    if (_escG == null || _escS == null) break;
+                    _escG.GlobalPosition = at + Vector3.Up * 0.3f; _escS.GlobalPosition = at + Vector3.Up * 0.3f + (Units.FromBlitz(side.X, 0, side.Z) - Units.FromBlitz(cp.X, 0, cp.Z)).Normalized() * 1.2f;
+                    _escG.HomeX = at.X; _escG.HomeY = at.Y; _escG.HomeZ = at.Z;
+                    _escG.TestForget(); _escS.TestForget();
+                    foreach (var h in ScpcbD.World.Npcs.NpcHuman.All) if (h != _escG && h != _escS) { h.ProcessMode = ProcessModeEnum.Disabled; h.NoGroup = true; }   // just these two
+                    _player.Noclip = true; _player.Teleport(Units.FromBlitz(cp.X, 0, cp.Z) + Vector3.Down * 12, 0); _escCp = cp;
+                    if (CmdArgs.All.Contains("--escgroup")) ScpcbD.World.Npcs.NpcHuman.TestPair(_escG, _escS);
+                    if (CmdArgs.All.Contains("--escortcp=lifted"))   // only the walk through: the lockdown already lifted
+                        GD.Print($"[escortcp] lifted: {lay.Rooms.Where(r => r.Template.Name == "008").Any(r => ScpcbD.Game.Events.EventSystem.Current?.NpcLiftLockdown(r) == true)}");
+                    GD.Print($"[escortcp] {_escG.Name} (key {_escG.KeyLevel}) and {_escS.Name} (key {_escS.KeyLevel}) in {side.Template.Name}, checkpoint at ({cp.GridX},{cp.GridY})");
+                    break;
+                }
+            if (_escCp == null) { GD.Print("[escortcp] could not be staged"); FastExit.Quit(GetTree()); return; }
+            if (IsInstanceValid(_escS) && _frames < 200 + 70 * 20) _escS!.Fear = 60;
+            if (CmdArgs.All.Contains("--escsnag") && !_escSnagged && IsInstanceValid(_escG) && _facility.RoomNodes.TryGetValue(_escCp, out var snn) && snn.ToLocal(_escG!.GlobalPosition) is { Z: > 6.6f and < 8 } snl && Mathf.Abs(snl.X) < 2)
+            { _escSnagged = true; _escG.TestSnag(snn.ToGlobal(new Vector3(0.4f, snl.Y, 7.7f))); }
+            bool gOk = IsInstanceValid(_escG) && !_escG!.IsDead, sOk = IsInstanceValid(_escS) && !_escS!.IsDead;
+            string Wh(ScpcbD.World.Npcs.NpcHuman n) => (_facility.RoomNodes.TryGetValue(_escCp, out var cpn) ? cpn.ToLocal(n.GlobalPosition).ToString("0.0") + " " : "") + (_facility.RoomAt(n.GlobalPosition) is { } r ? (r.Region >= 0 ? lay.Regions[r.Region].Label : "-") + " " + r.Template.Name : "?");
+            var lk = lay.Doors.Where(d => d.Room == _escCp && d.KeyCard == 5).Select(d => _facility.DoorFor(d)).ToList();
+            int t = (_frames - 200) / 70;
+            if ((_frames - 200) % 700 == 0)
+                GD.Print($"[escortcp] t={t}s guard {(gOk ? Wh(_escG!) + " | " + _escG!.WatchState + $" key {_escG.KeyLevel}" : "gone")} || scientist {(sOk ? Wh(_escS!) + " | " + _escS!.WatchState + " follows " + _escS.TestLeader : "gone")} || locked {lk.Count(d => d?.Locked == true)}/{lk.Count}");
+            bool through = sOk && _facility.RoomAt(_escS!.GlobalPosition) is { Region: >= 0 } sr && lay.Regions[sr.Region] is { Type: 2, Kind: 0 } && sr != _escCp;
+            if (through || !gOk && !sOk || t >= 900) { GD.Print($"[escortcp] {(through ? "ok: the scientist is in the entrance zone" : "BAD: not through")} at {t} s"); FastExit.Quit(GetTree()); }
         }
         // --cpnpc: do the facility's people walk through the layout 7 checkpoints? (a crossing: from one side of the
         // middle line to the other, 1.5 m clear of it)

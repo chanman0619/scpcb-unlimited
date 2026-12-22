@@ -3,6 +3,43 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.19.2 (2026-12-22)
+Save files from v0.19.1 are compatible with this version. In multiplayer, every player needs v0.19.2.
+
+- Multiplayer games now load much faster: the players who joined build the facility at the same time as the host, instead of starting once the host has finished. The same goes for the host loading a save during the game.
+- SCP-010's remote: a click now opens the subject's orders, and a double-click sends them where you're aiming.
+- The player's arrow on the S-NAV is now drawn over every other icon on its map.
+- Ariel's Tincture now fits in the Medical Bag, and can be used straight from it.
+- Each containment chamber in a Super Heavy Containment Zone now has a 5% chance of holding a Level 5 Key Card. This only applies to new games.
+- Zone maps now show exactly which zone each checkpoint and connecting hall leads to (for example "TO SHCZ-2" or "TO LCZ-3"), on the maps of every zone.
+- Door buttons can no longer be used with a gun in hand. Put the gun away first.
+- SCP-079's chamber now has the original room's textures: tile floor, white walls and a concrete ceiling.
+- SCP-173 can now break out of its containment cage while it is being moved, if no living Nine-Tailed Fox unit is near it and nobody is watching it.
+
+BugFixes:
+- Fixed the bandolier in each armory lying on the floor between the benches. It is now on the bench by the door. In existing saves it stays on the floor.
+- Fixed the S-NAV 300, S-NAV 310 and radios getting a full battery every time a save was loaded. Radios also keep their channel.
+- Fixed Nine-Tailed Fox arriving when the player entered parts of the Heavy Containment Zone. They now arrive when the player enters the Entrance Zone.
+- Fixed guards escorting scientists getting stuck at the Entrance Zone checkpoint. They now go to SCP-008's chamber to lift the lockdown, then lead the scientist through.
+- Fixed SCP-037's document lying on the floor.
+- Fixed SCP-049 being able to teleport into the same room as the player.
+- Fixed the player only coughing once in decontamination gas.
+- Fixed the tram line control panel standing in the corridor below the Electrical Center's control room. It is now in the control room, beside the other levers.
+- Fixed SCP-105 and SCP-076-2 disappearing for several minutes after loading a save.
+- Fixed openings in the walls and floor outside SCP-079's door, at the foot of the stairs.
+- Fixed NPCs getting stuck in the server room with the upper walkways: on its stairs, in its corridors and between the server racks.
+- Fixed NPCs sometimes walking back and forth between two points instead of going on.
+- Fixed Nine-Tailed Fox and Omega-7 units stopping short of where they were going, and pushing against a wall or shelf after being nudged off their path.
+- Fixed SCP-079 working again after loading a save in which it had been unplugged or crashed. In saves made before this version it has to be unplugged again.
+- Fixed SCP-079 speaking when remote door control is switched on after it was unplugged or crashed. The gates still unlock.
+- Fixed NPCs being left hanging in the air when they were far from the player: Nine-Tailed Fox and Omega-7 units could end up against a ceiling, or outside a wall, and stay there. In existing saves they come back down.
+- Fixed the host's frame rate dropping to about half in multiplayer.
+- Fixed SCP-173's containment cage not being visible to players who joined a multiplayer game.
+- Fixed SCP-079's power plug not being visible to players who joined a multiplayer game.
+- Fixed SCP-079's message when the gates unlock being heard by only one player in multiplayer.
+
+----------------------------------------------------------------------------------
+
 v0.19.1 (2026-12-22)
 Save files from v0.19 are compatible with this version. Players on v0.19 and v0.19.1 can play together, but the host needs v0.19.1 for the fix.
 

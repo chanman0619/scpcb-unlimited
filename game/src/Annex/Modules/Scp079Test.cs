@@ -47,7 +47,7 @@ public sealed class Scp079Test : AnnexModule
     {
         float hw = Width / 2;
         var wall = AnnexKit.Mat("metal3.jpg");
-        Shell(AnnexKit.Mat("concretefloor.jpg"), AnnexKit.Mat("concretewall.jpg"), AnnexKit.Mat("ceiling.jpg"), H);
+        Shell(ScpcbD.World.Room079Annex.Floor, ScpcbD.World.Room079Annex.Wall, ScpcbD.World.Room079Annex.Ceiling, H);   // CB's room079's own (user 2026-12-22)
         Kit.Light(new Vector3(0, H - 0.15f, 2.0f), new Color(0.85f, 0.9f, 1f), 0.75f, 7);
         Kit.Light(new Vector3(0, H - 0.15f, 6.5f), new Color(0.85f, 0.9f, 1f), 0.5f, 6);
         Kit.Light(new Vector3(0, 1.4f, 7.3f), new Color(0.55f, 0.7f, 1f), 0.6f, 4.5f, false, false);   // the screen's glow
@@ -332,7 +332,7 @@ public sealed class Scp079Test : AnnexModule
         n.AddChild(_beaconHead);
         AnnexMesh.Ball(_beaconHead, Vector3.Zero, 0.07f, new StandardMaterial3D { AlbedoColor = new Color(0.9f, 0.1f, 0.05f, 0.75f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = 0.2f, EmissionEnabled = true, Emission = new Color(0.8f, 0.05f, 0.02f), EmissionEnergyMultiplier = 1.2f }, new Vector3(1, 0.9f, 1));
         AnnexMesh.Box(_beaconHead, new Vector3(0, 0, 0.03f), new Vector3(0.06f, 0.06f, 0.01f), AnnexMesh.Solid(new Color(0.9f, 0.85f, 0.8f), 0.1f, 0.9f));   // the reflector
-        _beacon = Kit.Light(bc + new Vector3(0, -0.2f, 0.5f), new Color(1f, 0.15f, 0.08f), 0.0f, 5, false, false);
+        _beacon = Kit.Light(bc + new Vector3(0, -0.2f, 0.5f), new Color(1f, 0.15f, 0.08f), 0.0f, 5, true, false);   // shadowed: its red came through the front wall
         // the CO2 extinguisher by the door on the +x wall
         var ex = new Vector3(hw - 0.12f, 0, 0.9f);
         AnnexMesh.Box(n, ex + new Vector3(0.1f, 0.9f, 0), new Vector3(0.02f, 0.15f, 0.12f), steel);

@@ -42,6 +42,7 @@ public sealed class WaypointGraph
     public static WaypointGraph Build(Facility f, PhysicsDirectSpaceState3D space)
     {
         var g = new WaypointGraph();
+        _tight.Clear();
         foreach (var r in f.Layout.Rooms)
         {
             foreach (var w in r.Waypoints) g.All.Add(new Waypoint { B = new Vector3(w.X, w.Y, w.Z), Room = r });
@@ -53,6 +54,7 @@ public sealed class WaypointGraph
                         g.All.Add(new Waypoint { B = new Vector3(gp.X, gp.Y, -gp.Z) / K, Room = r });
                     }
         }
+        foreach (var r in f.Layout.Rooms) if (r.Template.Name == Servers) g.PlaceServers(r);
         using (ScpcbD.Core.LoadProf.T("WG.AnnexPoints")) AddAnnexPoints(g, f, space);
         var __dp = ScpcbD.Core.LoadProf.T("WG.DoorPoints");
         foreach (var d in f.Layout.Doors)
@@ -95,6 +97,7 @@ public sealed class WaypointGraph
         }
         __dp.Dispose();
         using (ScpcbD.Core.LoadProf.T("WG.Link")) g.Link(space);
+        foreach (var r in f.Layout.Rooms) if (r.Template.Name == Servers) g.LinkServers(r);
         return g;
     }
 
@@ -333,8 +336,85 @@ public sealed class WaypointGraph
         return l + r < need - 0.06f; // within a step of the sphere: it slides through
     }
 
+    // ---------------------------------------------------------------- room3servers2
+    // (user 2026-12-22: "omega-7 has issues pathing room3server2"; --roomwalk: nobody could cross it.) An upper corridor
+    // round the west and south, a server floor 4.6 m under it, stairs at the north and east. CB's points sit off the
+    // aisles' middles, and by sight alone they linked from the corridor out over the racks to the north stairs' landing,
+    // round a wall's corner, and down the east aisle, which a Class-D doesn't fit. Its points are put on the walkways'
+    // middles and linked along them only.
+    const string Servers = "room3servers2";
+    /// <summary>name, CB's point (room-local metres: x, y, z toward CB's north), where it goes.</summary>
+    static readonly (char n, Vector3 was, Vector3 now)[] ServerPoints =
+    {
+        ('A', new(6.51f, 0.50f, -0.75f), new(6.25f, 0.50f, -1.0f)), ('B', new(6.01f, -2.00f, -6.75f), new(6.2f, -2.00f, -6.7f)),
+        ('C', new(0.25f, -4.13f, -6.75f), new(-0.3f, -4.13f, -6.65f)), ('D', new(4.84f, -4.25f, -4.38f), new(4.75f, -4.25f, -4.6f)),
+        ('F', new(4.91f, -4.25f, 2.12f), new(4.2f, -4.25f, 1.9f)), ('G', new(-3.94f, -4.25f, 2.12f), new(-4.0f, -4.25f, 1.9f)),
+        ('H', new(0.44f, -4.25f, 2.37f), new(0.25f, -4.25f, 1.9f)), ('I', new(0.50f, -2.63f, 7.12f), new(0.25f, -2.63f, 7.1f)),
+        ('J', new(-6.75f, 0.38f, 7.12f), new(-6.9f, 0.38f, 7.1f)), ('K', new(-7.00f, 0.38f, 0.12f), new(-7.0f, 0.38f, 0.1f)),
+        ('L', new(-7.05f, 0.38f, -6.57f), new(-6.95f, 0.38f, -6.6f)), ('M', new(-1.81f, 0.38f, -6.63f), new(-1.81f, 0.38f, -6.65f)),
+        ('N', new(-7.03f, -4.25f, 2.12f), new(-7.0f, -4.25f, 1.9f)), ('O', new(-7.00f, -4.25f, -6.16f), new(-7.0f, -4.25f, -6.5f)),
+        ('P', new(-4.16f, -4.25f, -6.85f), new(-4.0f, -4.25f, -6.5f)),
+    };
+    /// <summary>The walkways; w, s, e: the points inside the west, south and east doors.</summary>
+    static readonly string[] ServerLinks = { "JK", "KL", "Kw", "wL", "wJ", "LM", "Ms", "eA", "AB", "BC", "CP", "PO", "ON", "NG", "GP", "GH", "HF", "HI", "IJ" };
+
+    static Transform3D RoomFrame(RoomInstance r) => new(new Basis(Vector3.Up, Mathf.DegToRad(r.Angle)), Units.FromBlitz(r.X, r.Y, r.Z));
+    readonly Dictionary<(RoomInstance, char), Waypoint> _servers = new();
+
+    void PlaceServers(RoomInstance r)
+    {
+        var xf = RoomFrame(r);
+        foreach (var (n, was, now) in ServerPoints)
+        {
+            var at = xf * (was * new Vector3(1, 1, -1));
+            var w = All.Find(q => q.Room == r && q.G3.DistanceTo(at) < 0.4f);
+            if (w == null) { GD.PushWarning($"waypoints: {Servers} has no point {n}"); continue; }
+            var g = xf * (now * new Vector3(1, 1, -1));
+            w.B = new Vector3(g.X, g.Y, -g.Z) / K;
+            _servers[(r, n)] = w;
+        }
+    }
+
+    /// <summary>Passages a wide NPC only gets through slimmed (NpcHuman.SlimIn): each a room's frame and a box in it.</summary>
+    static readonly List<(Transform3D inv, Aabb box)> _tight = new();
+    public static bool Tight(Vector3 g)
+    {
+        foreach (var (inv, box) in _tight) if (box.HasPoint(inv * g)) return true;
+        return false;
+    }
+
+    void LinkServers(RoomInstance r)
+    {
+        var inv = RoomFrame(r).AffineInverse();
+        _tight.Add((inv, new Aabb(new Vector3(-7.4f, -4f, -8f), new Vector3(8.6f, 6f, 2.4f))));   // the north stairs, a metre wide
+        _tight.Add((inv, new Aabb(new Vector3(5.3f, -4f, 0.8f), new Vector3(2.2f, 6f, 6.8f))));   // the east stairs' upper flight: as steep a bottom step
+        var mine = new Dictionary<char, Waypoint>();
+        foreach (var (k, w) in _servers) if (k.Item1 == r) mine[k.Item2] = w;
+        foreach (var w in All)
+        {
+            if (w.Approach == null) continue;
+            var l = inv * w.G3;
+            if (Mathf.Abs(l.Y) > 1.5f || Mathf.Abs(l.X) > 7.6f || Mathf.Abs(l.Z) > 7.6f) continue;
+            if (l.X < -5) mine['w'] = w; else if (l.X > 5) mine['e'] = w; else if (l.Z > 5) mine['s'] = w;
+        }
+        // what sight alone linked between them goes; the walkways go in (their doors' own links stay)
+        var set = new HashSet<Waypoint>(mine.Values);
+        foreach (var w in set)
+            for (int k = 0; k < Waypoint.MaxLinks; k++)
+                if (w.Connected[k] is { } c && set.Contains(c)) { w.Connected[k] = null; w.Dist[k] = 0; }
+        static bool Put(Waypoint a, Waypoint b)
+        {
+            for (int k = 0; k < Waypoint.MaxLinks; k++) if (a.Connected[k] == null) { a.Connected[k] = b; a.Dist[k] = a.B.DistanceTo(b.B); return true; }
+            return false;
+        }
+        foreach (var l in ServerLinks)
+            if (mine.TryGetValue(l[0], out var a) && mine.TryGetValue(l[1], out var b) && !(Put(a, b) && Put(b, a))) GD.PushWarning($"waypoints: {Servers} link {l} has no room");
+    }
+
     /// <summary>A walkable slope between two waypoints on different levels: no steeper than 45 degrees, clear at chest
-    /// height, and floor under the line all the way, close beneath it (not a drop off a landing or balcony).</summary>
+    /// height, and floor under the line all the way, close beneath it (not a drop off a landing or balcony)
+    /// and without a step in it no one could take (server racks' tops under a line down from room3servers2's corridor passed
+    /// for stairs: user 2026-12-22).</summary>
     static bool StairLink(PhysicsDirectSpaceState3D space, Vector3 a, Vector3 b)
     {
         float run = new Vector2(b.X - a.X, b.Z - a.Z).Length(), rise = Mathf.Abs(b.Y - a.Y);
@@ -342,11 +422,15 @@ public sealed class WaypointGraph
         var up = Vector3.Up * 0.9f;
         if (space.IntersectRay(ScpcbD.Core.Ray.Q(a + up, b + up, 1)).Count > 0) return false;
         int n = Mathf.Max(4, (int)(run / 0.4f));
+        float last = 0;
         for (int i = 1; i < n; i++)
         {
             var p = a.Lerp(b, i / (float)n);
             var h = space.IntersectRay(ScpcbD.Core.Ray.Q(p + up, p + Vector3.Down * 1.4f, 1));
             if (h.Count == 0 || ((Vector3)h["normal"]).Y < 0.5f) return false;
+            float y = ((Vector3)h["position"]).Y;
+            if (i > 1 && Mathf.Abs(y - last) > 0.75f) return false;
+            last = y;
         }
         return true;
     }
@@ -364,7 +448,12 @@ public sealed class WaypointGraph
 
     /// <summary>FindPath(n, x, y, z): 0 already there, 1 path found (in <paramref name="path"/>,
     /// up to 20 points, null-padded at the front like CB), 2 no path.</summary>
-    public int FindPath(Vector3 fromB, Vector3 toB, Waypoint?[] path, System.Func<Vector3, Vector3, bool> visible, System.Func<Waypoint, bool>? blocked = null)
+    /// <summary>Test: search as CB did (--pathcompare).</summary>
+    public static bool CbCosts;
+    /// <summary>Test: the length of the last way found (Blitz units).</summary>
+    public static float LastLength;
+
+    public int FindPath(Vector3 fromB, Vector3 toB, Waypoint?[] path, System.Func<Vector3, Vector3, bool> visible, System.Func<Waypoint, bool>? blocked = null, bool withEnd = false)
     {
         foreach (var w in All) { w.State = 0; w.F = w.G = w.H = 0; w.Parent = null; }
         System.Array.Clear(path);
@@ -419,14 +508,16 @@ public sealed class WaypointGraph
                 {
                     c.H = Mathf.Abs(c.B.X - end.B.X) + Mathf.Abs(c.B.Z - end.B.Z);
                     c.G = w.G + w.Dist[i];
-                    c.F = w.G + w.H; // CB uses the parent's costs here
+                    // its own costs (CB took its parent's, and settled for the first way it came upon: NTF went right round
+                    // the facility instead of through room3servers2, user 2026-12-22)
+                    c.F = CbCosts ? w.G + w.H : c.G + c.H;
                     c.Parent = w;
                     c.State = 1;
                     open.Enqueue(c, c.F);
                 }
             }
         }
-        if (end.State > 0) { start.Parent = null; end.State = 2; }
+        if (end.State > 0) { start.Parent = null; end.State = 2; LastLength = end.G; }
 
         if (end.State <= 0) return 2;
         int length = 0;
@@ -440,6 +531,8 @@ public sealed class WaypointGraph
         while (twentieth != null)
         {
             length = Mathf.Min(length - 1, 19);
+            // CB leaves the last point out: a walker stops one short of it, in room3servers2 up to 7 m (user 2026-12-22)
+            if (withEnd) { path[length] = twentieth; twentieth = twentieth.Parent; continue; }
             twentieth = twentieth.Parent;
             path[length] = twentieth;
         }

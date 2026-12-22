@@ -32,7 +32,7 @@ public partial class GameRoot
     {
         if (ScpcbD.Net.CoopNet.IsClient) { Messages.Show("Only the host can load the game.", 70 * 4); return; }
         if (GameSettings.LaunchDifficulty == 3 || !HasOwnSave(out var path)) { Messages.Show("No saves found.", 70 * 4); return; }
-        _reloading = true; ScpcbD.Net.CoopNet.I?.HostReloading();
+        _reloading = true; ScpcbD.Net.CoopNet.I?.HostReloading(CoopHeader(path));
         GameSettings.LaunchLoad = path;
         GameSettings.Launch = true;
         LastSeed = null;
@@ -99,7 +99,7 @@ public partial class GameRoot
     void LoadOwnSave()
     {
         if (ScpcbD.Net.CoopNet.IsClient || !HasOwnSave(out var path)) return;
-        _reloading = true; ScpcbD.Net.CoopNet.I?.HostReloading();
+        _reloading = true; ScpcbD.Net.CoopNet.I?.HostReloading(CoopHeader(path));
         GameSettings.LaunchLoad = path;
         GameSettings.Launch = true;
         LastSeed = null;

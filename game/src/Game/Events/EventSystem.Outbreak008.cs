@@ -130,7 +130,7 @@ public partial class EventSystem
             _g2Fire.GlobalPosition = Units.FromBlitz(e.Room.X, e.Room.Y + 1.2f, e.Room.Z);
             _g2Fire.Visible = true;
             _g2Fire.LightEnergy = 4 + Rnd(0, 4);
-            if (_g2Roar == null || !_g2Roar.Playing) _g2Roar = Sfx.Play3D(_container008 ?? (Node3D)this, "SFX\\Room\\TunnelBurst.ogg", 20);
+            if (!IsInstanceValid(_g2Roar) || !_g2Roar!.Playing) _g2Roar = Sfx.Play3D(_container008 ?? (Node3D)this, "SFX\\Room\\TunnelBurst.ogg", 20);
             Player.CameraShake = 2;
             if (_g2Countdown < -70 && Player.KillTimer >= 0)
                 Player.KillAs(DeathKind.Burn, null, "Subject D-9341 was found in SCP-008's containment chamber following a Protocol G2 incineration. Remains were identified by dental records. The canister was resealed by remote.");

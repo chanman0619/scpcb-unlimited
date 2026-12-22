@@ -8,7 +8,7 @@ using ScpcbD.World.Npcs;
 namespace ScpcbD.Game.Events;
 
 /// <summary>UpdateMTF (Main.bb): Nine-Tailed Fox arrive once the player is within 30 units (in z)
-/// of Gate A's entrance, then the intercom escalates every one to two minutes.</summary>
+/// of Gate A's entrance (on the multi-zone map: once a player is in an Entrance Zone), then the intercom escalates every one to two minutes.</summary>
 public partial class EventSystem
 {
     /// <summary>PlayerInReachableRoom.</summary>
@@ -44,6 +44,18 @@ public partial class EventSystem
     /// <summary>Test hook: spawn the squad on the next tick wherever the player is.</summary>
     public void ForceMtfSpawn() => _forceMtf = true;
 
+    /// <summary>CB's rule is the distance to Gate A along z alone, which on its map means the entrance zone. The multi-zone
+    /// map's zones lie side by side, and heavy containment lined up with a gate brought the squad early (user 2026-12-22:
+    /// "ntf spawned in when i entered hcz instead of when the player enters ez"): there it's the room's own zone, the
+    /// living quarters and the checkpoint not counted.</summary>
+    bool NearGate(ScpcbD.Sim.Map.RoomInstance entrance)
+    {
+        var l = Facility.Layout;
+        if (!l.MultiZone) return Mathf.Abs(entrance.Z - PB.Z) < 30.0f;
+        return PlayerRoom is { Region: >= 0 } r && r.Region < l.Regions.Count && !r.Template.Name.StartsWith("checkpoint")
+            && l.Regions[r.Region] is { Type: 2, Kind: ScpcbD.Sim.Map.MapGenerator.KindNormal };
+    }
+
     void UpdateMtf()
     {
         foreach (var m in NpcMtf.All) m.Scp096 = Scp096;
@@ -63,7 +75,7 @@ public partial class EventSystem
                     if (PlayerRoom?.Template.Name == "dimension1499" && !_forceMtf) continue;
                     // the Gate A-type entrance nearest the player (the multi-zone map has one per gate but B)
                     var entrance = System.Linq.Enumerable.FirstOrDefault(System.Linq.Enumerable.OrderBy(System.Linq.Enumerable.Where(Facility.Layout.Rooms, r => r.Template.Name == "gateaentrance"), r => new Vector2(r.X - PB.X, r.Z - PB.Z).LengthSquared()));
-                    if (entrance == null || !(Mathf.Abs(entrance.Z - PB.Z) < 30.0f || _forceMtf)) continue;
+                    if (entrance == null || !(NearGate(entrance) || _forceMtf)) continue;
                     MtfAnnounce(everyone, "SFX\\Character\\MTF\\Announc.ogg");
                     t = 1;
                     NpcMtf? leader = null;

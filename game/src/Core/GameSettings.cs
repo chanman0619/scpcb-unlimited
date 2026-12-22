@@ -103,8 +103,8 @@ public static class GameSettings
                 DisplayServer.WindowSetPosition(DisplayServer.ScreenGetPosition(scr) + (DisplayServer.ScreenGetSize(scr) - size) / 2);
             }
         }
-        DisplayServer.WindowSetVsyncMode(VSync ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
-        Engine.MaxFps = FpsCaps[Mathf.Clamp(FpsCapIndex, 0, FpsCaps.Length - 1)];
+        DisplayServer.WindowSetVsyncMode(VSync && System.Array.IndexOf(CmdArgs.All, "--uncapped") < 0 ? DisplayServer.VSyncMode.Enabled : DisplayServer.VSyncMode.Disabled);
+        Engine.MaxFps = System.Array.IndexOf(CmdArgs.All, "--uncapped") >= 0 ? 0 : FpsCaps[Mathf.Clamp(FpsCapIndex, 0, FpsCaps.Length - 1)];
         if (Engine.GetMainLoop() is SceneTree tree)
         {
             var vp = tree.Root;

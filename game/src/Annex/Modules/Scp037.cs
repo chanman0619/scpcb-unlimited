@@ -145,7 +145,7 @@ public sealed class Scp037 : AnnexModule
         AnnexMesh.Box(_cover, new Vector3(0, -0.15f, 0), new Vector3(0.05f, 0.3f, 0.22f), AnnexMesh.Solid(new Color(0.75f, 0.08f, 0.06f, 0.85f), 0.3f));
         Kit.Plate("PITUAQ PROTOCOL\nO5 AUTHORISATION ONLY", new Vector3(hw - 0.006f, 1.95f, 2.6f), -90, 0.5f, AnnexPlates.Style.Danger);
         Click(new Vector3(hw - 0.08f, 1.45f, 2.6f), 1.3f, Pituaq);
-        Doc("Document SCP-037", DocText, new Vector3(0.3f, 1.13f, Wall - 0.85f));
+        Doc("Document SCP-037", DocText, new Vector3(-0.3f, 0.95f, Wall - 0.85f));   // on the console (at 0.3 it was past its end and fell to the floor)
         Doc("Coil Restart Procedure", Procedure, new Vector3(-hw + 0.5f, 0.02f, 1.2f));
         Loop("SFX\\Ambient\\Zone2\\Ambient5.ogg", new Vector3(0, 2, 9), 12f, -12);
 

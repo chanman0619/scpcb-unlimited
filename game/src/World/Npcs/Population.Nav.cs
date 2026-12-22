@@ -163,7 +163,7 @@ public static partial class Population
     }
 
     /// <summary>Is this door shut to this person right now (the old ShutDoor test)?</summary>
-    static bool Shut(NpcHuman n, DoorInstance cd) => Shut(n.KeyLevel, cd);
+    static bool Shut(NpcHuman n, DoorInstance cd) => Shut(n.DoorLevel, cd);
 
     /// <summary>Doorways too narrow for an NPC's collision sphere (room2storage's closets): never routed
     /// through, whatever the door's state (filled at load by <see cref="FindNarrowDoors"/>).</summary>
@@ -482,9 +482,19 @@ public static partial class Population
         // to just outside it the line cut the wall beside the frame)
         if (a == b || from.DistanceTo(to) < 4 && n.GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(from + Vector3.Up * 0.45f, to + Vector3.Up * 0.45f, 1)).Count == 0) return straight;
 
-        var reach = ReachFor(x, n.KeyLevel);
-        var comps = StartComps(x, reach, a, n.KeyLevel);
-        bool full = comps.Contains(reach.Comp[x.Area[b]]) && PortalSearch(x, n, a, b);
+        var reach = ReachFor(x, n.DoorLevel);
+        var comps = StartComps(x, reach, a, n.DoorLevel);
+        bool joined = comps.Contains(reach.Comp[x.Area[b]]);
+        bool full = joined && PortalSearch(x, n, a, b);
+        // reachable, but the search stopped at its step limit: that read as "cut off" and sent them to stand at a shut
+        // checkpoint (user 2026-12-22). A guard taking people out gets the whole search: few of them, few trips
+        bool far = n.LongTrip;
+        if (joined && !full && far && _why == "limit")
+        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            full = PortalSearch(x, n, a, b, 40000);
+            if (NavLog) GD.Print($"[NAV] {n.Name}: long way out, {(System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:0.0} ms{(full ? "" : ", not found")}");
+        }
         int target = b;
         if (!full)
         {
@@ -520,7 +530,7 @@ public static partial class Population
                 return new List<Vector3> { x.W[a].G3 };
             }
         }
-        if (!WaypointSearch(x, n, a, target, false))
+        if (!WaypointSearch(x, n, a, target, false, far ? 40000 : 6000))
         {
             // the areas' straight-line costs misled the coarse search (rare): search everywhere
             if (NavLog) GD.Print($"[NAV] {n.Name}: fine search outside the corridor");
@@ -535,7 +545,9 @@ public static partial class Population
         if (path.Count > 0 && from.DistanceTo(aw.G3) > 0.4f)
         {
             var sp = n.GetWorld3D().DirectSpaceState; var up = Vector3.Up * 0.3f;
-            if (!WaypointGraph.Wide(sp, from + up, path[0] + up, 0.28f) || sp.IntersectRay(ScpcbD.Core.Ray.Q(from + up, path[0] + up, 1)).Count > 0) path.Insert(0, aw.G3);
+            // (the foot of the server room's stairs is kept: the line up from beside it passes over the stair's side, a body doesn't)
+            bool stairFoot = aw.Room?.Template.Name == "room3servers2" && Mathf.Abs(path[0].Y - aw.G3.Y) > 1f;
+            if (stairFoot || !WaypointGraph.Wide(sp, from + up, path[0] + up, 0.28f) || sp.IntersectRay(ScpcbD.Core.Ray.Q(from + up, path[0] + up, 1)).Count > 0) path.Insert(0, aw.G3);
         }
         // the waypoint nearest the goal can lie beyond it (a door past the goal): skip it when the
         // goal is in plain reach from the point before (no overshoot and walk back)
@@ -552,21 +564,21 @@ public static partial class Population
 
     /// <summary>Can this person get from one point to another, and if not, which door stops them
     /// (the coarse search only: for choosing between exits)?</summary>
-    public static (bool reach, DoorInstance? block) Reach(NpcHuman n, Vector3 from, Vector3 to)
+    public static (bool reach, DoorInstance? block) Reach(NpcHuman n, Vector3 from, Vector3 to, int level = -1)
     {
         long t0 = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-        try { return ReachInner(n, from, to); }
+        try { return ReachInner(n, from, to, level < 0 ? n.DoorLevel : level); }
         finally { if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("(nav reach)", t0); }
     }
 
-    static (bool reach, DoorInstance? block) ReachInner(NpcHuman n, Vector3 from, Vector3 to)
+    static (bool reach, DoorInstance? block) ReachInner(NpcHuman n, Vector3 from, Vector3 to, int level)
     {
         var x = Nav(n);
         if (x == null) return (true, null);
         int a = NearestWp(x, from, 8), b = NearestWp(x, to, 8);
         if (a < 0 || b < 0 || a == b) return (true, null);
-        var reach = ReachFor(x, n.KeyLevel);
-        var comps = StartComps(x, reach, a, n.KeyLevel);
+        var reach = ReachFor(x, level);
+        var comps = StartComps(x, reach, a, level);
         if (comps.Contains(reach.Comp[x.Area[b]])) return (true, null);
         _edges.Clear();
         foreach (int ca in comps) _edges.AddRange(reach.Edge[ca]);
@@ -610,6 +622,53 @@ public static partial class Population
                     break;
                 }
         return res;
+    }
+
+    /// <summary>A waypoint shut in with a handful of areas, even for a Level 5 card: no lockdown lifted opens the way to it.</summary>
+    static bool WalledOff(NpcHuman n, int wp)
+    {
+        var x = Nav(n); if (x == null) return false;
+        var r = ReachFor(x, System.Math.Max(5, n.KeyLevel));
+        return r.Areas[r.Comp[x.Area[wp]]].Count < 40;
+    }
+
+    /// <summary>Test log: the region someone is in and the shut doors round it.</summary>
+    public static string ReachReport(NpcHuman n)
+    {
+        var x = Nav(n); if (x == null) return "";
+        int a = NearestWp(x, n.GlobalPosition, 8); if (a < 0) return "off the network";
+        var r = ReachFor(x, n.DoorLevel); var cs = StartComps(x, r, a, n.DoorLevel).ToList();
+        return $"level {n.DoorLevel}, at {x.W[a].Room?.Template.Name}, areas {cs.Sum(c => r.Areas[c].Count)}, shut: " + string.Join(" ", cs.SelectMany(c => r.Edge[c]).Select(e => e.door).Distinct().Take(14)
+            .Select(d => $"#{d.Index}:{d.Room?.Template.Name}/k{d.KeyCard}{(_f.DoorFor(d)?.Locked == true ? "L" : "")}{(d.Code != "" ? "C" : "")}{(d.Kind == 3 ? "E" : "")}")) + " || gates: " + string.Join("; ", _exits.Select(e =>
+            {
+                int c = r.Comp[x.Area[e.Id]];
+                return $"{e.Room?.Template.Name} {(cs.Contains(c) ? "open" : "cut")} areas {r.Areas[c].Count} by " + string.Join(" ", r.Edge[c].Select(q => q.door).Distinct().Take(8).Select(d => $"#{d.Index}:{d.Room?.Template.Name}/k{d.KeyCard}{(_f.DoorFor(d)?.Locked == true ? "L" : "")}"));
+            }));
+    }
+
+    /// <summary>A lockdown was lifted: the reach maps (kept a moment) are out of date now, not when they next run out.</summary>
+    public static void DoorsChanged() { _reach.Clear(); _guideExit.Clear(); }
+
+    /// <summary>A spot in a room, and whether this person can get there (the door that stops them if not): by the
+    /// joined-up regions, so however far off it is (ReachableRooms stops after a number of steps, short of the far
+    /// side of a big map).</summary>
+    public static (Vector3 at, bool reach, DoorInstance? block)? WayInto(NpcHuman n, RoomInstance room)
+    {
+        var x = Nav(n);
+        if (x == null) return null;
+        foreach (var (r, mids) in x.RoomMids)
+            if (r == room)
+            {
+                (Vector3, bool, DoorInstance?)? cut = null;
+                foreach (int m in mids)
+                {
+                    var (ok, block) = Reach(n, n.GlobalPosition, x.W[m].G3);
+                    if (ok) return (x.W[m].G3, true, null);
+                    cut ??= (x.W[m].G3, false, block);
+                }
+                return cut;
+            }
+        return null;
     }
 
     static bool IsGateRoom(string name) => name is "gateaentrance" or "exit1";

@@ -73,7 +73,7 @@ public partial class GameRoot : Node3D
         // From the menu (no test arguments): CB's loading screen first, the world built behind it
         var lsArg = ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--loadscreen="));
         if (lsArg != null) GameSettings.Launch = true;
-        if (GameSettings.Launch && (ScpcbD.Core.CmdArgs.Plain || GameSettings.BackToMenu || lsArg != null || menuStart) && !_built)
+        if (GameSettings.Launch && (ScpcbD.Core.CmdArgs.Plain || GameSettings.BackToMenu || lsArg != null || menuStart || ScpcbD.Net.CoopNet.Early != null) && !_built)
         {
             _loading = true;
             var lay = new CanvasLayer { Layer = 100 };
@@ -134,7 +134,7 @@ public partial class GameRoot : Node3D
         if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--ngplus=")) is { } ngp && SaveData.Read(SaveData.PathFor(ngp[9..])) is { } ngs)
         { GameSettings.Launch = true; GameSettings.LaunchLoad = ""; GameSettings.LaunchNgPlus = SaveData.PathFor(ngp[9..]); GameSettings.LaunchName = ngs.Name; GameSettings.LaunchDifficulty = Mathf.Min(ngs.Difficulty + 1, 3); }
         if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--difficulty=")) is { } dfa) { GameSettings.LaunchDifficulty = int.Parse(dfa[13..]); GameSettings.LaunchName = "difftest"; }
-        SaveData? load = GameSettings.Launch && GameSettings.LaunchLoad != "" ? SaveData.Read(GameSettings.LaunchLoad) : null;
+        SaveData? load = _earlyLoad ? ScpcbD.Net.CoopNet.Early : GameSettings.Launch && GameSettings.LaunchLoad != "" ? SaveData.Read(GameSettings.LaunchLoad) : null;
         if (load != null) { seed = load.Seed; GameSettings.LaunchName = load.Name; GameSettings.LaunchDifficulty = load.Difficulty; }
         _coopLoad = load is { IsCoop: true } ? load.Coop : null;   // a co-op save's other players (taken once this is the host)
         if (seed == "" && GameSettings.Launch && GameSettings.LaunchSeed != "" && LastSeed == null) seed = GameSettings.LaunchSeed;
@@ -411,7 +411,7 @@ public partial class GameRoot : Node3D
             // unless --annex-pop asks for the old corridor test population
             if (ScpcbD.Annex.Annex.Current is { } ax && ScpcbD.Core.CmdArgs.All.Contains("--annex-pop")) ScpcbD.World.Npcs.Population.SpawnAnnex(_facility, this, _inventory, p => ax.ToGlobal(p), ax.CorridorLength);
         }
-        if (load != null) { LoadSave(load); _dumpAfterLoad = StateDump.On; }
+        if (load != null && !_earlyLoad) { LoadSave(load); _dumpAfterLoad = StateDump.On; }
         if (load == null && GameSettings.LaunchNgPlus != "") { StartNewGamePlus(GameSettings.LaunchNgPlus); GameSettings.LaunchNgPlus = ""; }
         EndingScreen.OnBeaten = MarkBeaten;
         if (_give != null) GiveItems(_give);
@@ -419,8 +419,10 @@ public partial class GameRoot : Node3D
         // not when loading a save
         if (load == null && ScpcbD.Annex.Annex.Current is { InGrid: false } && !ScpcbD.Core.CmdArgs.All.Contains("--annex-noitems"))
             GiveItems(new[] { "key5", "key6", "scp500", "nav:S-NAV Navigator Ultimate" });
-        foreach (var s in _inventory.Slots) if (s?.Data.TempName == "nav" && s.Data.Template.Name != "S-NAV Navigator Ultimate") s.Data.State = 100; // test: charged S-NAVs
-        foreach (var s in _inventory.Slots)
+        // --give (test): charged S-NAVs and radios. Only then: it ran after every load too, and refilled them (user 2026-12-22)
+        bool charge = _give != null && load == null;
+        if (charge) foreach (var s in _inventory.Slots) if (s?.Data.TempName == "nav" && s.Data.Template.Name != "S-NAV Navigator Ultimate") s.Data.State = 100; // test: charged S-NAVs
+        if (charge) foreach (var s in _inventory.Slots)
             if (s != null && Radio.IsRadio(s.Data.TempName)) { s.Data.State = s.Data.TempName is "fineradio" or "veryfineradio" ? 101 : 100; s.Data.State2 = _radioChn; } // test: charged radios
         if (_wear == "gas") _player.WearingGasMask = 1;
         if (_wear == "nv") _player.WearingNightVision = 1;
@@ -668,7 +670,9 @@ public partial class GameRoot : Node3D
         _loadScreen!.Percent = 20; await Frames(2);
         _loadScreen.Percent = 40; await Frames(2);
         _built = true;
+        _earlyLoad = ScpcbD.Net.CoopNet.IsClient && ScpcbD.Net.CoopNet.Early != null;
         _Ready(); // generate the facility and everything in it
+        if (_earlyLoad && !await TakeEarlyGame(Frames)) return;
         _loadScreen.Percent = 80; await Frames(2);
         tree.Paused = true;
         // co-op: everyone waits on the loading screen until all have loaded (GameRoot.LoadWait), then starts at once
@@ -1168,6 +1172,7 @@ public partial class GameRoot : Node3D
         }
     }
 
+    Vector2 _bagClickAt;
     /// <summary>--dblclick=<slot>: double-click an inventory slot through the real input path.</summary>
     void DoubleClickTest()
     {
@@ -1299,6 +1304,249 @@ public partial class GameRoot : Node3D
             GD.Print($"usedoor: now open={_testDoor.Open}  msg=\"{Messages.Text}\"  linked={_testDoor.LinkedDoor?.Data.Index}");
         }
     }
+    /// <summary>--shots079=DIR[:x,y,z,yaw,pitch;...]: pictures of SCP-079's room from set spots (rmesh units, eye position;
+    /// yaw 0 looks down the stairs into the chamber), by a camera of its own, doors open.</summary>
+    static readonly string? Shots079Dir = ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--shots079="))?[11..];
+    Camera3D? _cam079; int _i079; float[][]? _at079;
+    void Shots079()
+    {
+        if (_frames < 40) return;
+        var r = _facility.Layout.Rooms.First(x => x.Template.Name == "room079");
+        var parts = Shots079Dir!.Split('@');
+        if (_cam079 == null)
+        {
+            _at079 = parts[1].Split(';').Select(t => t.Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray()).ToArray();
+            foreach (var d in _facility.Doors.Where(d => d.Data.Room == r)) d.Open = true;
+            _cam079 = new Camera3D { Fov = 75, Near = 0.05f, Environment = _player.Camera.Environment }; AddChild(_cam079);
+        }
+        int f = _frames - 40;
+        if (f % 60 == 0 && _i079 < _at079!.Length)
+        {
+            var v = _at079[_i079]; float k = ScpcbD.Formats.RMesh.RoomScale * Units.BlitzToMeters;
+            var xf = ScpcbD.World.Room079Annex.Placement(r) * new Transform3D(new Basis(Vector3.Up, Mathf.Pi + Mathf.DegToRad(v[3])) * new Basis(Vector3.Right, Mathf.DegToRad(v[4])), new Vector3(v[0], v[1], -v[2]) * k);
+            _player.Teleport(xf.Origin + Vector3.Down * 0.9f, 0); _facility.PlayerRoom = r;
+            _cam079.GlobalTransform = xf; _cam079.Current = true;
+            // holes: rays all round from the spot, any that meet nothing
+            var sp = GetWorld3D().DirectSpaceState; int miss = 0; var first = Vector3.Zero;
+            for (int n = 0; n < 4000; n++)
+            {
+                float y = 1 - 2 * (n + 0.5f) / 4000, q = Mathf.Sqrt(1 - y * y), t = n * 2.399963f;
+                var dir = new Vector3(q * Mathf.Cos(t), y, q * Mathf.Sin(t));
+                if (sp.IntersectRay(ScpcbD.Core.Ray.Q(xf.Origin, xf.Origin + dir * 40, 1u | DoorNode.DoorLayer)).Count == 0 && miss++ == 0) first = ScpcbD.World.Room079Annex.Placement(r).Basis.Inverse() * dir;
+            }
+            GD.Print($"shots079 {_i079}: {miss} of 4000 rays meet nothing{(miss > 0 ? $", first (room-local) {first:0.00}" : "")}");
+        }
+        if (f % 60 == 59)
+        {
+            GetViewport().GetTexture().GetImage().SavePng($"{parts[0]}/{_i079:00}.png");
+            if (++_i079 >= _at079!.Length) FastExit.Quit(GetTree());
+        }
+    }
+
+    /// <summary>--roomwalk=NAME:x,y,z>x,y,z;...: for each leg (room-local metres, z as --roomnav prints it) an SCP-105 (a small
+    /// body), a Class-D and an NTF agent walk it, passing through each other; who got there, how long it took, and where the
+    /// others were last getting anywhere.</summary>
+    sealed class Walker { public Node3D N = null!; public Vector3 To, Best; public float BestD = 999; public int BestAt, Leg, Done = -1; public string Who = ""; }
+    System.Collections.Generic.List<Walker>? _walkers; int _walkFrom;
+    void RoomWalk(string arg)
+    {
+        if (_frames < 100) return;
+        if (ScpcbD.Net.CoopNet.IsClient) return;
+        if (ScpcbD.Net.CoopNet.Active) { if (_walkFrom == 0) { if (_remotes.Values.All(x => x.Pc == null)) return; _walkFrom = _frames + 350; } if (_frames < _walkFrom) return; }   // once someone's in
+        var parts = arg.Split(':'); var r = _facility.Layout.Rooms.First(x => x.Template.Name == parts[0]); var xf = ScpcbD.World.Room079Annex.Placement(r);
+        const float K = Units.BlitzToMeters;
+        Vector3 Pt(string t) { var v = t.Split(',').Select(q => float.Parse(q, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); return xf * new Vector3(v[0], v[1], -v[2]); }
+        Vector3 Bz(Vector3 g) => new(g.X / K, g.Y / K, -g.Z / K);
+        var ax = ScpcbD.Annex.Annex.Current!;
+        if (_walkers == null)
+        {
+            _walkers = new();
+            if (Scp173 != null) Scp173.Idle = 3;   // caged, every NTF unit goes to it instead
+            _player.Teleport(xf * new Vector3(4.75f, -4.6f, 3.4f), 0); _facility.PlayerRoom = r;   // (out of everyone's way)
+            bool ntf = ScpcbD.Core.CmdArgs.All.Contains("--walkntf");   // on their own: they shoot the others
+            var legs = parts[1].Split(';');
+            for (int i = 0; i < legs.Length; i++)
+            {
+                var ft = legs[i].Split('>'); var from = Pt(ft[0]); var to = Pt(ft[1]);
+                if (!ntf)
+                {
+                var iris = ScpcbD.Annex.AnnexOmega7.MakeIris(ax, Bz(from + Vector3.Up * 0.4f));
+                iris.DamageHook = (_, _, _) => true;
+                _walkers.Add(new Walker { N = iris, To = to, Leg = i, Who = "105" });
+                if (ScpcbD.World.Npcs.Population.SpawnTest(ScpcbD.World.Npcs.HumanRole.ClassD, from + Vector3.Up * 0.5f, "walker" + i, true) is { } cd)
+                { cd.State = 99; cd.ScpTag = "test"; cd.NoGroup = true; cd.DamageHook = (_, _, _) => true; _walkers.Add(new Walker { N = cd, To = to, Leg = i, Who = "Class-D" }); }
+                continue;
+                }
+                var m = _events.SpawnMtf(Bz(from + Vector3.Up * 0.4f)); var tb = Bz(to) + new Vector3(0, 0.1f, 0);
+                m.Leader = null; m.PatrolRooms = _ => new System.Collections.Generic.List<Vector3> { tb };
+                _walkers.Add(new Walker { N = m, To = to, Leg = i, Who = "NTF" });
+            }
+            foreach (var w in _walkers) ((CollisionObject3D)w.N).CollisionLayer = 0;
+        }
+        int t = _frames - (_walkFrom > 0 ? _walkFrom : 100);
+        foreach (var w in _walkers)
+        {
+            if (w.Done >= 0 || !IsInstanceValid(w.N)) continue;
+            if (w.N is ScpcbD.World.Npcs.NpcHuman h) { h.State = 99; ScpcbD.Annex.AnnexOmega7.Walk(h, w.To, 0.017f); }
+            if (t % 35 == 0 && t < 1500 && ScpcbD.Core.CmdArgs.All.Contains("--walklog") && w.N is ScpcbD.World.Npcs.NpcHuman hl)
+            { Vector3 L(Vector3 g) { var q = xf.AffineInverse() * g; return new Vector3(q.X, q.Y, -q.Z); } GD.Print($"walklog {w.Leg} {w.Who} t {t} at {L(hl.GlobalPosition):0.0} route {string.Join(" ", hl.TestRoute.Take(4).Select(b => L(new Vector3(b.X, b.Y, -b.Z) * K).ToString("0.0")))} {hl.BrainState} vel {hl.Velocity.Length():0.0}"); }
+            if (t % 105 == 0 && ScpcbD.Core.CmdArgs.All.Contains("--walklog") && w.N is ScpcbD.World.Npcs.NpcMtf ml) { var q = xf.AffineInverse() * ml.GlobalPosition; GD.Print($"walklog {w.Leg} NTF t {t} at ({q.X:0.0},{q.Y:0.0},{-q.Z:0.0}) state {ml.State} path {ml.PathStatus}/{ml.PathLocation} timer {ml.PathTimer:0}"); }
+            if (w.N is ScpcbD.World.Npcs.NpcMtf mp && t % 350 == 10 && t < 1800 && ScpcbD.Core.CmdArgs.All.Contains("--walklog")) GD.Print($"walkpath {w.Leg} t {t} idx {mp.PathLocation} cost {ScpcbD.World.WaypointGraph.LastLength:0}: " + string.Join(" ", mp.TestPath.Select(g => { var q = xf.AffineInverse() * g; return $"({q.X:0.0},{q.Y:0.0},{-q.Z:0.0})"; })));
+            if (w.N is ScpcbD.World.Npcs.NpcMtf mr && t == 3) mr.PathTimer = 0;   // it planned a patrol before it had its goal
+            if (w.N is ScpcbD.World.Npcs.NpcMtf mh && t == 1) GD.Print($"walklog {w.Leg} NTF leader {mh.Leader?.Name} patrol {mh.PatrolRooms != null} blitz goal {Bz(w.To)}");
+            if (t % 7 != 0) continue;
+            var p = w.N.GlobalPosition;
+            if (new Vector2(p.X - w.To.X, p.Z - w.To.Z).Length() < (w.Who == "NTF" ? 2.2f : 1.0f) && Mathf.Abs(p.Y - w.To.Y) < 1.3f) { w.Done = t; w.N.QueueFree(); continue; }
+            if (p.DistanceTo(w.Best) > 1.2f) { w.Best = p; w.BestAt = t; }   // still moving on
+        }
+        if (t < 70 * 40 && _walkers.Any(w => w.Done < 0)) return;
+        foreach (var w in _walkers)
+        {
+            var l = w.Done < 0 && IsInstanceValid(w.N) ? xf.AffineInverse() * w.N.GlobalPosition : Vector3.Zero;
+            GD.Print($"roomwalk leg {w.Leg} {w.Who}: " + (w.Done >= 0 ? $"there in {w.Done / 70f:0} s" : $"NOT THERE, at ({l.X:0.0},{l.Y:0.0},{-l.Z:0.0}), last moved on {(t - w.BestAt) / 70f:0} s ago" + (w.N is ScpcbD.World.Npcs.NpcHuman hr ? " route " + string.Join(" ", hr.TestRoute.Take(4).Select(q => { var e = xf.AffineInverse() * q; return $"({e.X:0.0},{e.Y:0.0},{-e.Z:0.0})"; })) : "") + (w.N is CharacterBody3D cb ? " touching " + string.Join(" ", Enumerable.Range(0, cb.GetSlideCollisionCount()).Select(i => { var c = cb.GetSlideCollision(i); var cl = xf.AffineInverse() * c.GetPosition(); var cn = xf.Basis.Inverse() * c.GetNormal(); return $"at ({cl.X:0.00},{cl.Y:0.00},{-cl.Z:0.00}) n ({cn.X:0.0},{cn.Y:0.0},{-cn.Z:0.0})"; })) : "")));
+        }
+        FastExit.Quit(GetTree());
+    }
+
+    /// <summary>--pathcompare: NTF ways between random rooms, CB's costs against the points' own: length and time.</summary>
+    void PathCompare()
+    {
+        var g = _facility.GetWaypointGraph(GetWorld3D().DirectSpaceState); var rng = new System.Random(5); var path = new ScpcbD.World.Waypoint?[20];
+        var rooms = _facility.Layout.Rooms.Where(r => r.Y == 0).ToList(); float a = 0, b = 0; int n = 0, longer = 0, worse = 0, lost = 0; double ta = 0, tb = 0, ma = 0, mb = 0;
+        while (n < 400)
+        {
+            var r = rooms[rng.Next(rooms.Count)]; var q = rooms[rng.Next(rooms.Count)];
+            var f = new Vector3(r.X, 0.3f, r.Z); var t = new Vector3(q.X, 0.1f, q.Z); if (r == q || f.DistanceTo(t) > 48) continue;
+            n++; float la = 0, lb = 0; int sa = 0, sb = 0;
+            foreach (bool cb in new[] { true, false })
+            {
+                ScpcbD.World.WaypointGraph.CbCosts = cb; ScpcbD.World.WaypointGraph.LastLength = 0;
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); int st = g.FindPath(f, t, path, (_, _) => true);
+                double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                if (cb) { sa = st; la = ScpcbD.World.WaypointGraph.LastLength; ta += ms; ma = System.Math.Max(ma, ms); } else { sb = st; lb = ScpcbD.World.WaypointGraph.LastLength; tb += ms; mb = System.Math.Max(mb, ms); }
+            }
+            if (sa != sb) lost++;
+            if (sa == 1 && sb == 1) { a += la; b += lb; if (la > lb * 1.2f) longer++; if (lb > la * 1.01f) worse++; }
+        }
+        ScpcbD.World.WaypointGraph.CbCosts = false;
+        GD.Print($"pathcompare: {n} pairs; total length CB {a:0} own {b:0}; CB over 20% longer on {longer}, own longer on {worse}; different result {lost}; ms avg {ta / n:0.00} -> {tb / n:0.00}, max {ma:0.0} -> {mb:0.0}");
+        FastExit.Quit(GetTree());
+    }
+
+    /// <summary>--cage173: SCP-173 caged: guarded by a living NTF unit; the unit dead but the player watching; then unwatched.</summary>
+    ScpcbD.World.Npcs.NpcMtf? _cageUnit; Vector3 _cageAt;
+    void Cage173(int t)
+    {
+        if (Scp173 is not { } s) return;
+        var cam = _player.GlobalPosition; var fwd = -_player.GlobalBasis.Z; const float K = Units.BlitzToMeters;
+        Vector3 Bz(Vector3 g) => new Vector3(g.X, g.Y, -g.Z) / K;
+        if (t == 0)
+        {
+            foreach (var m in ScpcbD.World.Npcs.NpcMtf.All.ToList()) m.QueueFree();
+            // an open side of the player
+            var eye = cam + Vector3.Up * 0.8f; float far = 0;
+            for (int i = 0; i < 16; i++)
+            {
+                var dir = new Vector3(Mathf.Sin(i * Mathf.Tau / 16), 0, Mathf.Cos(i * Mathf.Tau / 16));
+                var h = GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(eye, eye + dir * 8, 1 | DoorNode.DoorLayer));
+                float d = h.Count == 0 ? 8 : ((Vector3)h["position"]).DistanceTo(eye); if (d > far) { far = d; fwd = dir; }
+            }
+            GD.Print($"cage173 open {far:0.0} m"); _cageAt = cam + fwd * 2.5f;
+            s.Visible = true; s.PlaceAt(Bz(_cageAt + Vector3.Up * 0.3f)); s.Idle = 2; s.Target = null;
+        }
+        if (t == 5) _cageUnit = _events.SpawnMtf(Bz(_cageAt + Vector3.Up * 0.4f));
+        if (t is > 5 and < 500) { _cageUnit!.Idle = 1e6f; _cageUnit.Leader = null; }
+        if (t < 1400) _player.BlinkTimer = 300;
+        void Face(bool away) { var to = s.GlobalPosition - _player.GlobalPosition; _player.Teleport(_player.GlobalPosition, Mathf.Atan2(-to.X, -to.Z) + (away ? Mathf.Pi : 0)); _player.SetPitch(0); }
+        if (t % 100 == 1) GD.Print($"cage173 t {t}: 173 {s.GlobalPosition:0.0} idle {s.Idle} loose {s.CageLoose:0}, player {_player.GlobalPosition:0.0} kill {_player.KillTimer}, unit {(_cageUnit != null && IsInstanceValid(_cageUnit) ? _cageUnit.GlobalPosition.ToString("0.0") : "-")} sees {s.PlayerSees()}");
+        if (t == 10) Face(true);                                              // guarded, not watched: stays
+        if (t == 500) { GD.Print($"cage173 guarded+unwatched 7 s: idle {s.Idle} target {(s.Target == _cageUnit ? "the unit" : "other")}"); _cageUnit!.TakeBullet(9999); }
+        if (t == 495) Face(false);                                // unit dead, watched: stays
+        if (t == 1000) { GD.Print($"cage173 unit dead {_cageUnit!.IsDead}, watched 7 s: idle {s.Idle} sees {s.PlayerSees()} (frustum {s.ModelInView()}, dist {s.GlobalPosition.DistanceTo(_player.GlobalPosition):0.0}, blocker '{s.SightBlocker()}') loose {s.CageLoose}"); Face(true); }
+        if (t > 1000 && t < 1400 && s.Idle != 2) { GD.Print($"cage173 unwatched: broke out after {(t - 1000) / 70f:0.0} s, idle {s.Idle}"); FastExit.Quit(GetTree()); }
+        if (t == 1400) { GD.Print($"cage173 unwatched 5.7 s: STILL IN, loose {s.CageLoose}"); FastExit.Quit(GetTree()); }
+    }
+
+    /// <summary>--roomnav=NAME: a plan of that room (first of its kind; room-local metres, 25 cm a character, +z CB's north up)
+    /// where a body fits - '.' any, '+' only a small one (guard, NTF, clerk), '#' none, ' ' no floor, letters its path points -
+    /// and every path link in it a body can't walk straight along.</summary>
+    void RoomNav(string name)
+    {
+        var sp = GetWorld3D().DirectSpaceState; const float K = Units.BlitzToMeters;
+        var rooms = _facility.Layout.Rooms.Where(x => x.Template.Name == name).ToList();
+        GD.Print($"roomnav: {rooms.Count} x {name}");
+        var small = new PhysicsShapeQueryParameters3D { Shape = new SphereShape3D { Radius = 0.4f }, CollisionMask = 1 };
+        var big = new PhysicsShapeQueryParameters3D { Shape = new SphereShape3D { Radius = 0.64f }, CollisionMask = 1 };
+        var graph = _facility.GetWaypointGraph(sp);
+        for (int ri = 0; ri < rooms.Count; ri++)
+        {
+            var r = rooms[ri]; var xf = ScpcbD.World.Room079Annex.Placement(r); var inv = xf.AffineInverse();
+            var pts = graph.All.Where(w => { var l = inv * w.G3; return Mathf.Abs(l.X) < 8.6f && Mathf.Abs(l.Z) < 8.6f && Mathf.Abs(l.Y) < 6; }).ToList();
+            if (ri == 0) foreach (float from in new[] { 1.0f, -0.4f, -2.2f })   // from above; then under the upper floors
+            {
+                GD.Print($"roomnav plan from y {from}: floor height in half metres below the door's, a-z");
+                for (float z = -8.5f; z <= 8.5f; z += 0.25f)
+                {
+                    var sb = new System.Text.StringBuilder();
+                    for (float x = -8.5f; x <= 8.5f; x += 0.25f)
+                    {
+                        int pi = pts.FindIndex(w => { var l = inv * w.G3; return Mathf.Abs(l.X - x) <= 0.125f && Mathf.Abs(l.Z - z) <= 0.125f; });
+                        if (pi >= 0 && Mathf.Abs((inv * pts[pi].G3).Y - from) < 2.2f) { sb.Append('*'); continue; }
+                        var top = xf * new Vector3(x, from, z);
+                        var h = sp.IntersectRay(ScpcbD.Core.Ray.Q(top, top + Vector3.Down * 7, 1));
+                        if (h.Count == 0) { sb.Append(' '); continue; }
+                        var fl = (Vector3)h["position"];
+                        small.Transform = new Transform3D(Basis.Identity, fl + Vector3.Up * 0.46f); big.Transform = new Transform3D(Basis.Identity, fl + Vector3.Up * 0.70f);
+                        sb.Append(sp.IntersectShape(small, 1).Count > 0 ? '#' : (char)(sp.IntersectShape(big, 1).Count > 0 ? 'a' + Mathf.Clamp((int)((r.Y * K - fl.Y) * 2 + 0.3f), 0, 12) : 'A' + Mathf.Clamp((int)((r.Y * K - fl.Y) * 2 + 0.3f), 0, 12)));
+                    }
+                    GD.Print($"roomnav {-z,5:0.0} {sb}");
+                }
+            }
+            GD.Print($"roomnav room {ri}: {pts.Count} points");
+            for (int i = 0; i < pts.Count; i++)
+            {
+                var w = pts[i]; var links = new System.Collections.Generic.List<string>();
+                foreach (var c in w.Connected)
+                {
+                    if (c == null) continue;
+                    int ci = pts.IndexOf(c); string nm = ci < 0 ? "out" : ((char)(ci < 26 ? 'A' + ci : 'a' + ci - 26)).ToString();
+                    float Sweep(PhysicsShapeQueryParameters3D q, float up) { q.Transform = new Transform3D(Basis.Identity, w.G3 + Vector3.Up * up); q.Motion = c.G3 - w.G3; return sp.CastMotion(q)[0]; }
+                    float a = Sweep(small, 0.25f), b = Sweep(big, 0.45f);
+                    links.Add(nm + (a < 0.99f ? $"!{a:0.00}" : b < 0.99f ? $"~{b:0.00}" : ""));
+                }
+                var lp = inv * w.G3;
+                GD.Print($"roomnav  {(char)(i < 26 ? 'A' + i : 'a' + i - 26)} ({lp.X:0.00},{lp.Y:0.00},{-lp.Z:0.00}) {(w.Door != null ? "door" : w.Approach != null ? "approach" : "point")} of {w.Room?.Template.Name}: {string.Join(" ", links)}");
+            }
+        }
+        FastExit.Quit(GetTree());
+    }
+
+    /// <summary>--gundoor: at a plain door's button with nothing held, the P90, the tranquilizer pistol, then the gun put
+    /// away: is the button in reach, and does pressing it work the door?</summary>
+    void GunDoorTest()
+    {
+        int step = (_frames - 100) / 20, f = (_frames - 100) % 20;
+        if (_frames < 100) return;
+        if (_frames == 100)
+        {
+            _testDoor = _facility.Doors.Where(d => d.Data.Kind == 0 && d.Data.KeyCard == 0 && d.Data.Code == "" && !d.Locked && !d.Open && d.ButtonPicks[0] != null).OrderBy(d => d.GlobalPosition.DistanceTo(_player.GlobalPosition)).FirstOrDefault();
+            if (_testDoor == null) { GD.Print("gundoor: no door"); FastExit.Quit(GetTree()); return; }
+            GiveItems(new[] { "p90", "tranq027" });
+            _player.Teleport(_testDoor.ToGlobal(Units.FromBlitz(0.35f, 0f, -0.55f)), _testDoor.Rotation.Y);
+        }
+        var names = new[] { null, "p90", "tranq027", null };
+        if (step >= names.Length * 6) return;
+        int turn = step / 6;   // 120 ticks a turn: time for the door to finish moving
+        if (step % 6 == 0 && f == 1) _inventory.SelectedItem = names[turn] == null ? null : _inventory.Slots.FirstOrDefault(s => s?.Data.TempName == names[turn]);
+        if (step % 6 == 1 && f == 0)
+        {
+            bool was = _testDoor!.Open, reach = _interaction.ClosestDoor == _testDoor;
+            _interaction.Press();
+            GD.Print($"gundoor: holding {_inventory.SelectedItem?.Data.TempName ?? "nothing"}{(names[turn] != null && _inventory.SelectedItem == null ? " (NOT GIVEN)" : "")}: button in reach {reach}, door {(was != _testDoor.Open ? "moved" : "stayed")}");
+            if (turn == names.Length - 1) FastExit.Quit(GetTree());
+        }
+    }
+
     /// <summary>CB's menu seed: random letters/digits, 5..15 chars long, per Menu.bb's generator.</summary>
     double _spMax, _spT; int _spN;
 
@@ -1382,6 +1630,12 @@ public partial class GameRoot : Node3D
         // CameraFogFar = 30 with goggles on; tram stations fog like every other room (user 2026-12-18)
         _atmo.FogFar = _player.WearingNightVision > 0 ? 30f : 6f;
         if (_useDoorTest) UseDoorTest();
+        if (Shots079Dir != null) Shots079();
+        if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--roomwalk=")) is { } rwk) RoomWalk(rwk[11..]);
+        if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--aircheck")) is { } acf) AirCheck(acf.Length > 11 ? acf[11..] : "");
+        if (_frames == 120 && ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--floorprobe=")) is { } fpr) { FloorProbe(fpr[13..]); ScpcbD.Core.FastExit.Quit(GetTree()); }
+        if (_frames == 90 && ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--roomnav=")) is { } rnv) RoomNav(rnv[10..]);
+        if (ScpcbD.Core.CmdArgs.All.Contains("--gundoor")) GunDoorTest();
         if (_dblSlot >= 0 && _frames >= 10 && _frames <= 90 && (_frames >= 20 || ScpcbD.Core.CmdArgs.All.Contains("--sortfirst"))) DoubleClickTest();
         if (_frames == 4 && (_gotoItem != null || _gotoDoor >= 0)) GotoTest();
         if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--takegun=")) is { } tg) TakeGunTest(tg[10..]);
@@ -1487,6 +1741,18 @@ public partial class GameRoot : Node3D
         TeslaNpcTest();
         RouteTest();
         DoorSweep();
+        if (_frames == 200 && ScpcbD.Core.CmdArgs.All.Contains("--pathcompare")) PathCompare();
+        // --gate079[=dead|crashed]: remote door control on with SCP-079 up / unplugged / crashed, then its state through a save
+        if (_frames == 100 && ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--gate079")) is { } g079)
+        {
+            if (g079.EndsWith("dead")) ScpcbD.Annex.AnnexScp079.Dead = true;
+            if (g079.EndsWith("crashed")) ScpcbD.Player.Electronics.Crashed079 = true;
+            var d = new System.Collections.Generic.Dictionary<string, string>(); ScpcbD.Annex.AnnexScp079.SaveState(d); var was = ScpcbD.Annex.AnnexScp079.Describe();
+            ScpcbD.Annex.AnnexScp079.Dead = false; ScpcbD.Player.Electronics.Crashed079 = false; ScpcbD.Annex.AnnexScp079.LoadState(d);
+            GD.Print($"gate079 saved '{was}' loaded '{ScpcbD.Annex.AnnexScp079.Describe()}'"); DoorNode.RemoteDoorOn = true;
+        }
+        if (_frames == 200 && ScpcbD.Core.CmdArgs.All.Any(x => x.StartsWith("--gate079"))) { GD.Print($"gate079 gate A state3 {_events.Find("gateaentrance")?.State3} exit1 {_events.Find("exit1")?.State3}"); FastExit.Quit(GetTree()); }
+        if (_frames >= 100 && ScpcbD.Core.CmdArgs.All.Contains("--cage173")) Cage173(_frames - 100);
         // --navreach: can NPCs get into every SCP room (Population.Check.cs); quits when done
         if (_frames == 200 && ScpcbD.Core.CmdArgs.All.Contains("--navreach"))
         {
@@ -2175,6 +2441,24 @@ public partial class GameRoot : Node3D
                 door.Use(_inventory); GD.Print($"smart: L{lv} door -> '{Messages.Text}'");
             }
         }
+        // --bagclick=TEMP (with --give=medbag,...): the medical items go into the bag, then TEMP's pocket is double-clicked
+        // through the inventory's own click handler; 8 s later, what's left
+        if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--bagclick=")) is { } bcl && _inventory.Slots.FirstOrDefault(x => x?.Data.TempName == "medbag") is { } bcBag)
+        {
+            if (_frames == 60)
+            {
+                foreach (var k in _inventory.Slots.Where(x => x != null && ScpcbD.Player.Inventory.MedBagFits(x)).ToList()) { _inventory.Combine(k!, bcBag); GD.Print($"bagclick: '{Messages.Text}'"); }
+                _player.Injuries = 2f; _inventory.ToggleInventory(); _inventory.OpenContainer(bcBag);
+            }
+            if (_frames is 70 or 72 or 74 or 76)
+            {
+                int at = System.Array.FindIndex(_inventory.OtherSlots, x => x?.Data.TempName == bcl[11..]);
+                if (at >= 0) _bagClickAt = GetNode<InventoryUi>("Hud/InventoryUi").SlotCentre(at);
+                GetNode<InventoryUi>("Hud/InventoryUi")._GuiInput(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = _frames is 70 or 74, Position = _bagClickAt, GlobalPosition = _bagClickAt, DoubleClick = _frames == 74 });
+            }
+            if (_frames is 80 or 80 + 70 * 8)
+                GD.Print($"bagclick: f{_frames} held {_inventory.SelectedItem?.Data.Name ?? "-"}, injuries {_player.Injuries:0.00}, bag [{string.Join(", ", ScpcbD.Player.Inventory.Contents(bcBag.Data).Select(d => d.TempName))}], '{Messages.Text}'");
+        }
         // --medbagtest: four first aid kits at a medical bag (the fourth won't fit); hurt; one kit used out of the bag
         if (ScpcbD.Core.CmdArgs.All.Contains("--medbagtest"))
         {
@@ -2182,7 +2466,7 @@ public partial class GameRoot : Node3D
             if (bag != null && _frames == 60)
             {
                 // SCP-500 and SCP-006 go in too (user 2026-12-17)
-                foreach (var k in _inventory.Slots.Where(x => x?.Data.TempName is "scp500" or "scp006" or "scp005" or "scp427").ToList()) { _inventory.Combine(k!, bag); GD.Print($"medbag: '{Messages.Text}'"); }
+                foreach (var k in _inventory.Slots.Where(x => x?.Data.TempName is "scp500" or "scp006" or "scp005" or "scp427" or "tincture030").ToList()) { _inventory.Combine(k!, bag); GD.Print($"medbag: '{Messages.Text}'"); }
                 foreach (var k in _inventory.Slots.Where(x => x?.Data.TempName == "firstaid").ToList()) { _inventory.Combine(k!, bag); GD.Print($"medbag: '{Messages.Text}'"); }
                 _inventory.Combine(_inventory.Slots.First(x => x?.Data.TempName == "gasmask")!, bag); GD.Print($"medbag: gas mask -> '{Messages.Text}'");
                 GD.Print($"medbag: holds {ScpcbD.Player.Inventory.Contents(bag.Data).Count()} of {bag.Data.InvSlots}");
@@ -2488,7 +2772,8 @@ public partial class GameRoot : Node3D
         StorePickTest();
         PdNpcTest();
         HudTest();
-        if (ScpcbD.Core.CmdArgs.All.Any(a => a.StartsWith("--loadsave=")) && _frames == 100) GD.Print($"loaded: {SaveTestSummary()}");
+        if (ScpcbD.Core.CmdArgs.All.Any(a => a.StartsWith("--loadsave=")) && _frames == 100) GD.Print($"loaded: {SaveTestSummary()} {ScpcbD.Annex.AnnexScp079.Describe()}");
+        if (ScpcbD.Core.CmdArgs.All.Any(a => a.StartsWith("--loadsave=")) && _frames == 100) GD.Print("batteries: " + string.Join(", ", _inventory.Slots.Where(x => x != null && (x.Data.TempName == "nav" || Radio.IsRadio(x.Data.TempName))).Select(x => $"{x!.Data.Name} {x.Data.State:0.0} ch {x.Data.State2:0}")));
         if (ScpcbD.Core.CmdArgs.All.Any(a => a.StartsWith("--loadsave=")) && _frames is 100 or 700) GD.Print($"census t={_frames}: {NpcCensus()}");
         // --dupcheck: SCPs that exist twice (user 2026-12-16: 069 and 070 each had a second self in the cell)
         if (ScpcbD.Core.CmdArgs.All.Contains("--dupcheck") && _frames is 100 or 400)
@@ -3015,6 +3300,7 @@ public partial class GameRoot : Node3D
             }
         }
         // --049far: SCP-049 hunting from a waypoint 14-22 units off, out of sight: does it find its way?
+        if (ScpcbD.Core.CmdArgs.All.Contains("--049return") && _frames == 150) { _events.Spawn049Public(new Vector3(0, -500, 0)).TestReturn(); FastExit.Quit(GetTree()); }
         if (ScpcbD.Core.CmdArgs.All.Contains("--049far") && _frames == 10)
         {
             var pb = _player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1);

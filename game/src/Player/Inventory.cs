@@ -410,10 +410,12 @@ public partial class Inventory : Node
         ? (SmartCard(d) is { } c ? $"{d.Name} (Level {(CardLevel(c) == 6 ? "Omni" : CardLevel(c).ToString())})" : $"{d.Name} (no card)") : d.Name;
 
     public static bool IsMedkit(ItemNode n) => n.Data.TempName is "firstaid" or "finefirstaid" or "veryfinefirstaid" or "firstaid2";
-    /// <summary>What the medical bag takes: first aid kits, SCP-500 pills and the SCP-006 vial (user 2026-12-17).</summary>
-    /// <summary>First aid kits and the medical SCPs (user 2026-12-17: "medical scps like scp-005 and scp-006").</summary>
-    public static bool MedBagFits(ItemNode n) => IsMedkit(n) || n.Data.TempName is "scp500" or "scp500death" or "scp005" or "scp006" or "scp427";
-    public const string MedBagOnly = "Only first aid kits and medical SCPs (SCP-005, SCP-006, SCP-427, SCP-500) fit in the medical bag.";
+    /// <summary>What the medical bag takes: first aid kits, the medical SCPs (user 2026-12-17: "medical scps like scp-005
+    /// and scp-006") and Ariel's Tincture (user 2026-12-22).</summary>
+    public static bool MedBagFits(ItemNode n) => IsMedkit(n) || n.Data.TempName is "scp500" or "scp500death" or "scp005" or "scp006" or "scp427" or "tincture030";
+    /// <summary>"the First Aid Kit", but "Ariel's Tincture" and "SCP-005".</summary>
+    static string The(ItemNode n) => n.Data.TempName == "tincture030" || n.Data.Template.Name.StartsWith("SCP-") ? n.Data.Template.Name : "the " + n.Data.Template.Name;
+    public const string MedBagOnly = "Only first aid kits, Ariel's Tincture and medical SCPs (SCP-005, SCP-006, SCP-427, SCP-500) fit in the medical bag.";
 
     /// <summary>Everything to hand: the inventory's slots and whatever its bandoliers hold (reloading draws on both).</summary>
     public System.Collections.Generic.List<ItemNode> SlotsAndPouches()
@@ -464,7 +466,7 @@ public partial class Inventory : Node
             box.Data.State = 1;
             box.Data.UseInvImg2 = false;
             for (int i = 0; i < Slots.Length; i++) if (Slots[i] == sel) { Slots[i] = null; PlayPickSound(sel); }
-            Messages.Show(bag ? $"You put the {sel.Data.Template.Name} into the medical bag." : band ? $"You slide the {sel.Data.Template.Name} into a pouch of the bandolier." : clip
+            Messages.Show(bag ? $"You put {The(sel)} into the medical bag." : band ? $"You slide the {sel.Data.Template.Name} into a pouch of the bandolier." : clip
                 ? (b is "paper" or "oldpaper" or "adoc" ? "This document was added to the clipboard." : b == "badge" ? $"{sel.Data.Template.Name} was added to the clipboard." : $"The {sel.Data.Template.Name} was added to the clipboard.")
                 : $"You put {sel.Data.Template.Name} into the wallet.", 70 * 5);
             return true;
@@ -717,7 +719,7 @@ public partial class Inventory : Node
     {
         if (!MedBagFits(item)) return false;
         if (item.Data.TempName is "firstaid" or "finefirstaid" or "veryfinefirstaid" or "firstaid2") item.Data.State = 0;   // as PickItem does
-        return IntoCarried(item, "medbag", $"Your hands are full: the {item.Data.Template.Name} went into the medical bag.");
+        return IntoCarried(item, "medbag", $"Your hands are full: {The(item)} went into the medical bag.");
     }
 
     /// <summary>A full inventory and a bandolier with a free pouch: ammunition goes into it (user 2026-12-21: "the same

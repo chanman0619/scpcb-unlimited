@@ -245,7 +245,9 @@ public partial class InventoryUi : Control
                 // co-op: a wallet or clipboard opens here, from the host's word on what's in it
                 if (Net && !inBox && ScpcbD.Player.Inventory.IsBox(item.Data)) { Inv.OpenContainer(item); return; }
                 if (Net && !inBox) { Inv.SelectedItem = null; ScpcbD.Player.Inventory.NetAct!(new ScpcbD.Player.PlayerAct(ScpcbD.Player.PlayerActKind.Use, System.Array.IndexOf(Inv.Slots, item))); return; }
-                if (!inBox) Inv.OnUsed();
+                // out of a container too (user 2026-12-22: Ariel's Tincture from the medical bag was only held, never drunk):
+                // in co-op the host does this for BoxSelect
+                if (!inBox || !Net) Inv.OnUsed();
             }
             return;
         }
@@ -890,12 +892,6 @@ public partial class InventoryUi : Control
         if (Time.GetTicksMsec() % 1000 > 300)
         {
             if (level != "") _cv.DrawString(_font ?? ThemeDB.FallbackFont, new Vector2(clip.Position.X + 4, clip.Position.Y + (full ? 14 : 30)), level, HorizontalAlignment.Left, -1, 12, ink);
-            float yaw = Mathf.RadToDeg(Inv.Player.Rotation.Y) - 90;
-            var me = Scr(pb.X, -pb.Z);
-            Vector2 P(float a, float r) => new(me.X + Mathf.Cos(Mathf.DegToRad(a)) * r, me.Y - Mathf.Sin(Mathf.DegToRad(a)) * r);
-            var a1 = P(yaw, 6); var a2 = P(yaw - 140, 5); var a3 = P(yaw + 140, 5);
-            if (clip.HasPoint(me)) { _cv.DrawLine(a1, a2, ink); _cv.DrawLine(a1, a3, ink); _cv.DrawLine(a2, a3, ink); }
-            else { var e = EdgePoint(me, clip); _cv.DrawCircle(e, 3f, ink); }   // panned away: a dot on the screen's edge toward you
         }
         if (name == "S-NAV Navigator Ultimate") NavDots(Scr, clip, pb);
         var font = _font ?? ThemeDB.FallbackFont;
@@ -916,6 +912,21 @@ public partial class InventoryUi : Control
             {
                 _cv.DrawLine(new Vector2(x - 6, y), new Vector2(x + 6, y), ink); _cv.DrawLine(new Vector2(x, y - 6), new Vector2(x, y + 6), ink);
             }
+        }
+        // you: over every other icon on the map (user 2026-12-22)
+        if (Time.GetTicksMsec() % 1000 > 300)
+        {
+            float yaw = Mathf.RadToDeg(Inv.Player.Rotation.Y) - 90;
+            var me = Scr(pb.X, -pb.Z);
+            Vector2 P(float a, float r) => new(me.X + Mathf.Cos(Mathf.DegToRad(a)) * r, me.Y - Mathf.Sin(Mathf.DegToRad(a)) * r);
+            var a1 = P(yaw, 6); var a2 = P(yaw - 140, 5); var a3 = P(yaw + 140, 5);
+            if (clip.HasPoint(me))
+            {
+                // the screen's own colour under it, so it reads over a dot or a waypoint
+                _cv.DrawColoredPolygon(new[] { P(yaw, 8.5f), P(yaw - 140, 7.5f), P(yaw + 140, 7.5f) }, new Color(0.75f, 0.8f, 0.7f));
+                _cv.DrawLine(a1, a2, ink); _cv.DrawLine(a1, a3, ink); _cv.DrawLine(a2, a3, ink);
+            }
+            else { var e = EdgePoint(me, clip); _cv.DrawCircle(e, 3f, ink); }   // panned away: a dot on the screen's edge toward you
         }
         if (zoom != 1f || NavWaypoints.Pan != Vector2.Zero)
             _cv.DrawString(font, new Vector2(clip.Position.X + 4, clip.End.Y - 5), $"x{zoom:0.0}" + (NavWaypoints.Pan != Vector2.Zero ? "  HOME: RECENTRE" : ""), HorizontalAlignment.Left, -1, 12, ink);

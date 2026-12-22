@@ -48,8 +48,61 @@ public static class NpcMotion
     public struct SlideStat { public double Ms, MaxMs; public int Calls, MaxHits, Steps; public Node? Hit; }
     public static readonly System.Collections.Generic.Dictionary<CharacterBody3D, SlideStat> Stats = new();
 
-    sealed class MoveState { public int Blocked, Skip, Idle; public bool Lifted; public Vector3 PushDir; }
+    sealed class MoveState { public int Blocked, Skip, Idle, Stalled, Air, Perched, Looks; public bool Lifted; public Vector3 PushDir; public Vector3? Good; }
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CharacterBody3D, MoveState> _state = new();
+
+    /// <summary>What's under a person's feet, looked at every 20 ticks each. CB drops people only near the player (gravity is
+    /// off for the rest), so one lifted off a stair far away stayed up there, took the next step from the air, and so on:
+    /// whole squads hung at a room's ceiling or came through its wall and fell for ever (user 2026-12-22, his save: Omega-7
+    /// over room3servers2, Epsilon-11 over room2sroom). Returns true when gravity must pull them, far off or not; one with
+    /// nothing at all below, or perched where there's no floor for ten seconds with no player about, is put back on the
+    /// nearest path (<paramref name="moved"/>). The dead only fall if there's a floor to land on, and are never moved.</summary>
+    public static bool Falls(CharacterBody3D body, bool alive, out bool moved)
+    {
+        moved = false;
+        var ms = _state.GetOrCreateValue(body);
+        if ((Engine.GetPhysicsFrames() + body.GetInstanceId() / 7) % 20 != 0) return ms.Air > 0 || ms.Lifted;
+        var at = body.GlobalPosition;
+        // on a floor at the last look and not moved since: still on it. One walking about on a floor gets one ray most times
+        // and all five every third (perf 2026-12-22: 150 people at five rays each cost a tenth of the frame rate)
+        bool sure = ms.Air == 0 && ms.Perched == 0 && ms.Good is { };
+        if (sure && ms.Good!.Value.DistanceSquaredTo(at) < 0.0004f) return ms.Lifted;
+        if (sure && ++ms.Looks % 3 != 0 && body.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(at, at + Vector3.Down * 1.2f, 1)).Count > 0) { ms.Good = at; return ms.Lifted; }
+        // five rays: one can slip through the seam between two rooms (and the engine's own shape test misses thin floors
+        // altogether: people on pit walkways and tram platforms were taken for hanging)
+        var sp = body.GetWorld3D().DirectSpaceState; int under = 0; float near = 99;
+        Vector3 Foot(int i) => at + (i == 0 ? Vector3.Zero : new Vector3(i < 3 ? 0.31f : -0.27f, 0, i % 2 == 0 ? 0.29f : -0.33f));
+        for (int i = 0; i < 5; i++)
+        {
+            var o = Foot(i); var h = sp.IntersectRay(Ray.Q(o, o + Vector3.Down * 1.9f, 1));
+            if (h.Count > 0) { under++; near = Mathf.Min(near, o.Y - ((Vector3)h["position"]).Y); }
+        }
+        ms.Air = near > 1.2f ? ms.Air + 1 : 0;
+        bool lost = false;
+        if (under >= 3) { ms.Perched = 0; if (ms.Air == 0) ms.Good = at; }
+        else if (++ms.Perched >= 35 && ScpcbD.Player.Players.NearestDistance(at) > 20) lost = true;   // a wall's top or thickness they're caught in
+        if (!lost && ms.Air >= 2 && under == 0)
+        {
+            lost = true;
+            for (int i = 0; i < 5 && lost; i++) { var o = Foot(i); lost = sp.IntersectRay(Ray.Q(o, o + Vector3.Down * 40, 1)).Count == 0; }
+        }
+        if (lost && !alive) { ms.Air = 0; ms.Perched = 0; lost = false; }
+        if (lost && Population.NearestNav(ms.Good ?? at with { Y = Mathf.Max(at.Y, -8) }, q => Fits(body, q)) is { } nav)
+        {
+            body.GlobalPosition = nav + Vector3.Up * 0.45f; body.Velocity = Vector3.Zero;
+            ms.Air = 1; ms.Perched = 0; ms.Lifted = false; ms.Good = null; moved = true;
+            GD.Print($"[npc] {body.Name} had no floor under them at {at:0.0}: put back at {body.GlobalPosition:0.0}");
+        }
+        return ms.Air > 0 || ms.Lifted;
+    }
+
+    /// <summary>Room for this body there, on a floor (a full-size one put on a stair's landing was pushed out through the wall).</summary>
+    static bool Fits(CharacterBody3D body, Vector3 at)
+    {
+        var t = new Transform3D(body.GlobalTransform.Basis, at + Vector3.Up * 0.45f);
+        foreach (var d in new[] { Vector3.Right, Vector3.Left, Vector3.Forward, Vector3.Back }) if (body.TestMove(t, d * 0.15f)) return false;
+        return body.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(t.Origin, t.Origin + Vector3.Down * 1.5f, 1)).Count > 0;
+    }
 
     static bool SlideCore(CharacterBody3D body, float stepHeight)
     {
@@ -64,6 +117,8 @@ public static class NpcMotion
             if (body.IsOnFloor()) ms.Lifted = false;
             var got = body.GlobalPosition - start.Origin; got.Y = 0;
             float want = horizontal.Length() * (float)body.GetPhysicsProcessDeltaTime();
+            // wedged on a step's edge that counts as floor: no wall, no headway (NTF at the foot of room3servers2's stairs)
+            if (want > 1e-4f && got.Length() < want * 0.1f) ms.Stalled++; else ms.Stalled = 0;
             if (body.IsOnWall() && want > 1e-4f && got.Length() < want * 0.1f)
             {
                 var dir = horizontal.Normalized();
@@ -91,7 +146,7 @@ public static class NpcMotion
             }
         }
         if (hitChar) return false;
-        if (horizontal.LengthSquared() < 1e-8f || !body.IsOnWall()) return false;
+        if (horizontal.LengthSquared() < 1e-8f || !(body.IsOnWall() || ms is { Stalled: >= 8 })) return false;
 
         // blocked: did it get anywhere sideways?
         float dt = (float)body.GetPhysicsProcessDeltaTime();
@@ -112,7 +167,7 @@ public static class NpcMotion
         var down = body.MoveAndCollide(Vector3.Down * step);
         if (down == null) { body.GlobalTransform = t; if (ms != null) ms.Lifted = true; } // nothing below within a step: stay lifted, gravity takes over
         else if (ms != null) ms.Lifted = false;
-        if (ms != null) ms.Blocked = 0;
+        if (ms != null) ms.Blocked = ms.Stalled = 0;
         return true;
     }
 }

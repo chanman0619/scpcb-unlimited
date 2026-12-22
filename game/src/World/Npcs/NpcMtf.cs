@@ -230,11 +230,13 @@ public partial class NpcMtf : CharacterBody3D, ILootable
     static Vector3 BOf(Node3D n) => new(n.GlobalPosition.X / K, n.GlobalPosition.Y / K, -n.GlobalPosition.Z / K);
 
     public int FindPathTo(Vector3 target) => FindPath(target);
+    /// <summary>Test: its path points (global).</summary>
+    public IEnumerable<Vector3> TestPath => _path.Where(w => w != null).Select(w => w!.G3);
 
     int FindPath(Vector3 target)
     {
         PathLocation = 0;
-        return Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(B, target, _path, Visible);
+        return Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(B, target, _path, Visible, withEnd: true);
     }
 
     /// <summary>After FindPath: skip the first waypoint when the second one is more straight ahead.</summary>
@@ -243,11 +245,13 @@ public partial class NpcMtf : CharacterBody3D, ILootable
         if (PathStatus != 1) return;
         while (PathLocation < 20 && _path[PathLocation] == null) PathLocation++;
         if (PathLocation < 19 && _path[PathLocation] is { } w && _path[PathLocation + 1] is { } w2 && w.Door == null
-            && Mathf.Abs(DeltaYaw(_yaw, B, w.B)) > Mathf.Abs(DeltaYaw(_yaw, B, w2.B)))
+            && Mathf.Abs(DeltaYaw(_yaw, B, w.B)) > Mathf.Abs(DeltaYaw(_yaw, B, w2.B))
+            && Visible(B, w2.B) && Visible(B + new Vector3(0, 0.3f, 0), w2.B + new Vector3(0, 0.3f, 0)))   // not round a corner
             PathLocation++;
     }
 
-    float _move;
+    float _move; bool _steep;
+    Waypoint? _progPoint; float _progBest; int _progTicks;
     void Forward(float speed) => _move += speed;
 
     /// <summary>Something outside the unit's own AI steering it (SCP-060-Alpha's fire team, user 2026-12-14): it walks
@@ -297,6 +301,10 @@ public partial class NpcMtf : CharacterBody3D, ILootable
         var w = _path[PathLocation]!;
         var me = B;
         float prevDist = me.DistanceTo(w.B);
+        // no nearer to it in 3 s (nudged off its line by the squad, past a corner: it pushed at a server rack until its
+        // patrol ran out): plan again from here
+        if (w != _progPoint || prevDist < _progBest - 0.15f) { _progPoint = w; _progBest = prevDist; _progTicks = 0; }
+        else if (++_progTicks > 210) { _progTicks = 0; _progPoint = null; PathTimer = 0; return; }
         FaceCollider(w.B);
         CurrSpeed = Units.CurveValue(Speed, CurrSpeed, 20);
         Forward(CurrSpeed);
@@ -514,8 +522,11 @@ public partial class NpcMtf : CharacterBody3D, ILootable
         }
 
         float ya = Mathf.DegToRad(_yaw + 90);
-        if (new Vector2(me.X - pl.X, me.Z - pl.Z).Length() < 15f * 0.7f) DropSpeed = Mathf.Max(DropSpeed - 0.005f, -0.03f); else DropSpeed = 0;
+        bool back = false, falls = base.Visible && NpcMotion.Falls(this, !IsDead, out back);
+        if (back) { PathStatus = 0; PathTimer = 0; DropSpeed = 0; }
+        if (falls || new Vector2(me.X - pl.X, me.Z - pl.Z).Length() < 15f * 0.7f) DropSpeed = Mathf.Max(DropSpeed - 0.005f, -0.03f); else DropSpeed = 0;
         Velocity = new Vector3(Mathf.Cos(ya) * _move, DropSpeed, -Mathf.Sin(ya) * _move) * K * 70f;
+        if (WaypointGraph.Tight(GlobalPosition) is var steep && steep != _steep) { _steep = steep; FloorMaxAngle = Mathf.DegToRad(steep ? 72 : 60); }   // as NpcHuman.SlimIn
         NpcMotion.Slide(this);
         if (IsOnFloor()) DropSpeed = 0;
         Rotation = Vector3.Zero;

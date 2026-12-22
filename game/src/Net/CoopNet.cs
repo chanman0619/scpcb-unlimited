@@ -24,7 +24,7 @@ namespace ScpcbD.Net;
 public partial class CoopNet : Node
 {
     public const int DefaultPort = 27960, BeaconPort = 27961, MaxPlayers = 4;
-    public const string Proto = "scpcbu-coop-5";   // 5: map layout 7 (new checkpoints: an older version would build another map); 4: v0.18.2 (the Reloading RPC)
+    public const string Proto = "scpcbu-coop-6";   // 6: v0.19.2 (loading together, caged SCP-173 and SCP-079 in the packets); 5: map layout 7 (new checkpoints: an older version would build another map); 4: v0.18.2 (the Reloading RPC)
     public static CoopNet? I { get; private set; }
     public static bool IsHost => I?._host == true;
     public static bool IsClient => I?._client == true;
@@ -137,7 +137,7 @@ public partial class CoopNet : Node
 
     static void Leave(bool keepSteamLobby)
     {
-        HasSnapshot = false; MySlot = 0;
+        HasSnapshot = false; MySlot = 0; EndEarly();
         if (I == null) return;
         ChatLog.Clear();
         var n = I;
@@ -377,40 +377,68 @@ public partial class CoopNet : Node
     public bool AllReady => Members.Count > 1 && Members.All(m => m.Ready);
 
     /// <summary>Host: START. My game loads; everyone else is sent it when it has.</summary>
-    public void StartGame()
+    /// <param name="header">What the map is made from (GameRoot.CoopHeader): the joiners build it while the host does.</param>
+    public void StartGame(string header = "")
     {
         if (!_host) return;
         Started = true;
         foreach (var m in Members) if (m.Peer != 1) _awaitingGame.Add(m.Peer);
         Members.First(m => m.Peer == 1).InGame = true;
         Broadcast();
-        foreach (var p in Multiplayer.GetPeers()) RpcId(p, MethodName.Starting);
+        foreach (var p in Multiplayer.GetPeers()) RpcId(p, MethodName.Starting, header);
         GD.Print($"[net] starting the game for {Members.Count} players: seed '{Seed}', difficulty {Difficulty}");
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    void Starting() { Started = true; Status = "the host is loading the game..."; Changed?.Invoke(); }
+    void Starting(string header) { Started = true; Status = "the host is loading the game..."; Changed?.Invoke(); BeginEarly(header); }
+
+    /// <summary>Client: the save header of the game the host is loading, while this machine builds the same map at the
+    /// same time (load time, 2026-12-22: a joiner only started once the host had finished, so every start took two loads
+    /// end to end). The game itself still comes with Welcome and goes on over the built map (GameRoot.LoadInStages).</summary>
+    public static ScpcbD.Game.SaveData? Early { get; private set; }
+    /// <summary>The host's game, arrived while the map was being built (Early).</summary>
+    public static string EarlyGame { get; private set; } = "";
+    public static void EndEarly() { Early = null; EarlyGame = ""; }
+
+    void BeginEarly(string header)
+    {
+        if (!_client || header == "" || CmdArgs.All.Contains("--net-noearly") || ScpcbD.Game.SaveData.FromJson(header) is not { } h) return;
+        Early = h; EarlyGame = "";
+        HasSnapshot = true;
+        GD.Print($"[net] building the host's map while it loads: seed '{h.Seed}'");
+        LaunchJoined($"user://coop/join_{OS.GetProcessId()}.json");
+    }
+
+    void LaunchJoined(string path)
+    {
+        GameSettings.Launch = true; GameSettings.LaunchLoad = path; GameSettings.LaunchName = "coop";
+        GameSettings.BackToMenu = false;
+        ScpcbD.Core.Menus.Reset();
+        GetTree().Paused = false;
+        GetTree().ReloadCurrentScene();
+    }
 
     /// <summary>Host, in the game: loading the save again (quick load, or LOAD GAME after dying). Everyone comes too:
     /// each joiner is sent the reloaded game, as at the start (v0.18.1: the host reloaded alone, its loading screen
     /// waited on a player still in the old game, and they never had the new one).</summary>
-    public void HostReloading()
+    public void HostReloading(string header = "")
     {
         if (!_host) return;
         Game = null;   // the old game has a frame left: it mustn't send out its own half-freed world (the new one takes over)
         foreach (var m in Members) if (m.Peer != 1) { m.InGame = false; _awaitingGame.Add(m.Peer); }
         Broadcast();
-        foreach (var p in Multiplayer.GetPeers()) RpcId(p, MethodName.Reloading);
+        foreach (var p in Multiplayer.GetPeers()) RpcId(p, MethodName.Reloading, header);
         GD.Print($"[net] the host is loading the save: {Members.Count - 1} other player(s) get it too");
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    void Reloading()
+    void Reloading(string header)
     {
         Status = "the host is loading the save...";
         GD.Print("[net] the host is loading the save: waiting for it");
         ScpcbD.Core.Messages.Show("The host is loading the saved game...", 70 * 30);
         Changed?.Invoke();
+        BeginEarly(header);
     }
 
     /// <summary>Host, from the game once it has loaded: the game to everyone waiting for it.</summary>
@@ -446,10 +474,8 @@ public partial class CoopNet : Node
         GD.Print($"[net] joined as player {slot + 1}: loading the host's game ({rawLen / 1024} KB)");
         HasSnapshot = true;
         Status = "loading the host's game";
-        GameSettings.Launch = true; GameSettings.LaunchLoad = path; GameSettings.LaunchName = "coop";
-        GameSettings.BackToMenu = false;
-        GetTree().Paused = false;
-        GetTree().ReloadCurrentScene();
+        if (Early != null) { EarlyGame = path; return; }   // its map is being built here already: the loading screen takes it
+        LaunchJoined(path);
     }
 
     /// <summary>Client: the host's game is loaded here; the host can bring this player in.</summary>

@@ -185,7 +185,7 @@ public partial class GameRoot
             }
         }
         if (_frames % 10 == 5) ItemChanges(0);
-        if (_frames % 5 == 2) LeverChanges(0);
+        if (_frames % 5 == 2) { LeverChanges(0); Send079(0); }
         BoxTestHost();
         // --netpictest (test): at 30 s the host's view, as a picture with no file, shown on the first joiner's screen
         if (CmdArgs.All.Contains("--netpictest") && _frames == 70 * 30 && _remotes.Values.FirstOrDefault(r => r.Pc != null)?.Pc is { } pp && ScpcbD.Annex.Annex.Current?.Ui is { } pui)
@@ -206,7 +206,17 @@ public partial class GameRoot
 
     // ---------------------------------------------------------------- tesla gates
 
-    const byte EvTesla = 26, EvMirror = 27, EvEventProp = 28;
+    const byte EvTesla = 26, EvMirror = 27, EvEventProp = 28, Ev079 = 29;
+
+    int _079Sent = -1;
+    /// <summary>SCP-079 unplugged, crashed or out: a joined player's machine shows its plug by it (peer 0: everyone, on a change).</summary>
+    void Send079(int peer)
+    {
+        int now = ScpcbD.Annex.AnnexScp079.NetState;
+        if (peer == 0 && now == _079Sent) return;
+        if (peer == 0) _079Sent = now;
+        CoopNet.I!.SendEvent(new[] { Ev079, (byte)now }, peer);
+    }
     readonly Dictionary<int, int> _teslaSent = new();
 
     /// <summary>Gates that went off or settled (and a correction now and then while one runs).</summary>
@@ -669,7 +679,7 @@ public partial class GameRoot
             if (_frames == 900 && !CmdArgs.All.Contains("--netinvtest=leaf") && _ntItem != null && System.Array.IndexOf(_inventory.Slots, _ntItem) is var k && k >= 0) Inventory.NetAct?.Invoke(new PlayerAct(PlayerActKind.Drop, k));
             if (_frames == 1050) GD.Print($"[net] invtest: after the drop: slots [{string.Join(", ", _inventory.Slots.Where(s => s != null).Select(s => s!.Data.TempName))}], item visible {_ntItem?.Visible} at {_ntItem?.GlobalPosition:0.00}");
         }
-        BoxTestClient();
+        BoxTestClient(); CoopRoundJoiner();
         // my death here (a fall...): the host's copy of me dies too
         if (_player.KillTimer < 0 && !_myDeathFromHost && !_myDeathSent)
         {
@@ -828,6 +838,7 @@ public partial class GameRoot
                 return true;
             case EvMirror: ScpcbD.Annex.AnnexRoomSync.Apply(r); return true;
             case EvEventProp: ScpcbD.Game.Events.EventPropSync.Apply(_events, r); return true;
+            case Ev079: ScpcbD.Annex.AnnexScp079.NetApply(r.ReadByte()); return true;
             case EvTesla:
             {
                 int n = r.ReadUInt16();
@@ -917,6 +928,7 @@ public partial class GameRoot
             case EvSound2D:
             {
                 string path = r.ReadString();
+                if (RoundArg != null) RoundHeard(path);
                 if (e[0] == EvSound2D) { Sfx.Play2D(this, path, r.ReadSingle()); return true; }
                 var pos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); float range = r.ReadSingle(), vol = r.ReadSingle(); ushort npc = r.ReadUInt16();
                 // on its puppet (a puppet doesn't process: the sound has to, or it stays silent)

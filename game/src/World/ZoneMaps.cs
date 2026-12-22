@@ -510,6 +510,7 @@ public partial class ZoneMaps : Node3D
     public static int LabelCheck(FacilityLayout layout, string seed, ref int boards, ref int hubsShown)
     {
         int bad = 0;
+        var ways = new List<(RoomInstance cp, int from, int to)>();
         for (int zone = 0; zone < 3; zone++)
             for (int rot = 0; rot < 4; rot++)
             {
@@ -519,7 +520,7 @@ public partial class ZoneMaps : Node3D
                 c.LoadFont();
                 c.Paint();
                 boards++;
-                if (rot == 0) hubsShown += c.Texts.Count(t => t.text == "TRAM");
+                if (rot == 0) { hubsShown += c.Texts.Count(t => t.text == "TRAM"); ways.AddRange(c.Ways); foreach (var st in c.Stubs) GD.Print($"zonemap-stub {seed} {st}"); }
                 var probs = new List<string>();
                 var t = c.Texts;
                 for (int i = 0; i < t.Count; i++)
@@ -534,6 +535,11 @@ public partial class ZoneMaps : Node3D
                 if (probs.Count > 0) { bad++; GD.Print($"zonemap-labels {seed} {ZoneShort[zone]} rot {rot}: {string.Join("; ", probs.Distinct().Take(8))}"); }
                 c.Free();
             }
+        // each checkpoint names a zone, and that zone's board names this one back
+        string L(int g) => g >= 0 ? layout.Regions[g].Label : "?";
+        foreach (var (cp, from, to) in ways)
+            if (to < 0 || !ways.Contains((cp, to, from))) { bad++; GD.Print($"zonemap-ways {seed} {cp.Template.Name} ({cp.GridX},{cp.GridY}): {L(from)} says {L(to)}, no way back named"); }
+        GD.Print($"zonemap-ways {seed}: {ways.Count} checkpoint labels: " + string.Join(" ", ways.Take(8).Select(w => $"{L(w.from)}>{L(w.to)}")));
         return bad;
     }
 
@@ -661,9 +667,33 @@ public partial class ZoneMaps : Node3D
         void DArc(Vector2 p, float r, float a0, float a1, int n, Color c, float w = -1) { if (!Dry) DrawArc(p, r, a0, a1, n, c, w); }
         void DPoly(Vector2[] pts, Color c) { if (!Dry) DrawColoredPolygon(pts, c); }
         /// <summary>The whole board, drawn (or in a dry run, laid out).</summary>
-        internal void Paint() { Texts.Clear(); Crowded.Clear(); Squares.Clear(); _Draw2(); }
+        internal void Paint() { Texts.Clear(); Crowded.Clear(); Squares.Clear(); Ways.Clear(); _Draw2(); }
 
         string RegionLabel(int id) => id >= 0 && id < Layout.Regions.Count ? Layout.Regions[id].Label : "";
+
+        /// <summary>Which region the way through a checkpoint comes out in, seen from region <paramref name="from"/>: past the
+        /// checkpoint (and any joined straight on to it) to the first room of another region. -1 when it can't be told
+        /// (CB's classic map has no regions).</summary>
+        int LeadsTo(RoomInstance cp, int from)
+        {
+            var seen = new HashSet<RoomInstance> { cp };
+            var q = new Queue<RoomInstance>(); q.Enqueue(cp);
+            while (q.Count > 0)
+            {
+                var c = q.Dequeue();
+                foreach (var a in c.Adjacent)
+                {
+                    if (a == null || a.Y != 0 || MapGenerator.IsAnnex(a.Template) || !Joined(c, a) || !seen.Add(a)) continue;
+                    if (a.Template.Name.StartsWith("checkpoint")) { q.Enqueue(a); continue; }
+                    if (RegionOf(a) is var g and >= 0 && g != from) return g;
+                }
+            }
+            return -1;
+        }
+        /// <summary>The checkpoints labelled this pass: which one, from which region, to which (the label check reads it).</summary>
+        internal readonly List<(RoomInstance cp, int from, int to)> Ways = new();
+        /// <summary>Ways off a panel left without a name (label check).</summary>
+        internal readonly List<string> Stubs = new();
 
         readonly Dictionary<RoomInstance, int> _regOf = new();
         /// <summary>A room's region by where it stands (r.Region isn't reliable): the one its cell is in, else
@@ -847,6 +877,7 @@ public partial class ZoneMaps : Node3D
                     Squares.Add((r, sq));
                 }
                 var exitsShown = new List<(string t, Vector2 at)>();
+                var exitTexts = new List<(string t, Vector2 at, int size, Color c)>();   // written once the corridors and rooms are drawn (they were painted over)
                 // the corridors drawn, as boxes: labels keep off them where there's room (they're legible across one,
                 // but not struck through)
                 var corridors = new List<Rect2>();
@@ -870,7 +901,8 @@ public partial class ZoneMaps : Node3D
                             DrawColoredPolygon(new[] { end + dir * ah, end + side * ah * 0.75f, end - side * ah * 0.75f }, LinkC);
                         }
                         if (r.Template.Name.StartsWith("checkpoint")) continue; // its label says where it goes
-                        string to = inZone.Contains(a) ? RegionLabel(RegionOf(a)) : ZoneOf(a) is var za and >= 0 ? ZoneShort[za] : "";
+                        string to = inZone.Contains(a) ? RegionLabel(RegionOf(a)) : RegionLabel(RegionOf(a)) is { Length: > 0 } rl ? rl : ZoneOf(a) is var za and >= 0 ? ZoneShort[za] : "";
+                        if (Dry && Rot == 0 && (to == "" || to == g.Label)) Stubs.Add($"{g.Label} {r.Template.Name} ({r.GridX},{r.GridY}) -> {a.Template.Name} ({a.GridX},{a.GridY}) y {a.Y}, zone {ZoneOf(a)}, in panel {InPanel(a)}");
                         if (to != "" && to != g.Label && !exitsShown.Any(e => e.t == to && e.at.DistanceTo(end) < cell * 3.5f))
                         {
                             string t = "> " + to; float tw = TextW(t, 16);
@@ -882,20 +914,30 @@ public partial class ZoneMaps : Node3D
                             // what's being marked"): only small nudges round the marker, and if none is clear it stays
                             // on its first spot, across a corridor if need be, rather than wandering off
                             var basis = at;
-                            bool Busy(Vector2 p0) { var rr = TextRect(t, p0, 16, false); return placedLabels.Any(pl => pl.Intersects(rr)); }
+                            var arrow = new Rect2(end + dir * cell * 0.25f - Vector2.One * cell * 0.28f, Vector2.One * cell * 0.56f);   // not over its own arrowhead
+                            int ts = 16; bool offArrow = true;
+                            bool Busy(Vector2 p0) { var rr = TextRect(t, p0, ts, false); return placedLabels.Any(pl => pl.Intersects(rr)) || offArrow && inZone.Contains(a) && arrow.Intersects(rr); }
                             float nud = 9 * S;
                             var tries = Mathf.Abs(dir.X) > Mathf.Abs(dir.Y)
                                 ? new[] { 0f, 1, -1, 2, -2 }.Select(k => basis + new Vector2(0, k * nud)).ToArray()
                                 : new[] { 0f, 1, -1, 2, -2, 3, -3 }.Select(k => basis + new Vector2(k * nud * 2, 0)).ToArray();
                             at = basis;
-                            foreach (var tr in tries)
+                            // (in smaller type if it's crowded, before lying over a room's square)
+                            bool clear = false;
+                            foreach (var (size, keepOff) in new[] { (16, true), (14, true), (16, false), (14, false), (12, false) })
                             {
-                                var c2 = new Vector2(Mathf.Clamp(tr.X, po.X + 4 * S, po.X + panelW - tw - 4 * S), Mathf.Clamp(tr.Y, po.Y + head + 14 * S, po.Y + panelH - 4 * S));
-                                if (!Busy(c2)) { at = c2; break; }
+                                ts = size; offArrow = keepOff; float w2 = TextW(t, size), shift = dir.X < 0 ? tw - w2 : 0;
+                                foreach (var tr in tries)
+                                {
+                                    var c2 = new Vector2(Mathf.Clamp(tr.X + shift, po.X + 4 * S, po.X + panelW - w2 - 4 * S), Mathf.Clamp(tr.Y, po.Y + head + 14 * S, po.Y + panelH - 4 * S));
+                                    if (!Busy(c2)) { at = c2; clear = true; break; }
+                                }
+                                if (clear) break;
                             }
-                            placedLabels.Add(TextRect(t, at, 16, false));
+                            if (!clear) { ts = 14; if (dir.X < 0) at.X += tw - TextW(t, 14); }
+                            placedLabels.Add(TextRect(t, at, ts, false));
                             exitsShown.Add((to, end));
-                            Text(t, at, 16, inZone.Contains(a) ? LinkC : Ink);
+                            exitTexts.Add((t, at, ts, inZone.Contains(a) ? LinkC : Ink));
                         }
                     }
                 // rooms
@@ -907,6 +949,7 @@ public partial class ZoneMaps : Node3D
                     if (m == Mark.Tram && HubBlock(r, set, Centre) is { } blk) { if (label != "") DRect(blk.Intersection(new Rect2(po + new Vector2(1, head), new Vector2(panelW - 2, panelH - head - 1))), TramC); continue; }
                     DRect(new Rect2(c - Vector2.One * s / 2, Vector2.One * s), MarkColor(m));
                 }
+                foreach (var (t, at, size, col) in exitTexts) Text(t, at, size, col);
                 foreach (var r in mine.OrderBy(r => Centre(r).Y).ThenBy(r => Centre(r).X))   // top of the board first
                 {
                     var (m, label) = Classify(r);
@@ -924,6 +967,10 @@ public partial class ZoneMaps : Node3D
                         int kind = g.Kind;
                         if (r.Template.Name == Checkpoints.Shz) label = kind == MapGenerator.KindShz ? "TO HCZ" : "TO SHCZ";
                         else if (r.Template.Name == Checkpoints.Lqz) label = kind == MapGenerator.KindLqz ? "TO EZ" : "TO LQZ";
+                        // and which one of them, where there are several (user 2026-12-22): "TO SHCZ-2"
+                        int way = LeadsTo(r, g.Id);
+                        Ways.Add((r, g.Id, way));
+                        if (way >= 0) label = "TO " + RegionLabel(way);
                     }
                     // the nearest free spot: tried outward from the room in rings (beside, above, below first), in
                     // smaller type if it's crowded, never past the panel's edges; one away from its room gets a thin

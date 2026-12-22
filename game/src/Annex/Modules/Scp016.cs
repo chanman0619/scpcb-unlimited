@@ -258,13 +258,14 @@ public sealed class Scp016 : AnnexModule
     /// <summary>Stage of a case by seconds in: 0 a cold, 1 coughing blood (from 90 s), 2 bleeding out (200 s).</summary>
     static int Stage(float t) => t > 70 * 200 ? 2 : t > 70 * 90 ? 1 : 0;
 
+    static readonly bool NoZero = System.Array.Exists(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--escortcp"));   // the escort test's one scientist was shot for it
     void PeopleTick(float ft)
     {
         // patient zero: at the breach, someone who worked the lab may already carry it
         if (!_zeroDone && (_zeroT -= ft) <= 0)
         {
             _zeroDone = true;
-            if (Rand(0, 1) == 0)
+            if (Rand(0, 1) == 0 && !NoZero)
             {
                 var near = NpcHuman.All.Where(h => GodotObject.IsInstanceValid(h) && h.Autonomous && !h.IsDead && h.Role != HumanRole.Guard)
                     .OrderBy(h => h.GlobalPosition.DistanceTo(W(Vector3.Zero))).FirstOrDefault();

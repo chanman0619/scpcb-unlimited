@@ -67,7 +67,7 @@ public static class AnnexOmega7
     /// <summary>After a load the agents are restored as plain NTF bodies (named, Unit "Omega-7", but with no pack
     /// links): find them again and give back the black kit, Beatrix's lead and the entrance-zone patrol. The team
     /// was announced when it first came in, so the PA doesn't play again.</summary>
-    static void Relink()
+    internal static void Relink()
     {
         if (Up(Adrian) || Up(Beatrix)) return;
         foreach (var m in NpcMtf.All)
@@ -89,6 +89,15 @@ public static class AnnexOmega7
         var cam = a.Player.Camera;
         var c = n.GlobalPosition + Vector3.Up * 0.9f;
         return cam.GlobalPosition.DistanceTo(c) < 25 && cam.IsPositionInFrustum(c);
+    }
+
+    /// <summary>A load: SCP-105 where she stood (body position). The team has been announced already.</summary>
+    internal static void RestoreIris(Annex a, Vector3 body, float yaw, float health)
+    {
+        if (IrisUp) return;
+        Iris = MakeIris(a, AnnexModule.ToBlitz(body));
+        Iris.Yaw = yaw; Iris.Health = health;
+        _announced = true;
     }
 
     /// <summary>Test: SCP-105 alone, nobody to kill for her (the test chamber's "105 ONLY"): her photographs and her

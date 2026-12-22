@@ -77,7 +77,7 @@ public static partial class Population
         }
 
         // exits the escapees head for
-        _exits.Clear();
+        _guideExit.Clear(); _exits.Clear();
         // every gate: a multi-zone facility has gates A..N, each a gateaentrance or exit1 room
         foreach (var er in rooms.Where(r => IsGateRoom(r.Template.Name)))
             if (Pick(er) is { } ew) _exits.Add(ew);
@@ -261,6 +261,32 @@ public static partial class Population
         return _exits.OrderBy(w => w.G3.DistanceTo(from)).First().G3;
     }
 
+    /// <summary>The gate a guard takes people out to: the nearest one there is a way to, else the nearest cut off by a
+    /// checkpoint (its lockdown can be lifted), else the nearest. (The nearest as the crow flies could be one nobody can
+    /// get to: they lifted the lockdown and then stood in SCP-008's chamber.) Chosen at most every 20 s, or as a lockdown lifts.</summary>
+    public static Vector3? GuideExit(NpcHuman n)
+    {
+        if (_exits.Count < 2) return AnyExit(n.GlobalPosition);
+        ulong now = Time.GetTicksMsec();
+        if (_guideExit.TryGetValue(n, out var c) && now - c.ms < 20000) return c.at;
+        var from = n.GlobalPosition;
+        Vector3 pick = default; Vector3? near = null; int best = int.MaxValue;
+        foreach (var e in _exits.OrderBy(w => w.G3.DistanceTo(from)))
+        {
+            var (ok, block) = Reach(n, from, e.G3, System.Math.Max(5, n.KeyLevel));   // with the clearance they have once they set off
+            int score = ok ? 0 : block?.Room?.Template.Name.StartsWith("checkpoint", System.StringComparison.Ordinal) == true ? 1 : 2;
+            if (!ok && WalledOff(n, e.Id)) score = 3;   // (exit1's far side: a few areas behind its own doors)
+            if (score < best) { best = score; pick = e.G3; }
+            if (score < 3) near ??= e.G3;
+            if (best == 0) break;
+        }
+        _guideExit[n] = (pick, near ?? pick, now);
+        return pick;
+    }
+    static readonly Dictionary<NpcHuman, (Vector3 at, Vector3 near, ulong ms)> _guideExit = new();
+    /// <summary>The nearest gate that is open to them, or would be once a checkpoint's lockdown is lifted.</summary>
+    public static Vector3 GateOnceLifted(NpcHuman n, Vector3 otherwise) => _guideExit.TryGetValue(n, out var c) ? c.near : otherwise;
+
     /// <summary>The gate an escapee (scientists and Class-D) heads for, Godot metres: one it can reach
     /// outright if any, else the one whose way is cut at a zone checkpoint/gate door (worth waiting at),
     /// else the nearest. Re-chosen at most every 20 s per person (two A* runs).</summary>
@@ -363,6 +389,15 @@ public static partial class Population
         return best?.G3;
     }
 
+    /// <summary>The nearest waypoint to p (not a door's, not on a narrow stair) that takes the caller's test.</summary>
+    public static Vector3? NearestNav(Vector3 p, System.Func<Vector3, bool> fits)
+    {
+        if (NavOf(_graph) is not { } x) return null;
+        foreach (var w in x.W.Where(w => w.Door == null && w.G3.DistanceTo(p) < 25 && !WaypointGraph.Tight(w.G3)).OrderBy(w => w.G3.DistanceSquaredTo(p)).Take(24))
+            if (fits(w.G3)) return w.G3;
+        return null;
+    }
+
     public static Vector3? NearestNav(Vector3 p)
     {
         if (LooseWander.Count > 0 && LooseWander.Any(w => w.DistanceTo(p) < 40)) return LooseWander.OrderBy(w => w.DistanceTo(p)).First();
@@ -447,7 +482,7 @@ public static partial class Population
         var cd = c.Door ?? EdgeDoor(w, c)?.Data;
         if (cd == null) return null;
         var dn = _f.DoorFor(cd);
-        bool shut = dn != null ? !(dn.Open && dn.OpenState > 90) && (dn.Locked || cd.Code != "" || cd.KeyCard > n.KeyLevel || cd.Kind == 3) : !n.Passable(cd);
+        bool shut = dn != null ? !(dn.Open && dn.OpenState > 90) && (dn.Locked || cd.Code != "" || cd.KeyCard > n.DoorLevel || cd.Kind == 3) : !n.Passable(cd);
         return shut ? cd : null;
     }
 

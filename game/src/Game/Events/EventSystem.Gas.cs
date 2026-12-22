@@ -25,6 +25,7 @@ public partial class EventSystem
     /// <summary>Test: under the first vent (Godot position), if there is one.</summary>
     internal Vector3? FirstVent() => _vents.Count > 0 ? Units.FromBlitz(_vents[0].B.X + 0.2f, 0.3f, _vents[0].B.Z) : null;
 
+    readonly List<(RoomInstance? room, Vector3 pb)> _gasAt = new();
     void UpdateGasVents()
     {
         if (!_ventsBuilt)
@@ -46,12 +47,16 @@ public partial class EventSystem
         // a vent hisses while anyone's in or by its room (co-op, user 2026-12-21: smoke never showed for a joined player -
         // this only ever looked at the host), and gasses whoever stands under it
         var everyone = Players.All.Count > 0 ? Players.All : _soloList(Player);
+        // where everyone is, once (perf 2026-12-22: this put each player in focus for each vent, every tick)
+        _gasAt.Clear();
+        foreach (var pl in everyone)
+            if (Players.Usable(pl, true) || pl == Player)
+                using (Players.FocusOn(pl)) _gasAt.Add((PlayerRoom, PB));
         foreach (var v in _vents)
         {
             bool active = false;
-            foreach (var pl in everyone)
-                if (Players.Usable(pl, true) || pl == Player)
-                    using (Players.FocusOn(pl)) if (PlayerRoom == v.Room || Dist(v.Room) < 8) { active = true; break; }
+            foreach (var (room, pb) in _gasAt)
+                if (room == v.Room || Mathf.Max(Mathf.Abs(pb.X - v.Room.X), Mathf.Abs(pb.Z - v.Room.Z)) < 8) { active = true; break; }
             if (active && v.Fx == null)
             {
                 // speed 0.05, SizeChange 0.007, RandAngle 20, straight down (TurnEntity 90 pitch)
@@ -89,7 +94,7 @@ public partial class EventSystem
             Player.KillAs(DeathKind.Choke, null, "Subject D-9341 found dead in [DATA REDACTED]. Cause of death: Suffocation due to decontamination gas.");
             return;
         }
-        if (Rand(150) == 1 && (_cough == null || !_cough.Playing))
+        if (Rand(150) == 1 && (!IsInstanceValid(_cough) || !_cough!.Playing))
             _cough = Sfx.Play2D(this, $"SFX\\Character\\D9341\\Cough{Rand(1, 3)}.ogg");
         Player.EyeIrritation += fps * 4;
     }

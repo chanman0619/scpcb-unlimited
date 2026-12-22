@@ -44,9 +44,10 @@ public partial class NpcHuman
         if ((_kitScanCd -= 1) > 0 || HasAllKit) return null;
         _kitScanCd = 4;
         ItemNode? best = null; float bd = range;
+        var P = this.P;   // one engine call, not one per item
         foreach (var it in Facility.Items)
         {
-            if (!IsInstanceValid(it) || it.Data.Picked || !it.Visible || !WantsKit(it)) continue;
+            if (!IsInstanceValid(it) || it.Data.Picked || !WantsKit(it) || !it.Visible) continue;
             float d = it.GlobalPosition.DistanceTo(P);
             if (d < bd && Mathf.Abs(it.GlobalPosition.Y - P.Y) < 3 && !FetchClaimed(it) && !FetchGaveUp(it) && LineOfSight(P + Vector3.Up * 1.5f, it.GlobalPosition + Vector3.Up * 0.2f)) { bd = d; best = it; }
         }
