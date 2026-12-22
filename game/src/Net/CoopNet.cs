@@ -24,7 +24,7 @@ namespace ScpcbD.Net;
 public partial class CoopNet : Node
 {
     public const int DefaultPort = 27960, BeaconPort = 27961, MaxPlayers = 4;
-    public const string Proto = "scpcbu-coop-4";   // 4: v0.18.2 (the Reloading RPC)
+    public const string Proto = "scpcbu-coop-5";   // 5: map layout 7 (new checkpoints: an older version would build another map); 4: v0.18.2 (the Reloading RPC)
     public static CoopNet? I { get; private set; }
     public static bool IsHost => I?._host == true;
     public static bool IsClient => I?._client == true;
@@ -435,9 +435,14 @@ public partial class CoopNet : Node
     {
         MySlot = slot;
         var json = System.Text.Encoding.UTF8.GetString(gz.Decompress(rawLen, FileAccess.CompressionMode.GZip));
-        const string path = "user://coop/join.json";
+        // a file of this game's own (two games on one PC wrote the same one), read back before it's loaded: a file that can't
+        // be read left the joiner on a map of its own, falling through the host's floors (2026-12-22)
+        string path = $"user://coop/join_{OS.GetProcessId()}.json";
         DirAccess.MakeDirRecursiveAbsolute("user://coop");
-        using (var f = FileAccess.Open(path, FileAccess.ModeFlags.Write)) f.StoreString(json);
+        foreach (var old in DirAccess.GetFilesAt("user://coop"))
+            if (old.StartsWith("join") && old.EndsWith(".json") && Time.GetUnixTimeFromSystem() - FileAccess.GetModifiedTime("user://coop/" + old) > 86400) DirAccess.RemoveAbsolute("user://coop/" + old);
+        using (var f = FileAccess.Open(path, FileAccess.ModeFlags.Write)) f?.StoreString(json);
+        if (ScpcbD.Game.SaveData.Read(path) == null) { Fail("the host's game could not be saved here to load it (is the disk full?)"); return; }
         GD.Print($"[net] joined as player {slot + 1}: loading the host's game ({rawLen / 1024} KB)");
         HasSnapshot = true;
         Status = "loading the host's game";

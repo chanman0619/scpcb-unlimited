@@ -1029,7 +1029,7 @@ public sealed partial class MapGenerator
                     if (qx >= 0 && qy >= 0 && qx <= W + 1 && qy <= H + 1 && _t[qx, qy] == 0) used.Add((qx, qy));
                 }
         // layout 3: an SHZ link stays a chamber with a door at each end: nothing may be laid beside it
-        foreach (var (gx, gy) in _shzGate)
+        foreach (var (gx, gy) in _linkRoom.Count > 0 ? _linkRoom.Keys.ToList() : _shzGate.ToList())   // (layout 7: nor beside a living quarters checkpoint)
             foreach (var (dx, dy) in Dirs4)
                 if (_t[gx + dx, gy + dy] == 0) used.Add((gx + dx, gy + dy));
         // cells CB fills after the grid: the pocket dimension and the intro room
@@ -1944,7 +1944,7 @@ public sealed partial class MapGenerator
         return true;
     }
 
-    static bool IsCheckpointOrStart(RoomInstance r) => r.Template.Name is "checkpoint1" or "checkpoint2" or "start";
+    static bool IsCheckpointOrStart(RoomInstance r) => r.Template.Name is "checkpoint1" or "checkpoint2" or Checkpoints.Shz or Checkpoints.Lqz or "start";
     /// <summary>Rooms the overlap passes never swap: checkpoints and the start, and (layout 3) the gates, which belong on
     /// the map's edge (a swap carried two inward on 40 maps in 100, 2026-12-18).</summary>
     bool Pinned(RoomInstance r) => IsCheckpointOrStart(r) || (MultiZone && HasKinds && r.Extra.ContainsKey("gate"))

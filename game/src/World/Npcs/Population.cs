@@ -106,9 +106,14 @@ public static partial class Population
         var posts = new List<RoomInstance>();
         var postRooms = rooms.Where(r => (r.Template.Name.StartsWith("checkpoint") || IsGateRoom(r.Template.Name)) && byRoom.ContainsKey(r) && NearStart(r) && Safe(r) && r.Zone != lcz)
             .OrderBy(r => RoomCentre(r).DistanceTo(RoomCentre(start))).ToList();
+        // layout 7's checkpoints (super heavy, living quarters; a dozen a map): one guard on each of the nearest four, or
+        // they would take every guard who patrols
+        var inner = postRooms.Where(r => r.Template.Name is Checkpoints.Shz or Checkpoints.Lqz).ToList();
+        postRooms.RemoveAll(inner.Contains);
         for (int pass = 0; pass < 2; pass++)
             foreach (var r in postRooms)
                 if (pass == 0 || r.Template.Name.StartsWith("checkpoint")) posts.Add(r);
+        posts.AddRange(inner.Take(4));
         var patrol = rooms.Where(r => r.Zone != lcz && !posts.Contains(r) && byRoom.ContainsKey(r) && NearStart(r) && Safe(r) && !r.Template.Name.StartsWith("annex")).OrderBy(_ => Rng.Next()).ToList();
         while (posts.Count < GuardCount && patrol.Count > 0) { posts.Add(patrol[0]); patrol.RemoveAt(0); }
         if (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--poplog") >= 0)

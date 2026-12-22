@@ -27,6 +27,8 @@ public sealed class RoomFiller
     /// screen has drawn a timing-dependent number of values, so it cannot match exactly; it is
     /// derived from the seed here.</summary>
     public int AccessCode;
+    /// <summary>The maintenance tunnel door's code, worked out from Maynard's (written on SCP-372's document).</summary>
+    public static int TunnelCode(int accessCode) { int t = accessCode * 3 % 10000; return t < 1000 ? t + 1000 : t; }
 
     /// <summary>Red channel of a forest heightmap image (CB path) for PlaceForest, or null.</summary>
     public Func<string, (int width, int height, Func<int, int, int> red)?>? LoadHeightmap;
@@ -92,6 +94,11 @@ public sealed class RoomFiller
     void FillStorage(float x, float y, float z)
     {
         string name = r.Template.Name;
+        if (name == Checkpoints.Lqz)   // through one of its arches
+        {
+            for (int k = -1; k <= 1; k++) r.Waypoints.Add(new Vector3(x + Checkpoints.ArchX / 2, y + 66 * RS, z + k * 2.6f));
+            return;
+        }
         if (StorageRoomSpecs.IsArmory(name))
         {
             // the Level 4 door in the partition wall (its middle, at the room's z centre), angle 90: in a wall along z
@@ -374,6 +381,16 @@ public sealed class RoomFiller
                     break;
                 }
 
+            case Checkpoints.Shz:
+                // checkpoint2's two lanes, in step, but heavy containment doors and a Level 4 card
+                r.RoomDoors[0] = d = Door(r.Zone, x - 48 * RS, 0, z + 128 * RS, 0, false, 2, 4);
+                BtnPos(d, 0, x + 152 * RS, d.ButtonPos[0].Y, z - 96 * RS);
+                BtnPos(d, 1, x + 152 * RS, d.ButtonPos[1].Y, z + 352 * RS);
+                r.RoomDoors[1] = d2 = Door(r.Zone, x + 352 * RS, 0, z + 128 * RS, 0, false, 2, 4);
+                d2.LinkedDoor = d; d.LinkedDoor = d2;
+                d.Timer = 70 * 5; d2.Timer = 70 * 5;
+                break;
+
             case "room2testroom2":
                 Obj(0, x - 640 * RS, 0.5f, z - 912 * RS);
                 Obj(1, x - 669 * RS, 0.5f, z - 16 * RS);
@@ -527,8 +544,7 @@ public sealed class RoomFiller
                     d.AutoClose = false; d.Open = true;
                     BtnPos(d, 0, x - 224 * RS, 0.7f, z - 480 * RS);
                     BtnPos(d, 1, x - 304 * RS, 0.7f, z - 832 * RS);
-                    int temp = AccessCode * 3 % 10000;
-                    if (temp < 1000) temp += 1000;
+                    int temp = TunnelCode(AccessCode);
                     d = Door(0, x, y, z, 0, false, 1, 0, temp.ToString());
                     BtnPos(d, 0, x + 224 * RS, y + 0.7f, z - 384 * RS);
                     BtnRotate(d, 0, -90, true);

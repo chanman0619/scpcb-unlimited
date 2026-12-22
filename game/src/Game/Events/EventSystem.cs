@@ -125,6 +125,15 @@ public partial class EventSystem : Node3D
         if (e.Name == "173" && Players.Local is { } host && Players.Usable(host, false)) return IntroSubject(e, host);
         _inEventRoom.Clear();
         foreach (var p in Players.All) if (p.Room == e.Room && Players.Usable(p, true)) _inEventRoom.Add(p);
+        // a place on another level (SCP-939's storage area, the maintenance tunnels, SCP-049's): whoever is down there
+        // comes before anyone upstairs. With the event about a teammate still up in the room, SCP-939 stood parked, the
+        // levers and the far door did nothing, and SCP-049's tunnels never woke up (player report 2026-12-22)
+        if (e.Name is "room3storage" or "room2tunnel" or "room049")
+        {
+            var below = _eventOwner.TryGetValue(e, out var was) && Players.Usable(was, true) && OnOtherLevel(e, was) ? was : null;
+            if (below == null) foreach (var p in Players.All) if (Players.Usable(p, true) && OnOtherLevel(e, p)) { below = p; break; }
+            if (below != null) { _eventOwner[e] = below; return below; }
+        }
         bool started = e.State != 0 || e.State2 != 0 || e.State3 != 0;
         if (_eventOwner.TryGetValue(e, out var o) && Players.Usable(o, true) && (o.Room == e.Room || _inEventRoom.Count == 0) && (started || _inEventRoom.Count <= 1))
             return o;
@@ -136,6 +145,19 @@ public partial class EventSystem : Node3D
             _eventOwner[e] = pick;
         }
         return pick;
+    }
+
+    /// <summary>The player is on the event's other level: down in (or up in) the place its elevators lead to.</summary>
+    bool OnOtherLevel(EventInstance e, PlayerController p)
+    {
+        var b = B(p.GlobalPosition);
+        return e.Name switch
+        {
+            "room3storage" => InStorageArea(e.Room, b),
+            "room2tunnel" => InTunnels(e, b + new Vector3(0, 0.3f, 0)),
+            "room049" => p.Room == e.Room && b.Y + 0.3f <= -2848 * RS,
+            _ => false,
+        };
     }
 
     /// <summary>What an event did to its player's senses this tick (a shake, the lights flickering, a blackout shutting

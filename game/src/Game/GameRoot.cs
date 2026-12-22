@@ -183,7 +183,7 @@ public partial class GameRoot : Node3D
         // the layout: a save keeps the one it was made on (layout 2, clusters + loops, from 2026-12-18; --layout1 for the old one)
         ScpcbD.Sim.Map.MapGenerator.LayoutVersion = load != null ? load.Layout
             : ScpcbD.Core.CmdArgs.All.Contains("--layout1") || System.Environment.GetEnvironmentVariable("LAYOUT") == "1" ? 1
-            : System.Environment.GetEnvironmentVariable("LAYOUT") == "2" ? 2 : ScpcbD.Sim.Map.MapGenerator.CurrentLayout;   // layout 3 (rings) from 2026-12-18
+            : int.TryParse(System.Environment.GetEnvironmentVariable("LAYOUT"), out int lyo) && lyo >= 2 ? lyo : ScpcbD.Sim.Map.MapGenerator.CurrentLayout;   // layout 3 (rings) from 2026-12-18
         if (load != null)
         {
             if (load.Margin >= 0) { ScpcbD.Sim.Map.MapGenerator.MarginW = load.Margin; ScpcbD.Sim.Map.MapGenerator.NoTramHubs = !load.Hubs; }
@@ -385,6 +385,7 @@ public partial class GameRoot : Node3D
         ScpcbD.World.ZoneMaps.FromSave = GameSettings.Launch && GameSettings.LaunchLoad != "";
         ScpcbD.World.ZoneMaps.CrateLog = ScpcbD.Core.CmdArgs.All.Contains("--zonemaplog");
         if (ScpcbD.Core.CmdArgs.All.Contains("--stealthtest")) AddChild(new ScpcbD.World.Npcs.StealthTest { Name = "StealthTest", Player = _player });
+        AddChild(new ScpcbD.World.MetalDetectors { Name = "MetalDetectors", Facility = _facility, Player = _player, ProcessMode = ProcessModeEnum.Pausable });
         AddChild(new ScpcbD.World.ZoneMaps { Name = "ZoneMaps", Facility = _facility, Player = _player, Interaction = _interaction, Seed = seed, ProcessMode = ProcessModeEnum.Pausable });
         if (!(GameSettings.Launch && GameSettings.LaunchLoad != "")) { ScpcbD.World.TramNetwork.Reset(); ScpcbD.Game.NavWaypoints.Reset(); }   // a new game: the line locked, every hub dark (a load restores them before this)
         if (_facility.Layout.TramHubs.Count > 0) AddChild(new ScpcbD.World.TramNetwork { Name = "TramNetwork", Facility = _facility, Player = _player, Interaction = _interaction, ProcessMode = ProcessModeEnum.Pausable });
@@ -2054,6 +2055,7 @@ public partial class GameRoot : Node3D
             }
             if (_frames % 350 == 0) GD.Print($"dropmany t={_frames}: {Engine.GetFramesPerSecond()} fps, {_facility.Items.Count(i => IsInstanceValid(i) && !i.Data.Picked && i.Data.Name == dn)} {dn} on the floor");
         }
+        TunnelTestTick(); ShotTestsTick();   // --nettunnels, --cpshots, --doccodes
         if (!ScpcbD.Net.CoopNet.Active) ElevTestTick();   // --netelevtest alone (co-op runs it from NetTick)
         // --navbat: an Ultimate handed over nearly flat, held out for 5 s
         if (ScpcbD.Core.CmdArgs.All.Contains("--navbat"))

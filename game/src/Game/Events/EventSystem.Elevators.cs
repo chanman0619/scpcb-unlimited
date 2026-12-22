@@ -213,9 +213,9 @@ public partial class EventSystem
     /// <summary>room3storage: two elevators down to Storage Area 6, where three SCP-939 patrol
     /// (pivots 5-7, 10-12, 14-16); two levers open the far door; the pit below is fatal.</summary>
     /// <summary>The player down in a room3storage's Storage Area 6: below the elevator shafts, within its pivots' span.</summary>
-    bool InStorageArea(RoomInstance r)
+    bool InStorageArea(RoomInstance r) => InStorageArea(r, PB);
+    static bool InStorageArea(RoomInstance r, Vector3 p)
     {
-        var p = PB;
         if (p.Y + 0.3f >= -4600 * RS || p.Y < -7000 * RS) return false;
         float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
         foreach (var (k, o) in r.Objects)
@@ -235,6 +235,8 @@ public partial class EventSystem
         // every room it can stick to another one (a save in the tunnels said "start"), and then the elevators, the
         // section levers and the 939s all stood still (user 2026-12-16: "trapped again")
         if (PlayerRoom != r && InStorageArea(r)) { Facility.PlayerRoom = r; PlayerRoom = r; }
+        // (co-op: the others down there too - each one's own room)
+        foreach (var pl in ScpcbD.Player.Players.All) if (pl.Room != r && ScpcbD.Player.Players.Usable(pl, true) && InStorageArea(r, B(pl.GlobalPosition))) pl.Room = r;
         if (PlayerRoom != r) { Park(); return false; }
         e.State2 = Elevator(e, e.State2, 0, 1, 0, 1);
         e.State3 = Elevator(e, e.State3, 2, 3, 2, 3);
@@ -285,11 +287,14 @@ public partial class EventSystem
             case "939-1_fix": n[0].IgnorePlayer = true; break;
             case "939-3_fix": n[2].IgnorePlayer = true; break;
         }
-        if (PB.Y + 0.3f < -6400 * RS && Player.KillTimer >= 0 && Player.FallTimer >= 0)
-        {
-            Sfx.Play2D(this, "SFX\\Room\\PocketDimension\\Impact.ogg");
-            Player.Kill("");
-        }
+        // the pit, for whoever falls in it
+        foreach (var pl in ScpcbD.Player.Players.All.Count > 0 ? ScpcbD.Player.Players.All.ToArray() : new[] { Player })
+            if (pl.Room == r && B(pl.GlobalPosition).Y + 0.3f < -6400 * RS && pl.KillTimer >= 0 && pl.FallTimer >= 0)
+                using (ScpcbD.Player.Players.FocusOn(pl))
+                {
+                    Sfx.Play2D(this, "SFX\\Room\\PocketDimension\\Impact.ogg");
+                    pl.Kill("");
+                }
         return false;
     }
 }

@@ -49,12 +49,14 @@ public static class StorageRoomSpecs
         (Armory1, 1, 0, "A security armory (Level 4)."),
         (Armory2, 2, 0, "A security armory (Level 4)."),
         (Armory3, 3, 0, "A security armory (Level 4)."),
-        (ShzVault, 2, 0, "A Super Heavy Zone high-value vault: deposit lockers and counters."),
-        (ShzSupply, 2, 0, "A Super Heavy Zone containment supply store."),
+        (ShzVault, 2, 0, "A Super Heavy Containment Zone high-value vault: deposit lockers and counters."),
+        (ShzSupply, 2, 0, "A Super Heavy Containment Zone containment supply store."),
+        (Checkpoints.Lqz, 3, 0, "A security hall with metal detectors, the way into a Living Quarters Zone."),
         (Office106, 2, 0, "The high-security office in front of SCP-106's chamber."),
     };
 
-    public static bool Is(string name) => name.StartsWith(Prefix);
+    /// <summary>A room built here instead of from an .rmesh: the storerooms, and the living quarters' checkpoint.</summary>
+    public static bool Is(string name) => name.StartsWith(Prefix) || name == Checkpoints.Lqz;
 
     /// <summary>CB's raw .rmesh units per metre: the generator's extents and floor plan are in those.</summary>
     const float RawPerM = 2048f / 8f / 2f;
@@ -69,6 +71,7 @@ public static class StorageRoomSpecs
             t.Zones[0] = zone;
             list.Add(t);
         }
+        Checkpoints.AddTemplates(list);
     }
 
     /// <summary>Extents in raw rmesh units (what Facility.Extents gives CB rooms).</summary>

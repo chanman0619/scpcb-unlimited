@@ -28,7 +28,8 @@ public partial class ZoneMaps : Node3D
         public RoomInstance Room = null!;
         public int Zone;
         public Node3D Node = null!;
-        public Texture2D Tex = null!;
+        public Texture2D? Tex;
+        public int Rot;         // which way is up for its reader (quarter turns)
         public SubViewport? Vp;
         public bool ReadBack;   // its still has been read back from the viewport
         public bool Drawn;      // its viewport is in the tree (drawn on the next frame)
@@ -187,7 +188,7 @@ public partial class ZoneMaps : Node3D
         if (_testFrame == 300)
         {
             GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(dir, $"zonemap_view{i}.png"));
-            b.Tex.GetImage().SavePng(System.IO.Path.Combine(dir, $"zonemap_tex{i}.png"));
+            b.Tex!.GetImage().SavePng(System.IO.Path.Combine(dir, $"zonemap_tex{i}.png"));
             GetTree().Quit();
         }
     }
@@ -485,12 +486,11 @@ public partial class ZoneMaps : Node3D
         parent.AddChild(node);
         node.GlobalTransform = new Transform3D(Basis.LookingAt(-n, Vector3.Up), at + n * 0.03f);
 
-        var vp = new SubViewport { Size = new Vector2I(1800, 1200), RenderTargetUpdateMode = SubViewport.UpdateMode.Once, Disable3D = true, TransparentBg = false };
-        // the reader faces into the board (-n): that way is up on it
+        // the reader faces into the board (-n): that way is up on it. (The viewport itself is made when the camera comes near,
+        // Draw: one made here took its 1800 x 1200 picture's video memory at once, and one never drawn was never in the
+        // tree, so nothing freed it - 84 boards, ~750 MB, more on every load until the card was full; crash report 2026-12-22.)
         var f = -n with { Y = 0 };
         int rot = Mathf.Abs(f.X) > Mathf.Abs(f.Z) ? (f.X > 0 ? 1 : 3) : (f.Z < 0 ? 0 : 2);
-        vp.AddChild(new MapCanvas { Layout = Facility.Layout, Zone = zone, Here = r, Rot = rot, Size = new Vector2(1800, 1200) });
-        var tex = vp.GetTexture();   // the viewport goes into the tree when the camera comes near (Draw)
 
         // blank (the map's own background) until it's drawn
         var mat = new StandardMaterial3D { AlbedoColor = new Color(0.07f, 0.09f, 0.11f), EmissionEnabled = true, EmissionEnergyMultiplier = 0.35f, Roughness = 0.6f };
@@ -500,7 +500,7 @@ public partial class ZoneMaps : Node3D
             var frame = new StandardMaterial3D { AlbedoColor = new Color(0.16f, 0.16f, 0.17f), Roughness = 0.8f, Metallic = 0.3f };
             node.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(bw + 0.1f, bh + 0.1f, 0.03f) }, MaterialOverride = frame, Position = new Vector3(0, 0, -0.004f) });
         }
-        _boards.Add(new Board { Room = r, Zone = zone, Node = node, Tex = tex, Vp = vp, Mat = mat });
+        _boards.Add(new Board { Room = r, Zone = zone, Node = node, Rot = rot, Mat = mat });
         Spots.Add((node, zone));
     }
 
@@ -570,8 +570,10 @@ public partial class ZoneMaps : Node3D
     /// <summary>Its map drawn: the viewport goes into the tree and the board shows it (from the next frame).</summary>
     void Draw(Board b)
     {
-        if (b.Drawn || b.Vp == null) return;
+        if (b.Drawn) return;
         b.Drawn = true;
+        b.Vp = new SubViewport { Size = new Vector2I(1800, 1200), RenderTargetUpdateMode = SubViewport.UpdateMode.Once, Disable3D = true, TransparentBg = false };
+        b.Vp.AddChild(new MapCanvas { Layout = Facility.Layout, Zone = b.Zone, Here = b.Room, Rot = b.Rot, Size = new Vector2(1800, 1200) });
         b.DrawnFrame = Engine.GetFramesDrawn();
         AddChild(b.Vp);
         b.Tex = b.Vp.GetTexture();
@@ -918,6 +920,10 @@ public partial class ZoneMaps : Node3D
                             .Select(a => ZoneShort[ZoneOf(a!)]).FirstOrDefault() ?? "";
                         // just where it leads (the key says yellow is a checkpoint): short enough for crowded boards
                         label = next != "" ? "TO " + next : "CHECKPOINT";
+                        // the super heavy and living quarters checkpoints stand inside a zone type: which side is this panel?
+                        int kind = g.Kind;
+                        if (r.Template.Name == Checkpoints.Shz) label = kind == MapGenerator.KindShz ? "TO HCZ" : "TO SHCZ";
+                        else if (r.Template.Name == Checkpoints.Lqz) label = kind == MapGenerator.KindLqz ? "TO EZ" : "TO LQZ";
                     }
                     // the nearest free spot: tried outward from the room in rings (beside, above, below first), in
                     // smaller type if it's crowded, never past the panel's edges; one away from its room gets a thin

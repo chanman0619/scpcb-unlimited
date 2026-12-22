@@ -743,7 +743,14 @@ public partial class GameRoot
     {
         var b = at / Units.BlitzToMeters;
         // a co-op player's leaflet: CB's item under their own name (EventSystem.IntroLeaflets)
-        var n = _facility.SpawnItem(ScpcbD.Game.Events.EventSystem.LeafletDesignation(name) != null ? ScpcbD.Game.Events.EventSystem.Leaflet : name, temp, b.X, b.Y, -b.Z);
+        string kind = ScpcbD.Game.Events.EventSystem.LeafletDesignation(name) != null ? ScpcbD.Game.Events.EventSystem.Leaflet : name;
+        // renamed on the host (SCP-294's "Cup of ...", SCP-025's "... (worn)"): the item it was made as
+        if (ScpcbD.Sim.Items.ItemTemplates.Find(kind, temp) == null)
+        {
+            var same = ScpcbD.Sim.Items.ItemTemplates.All.Where(x => x.TempName == temp).ToList();
+            if ((same.Find(x => name.StartsWith(x.Name, System.StringComparison.OrdinalIgnoreCase)) ?? same.FirstOrDefault()) is { } made) kind = made.Name;
+        }
+        var n = _facility.SpawnItem(kind, temp, b.X, b.Y, -b.Z);
         n.Data.Id = id; n.Data.Name = name;
         _itemsById ??= new();
         _itemsById[id] = n;
@@ -917,6 +924,7 @@ public partial class GameRoot
                 var at = new Node3D { Name = "NetSound" };
                 AddChild(at);
                 at.GlobalPosition = pos;
+                ScpcbD.World.MetalDetectors.Heard(pos, path);   // a detector went off: its lamp here too
                 var p = Sfx.Play3D(at, path, range, vol);
                 if (p != null) p.Finished += at.QueueFree; else at.QueueFree();
                 _soundsGot++;

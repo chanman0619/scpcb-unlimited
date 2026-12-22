@@ -283,15 +283,17 @@ public partial class EventSystem
     {
         var r = e.Room;
         _tunnels.TryGetValue(e, out var tg);
-        if (PlayerRoom != r)
+        // shown to the player at this screen when they are up there (co-op: the event may be about somebody else)
+        if (tg != null)
         {
-            if (tg != null) foreach (var n in tg.Entities) if (n != null) n.Visible = false;
-            return false;
+            var me = ScpcbD.Player.Players.Local ?? Player;
+            bool shown = InTunnels(e, B(me.GlobalPosition) + new Vector3(0, 0.3f, 0));
+            foreach (var n in tg.Entities) if (n != null) n.Visible = shown;
         }
+        if (PlayerRoom != r) return false;
         if (tg == null) _tunnels[e] = tg = GenerateTunnels(e);
 
         bool up = PC.Y > 4;
-        foreach (var n in tg.Entities) if (n != null) n.Visible = up;
         if (up)
         {
             if (Audio != null) Audio.EventMusic = 7;

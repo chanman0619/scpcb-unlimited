@@ -100,6 +100,18 @@ public static class Players
 
     /// <summary>Keeps an NPC's target unless another player is clearly closer (2 m), so it doesn't flick between two
     /// players standing together.</summary>
+    public static PlayerController? Retarget(Vector3 at, PlayerController? current, Func<PlayerController, bool>? among)
+    {
+        if (among == null || All.Count <= 1) return Retarget(at, current);
+        // only the players it can reach (another level of the same room); none: as usual
+        PlayerController? n = null; float bd = float.MaxValue;
+        foreach (var p in All)
+            if (Usable(p, true) && among(p) && p.GlobalPosition.DistanceSquaredTo(at) is var d && d < bd) { bd = d; n = p; }
+        if (n == null) return Retarget(at, current);
+        if (current == null || n == current || !Usable(current, true) || !among(current)) return n;
+        return n.GlobalPosition.DistanceTo(at) + 2f < current.GlobalPosition.DistanceTo(at) ? n : current;
+    }
+
     public static PlayerController? Retarget(Vector3 at, PlayerController? current)
     {
         if (All.Count <= 1) return All.Count == 1 ? All[0] : current;

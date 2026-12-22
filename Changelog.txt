@@ -3,6 +3,25 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.19 (2026-12-22)
+Save files from v0.18 are compatible with this version: they keep the facility layout they were made with, so the new checkpoints only appear in a new game. In multiplayer, every player needs v0.19.
+
+- The Super Heavy Zone is now called the Super Heavy Containment Zone (SHCZ).
+- Added a checkpoint between the Heavy Containment Zone and every Super Heavy Containment Zone, with heavy containment doors that need a Level 4 key card and signs for both zones.
+- Added a security checkpoint between the Entrance Zone and every Living Quarters Zone, with walk-through metal detectors that react to metal items you carry (they have no other effect).
+- Zone maps show where the new checkpoints lead.
+
+BugFixes:
+- Fixed SCP-939's storage area in multiplayer: the SCP-939 instances never appeared or moved and the lever door stayed shut when another player was on the floor above. The maintenance tunnels and SCP-049's tunnels had the same problem.
+- Fixed the Burnt Note not showing the access code for Dr. Maynard's office.
+- Fixed Document SCP-372 not showing the code written on it, for the door in the maintenance tunnels.
+- Fixed a crash (out of video memory) after loading saves several times in one session.
+- Fixed checkpoints facing east or west having their zone signs the wrong way round.
+- Fixed drinks and other renamed items (SCP-294's cups, for one) not appearing for the players who joined a multiplayer game, along with other updates sent at that moment.
+- A player who can't load the host's game is now told so, instead of starting on a different map.
+
+----------------------------------------------------------------------------------
+
 v0.18.3 (2026-12-21)
 Save files from v0.18.2 are compatible with this version. Players on v0.18.2 and v0.18.3 can play together, but a player's voice is only heard by others once that player has v0.18.3.
 

@@ -328,6 +328,11 @@ public sealed partial class MapGenerator
         var owner = shz ? (p.Kind == KindShz ? q : p) : p;   // a SHZ link cell is heavy containment's (its doors are the lock)
         _reg[cx, cy] = owner.Id;
         if (shz) _shzGate.Add((cx, cy));
+        if (LayoutVersion >= 7)
+        {
+            if (shz) AddLinkRoom(cx, cy, Checkpoints.Shz, p.Kind == KindShz ? p : q);
+            else if ((p.Kind == KindLqz) != (q.Kind == KindLqz)) AddLinkRoom(cx, cy, Checkpoints.Lqz, p.Kind == KindLqz ? p : q);
+        }
         if (!p.LinksSide.Contains(q.Id)) { p.LinksSide.Add(q.Id); q.LinksSide.Add(p.Id); }
     }
 
@@ -345,6 +350,16 @@ public sealed partial class MapGenerator
                 float dx = d.X - cell.Item1 * 8f, dz = d.Z - cell.Item2 * 8f;
                 bool onEdge = (MathF.Abs(MathF.Abs(dx) - 4f) < 0.2f && MathF.Abs(dz) < 0.2f) || (MathF.Abs(MathF.Abs(dz) - 4f) < 0.2f && MathF.Abs(dx) < 0.2f);
                 if (onEdge) ends.Add(d);
+            }
+            // layout 7: a checkpoint stands here, and its own two doors are the lock (RoomFiller): the ends are plain heavy doors
+            if (_linkRoom.ContainsKey(cell))
+            {
+                foreach (var d in ends) { d.Kind = 2; d.Model = 2; }
+                var cp = _map.Rooms.FirstOrDefault(r => r.Y == 0 && r.GridX == cell.Item1 && r.GridY == cell.Item2 && r.Template.Name == Checkpoints.Shz);
+                int locks = cp == null ? 0 : _map.Doors.Count(d => d.Room == cp && d.KeyCard == 4 && d.Kind == 2 && d.LinkedDoor != null);
+                ShzDoors += locks;
+                if (ends.Count != 2 || locks != 2) ShzBadChambers++;
+                continue;
             }
             foreach (var d in ends)
             {

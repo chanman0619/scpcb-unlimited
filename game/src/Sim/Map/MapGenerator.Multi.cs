@@ -21,7 +21,7 @@ public sealed class ZoneRegion
     public readonly List<int> LinksUp = new(), LinksDown = new(), LinksSide = new();
     /// <summary>Where its corridor carve began (layout 2: the reference cell for Connected).</summary>
     public (int x, int y) CarveStart;
-    public string TypeName => Kind == 1 ? "SHZ" : Kind == 2 ? "LQZ" : Type switch { 0 => "LCZ", 1 => "HCZ", _ => "EZ" };
+    public string TypeName => Kind == 1 ? "SHCZ" : Kind == 2 ? "LQZ" : Type switch { 0 => "LCZ", 1 => "HCZ", _ => "EZ" };
     public string Label => $"{TypeName}-{Index + 1}";
     public override string ToString() => $"{Label} @({X0},{Y0}) {W}x{H}{(Gate != "" ? " gate " + Gate : "")}";
 }
@@ -669,9 +669,12 @@ public sealed partial class MapGenerator
             {
                 r = CreateRoom(zone, Room2, x * 8, 0, y * 8, _map.Names[x, y]);   // angle 0, as CB's (the higher zone north)
                 // layout 3: zones side by side, the checkpoint turned so the higher zone's end faces it
-                if (r != null && _sideCheckpoint.TryGetValue((x, y), out int sd)) { r.Angle = sd > 0 ? 270 : 90; r.Extra["cpSide"] = sd; }
+                if (r != null && _sideCheckpoint.TryGetValue((x, y), out int sd)) { r.Angle = LayoutVersion >= 7 ? AngleToward(sd, 0) : sd > 0 ? 270 : 90; r.Extra["cpSide"] = sd; }   // (before 7 it stood back to front: each side's sign named the zone you were in)
+                // the zone past it is a living quarters: its sign says so (CheckpointRooms)
+                if (r != null && KindAt(x + (_sideCheckpoint.TryGetValue((x, y), out int s2) ? s2 : 0), y - (s2 == 0 ? 1 : 0)) == KindLqz) r.Extra["cpHigh"] = KindLqz;
                 Tag(r, reg); continue;
             }
+            if (_linkRoom.ContainsKey((x, y))) { Tag(CreateLinkRoom(x, y, zone), reg); continue; }
             string name = _map.Names[x, y];
             switch (ShapeAt(x, y))
             {
@@ -795,6 +798,8 @@ public sealed partial class MapGenerator
             // a living quarter holds only Safe office-type ones
             if (ShzLeaks() is > 0 and var lk) list.Add($"SHZ leaks {lk}");
             if (OfficeUnplaced != null) list.Add($"106 office: {OfficeUnplaced}");
+            list.AddRange(LinkProblems);
+            if (LinkRooms != _linkRoom.Count) list.Add($"{_linkRoom.Count - LinkRooms} link checkpoints missing");
             if (_shzGate.Count > 0 && ShzDoors == 0) list.Add("SHZ doors unlocked");
             if (ShzBadChambers > 0) list.Add($"SHZ chambers without two doors: {ShzBadChambers}");
             foreach (var spec in AnnexSpecs)
@@ -806,7 +811,7 @@ public sealed partial class MapGenerator
                 if (IsShzSpec(spec) && k != KindShz) ShzSpill.Add(spec.Number);
             }
         }
-        foreach (var grp in _map.Rooms.Where(r => r.Template.Commonness == 0 && !IsAnnex(r.Template) && r.Template.Name is not ("checkpoint1" or "checkpoint2" or "gateaentrance" or HallName) && !TramHubSpecs.Is(r.Template.Name) && !StorageRoomSpecs.IsShz(r.Template.Name)).GroupBy(r => r.Template.Name))
+        foreach (var grp in _map.Rooms.Where(r => r.Template.Commonness == 0 && !IsAnnex(r.Template) && r.Template.Name is not ("checkpoint1" or "checkpoint2" or Checkpoints.Shz or Checkpoints.Lqz or "gateaentrance" or HallName) && !TramHubSpecs.Is(r.Template.Name) && !StorageRoomSpecs.IsShz(r.Template.Name)).GroupBy(r => r.Template.Name))
             if (grp.Count() > 1) list.Add($"{grp.Key} x{grp.Count()}");
         return list;
     }

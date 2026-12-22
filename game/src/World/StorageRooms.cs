@@ -19,6 +19,7 @@ public static class StorageRooms
 
     public static Node3D Build(string name)
     {
+        if (name == Checkpoints.Lqz) return CheckpointRooms.BuildLqz();
         var root = new Node3D { Name = name };
         var kit = new AnnexKit(root) { Cage = name is S.Hazmat or S.Equip };
         float w = S.HalfW, h = S.Height(name);

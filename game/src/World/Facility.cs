@@ -86,6 +86,10 @@ public partial class Facility : Node3D
         foreach (var p in _protos.Values)
             if (p != null && IsInstanceValid(p) && !p.IsInsideTree()) p.Free();
         _protos.Clear();
+        // the re-skinned copies (super heavy, living quarters) too: ~2,000 nodes a load stayed behind (2026-12-22)
+        foreach (var p in _skinProtos.Values)
+            if (p != null && IsInstanceValid(p) && !p.IsInsideTree()) p.Free();
+        _skinProtos.Clear();
     }
     readonly Dictionary<string, (System.Numerics.Vector3, System.Numerics.Vector3)?> _extents = new();
     readonly Dictionary<string, RMesh> _rmesh = new();
@@ -475,7 +479,7 @@ public partial class Facility : Node3D
                 r.Waypoints.RemoveAll(w => Room079Annex.InCutChamber(r, w.X, w.Y, w.Z));
                 ItemFactory.Items.RemoveAll(it => it.Room == r && Room079Annex.InCutChamber(r, it.X, it.Y, it.Z));
             }
-            else proto = KindOf(r) == MapGenerator.KindShz && IsCbRoom(r) ? GetSkinProto(r.Template, MapGenerator.KindShz)
+            else proto = (KindOf(r) == MapGenerator.KindShz && IsCbRoom(r)) || r.Template.Name == Checkpoints.Shz ? GetSkinProto(r.Template, MapGenerator.KindShz)
                 : KindOf(r) == MapGenerator.KindLqz && (IsCbRoom(r) || TramHubSpecs.Is(r.Template.Name)) ? GetSkinProto(r.Template, MapGenerator.KindLqz)
                 : GetProto(r.Template);
             long q1 = Stopwatch.GetTimestamp(); tProto += q1 - q0;
@@ -490,6 +494,7 @@ public partial class Facility : Node3D
             rooms.AddChild(node);
             Streamer.Add(node, node.Position);   // hidden until the camera comes near (load time)
             RoomNodes[r] = node;
+            if (r.Extra.ContainsKey("cpHigh")) CheckpointRooms.SignLqz(node);   // the checkpoint up to a living quarters
             GateSign.Apply(r, node); // gates C, D... (multi-zone): their own letter on the GATE A sign
         }
 
@@ -616,6 +621,7 @@ public partial class Facility : Node3D
         if (b == null) return _skinProtos[(rt.Name, kind)] = null;
         var copy = (Node3D)b.Duplicate();
         using (ScpcbD.Core.LoadProf.T("Proto.Skin")) { if (kind == MapGenerator.KindShz) ShzSkin.Apply(copy); else ShzSkin.ApplyLqz(copy); }
+        if (rt.Name == Checkpoints.Shz) CheckpointRooms.DressShz(copy);
         return _skinProtos[(rt.Name, kind)] = copy;
     }
 

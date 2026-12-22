@@ -234,6 +234,8 @@ void fragment(){
     /// starts on; empty when an ordinary document is open.</summary>
     readonly System.Collections.Generic.List<string> _binderTitles = new();
     readonly System.Collections.Generic.List<int> _binderStarts = new();
+    /// <summary>Binder pages that are a CB picture paper: page -> its name (DocCodes writes on them).</summary>
+    readonly System.Collections.Generic.Dictionary<int, string> _binderPapers = new();
     Label? _binderBar;
     bool Binder => _binderStarts.Count > 0;
     AnnexPageMarks? _marks;
@@ -275,6 +277,7 @@ void fragment(){
         _docPage.Visible = true;
         if (_docOverlay == null) { _docOverlay = new AnnexPaperOverlay { MouseFilter = Control.MouseFilterEnum.Ignore }; _docOverlay.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect); _docPage.AddChild(_docOverlay); }
         _docOverlay.Title = AnnexComics.Books.ContainsKey(title) ? "" : title; _docOverlay.Body = pbody; _docOverlay.Page = tex.GetSize();
+        _docOverlay.Paper = Binder ? (_binderPapers.TryGetValue(_pageIx, out var bp) ? bp : "") : ""; _docOverlay.QueueRedraw();
         if (_marks == null) { _marks = new AnnexPageMarks { MouseFilter = Control.MouseFilterEnum.Ignore }; _marks.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect); _docPage.AddChild(_marks); }
         _marks.Page = tex.GetSize(); _marks.Index = _pageIx; _marks.Count = _pages.Count; _marks.QueueRedraw();
         _doc.Visible = true;
@@ -287,7 +290,7 @@ void fragment(){
     public void ShowBinder(System.Collections.Generic.List<ScpcbD.Sim.Items.ItemInstance> items)
     { if (ForOther("ShowBinder", new object?[] { System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(items, i => i.Id.ToString())) })) return;
         if (items.Count == 0) return;
-        _pages.Clear(); _binderTitles.Clear(); _binderStarts.Clear(); _pageIx = 0; _pageTitle = "";
+        _pages.Clear(); _binderTitles.Clear(); _binderStarts.Clear(); _binderPapers.Clear(); _pageIx = 0; _pageTitle = "";
         foreach (var it in items)
         {
             _binderStarts.Add(_pages.Count);
@@ -312,6 +315,7 @@ void fragment(){
             // playing cards) as its inventory icon on a blank sheet
             Texture2D? tex = it.Template.ImgPath != "" ? ScpcbD.World.TextureCache.LoadMasked(GamePaths.Resolve(it.Template.ImgPath), 255, 0, 255) : null;
             tex ??= IconSheet(it);
+            _binderPapers[_pages.Count] = it.Template.ImgPath != "" ? name : "";   // (a code is written on it: DocCodes)
             _pages.Add((tex, "")); _binderTitles.Add("");
         }
         ShowPage();
@@ -646,13 +650,17 @@ void fragment(){
 public partial class AnnexPaperOverlay : Control
 {
     public string Title = "", Body = "";
+    /// <summary>A CB picture paper's name (its code or designation is written on the page: DocCodes), else "".</summary>
+    public string Paper = "";
     public Vector2 Page = new(581, 819);
     public override void _Process(double delta) { if (IsVisibleInTree() && ScpcbD.Game.InventoryUi.PaperOverlay != null) QueueRedraw(); }
     public override void _Draw()
     {
-        if (ScpcbD.Game.InventoryUi.PaperOverlay is not { } ov || Title == "" || Page.X <= 0) return;
+        if (Page.X <= 0) return;
         float s = Mathf.Min(Size.X / Page.X, Size.Y / Page.Y);
         var sz = Page * s;
+        if (Paper != "") ScpcbD.Game.DocCodes.Draw(this, new Rect2((Size - sz) / 2, sz), Paper);
+        if (ScpcbD.Game.InventoryUi.PaperOverlay is not { } ov || Title == "") return;
         ov(this, new Rect2((Size - sz) / 2, sz), Title, Body);
     }
 }

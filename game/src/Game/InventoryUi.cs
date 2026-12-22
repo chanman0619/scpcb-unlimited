@@ -436,29 +436,11 @@ public partial class InventoryUi : Control
                     float s = sel.Data.TempName == "ticket" ? 1f : screen.Y / 1024f;
                     var size = doc.GetSize() * s;
                     DrawTextureRect(doc, new Rect2(screen / 2 - size / 2, size), false);
+                    DocCodes.Draw(this, new Rect2(screen / 2 - size / 2, size), sel.Data.Name);
                     PaperOverlay?.Invoke(this, new Rect2(screen / 2 - size / 2, size), sel.Data.Name, "");
-                    if (ScpcbD.Game.Events.EventSystem.LeafletDesignation(sel.Data.Name) is { } des) LeafletName(screen / 2 - size / 2, s, des);
                     break;
                 }
         }
-    }
-
-    static Font? _courier;
-
-    /// <summary>A co-op player's own orientation leaflet (user 2026-12-21): their designation over CB's "D-9341", in the
-    /// box at 184..397 x 424..458 of docORI.jpg (581 x 819), on the paper's grey, in Courier New like the original.</summary>
-    void LeafletName(Vector2 at, float s, string des)
-    {
-        DrawRect(new Rect2(at + new Vector2(185, 425) * s, new Vector2(212, 33) * s), new Color(0.898f, 0.898f, 0.898f));
-        if (_courier == null)
-        {
-            var fp = GamePaths.Resolve(@"GFX\font\cour\Courier New.ttf");
-            if (System.IO.File.Exists(fp)) { var ff = new FontFile(); ff.LoadDynamicFont(fp); _courier = ff; }
-        }
-        var font = _courier ?? ThemeDB.FallbackFont;
-        int fs = Mathf.Max(8, (int)(24 * s));
-        while (fs > 8 && font.GetStringSize(des, HorizontalAlignment.Left, -1, fs).X > 200 * s) fs--;
-        DrawString(font, at + new Vector2(185 * s, 441 * s + fs * 0.35f), des, HorizontalAlignment.Center, 212 * s, fs, new Color(0.22f, 0.22f, 0.22f));
     }
 
     /// <summary>The S-NAV (DrawGUI "navigator"/"nav"): the device image bottom-right, the map of
