@@ -18,6 +18,8 @@ public partial class GameRoot
     void ScreenSelected()
     {
         if (GameSettings.LaunchDifficulty != 1) return;
+        // co-op Euclid (user 2026-12-21): any player saves from a screen - a joiner asks the host, which has the world
+        if (ScpcbD.Net.CoopNet.IsClient) { CoopAskSave(); return; }
         if (SaveBlocked() is { } why) { Messages.Show(why, 70 * 4); return; }
         SaveGame();
         Sfx.Play2D(this, @"SFX\General\Save2.ogg");
@@ -105,7 +107,10 @@ public partial class GameRoot
     /// <summary>KEY_SAVE (F5): the difficulty's save rule, then SaveGame.</summary>
     void TrySave()
     {
-        if (ScpcbD.Net.CoopNet.IsClient) { Messages.Show("Only the host can save a co-op game.", 70 * 4); return; }
+        // co-op rules (user 2026-12-21): Safe - only the host saves, at any time; Euclid - anyone, from a screen;
+        // Keter - only the host quitting saves; Chaos - no saving
+        if (ScpcbD.Net.CoopNet.IsClient && GameSettings.LaunchDifficulty == 0) { Messages.Show("Only the host can save a co-op game on Safe.", 70 * 4); return; }
+        if (GameSettings.LaunchDifficulty == 2 && ScpcbD.Net.CoopNet.Active) { Messages.Show("On Keter the game is saved when the host quits.", 70 * 4); return; }
         if (GameSettings.LaunchDifficulty == 2) { Messages.Show("Saving is only done when you quit on Keter.", 70 * 4); return; }
         if (GameSettings.LaunchDifficulty == 3) { Messages.Show("There is no saving on Chaos: one run, start to finish.", 70 * 4); return; }
         if (GameSettings.LaunchDifficulty == 1)
@@ -119,13 +124,14 @@ public partial class GameRoot
         Messages.Show("Game progress saved.", 70 * 4);
     }
 
-    string? SaveBlocked()
+    string? SaveBlocked(PlayerController? who = null)
     {
-        string rn = _facility.PlayerRoom?.Template.Name ?? "";
-        float y = _player.GlobalPosition.Y / Units.BlitzToMeters;
+        var pl = who ?? _player;
+        string rn = (who == null ? _facility.PlayerRoom : who.Room)?.Template.Name ?? "";
+        float y = pl.GlobalPosition.Y / Units.BlitzToMeters;
         // dimension1499 too: CB has to carry you back out of it on load
         if (rn is "173" or "gatea" or "dimension1499" || (rn == "exit1" && y > 1040f * 8f / 2048f)) return "You cannot save in this location.";
-        if (!_player.Playable || _player.KillTimer < 0 || Mathf.Abs(_player.DropSpeed) > 0.02f || !_events.CanSave) return "You cannot save at this moment.";
+        if (!pl.Playable || pl.KillTimer < 0 || Mathf.Abs(pl.DropSpeed) > 0.02f || !_events.CanSave) return "You cannot save at this moment.";
         return null;
     }
 

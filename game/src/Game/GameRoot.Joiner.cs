@@ -22,8 +22,8 @@ namespace ScpcbD.Game;
 /// </summary>
 public partial class GameRoot
 {
-    const byte EvMsg = 10, EvDied = 11, EvInv = 12, EvItem = 13, EvItemGone = 14, EvSound = 15, EvSound2D = 16, EvNpcAudio = 17, EvItemsEnd = 18, EvBatch = 19, EvAnnexUi = 20, EvLevers = 21, EvMoved = 23;
-    const byte CmdAct = 1, CmdDied = 2, CmdUiPick = 3, CmdUiText = 4;
+    const byte EvMsg = 10, EvDied = 11, EvInv = 12, EvItem = 13, EvItemGone = 14, EvSound = 15, EvSound2D = 16, EvNpcAudio = 17, EvItemsEnd = 18, EvBatch = 19, EvAnnexUi = 20, EvLevers = 21, EvMoved = 23, EvWake = 24;
+    const byte CmdAct = 1, CmdDied = 2, CmdUiPick = 3, CmdUiText = 4, CmdSave = 5;
 
     // ---------------------------------------------------------------- host
 
@@ -34,7 +34,7 @@ public partial class GameRoot
 
     Remote? RemoteOf(PlayerController p) => _remotes.Values.FirstOrDefault(r => r.Pc == p);
 
-    bool _netHooked;
+    bool _netHooked, _wakeChecked;
     void HostHooks()
     {
         if (_netHooked) return;
@@ -47,10 +47,19 @@ public partial class GameRoot
             CoopNet.I?.SendEvent(ms.ToArray(), r.Peer);
         };
         Sfx.Played3D = HostSound;
+        Announcements.SendTo = (pc, path) => { if (_remotes.Values.FirstOrDefault(x => x.Pc == pc) is { } rr) SendSound2D(rr.Peer, path, 1f); };   // the intercom, straight to them (once)
         Inventory.ReviveUse = ReviveWith;
         ScpcbD.Game.Events.EventSystem.IntroRespawn = IntroRespawn;
         ScpcbD.Game.Events.EventSystem.IntroAllIn = () => CoopNet.I is not { } n || _remotes.Values.Count(x => x.Pc != null) >= n.Members.Count - 1;
         ScpcbD.Annex.AnnexUi.Relay = RelayAnnexUi;
+        // the co-op intro: a player put in their cell wakes up there on their own machine (CB's waking up)
+        ScpcbD.Game.Events.EventSystem.IntroWake = pc =>
+        {
+            if (RemoteOf(pc) is not { } r) return;
+            using var ms = new MemoryStream(); using var w = new BinaryWriter(ms);
+            w.Write(EvWake); w.Write(r.Slot); w.Flush();
+            CoopNet.I?.SendEvent(ms.ToArray(), r.Peer);
+        };
         PlayerController.Moved = (pc, yaw) =>
         {
             if (RemoteOf(pc) is not { } r) return;
@@ -62,7 +71,7 @@ public partial class GameRoot
         };
     }
 
-    static void ClearNetHooks() { ScpcbD.Annex.AnnexUi.Relay = null; Messages.ForOther = null; Sfx.Played3D = null; KeypadUi.NetSubmit = null; Inventory.NetAct = null; Inventory.ReviveUse = null; PlayerController.Moved = null; ScpcbD.Game.Events.EventSystem.IntroRespawn = null; ScpcbD.Game.Events.EventSystem.IntroAllIn = null; }
+    static void ClearNetHooks() { ScpcbD.Annex.AnnexUi.Relay = null; Messages.ForOther = null; Sfx.Played3D = null; KeypadUi.NetSubmit = null; Inventory.NetAct = null; Inventory.ReviveUse = null; PlayerController.Moved = null; ScpcbD.Game.Events.EventSystem.IntroRespawn = null; ScpcbD.Game.Events.EventSystem.IntroAllIn = null; ScpcbD.Game.Events.EventSystem.IntroWake = null; }
 
     /// <summary>Sounds a player's own body makes on their machine already (steps, breathing): not sent to them.</summary>
     static bool OwnSound(string path) => path.Contains("Step", System.StringComparison.OrdinalIgnoreCase) || path.Contains("breath", System.StringComparison.OrdinalIgnoreCase)
@@ -86,8 +95,9 @@ public partial class GameRoot
         foreach (var r in _remotes.Values)
         {
             if (r.Pc is not { } pc || !IsInstanceValid(pc) || CoopNet.I?.Members.FirstOrDefault(m => m.Peer == r.Peer)?.InGame != true) continue;
-            if (at == pc || pc.IsAncestorOf(at)) { if (!OwnSound(path)) SendSound2D(r.Peer, path, vol); continue; }   // their own body
+            if (at == pc || pc.IsAncestorOf(at)) { if (!OwnSound(path) && Sfx.Quiet != pc) SendSound2D(r.Peer, path, vol); continue; }   // their own body
             if ((r.Ears ?? pc.GlobalPosition).DistanceTo(pos) > range) continue;
+            if (path.StartsWith("SFX\\Ambient\\", System.StringComparison.OrdinalIgnoreCase)) continue;   // every game makes its own ambience: sent, it played twice
             using var ms = new MemoryStream(); using var w = new BinaryWriter(ms);
             w.Write(EvSound); w.Write(path); w.Write(pos.X); w.Write(pos.Y); w.Write(pos.Z); w.Write(rangeBlitz); w.Write(vol); w.Write(npc); w.Flush();
             CoopNet.I?.SendEvent(ms.ToArray(), r.Peer);
@@ -123,6 +133,21 @@ public partial class GameRoot
                 w.Write(pc.Injuries); w.Write(pc.Bloodloss); w.Write(pc.Infect); w.Write(pc.Sanity); w.Write(pc.CameraShake); w.Write(pc.LightBlink);
                 w.Write((byte)pc.WearingGasMask); w.Write((byte)pc.WearingVest); w.Write((byte)pc.WearingHazmat); w.Write((byte)pc.WearingNightVision);
                 w.Write((byte)pc.Wearing1499); w.Write((byte)pc.Wearing714);
+                // what the game here did to their body (a punch's stamina, a drain, a pull on the view, a shove; user
+                // 2026-12-21: check every SCP against a joiner), and what it holds them to (forced walking, frozen, eye height, view)
+                w.Write(pc.NudgeStamina); w.Write(pc.NudgeYaw); w.Write(pc.NudgePitch); w.Write(pc.NudgeBlink); w.Write(pc.NudgeEyes);
+                w.Write(pc.NudgePos.X); w.Write(pc.NudgePos.Y); w.Write(pc.NudgePos.Z); pc.ClearNudges();
+                w.Write(pc.ForceMove); w.Write(!pc.Playable && pc.KillTimer >= 0 && !pc.Lying); w.Write(pc.Playable ? pc.EyeOffset : 0f); w.Write(pc.FovOverride ?? -1f);
+                // what the host's game did to them that their own machine plays out (user 2026-12-21: a joiner's health
+                // and afflictions stay theirs): the walking speed, eye drops / stamina items, irritated eyes, deafness,
+                // SCP-1025's diseases, a drink's blur and shaking (not the eye height: their machine's waking up sets that)
+                w.Write(pc.SpeedMult); w.Write(pc.BlinkEffect); w.Write(pc.BlinkEffectTimer); w.Write(pc.StaminaEffect); w.Write(pc.StaminaEffectTimer);
+                w.Write(pc.EyeIrritation); w.Write(pc.Deaf); foreach (var d in pc.Scp1025State) w.Write(d);
+                w.Write(pc.DrinkFx.BlurTimer); w.Write(pc.DrinkFx.CameraShakeTimer); w.Write(pc.IgnoreInjurySlow);
+                // the annex SCPs' afflictions on them (their machine's modules know nothing of them) and a blocked sprint
+                w.Write(ScpcbD.Annex.Annex.Current != null);
+                if (ScpcbD.Annex.Annex.Current != null) ScpcbD.Annex.AnnexEffects.WriteHud(w, pc);
+                w.Write(WorldState.LightFlash);   // the warheads' white-out (everyone's)
                 w.Flush();
                 CoopNet.I!.SendPersonal(r.Peer, ms.ToArray());
             }
@@ -130,7 +155,7 @@ public partial class GameRoot
             if (_frames % 5 == 0 && pc.Inv is { } inv)
             {
                 var slots = inv.Slots.Select(s => s == null ? "-" : $"{s.Data.Id}:{s.Data.State:0.#}:{s.Data.State2:0.#}" + (s.Data.InvSlots > 0 ? "[" + string.Join(";", s.Data.SecondInv.Take(s.Data.InvSlots).Select(c => c?.Id ?? -1)) + "]" : ""));
-                string key = string.Join(",", slots) + "|" + System.Array.IndexOf(inv.Slots, inv.SelectedItem);
+                string key = string.Join(",", slots) + "|" + (inv.SelectedItem?.Data.Id ?? -1);
                 if (!_invSent.TryGetValue(r.Peer, out var was) || was != key)
                 {
                     _invSent[r.Peer] = key;
@@ -152,6 +177,7 @@ public partial class GameRoot
                         }
                     }
                     w.Write((sbyte)System.Array.IndexOf(inv.Slots, inv.SelectedItem));
+                    w.Write(inv.SelectedItem?.Data.Id ?? -1);   // held from a pocket (a keycard from the wallet): by its id
                     w.Flush();
                     CoopNet.I!.SendEvent(ms.ToArray(), r.Peer);
                     if (CoopNet.Log) GD.Print($"[net] {System.DateTime.Now:HH:mm:ss.fff} {CoopNet.I.NameOf(r.Slot)}'s inventory: [{string.Join(", ", inv.Slots.Where(s => s != null).Select(s => s!.Data.TempName))}] holding {inv.SelectedItem?.Data.TempName ?? "-"}");
@@ -175,6 +201,31 @@ public partial class GameRoot
             GD.Print($"[net] levertest: all {_facility.Levers.Count} levers on; tram line linked {ScpcbD.World.TramNetwork.Linked}");
         }
         if (_frames % 10 == 0) NpcAudioChanges();
+        if (_frames % 3 == 1) TeslaChanges();
+    }
+
+    // ---------------------------------------------------------------- tesla gates
+
+    const byte EvTesla = 26, EvMirror = 27, EvEventProp = 28;
+    readonly Dictionary<int, int> _teslaSent = new();
+
+    /// <summary>Gates that went off or settled (and a correction now and then while one runs).</summary>
+    void TeslaChanges()
+    {
+        var body = new List<(int room, int state)>();
+        foreach (var (room, s) in _events.TeslaStates())
+        {
+            _teslaSent.TryGetValue(room, out int was);
+            if ((was == 0) == (s == 0) && System.Math.Abs(s - was) < 12) continue;
+            _teslaSent[room] = s;
+            body.Add((room, s));
+        }
+        if (body.Count == 0) return;
+        using var ms = new MemoryStream(); using var w = new BinaryWriter(ms);
+        w.Write(EvTesla); w.Write((ushort)body.Count);
+        foreach (var (room, s) in body) { w.Write(room); w.Write((short)s); }
+        w.Flush();
+        CoopNet.I!.SendEvent(ms.ToArray());
     }
 
     /// <summary>The world's items that changed since last time (or all of them, for a player just in).</summary>
@@ -296,11 +347,11 @@ public partial class GameRoot
 
     // ---------------------------------------------------------------- the annex's screens (AnnexUi), relayed
 
-    readonly Dictionary<int, System.Delegate> _uiAnswer = new();   // peer -> the open dialog's / prompt's callback
+    readonly Dictionary<int, object> _uiAnswer = new();   // peer -> the open dialog's / prompt's callback (a delegate, or AnnexUi.Keep)
 
     /// <summary>Screens the annex asks for every frame while they last (they fade when it stops): sent a few times a
     /// second, and kept up on the joined player's machine between.</summary>
-    static readonly HashSet<string> Continuous = new() { "Progress", "Tint", "Vines", "Vignette", "NpcMeter", "RemoteScreen", "BigText" };
+    static readonly HashSet<string> Continuous = new() { "Progress", "Tint", "Vines", "Vignette", "NpcMeter", "RemoteScreen", "BigText", "SetFade" };
     readonly Dictionary<string, (ulong frame, string sig)> _uiSent = new();
 
     void RelayAnnexUi(PlayerController p, string what, object?[] args)
@@ -326,6 +377,7 @@ public partial class GameRoot
                 case byte[] bytes: w.Write('b'); w.Write(bytes.Length); w.Write(bytes); break;
                 case string[] arr: w.Write('a'); w.Write(arr.Length); foreach (var x in arr) w.Write(x); break;
                 case System.Delegate d: w.Write('d'); _uiAnswer[r.Peer] = d; break;   // answered from their machine
+                case ScpcbD.Annex.AnnexUi.Keep k: w.Write('d'); _uiAnswer[r.Peer] = k; break;   // answered again and again
                 default: w.Write('n'); break;
             }
         w.Flush();
@@ -337,7 +389,16 @@ public partial class GameRoot
     {
         if (!_uiAnswer.Remove(r.Peer, out var d) || r.Pc is not { } pc) return;
         Players.FocusOn(pc);   // the callback acts for them
-        try { d.DynamicInvoke(answer); }
+        try
+        {
+            if (d is ScpcbD.Annex.AnnexUi.Keep k)
+            {
+                string s = answer as string ?? "";
+                if (s.Length > 0 && s[0] is not ('C' or 'S')) _uiAnswer[r.Peer] = k;   // more to come
+                if (s.Length > 0) k.Act(s);
+            }
+            else ((System.Delegate)d).DynamicInvoke(answer);
+        }
         catch (System.Exception ex) { GD.PushError("annex answer: " + (ex.InnerException ?? ex).Message); }
         finally { Players.FocusOn(_player); }
     }
@@ -356,12 +417,72 @@ public partial class GameRoot
                 case 'b': { int k = r.ReadInt32(); args[i] = r.ReadBytes(k); break; }
                 case 'a': { int k = r.ReadInt32(); var arr = new string[k]; for (int j = 0; j < k; j++) arr[j] = r.ReadString(); args[i] = arr; break; }
                 case 'd':
-                    args[i] = what == "Prompt"
+                    args[i] = what is "Prompt" or "Cube"
                         ? new System.Action<string>(t => SendAnswer(CmdUiText, w => w.Write(t)))
                         : new System.Action<int>(k => SendAnswer(CmdUiPick, w => w.Write(k)));
                     break;
                 default: args[i] = null; break;
             }
+        // SCP-007's chess: played out here (his moves are thought up here too); the result goes back (99 = got up)
+        if (what == "Chess" && args[^1] is System.Action<int> chessDone && ScpcbD.Annex.Annex.Current?.Ui is { } cui)
+        {
+            int level = (int)args[0]!; var weather = (string[]?)args[1] ?? System.Array.Empty<string>();
+            var rng = new System.Random();
+            cui.Chess.Remark = mv => weather.Length > 0 && rng.Next(5) == 0 ? weather[rng.Next(weather.Length)] : "";
+            _player.Playable = false;
+            cui.Chess.Begin(level, res =>
+            {
+                _player.Playable = true;
+                if (res > 0) ScpcbD.Core.Achievements.Give(level switch { 0 => ScpcbD.Core.Achievements.Chess007Easy, 1 => ScpcbD.Core.Achievements.Chess007Mid, _ => ScpcbD.Core.Achievements.Chess007Expert });
+                chessDone(res ?? 99);
+            });
+            if (CoopNet.Log) GD.Print($"[net] annex screen: Chess level {level}");
+            return;
+        }
+        // SCP-090's cube: twisted here, from the host's state; each twist, a solve or the closing goes back with the state
+        if (what == "Cube" && args[^1] is System.Action<string> cubeSay && ScpcbD.Annex.Annex.Current?.Ui is { } qui)
+        {
+            var cube = qui.Cube;
+            if (args[0] is byte[] st) cube.SetState(st);
+            string Now() => System.Convert.ToBase64String(cube.State());
+            bool over = false;
+            cube.Twisted = () => { if (!over) cubeSay("T" + Now()); };
+            cube.Solved = () =>
+            {
+                if (over) return;
+                over = true;
+                ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.Solved090);
+                cubeSay("S" + Now());
+                cube.Twisted = null; cube.Solved = null;
+                cube.Close();
+            };
+            _player.Playable = false;
+            cube.Begin(() =>
+            {
+                _player.Playable = true;
+                cube.Twisted = null; cube.Solved = null;
+                if (!over) { over = true; cubeSay("C" + Now()); }
+            });
+            if (CoopNet.Log) GD.Print("[net] annex screen: Cube");
+            return;
+        }
+        // the annex's code locks: dialled or keyed in here, the host told when it opens
+        if (what is "DialLock" or "CodePad" && args[^1] is System.Action<int> answer)
+        {
+            if (what == "DialLock" && ScpcbD.Annex.Annex.Current is { } an)
+                ScpcbD.Annex.AnnexDialLock.Show(an, (string)args[0]!, (string)args[1]!, () => answer(1));
+            if (what == "CodePad")
+            {
+                var at = new Vector3((float)args[1]!, (float)args[2]!, (float)args[3]!);
+                var z = new Vector3((float)args[4]!, (float)args[5]!, (float)args[6]!);
+                _codePad ??= new Node3D { Name = "NetCodePad" };
+                if (_codePad.GetParent() == null) AddChild(_codePad);
+                _codePad.GlobalTransform = new Transform3D(Basis.LookingAt(-z, Vector3.Up), at);
+                _keypad.OpenCode((string)args[0]!, _codePad, () => answer(1));
+            }
+            if (CoopNet.Log) GD.Print($"[net] annex lock: {what}");
+            return;
+        }
         if (ScpcbD.Annex.Annex.Current?.Ui is not { } ui) return;
         if (what == "ShowBinder")   // the storage clipboard: its filed items by id
         {
@@ -395,6 +516,7 @@ public partial class GameRoot
     }
 
     readonly Dictionary<string, (System.Reflection.MethodInfo m, object?[] args, ulong until)> _uiKeep = new();
+    Node3D? _codePad;
 
     /// <summary>Joined player: the annex's every-frame screens kept up between the host's updates.</summary>
     void KeepAnnexUi()
@@ -406,6 +528,24 @@ public partial class GameRoot
             if (now > v.until) { _uiKeep.Remove(k); continue; }
             try { v.m.Invoke(ui, v.args); } catch (System.Exception) { _uiKeep.Remove(k); }
         }
+    }
+
+    /// <summary>Joiner, Euclid: a screen was clicked - the host saves if this player may save where they stand.</summary>
+    void CoopAskSave() => SendAnswer(CmdSave, _ => { });
+
+    /// <summary>Host: a joiner's screen save (Euclid only). Checked against where the joiner stands; the answer (and the
+    /// save sound) goes to them, and everyone else is told who saved.</summary>
+    void CoopSaveFor(Remote r, PlayerController pc)
+    {
+        if (GameSettings.LaunchDifficulty != 1) return;
+        string name = CoopNet.I?.NameOf(r.Slot) ?? "A player";
+        if (SaveBlocked(pc) is { } why) { using (Players.FocusOn(pc)) Messages.Show(why, 70 * 4); return; }
+        SaveGame();
+        SendSound2D(r.Peer, @"SFX\General\Save2.ogg", 1f);
+        using (Players.FocusOn(pc)) Messages.Show("Game progress saved.", 70 * 4);
+        Messages.Show($"{name} saved the game.", 70 * 4);
+        foreach (var o in _remotes.Values) if (o != r && o.Pc is { } op && IsInstanceValid(op)) using (Players.FocusOn(op)) Messages.Show($"{name} saved the game.", 70 * 4);
+        GD.Print($"[net] {name} saved the game from a screen (\"{GameSettings.LaunchName}\")");
     }
 
     void SendAnswer(byte kind, System.Action<BinaryWriter> body)
@@ -426,10 +566,15 @@ public partial class GameRoot
             {
                 var act = new PlayerAct((PlayerActKind)rd.ReadByte(), rd.ReadSByte(), rd.ReadSByte(), rd.ReadString(), rd.ReadSByte());
                 pc.Acts.Enqueue(act);
+                // their inventory goes back to them after it, changed or not: their screen puts the item away while it
+                // waits for our word (user 2026-12-21: a document read again while already held stayed blank - nothing
+                // had changed here, so nothing was sent)
+                _invSent.Remove(r.Peer);
                 if (CoopNet.Log) GD.Print($"[net] {CoopNet.I?.NameOf(r.Slot)}: {act.Kind} slot {act.Slot}{(act.Slot2 >= 0 ? " -> " + act.Slot2 : "")}{(act.Code != "" ? " code " + act.Code : "")}");
                 break;
             }
             case CmdUiPick: AnswerUi(r, rd.ReadInt32()); break;
+            case CmdSave: CoopSaveFor(r, pc); break;
             case CmdUiText: AnswerUi(r, rd.ReadString()); break;
             case CmdDied:
             {
@@ -473,19 +618,20 @@ public partial class GameRoot
         if (CmdArgs.All.Contains("--netlevertest") && _frames % 350 == 0) GD.Print($"[net] levers on here: {_facility.Levers.Count(l => IsInstanceValid(l) && l.On)}/{_facility.Levers.Count}; tram line linked {ScpcbD.World.TramNetwork.Linked}");
         if (CoopNet.Log && _frames % 350 == 0) GD.Print($"[net] me: slots [{string.Join(",", _inventory.Slots.Where(s => s != null).Select(s => s!.Data.TempName))}] injuries {_player.Injuries:0.00} blood {_player.Bloodloss:0.0} dead {_player.KillTimer < 0} | items synced {_itemsSynced} made {_itemsMade} | sounds {_soundsGot}");
         // --netinvtest: go to the nearest item lying about, pick it up (through the host), hold it, drop it
-        if (CmdArgs.All.Contains("--netinvtest"))
+        if (CmdArgs.All.Any(a => a.StartsWith("--netinvtest")))
         {
             if (_frames == 600)
             {
                 // one on the floor of this storey, so standing beside it is standing on that floor
                 float feet = _player.GlobalPosition.Y;
-                _ntItem = _facility.Items.Where(i => IsInstanceValid(i) && i.Visible && !i.Data.Picked && i.Data.TempName is not ("1123" or "veryfinevest")
-                        && Mathf.Abs(i.GlobalPosition.Y - feet) < 0.4f)
+                bool leafOnly = CmdArgs.All.Contains("--netinvtest=leaf");   // the intro's leaflet
+                _ntItem = _facility.Items.Where(i => IsInstanceValid(i) && i.Visible && !i.Data.Picked && i.Data.TempName is not ("1123" or "veryfinevest") && (!leafOnly || i.Data.Name.StartsWith("Class D Orientation Leaflet"))
+                        && (leafOnly || Mathf.Abs(i.GlobalPosition.Y - feet) < 0.4f))
                     .OrderBy(i => i.GlobalPosition.DistanceTo(_player.GlobalPosition)).FirstOrDefault();
                 if (_ntItem != null)
                 {
                     var at = _ntItem.GlobalPosition;
-                    _player.Teleport(new Vector3(at.X + 0.7f, feet + 0.05f, at.Z), 0);
+                    _player.Teleport(new Vector3(at.X + (leafOnly ? -0.7f : 0.7f), feet + 0.05f, at.Z), 0);   // (the leaflet: from inside the cell)
                     GD.Print($"[net] invtest: going for {_ntItem.Data.TempName} #{_ntItem.Data.Id} at {at:0.00}");
                 }
             }
@@ -497,7 +643,7 @@ public partial class GameRoot
                 if (_frames == 700) _sendButtons |= 3;
             }
             if (_frames == 720) _player.Crouch = false;
-            if (_frames == 699) GD.Print($"[net] invtest: standing at {_player.GlobalPosition:0.00} cam {_player.Camera.GlobalPosition:0.00} pitch {_player.Camera.Rotation.X:0.00}, item at {_ntItem?.GlobalPosition:0.00}; in reach here: {_inventory.ClosestItem?.Data.Id.ToString() ?? "none"}");
+            Inventory.ReachLog = _frames is 698 or 699; if (_frames == 699) GD.Print($"[net] invtest: standing at {_player.GlobalPosition:0.00} cam {_player.Camera.GlobalPosition:0.00} pitch {_player.Camera.Rotation.X:0.00}, item at {_ntItem?.GlobalPosition:0.00}; in reach here: {_inventory.ClosestItem?.Data.Id.ToString() ?? "none"}");
             if (_frames == 850) GD.Print($"[net] invtest: my slots [{string.Join(", ", _inventory.Slots.Where(s => s != null).Select(s => s!.Data.TempName + "#" + s.Data.Id))}], item visible here {_ntItem?.Visible}");
             if (_frames == 860 && _ntItem != null && System.Array.IndexOf(_inventory.Slots, _ntItem) is var u && u >= 0) Inventory.NetAct?.Invoke(new PlayerAct(PlayerActKind.Use, u));
             if (_frames == 885)
@@ -505,7 +651,22 @@ public partial class GameRoot
                 GD.Print($"[net] invtest: after use: holding {_inventory.SelectedItem?.Data.TempName ?? "-"}");
                 if (CmdArgs.All.FirstOrDefault(a => a.StartsWith("--netshot=")) is { } shot) GetViewport().GetTexture().GetImage().SavePng(shot[10..]);
             }
-            if (_frames == 900 && _ntItem != null && System.Array.IndexOf(_inventory.Slots, _ntItem) is var k && k >= 0) Inventory.NetAct?.Invoke(new PlayerAct(PlayerActKind.Drop, k));
+            // the leaflet: put away and read again, five times (user 2026-12-21: open, read, close over and over)
+            if (CmdArgs.All.Contains("--netinvtest=leaf") && _frames >= 900 && _frames < 2400 && _ntItem != null && System.Array.IndexOf(_inventory.Slots, _ntItem) is var li && li >= 0)
+            {
+                int ph = (_frames - 900) % 300;
+                if (ph == 0) { _inventory.SelectedItem = null; Inventory.NetAct?.Invoke(new PlayerAct(PlayerActKind.Deselect)); GD.Print($"[net] invtest: f={_frames} put it away"); }
+                if (ph == 120) { _inventory.CloseForUse(); _inventory.SelectedItem = null; Inventory.NetAct?.Invoke(new PlayerAct(PlayerActKind.Use, li)); GD.Print($"[net] invtest: f={_frames} read it"); }
+                if (ph == 100 || ph == 250) GD.Print($"[net] invtest: f={_frames} {(ph == 100 ? "after putting away" : "reading")}: holding {_inventory.SelectedItem?.Data.Name ?? "-"}");
+            }
+            if (CmdArgs.All.Contains("--netinvtest=leaf") && _ntItem != null && System.Array.IndexOf(_inventory.Slots, _ntItem) is var lj && lj >= 0)
+            {
+                // read again while it's still held (Tab, double-click it): it must stay up
+                if (_frames == 2420) { _inventory.CloseForUse(); _inventory.SelectedItem = null; Inventory.NetAct?.Invoke(new PlayerAct(PlayerActKind.Use, lj)); GD.Print($"[net] invtest: f={_frames} read it again while holding it"); }
+                if (_frames == 2550) GD.Print($"[net] invtest: f={_frames} reading again: holding {_inventory.SelectedItem?.Data.Name ?? "-"}");
+            }
+            if (CmdArgs.All.Contains("--netinvtest=leaf") && _frames % 100 == 0 && _frames > 850 && _frames < 900) GD.Print($"[net] invtest: f={_frames} holding {_inventory.SelectedItem?.Data.Name ?? "-"} inv open {_inventory.InvOpen} playable {_player.Playable}");
+            if (_frames == 900 && !CmdArgs.All.Contains("--netinvtest=leaf") && _ntItem != null && System.Array.IndexOf(_inventory.Slots, _ntItem) is var k && k >= 0) Inventory.NetAct?.Invoke(new PlayerAct(PlayerActKind.Drop, k));
             if (_frames == 1050) GD.Print($"[net] invtest: after the drop: slots [{string.Join(", ", _inventory.Slots.Where(s => s != null).Select(s => s!.Data.TempName))}], item visible {_ntItem?.Visible} at {_ntItem?.GlobalPosition:0.00}");
         }
         BoxTestClient();
@@ -581,8 +742,9 @@ public partial class GameRoot
     ItemNode MakeItem(int id, string temp, string name, Vector3 at)
     {
         var b = at / Units.BlitzToMeters;
-        var n = _facility.SpawnItem(name, temp, b.X, b.Y, -b.Z);
-        n.Data.Id = id;
+        // a co-op player's leaflet: CB's item under their own name (EventSystem.IntroLeaflets)
+        var n = _facility.SpawnItem(ScpcbD.Game.Events.EventSystem.LeafletDesignation(name) != null ? ScpcbD.Game.Events.EventSystem.Leaflet : name, temp, b.X, b.Y, -b.Z);
+        n.Data.Id = id; n.Data.Name = name;
         _itemsById ??= new();
         _itemsById[id] = n;
         return n;
@@ -590,13 +752,41 @@ public partial class GameRoot
 
     public void NetPersonal(byte[] b)
     {
+        // the warheads' white-out, last in the packet: theirs even once they're dead (it kills as it starts)
+        if (b.Length >= 4 && System.BitConverter.ToSingle(b, b.Length - 4) is var flash and > 0 && flash > WorldState.LightFlash) WorldState.LightFlash = flash;
         if (_player == null || !IsInstanceValid(_player) || _player.KillTimer < 0) return;
         using var r = new BinaryReader(new MemoryStream(b));
         _player.Injuries = r.ReadSingle(); _player.Bloodloss = r.ReadSingle(); _player.Infect = r.ReadSingle(); _player.Sanity = r.ReadSingle();
         _player.CameraShake = Mathf.Max(_player.CameraShake, r.ReadSingle()); _player.LightBlink = Mathf.Max(_player.LightBlink, r.ReadSingle());
         _player.WearingGasMask = r.ReadByte(); _player.WearingVest = r.ReadByte(); _player.WearingHazmat = r.ReadByte(); _player.WearingNightVision = r.ReadByte();
         _player.Wearing1499 = r.ReadByte(); _player.Wearing714 = r.ReadByte();
+        float dSt = r.ReadSingle(), dYaw = r.ReadSingle(), dPitch = r.ReadSingle(), dBlink = r.ReadSingle(), eyes = r.ReadSingle();
+        var dPos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        float force = r.ReadSingle(); bool frozen = r.ReadBoolean(); float eye = r.ReadSingle(), fov = r.ReadSingle();
+        if (dSt != 0) _player.Stamina = Mathf.Clamp(_player.Stamina + dSt, -20, Mathf.Max(_player.Stamina, _player.MaxStamina));
+        if (dYaw != 0) _player.YawDeg += Mathf.RadToDeg(dYaw);
+        if (dPitch != 0) _player.PitchDeg -= Mathf.RadToDeg(dPitch);
+        if (dBlink != 0) _player.BlinkTimer += dBlink;
+        if (eyes < 0) { _player.BlinkTimer = Mathf.Min(_player.BlinkTimer, eyes); _player.HoldEyes = eyes; _player.HoldEyesUntil = Time.GetTicksMsec() + 250; }   // held shut (a blackout)
+        if (dPos.LengthSquared() > 1e-8f) { if (dPos.Length() > 2) _player.GlobalPosition += dPos; else _player.MoveAndCollide(dPos); }
+        if (force > 0) { _player.ForceMove = force; _netForce = true; } else if (_netForce) { _player.ForceMove = 0; _netForce = false; }
+        if (frozen) { _player.Playable = false; _netFrozen = true; } else if (_netFrozen) { _player.Playable = _player.KillTimer >= 0; _netFrozen = false; }
+        if (eye != 0) { _player.EyeOffset = eye; _netEye = true; } else if (_netEye) { _player.EyeOffset = 0; _netEye = false; }
+        if (fov > 0) { _player.FovOverride = fov; _netFov = true; } else if (_netFov) { _player.FovOverride = null; _netFov = false; }
+        if (NetBodyLog && (dSt != 0 || dYaw != 0 || dBlink != 0 || dPos != Vector3.Zero || force > 0 || frozen || eye != 0 || fov > 0))
+            GD.Print($"[net] body: stamina {dSt:+0.0;-0.0} (now {_player.Stamina:0}) yaw {Mathf.RadToDeg(dYaw):+0.0;-0.0} blink {dBlink:+0.0;-0.0} push {dPos.Length():0.000} force {force:0.0} frozen {frozen} eye {eye:0.00} fov {fov:0}");
+        _player.SpeedMult = r.ReadSingle(); _player.BlinkEffect = r.ReadSingle(); _player.BlinkEffectTimer = r.ReadSingle();
+        _player.StaminaEffect = r.ReadSingle(); _player.StaminaEffectTimer = r.ReadSingle();
+        _player.EyeIrritation = r.ReadSingle(); _player.Deaf = r.ReadBoolean();
+        for (int i = 0; i < _player.Scp1025State.Length; i++) _player.Scp1025State[i] = r.ReadSingle();
+        _player.DrinkFx.BlurTimer = r.ReadSingle(); _player.DrinkFx.CameraShakeTimer = r.ReadSingle(); _player.IgnoreInjurySlow = r.ReadBoolean();
+        if (r.ReadBoolean()) ScpcbD.Annex.AnnexEffects.ReadHud(r);
+        if (NetDebuffLog && _frames % 140 < 7)
+            GD.Print($"[net] annex hud: nosprint {ScpcbD.Annex.AnnexEffects.NetNoSprint} debuffs [{string.Join(", ", ScpcbD.Annex.AnnexEffects.NetDebuffs.Select(d => $"{d.label} {d.build:0.00}"))}] bio [{string.Join(", ", ScpcbD.Annex.AnnexEffects.NetBio.Select(d => $"{d.scp} {d.severity:0.00}"))}]");
     }
+    bool _netForce, _netFrozen, _netEye, _netFov;
+    static readonly bool NetBodyLog = CmdArgs.All.Any(a => a.StartsWith("--netaffl") || a.StartsWith("--netscp"));
+    static readonly bool NetDebuffLog = CmdArgs.All.Contains("--netdebuff") || CmdArgs.All.Any(a => a.StartsWith("--netaffl"));
 
     /// <summary>The joiner's half of the events above (from NetEvent).</summary>
     bool JoinerEvent(byte[] e)
@@ -626,6 +816,20 @@ public partial class GameRoot
                 GD.Print($"[net] the host moved me to {at:0.0} (floor below: {(hit.Count > 0 ? ((Vector3)hit["position"]).Y.ToString("0.00") + " " + ((Node)hit["collider"]).Name : "NONE")})");
                 return true;
             }
+            case EvHold:
+                OnHold(r);
+                return true;
+            case EvMirror: ScpcbD.Annex.AnnexRoomSync.Apply(r); return true;
+            case EvEventProp: ScpcbD.Game.Events.EventPropSync.Apply(_events, r); return true;
+            case EvTesla:
+            {
+                int n = r.ReadUInt16();
+                for (int i = 0; i < n; i++) { int room = r.ReadInt32(); ScpcbD.Game.Events.EventSystem.NetTesla[room] = r.ReadInt16(); }
+                return true;
+            }
+            case EvWake:
+                _events.JoinerWake(r.ReadInt32());
+                return true;
             case EvRevived:
                 RevivedByHost(r);
                 return true;
@@ -668,8 +872,8 @@ public partial class GameRoot
                     }
                 }
                 inv.RefreshOther();
-                int sel = r.ReadSByte();
-                if (!inv.InvOpen) inv.SelectedItem = sel >= 0 && sel < inv.Slots.Length ? inv.Slots[sel] : null;
+                int sel = r.ReadSByte(), selId = r.ReadInt32();
+                if (!inv.InvOpen) inv.SelectedItem = sel >= 0 && sel < inv.Slots.Length ? inv.Slots[sel] : selId >= 0 ? ItemById(selId) : null;
                 if (CoopNet.Log) GD.Print($"[net] {System.DateTime.Now:HH:mm:ss.fff} f={_frames} my inventory: [{string.Join(", ", inv.Slots.Where(s => s != null).Select(s => s!.Data.TempName))}] holding {inv.SelectedItem?.Data.TempName ?? "-"}");
                 return true;
             }
@@ -680,6 +884,7 @@ public partial class GameRoot
                 _hostItems.Add(id);
                 var it = ItemById(id);
                 if (it == null) { it = MakeItem(id, temp, name, pos); _itemsMade++; }
+                else if (it.Data.Name != name) it.Data.Name = name;   // renamed on the host (a co-op player's leaflet)
                 if (System.Array.IndexOf(_inventory.Slots, it) >= 0 && vis == false) { it.Data.State = st; it.Data.State2 = st2; return true; }   // mine: the inventory event says
                 it.Visible = vis; it.Data.Picked = !vis;
                 if (it.GlobalPosition.DistanceTo(pos) > 0.02f) { it.GlobalPosition = pos; it.Rotation = it.Rotation with { Y = yaw }; it.Wake(); }

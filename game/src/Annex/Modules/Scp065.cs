@@ -170,6 +170,15 @@ public sealed class Scp065 : AnnexModule
     public override void Tick(float ft)
     {
         if (Annex.PhotoMode) return;
+        TickScan(ft);
+        TickCorpse(ft);
+        TickCrawler(ft);
+    }
+
+    /// <summary>The mutation in each player (co-op: each their own; the warped sound only for the one here).</summary>
+    public override void PlayerTick(float ft)
+    {
+        if (Annex.PhotoMode) return;
         var pl = PlayerLocal;
         bool inZone = PlayerInside && InZone(pl) && Player.KillTimer >= 0;
         if (inZone) { _mut += ft; _warp = Mathf.Min(70 * 120, _warp + ft * 2); }
@@ -191,20 +200,17 @@ public sealed class Scp065 : AnnexModule
         {
             Player.CameraShake = Mathf.Max(Player.CameraShake, w * 1.2f);
             Drinks.BlurTimer = Mathf.Max(Drinks.BlurTimer, w * 140);
-            AudioServer.PlaybackSpeedScale = 1f - w * 0.25f + Mathf.Sin(Time.GetTicksMsec() / 900f) * w * 0.06f;
+            if (Player.IsLocal) AudioServer.PlaybackSpeedScale = 1f - w * 0.25f + Mathf.Sin(Time.GetTicksMsec() / 900f) * w * 0.06f;
         }
-        else if (AudioServer.PlaybackSpeedScale != 1f) AudioServer.PlaybackSpeedScale = 1f;
+        else if (Player.IsLocal && AudioServer.PlaybackSpeedScale != 1f) AudioServer.PlaybackSpeedScale = 1f;
         // the stages
         if (inZone && (int)((_mut - ft) / (70 * 15)) != (int)(_mut / (70 * 15)))
             Say(k < 0.3f ? "Your skin crawls. Something under it is moving." : k < 0.55f ? "Your fingers have too many joints. You count them twice." : k < 0.8f ? "Your back splits along the spine. It doesn't hurt. That's worse." : "You can feel yourself becoming something else. GET OUT.", 4);
         if (k >= 1 && Player.KillTimer >= 0)
         {
-            _mut = 0; AudioServer.PlaybackSpeedScale = 1f;
+            _mut = 0; if (Player.IsLocal) AudioServer.PlaybackSpeedScale = 1f;
             Player.Kill("Subject D-9341 found fused with surrounding organic matter; tissue mutated beyond recognition. Exposure to SCP-065.");
         }
-        TickScan(ft);
-        TickCorpse(ft);
-        TickCrawler(ft);
     }
 
     void TickScan(float ft)
@@ -517,7 +523,7 @@ public sealed class Scp065 : AnnexModule
         float pd = new Vector2(plw.X - at.X, plw.Z - at.Z).Length();
         bool reachable = free || plw.Z > VaultZ + 0.3f && PlayerInside;
         bool walking = Player.CurrSpeed > 0.001f && !Player.Crouch;
-        bool sprinting = walking && ScpcbD.Core.KeyBinds.Held("sprint");
+        bool sprinting = walking && Player.SprintHeld;
         bool noticed = alive && reachable && (pd < 2.2f || pd < 14 && CanSee(at, plw) || sprinting && pd < 9 || walking && pd < 4.5f);
         if (noticed) { _lastKnown = plw; _memT = 70 * 8; } else _memT -= ft;
         bool tracking = alive && reachable && _memT > 0;

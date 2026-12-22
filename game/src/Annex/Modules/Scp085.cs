@@ -45,6 +45,7 @@ public sealed partial class Scp085 : AnnexModule
     static Texture2D? _fig, _figSad;
 
     public override string[] Afflictions => new[] { nameof(_gone), nameof(_lonely) };
+    public override string[] PerPlayer => System.Array.Empty<string>();   // the pad's own state, not a player's
 
     public override (Vector3 eye, Vector3 at) Photo => (new Vector3(-1.75f, 0, 5.6f), new Vector3(-2.3f, 1.2f, 6.8f));
 

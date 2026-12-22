@@ -46,6 +46,7 @@ public static class TextureCache
                 if (mipmaps && !img.HasMipmaps()) img.GenerateMipmaps();
                 tex = ImageTexture.CreateFromImage(img);
                 tex.ResourceName = Path.GetFileName(absPath);
+                NetAssets.Tag(tex, "t:" + absPath);
             }
             else GD.PushWarning($"Could not decode texture {absPath}");
         }
@@ -73,6 +74,7 @@ public static class TextureCache
                 if (data[i] == mr && data[i + 1] == mg && data[i + 2] == mb) data[i] = data[i + 1] = data[i + 2] = data[i + 3] = 0;
             img = Image.CreateFromData(img.GetWidth(), img.GetHeight(), false, Image.Format.Rgba8, data);
             t = ImageTexture.CreateFromImage(img);
+            NetAssets.Tag(t, $"tm:{absPath}|{mr},{mg},{mb}");
         }
         return MaskedCache[key] = t;
     }
@@ -119,6 +121,7 @@ public static class TextureCache
             if (imgs[i] is not { } img || img.IsEmpty()) continue; // Load will retry and warn
             var tex = ImageTexture.CreateFromImage(img);
             tex.ResourceName = Path.GetFileName(todo[i]);
+            NetAssets.Tag(tex, "t:" + todo[i]);
             Cache[todo[i]] = tex;
         }
     }

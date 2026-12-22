@@ -52,6 +52,7 @@ public sealed partial class Scp098 : AnnexModule
     static bool Cut;
     static float CutInjuries, CutBlood;
     public override string[] Afflictions => new[] { nameof(Cut), nameof(CutInjuries), nameof(CutBlood) };
+    public override void PlayerTick(float ft) { if (!Annex.PhotoMode) CutTick(ft); }   // each player's own ankle
 
     public override (Vector3 eye, Vector3 at) Photo => (new Vector3(0.9f, 0, WinZ + 3.0f), new Vector3(0.6f, 0.05f, WinZ + 4.2f));
     public override float? PhotoFov => 28f;
@@ -151,7 +152,6 @@ public sealed partial class Scp098 : AnnexModule
     {
         if (Annex.PhotoMode) return;
         float dt = ft / 70f;
-        CutTick(ft);
         RouteMemory();
         if ((_checkT -= ft) <= 0) { _checkT = 140; MaybeAmbush(); }
         for (int i = _packs.Count - 1; i >= 0; i--)

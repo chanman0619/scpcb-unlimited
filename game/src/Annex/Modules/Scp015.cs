@@ -308,7 +308,7 @@ public sealed class Scp015 : AnnexModule
         }
         SpreadTick(ft);
         // sprinting near it (here, or wherever it has grown to)
-        bool sprinting = ScpcbD.Core.KeyBinds.Held("sprint") && Player.CurrSpeed > 0.01f && Player.Stamina > 0;
+        bool sprinting = Player.SprintHeld && Player.CurrSpeed > 0.01f && Player.Stamina > 0;
         if (sprinting && _burst == null && NearestOpen(Clearance) is { } p2) Burst(p2, "Your running footsteps shake the floor.");
         if (!inside) return;
         // banging and screams down the pipes

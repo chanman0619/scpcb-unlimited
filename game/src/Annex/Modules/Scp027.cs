@@ -119,7 +119,14 @@ public sealed partial class Scp027 : AnnexModule
         if (_host != null) HostTick(ft);
         if (_roam != null) RoamTick(ft);
         if (_transferT > 0 && (_transferT -= ft) <= 0) Transfer();
+    }
+
+    public override string[] PerPlayer => new[] { "_playerHost", "_swarm", "_lastPlayer", "_biteT", "_vacuumT", "_scanT" };
+    /// <summary>Carrying the swarm: each player's own (the flies on the screen and the buzz only for the one here).</summary>
+    public override void PlayerTick(float ft)
+    {
         if (_playerHost) PlayerHostTick(ft);
+        else if (Player.IsLocal && _overlay != null) _overlay.Density = 0;
         _lastPlayer = Player.GlobalPosition;
     }
 
@@ -397,6 +404,7 @@ public sealed partial class Scp027 : AnnexModule
 
     void StartPlayerBuzz()
     {
+        if (!Player.IsLocal || _overlay != null) return;   // co-op: the flies are drawn on the screen of the one who carries them
         _playerBuzz = new AudioStreamPlayer { Stream = Sfx.Get(AnnexMesh.AssetPath("buzz027.wav")), VolumeDb = -30, Autoplay = true };
         if (_playerBuzz.Stream is AudioStreamWav w) { w.LoopMode = AudioStreamWav.LoopModeEnum.Forward; w.LoopEnd = (int)(w.GetLength() * w.MixRate); }
         A.AddChild(_playerBuzz);
@@ -418,8 +426,9 @@ public sealed partial class Scp027 : AnnexModule
         if (Scp032.Wards(p.GlobalPosition)) _swarm = Mathf.Max(0, _swarm - ft * 0.01f); // SCP-032: they die off you
         else if (moved > 0.01f * ft) _swarm = Mathf.Max(0, _swarm - ft * 0.0012f);
         else if (!onGrate) _swarm = Mathf.Min(1, _swarm + ft * 0.0016f);
-        if (_overlay != null) _overlay.Density = _swarm;
-        if (_playerBuzz != null) _playerBuzz.VolumeDb = Mathf.Lerp(-30, -3, _swarm);
+        if (Player.IsLocal && _overlay == null && _playerBuzz == null) StartPlayerBuzz();
+        if (Player.IsLocal && _overlay != null) _overlay.Density = _swarm;
+        if (Player.IsLocal && _playerBuzz != null) _playerBuzz.VolumeDb = Mathf.Lerp(-30, -3, _swarm);
         if (_swarm > 0.6f && (_biteT -= ft) <= 0)
         {
             _biteT = 70 * 1.5f;
@@ -459,8 +468,7 @@ public sealed partial class Scp027 : AnnexModule
     {
         if (!_playerHost) return;
         _playerHost = false; _swarm = 0;
-        _overlay?.GetParent()?.QueueFree(); _overlay = null;
-        _playerBuzz?.QueueFree(); _playerBuzz = null;
+        if (Player.IsLocal) { _overlay?.GetParent()?.QueueFree(); _overlay = null; _playerBuzz?.QueueFree(); _playerBuzz = null; }
         Say("The itching stops. For the first time in a while, nothing is crawling on you.", 6);
         if (Log) GD.Print("[027] cured by SCP-006");
     }

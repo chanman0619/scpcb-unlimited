@@ -42,9 +42,13 @@ public static class GameSettings
     /// <summary>The co-op lobby's INTRO box (user 2026-12-21): the game starts with the cell block and the escort, every
     /// player in a cell of their own. Off by default.</summary>
     public static bool CoopIntro;
-    /// <summary>Co-op is offered (the CO-OP menu, the voice options, the chat and voice keys): in the dev build, or a
-    /// release started with --coop. v0.17 shipped without it (user 2026-12-21: "we will not include coop in this update").</summary>
-    public static readonly bool CoopOn = OS.IsDebugBuild() || System.Array.Exists(ScpcbD.Core.CmdArgs.All, a => a is "--coop" or "--lobby" || a.StartsWith("--join=") || a.StartsWith("--steam"));
+    /// <summary>"Do not show again" on the co-op beta notice (user 2026-12-21).</summary>
+    public static bool CoopBetaHide;
+    /// <summary>Co-op: how the player looks to the others (the lobby's CHARACTER customizer; CoopLook).</summary>
+    public static string CoopLook = "";
+    /// <summary>Co-op is offered (the CO-OP menu, the voice options, the chat and voice keys): in every build since v0.18,
+    /// as a beta. v0.17 shipped without it (user 2026-12-21: "we will not include coop in this update").</summary>
+    public static readonly bool CoopOn = true;   // v0.18: offered to everyone, as a beta (user 2026-12-21)
     public const int PopMax = 30;
 
     // ---------------------------------------------------------------- video (user 2026-12-16: "put video settings in the option menu")
@@ -170,6 +174,8 @@ public static class GameSettings
         VoiceVolume = (float)cfg.GetValue("audio", "voice_volume", 1f);
         IntroEnabled = (bool)cfg.GetValue("game", "intro_enabled", true);
         CoopIntro = (bool)cfg.GetValue("coop", "intro", false);
+        CoopBetaHide = (bool)cfg.GetValue("coop", "hide_beta_notice", false);
+        CoopLook = (string)cfg.GetValue("coop", "look", "");
         CheckUpdates = (bool)cfg.GetValue("game", "check_updates", true);
         PopClassD = Mathf.Clamp((int)cfg.GetValue("population", "class_d", 8), 0, PopMax);
         PopGuards = Mathf.Clamp((int)cfg.GetValue("population", "guards", 6), 0, PopMax);
@@ -209,6 +215,8 @@ public static class GameSettings
         cfg.SetValue("audio", "voice_volume", VoiceVolume);
         cfg.SetValue("game", "intro_enabled", IntroEnabled);
         cfg.SetValue("coop", "intro", CoopIntro);
+        cfg.SetValue("coop", "hide_beta_notice", CoopBetaHide);
+        cfg.SetValue("coop", "look", CoopLook);
         cfg.SetValue("game", "check_updates", CheckUpdates);
         cfg.SetValue("population", "class_d", PopClassD);
         cfg.SetValue("population", "guards", PopGuards);

@@ -30,6 +30,9 @@ public partial class LoadingScreen : Control
     int _percent, _textIndex;
     string _cwmLine = "";
     public bool Done { get; private set; }
+    /// <summary>Co-op: shown where "PRESS ANY KEY TO CONTINUE" goes while the others load (GameRoot.LoadWait).</summary>
+    public string? Waiting { get => _waiting; set { if (_waiting != value) { _waiting = value; QueueRedraw(); } } }
+    string? _waiting;
     static readonly System.Random Rng = new();
 
     public int Percent
@@ -147,6 +150,7 @@ public partial class LoadingScreen : Control
             if (_e.Text.Count > 0) Row(new Vector2(sc.X / 2 - 200, sc.Y / 2 + 120), 400, _e.Text[Mathf.Min(_textIndex, _e.Text.Count - 1)], 18);
         }
         Txt(new Vector2(sc.X / 2, sc.Y / 2 - 100), $"LOADING - {_percent} %", 18);
-        if (_percent == 100) Txt(new Vector2(sc.X / 2, sc.Y - 50), "PRESS ANY KEY TO CONTINUE", 18, false);
+        if (_waiting != null) Txt(new Vector2(sc.X / 2, sc.Y - 50), _waiting, 18, false);
+        else if (_percent == 100) Txt(new Vector2(sc.X / 2, sc.Y - 50), "PRESS ANY KEY TO CONTINUE", 18, false);
     }
 }

@@ -26,6 +26,14 @@ public partial class GameRoot
     void CoopSaveTick()
     {
         CoopSaveTestTick(); ElevTestTick();
+        TakeCoopLoad();
+    }
+
+    /// <summary>The save's players, kept for when they join - before anyone's snapshot is made (user 2026-12-21: a player
+    /// joining a continued game straight away came before this tick, was taken for someone new - a cell, a second
+    /// leaflet, empty pockets - and their record waited for nothing).</summary>
+    void TakeCoopLoad()
+    {
         if (_coopLoadTaken || !CoopNet.IsHost) return;
         _coopLoadTaken = true;
         if (_coopLoad == null) return;
@@ -50,6 +58,17 @@ public partial class GameRoot
             }
             if (_frames == 70 * 36) { SaveGame(); GD.Print($"[net] savetest: saved as \"{GameSettings.LaunchName}\""); }
         }
+        // joiner --netscreensave=N: a screen click (Euclid's save) at frame N, then F5 a second later
+        if (CoopNet.IsClient && CmdArgs.All.FirstOrDefault(a => a.StartsWith("--netscreensave=")) is { } ss)
+        {
+            int at = int.Parse(ss[16..]);
+            // first out of the start room (no saving there): an ordinary corridor
+            if (_frames == at - 140 && _facility.Layout.Rooms.FirstOrDefault(x => x.Template.Name == "room2" && x.Y == 0) is { } rr)
+            { _player.Teleport(Units.FromBlitz(rr.X, 0.3f, rr.Z)); GD.Print($"[net] screensavetest: moved to {rr.Template.Name}"); }
+            if (_frames == at) { GD.Print($"[net] screensavetest: screen click (difficulty {GameSettings.LaunchDifficulty})"); ScreenSelected(); }
+            if (_frames == at + 60 || _frames == at + 130) GD.Print($"[net] screensavetest: message \"{Messages.Text}\"");
+            if (_frames == at + 70) { GD.Print("[net] screensavetest: F5"); TrySave(); }
+        }
         if (CoopNet.IsClient && CmdArgs.All.FirstOrDefault(a => a.StartsWith("--netleaveat=")) is { } la && _frames == int.Parse(la[13..]))
         {
             GD.Print("[net] leavetest: quitting to the menu");
@@ -64,6 +83,7 @@ public partial class GameRoot
         Player = SaveData.Snap(pc, typeof(PlayerController), false, CoopSkip),
         Slots = pc.Inv?.Slots.Select(x => x?.Data.Id ?? -1).ToArray() ?? System.Array.Empty<int>(),
         Dead = pc.KillTimer < 0, DeathMsg = pc.DeathMsg ?? "",
+        Annex = ScpcbD.Annex.AnnexAfflictions.Export(pc),
     };
 
     /// <summary>SaveGame (the host): everyone else, here or not.</summary>
@@ -91,6 +111,7 @@ public partial class GameRoot
 
     string? KeptKeyFor(int slot)
     {
+        TakeCoopLoad();
         if (CoopNet.I is not { } net) return null;
         if (_coopKept.ContainsKey(net.KeyOf(slot))) return net.KeyOf(slot);
         string name = net.NameOf(slot);
@@ -129,6 +150,7 @@ public partial class GameRoot
         c.Steam = CoopNet.I?.SteamOf(slot) ?? c.Steam;   // an older name-only record now belongs to this account
         if (c.Nav != "") CoopNet.I?.NavRestore(slot, c.Nav);   // their S-NAV global layer: to them, and to everyone
         SaveData.Apply(pc, typeof(PlayerController), false, c.Player);
+        ScpcbD.Annex.AnnexAfflictions.Import(pc, c.Annex);
         pc.GlobalPosition = new Vector3(c.Pos[0], c.Pos[1], c.Pos[2]);
         int got = 0;
         if (pc.Inv is { } inv)

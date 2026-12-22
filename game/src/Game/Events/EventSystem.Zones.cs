@@ -490,8 +490,35 @@ public partial class EventSystem
     NpcHuman? _infectScientist;
     bool _infectSceneSecond;
     AudioStreamPlayer? _infectVoice;
+    // co-op: each player's own SCP-008 infection (it used to run on the host alone; user 2026-12-21, cover the gaps)
+    readonly Dictionary<PlayerController, (NpcHuman? sci, bool second, AudioStreamPlayer? voice)> _infectOf = new();
+    /// <summary>The infection's screen tint: only the local player's (a joined player's machine works out its own).</summary>
+    float InfectHud { set { if (Player.IsLocal) GameHud.InfectAlpha = value; } }
 
     void UpdateInfect()
+    {
+        foreach (var pl in Players.All.Count > 0 ? Players.All : _soloList(Player))
+        {
+            if (!IsInstanceValid(pl)) continue;
+            using var __f = Players.FocusOn(pl);
+            _infectOf.TryGetValue(pl, out var st);
+            (_infectScientist, _infectSceneSecond, _infectVoice) = st;
+            UpdateInfectOne();
+            if (_infectScientist != null || pl.Infect > 0) _infectOf[pl] = (_infectScientist, _infectSceneSecond, _infectVoice);
+            else _infectOf.Remove(pl);
+        }
+    }
+
+    /// <summary>The joined player's own tint, from the infection the host sends them.</summary>
+    internal static float InfectTint(float infect)
+    {
+        if (infect <= 0) return 0;
+        float ms = Time.GetTicksMsec();
+        if (infect < 93) return Mathf.Min(Mathf.Pow(infect * 0.2f, 2) / 1000f, 0.5f) * (Mathf.Sin(Mathf.DegToRad(ms / 8f)) + 2);
+        return 0.5f * (Mathf.Sin(Mathf.DegToRad(ms / (infect < 94.7f ? 8f : 5f))) + 2);
+    }
+
+    void UpdateInfectOne()
     {
         var p = Player;
         string here = PlayerRoom?.Template.Name ?? "";
@@ -502,14 +529,14 @@ public partial class EventSystem
             "exit1" => PB.Y <= 1040 * RS,
             _ => true,
         };
-        if (p.Infect <= 0 || p.KillTimer < 0) { GameHud.InfectAlpha = 0; return; }
+        if (p.Infect <= 0 || p.KillTimer < 0) { InfectHud = 0; return; }
 
         float ms = Time.GetTicksMsec();
         if (p.Infect < 93)
         {
             float temp = p.Infect;
             p.Infect = Mathf.Min(p.Infect + 0.002f, 100);
-            GameHud.InfectAlpha = Mathf.Min(Mathf.Pow(p.Infect * 0.2f, 2) / 1000f, 0.5f) * (Mathf.Sin(Mathf.DegToRad(ms / 8f)) + 2);
+            InfectHud = Mathf.Min(Mathf.Pow(p.Infect * 0.2f, 2) / 1000f, 0.5f) * (Mathf.Sin(Mathf.DegToRad(ms / 8f)) + 2);
             for (int i = 0; i <= 6; i++)
                 if (p.Infect > i * 15 + 10 && temp <= i * 15 + 10) Sfx.Play2D(this, $"SFX\\SCP\\008\\Voices{i}.ogg");
             if (p.Infect > 20 && temp <= 20) Messages.Show("You feel kinda feverish.", 70 * 6);
@@ -547,7 +574,7 @@ public partial class EventSystem
                 var sb = sci.B;
                 if (p.Infect < 94.7f)
                 {
-                    GameHud.InfectAlpha = 0.5f * (Mathf.Sin(Mathf.DegToRad(ms / 8f)) + 2);
+                    InfectHud = 0.5f * (Mathf.Sin(Mathf.DegToRad(ms / 8f)) + 2);
                     if (p.Infect > 94.5f) p.BlinkTimer = Mathf.Max(Mathf.Min(-50 * (p.Infect - 94.5f), p.BlinkTimer), -10);
                     p.YawDeg = YawTo(PB, sb);
                     sci.Yaw = YawTo(sb, PB);
@@ -558,7 +585,7 @@ public partial class EventSystem
                 }
                 else if (p.Infect < 98.5f)
                 {
-                    GameHud.InfectAlpha = 0.5f * (Mathf.Sin(Mathf.DegToRad(ms / 5f)) + 2);
+                    InfectHud = 0.5f * (Mathf.Sin(Mathf.DegToRad(ms / 5f)) + 2);
                     p.ForceMove = 0;
                     p.Playable = false;
                     p.YawDeg = YawTo(PB, sb);

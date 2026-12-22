@@ -163,6 +163,7 @@ public static class RMeshBuilder
             hb.AddChild(new CollisionShape3D { Shape = new ConcavePolygonShape3D { BackfaceCollision = true, Data = hiddenFaces.ToArray() } });
             root.AddChild(hb);
         }
+        NetAssets.TagTree(root, "r:" + rmeshPath);   // (co-op: a prop sends this name, not the mesh)
         return root;
     }
 

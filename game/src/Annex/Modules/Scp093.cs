@@ -536,8 +536,15 @@ public sealed partial class Scp093 : AnnexModule
         Roll(dt);
         if (_world >= 0 && !InWorld(_world)) _world = -1;
         Inhabitants(dt);
+    }
+
+    public override string[] PerPlayer => new[] { nameof(Regrets), nameof(RedMark), nameof(_lastInjuries), nameof(_shoveT), nameof(_cerealT) };
+    /// <summary>The cereal's energy and the red mark, for each player (co-op: each their own).</summary>
+    public override void PlayerTick(float ft)
+    {
+        if (Annex.PhotoMode) return;
         if (_cerealT > 0) { _cerealT -= ft; Player.Stamina = Mathf.Max(Player.Stamina, Player.MaxStamina * 0.5f); }
-        Red(dt);
+        Red(ft / 70f);
     }
 
     /// <summary>The red world's mark: wounds take less, locked doors give to a shove, and security shoots on sight.</summary>
@@ -548,8 +555,8 @@ public sealed partial class Scp093 : AnnexModule
         _lastInjuries = Player.Injuries;
         NpcHuman.PlayerHostile = Mathf.Max(NpcHuman.PlayerHostile, 70 * 5);
         // shove: walk into a closed door for a second and it bursts open, locked or not
-        bool pushing = Input.IsActionPressed("move_forward") && Player.KillTimer >= 0;
         var fwd = -Player.Camera.GlobalBasis.Z; fwd.Y = 0; fwd = fwd.Normalized();
+        bool pushing = Player.WishDir.Dot(fwd) > 0.7f && Player.KillTimer >= 0;   // (WishDir: a joined player's input too)
         var door = pushing ? Facility.Doors.FirstOrDefault(d => GodotObject.IsInstanceValid(d) && !d.Open && d.GlobalPosition.DistanceTo(Player.GlobalPosition) < 1.3f && (d.GlobalPosition - Player.GlobalPosition).Normalized().Dot(fwd) > 0.6f) : null;
         if (door == null) { _shoveT = 0; return; }
         if ((_shoveT += dt) < 1f) return;

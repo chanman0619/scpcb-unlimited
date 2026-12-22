@@ -100,6 +100,13 @@ public sealed class Scp059 : AnnexModule
             Spread(ft);
             Burn();
         }
+    }
+
+    public override string[] PerPlayer => new[] { "_exposure", "_growth", "_infected", "_dead", "_whisperT" };
+    /// <summary>Exposure and the growth, for each player (co-op: each their own).</summary>
+    public override void PlayerTick(float ft)
+    {
+        if (Annex.PhotoMode) return;
         Expose(ft);
         Grow(ft);
     }

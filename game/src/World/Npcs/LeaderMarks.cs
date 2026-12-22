@@ -12,7 +12,7 @@ namespace ScpcbD.World.Npcs;
 /// </summary>
 public sealed class LeaderMarks
 {
-    public enum Style { Sash, Coat, Helmet, GuardHelmet, Bandana, Glasses }
+    public enum Style { Sash, Coat, Helmet, GuardHelmet, Bandana, Glasses, Strap, Vest, HeavyVest, Hood }
 
     readonly Node3D _mark, _badgeRoot;
     readonly MeshInstance3D _badge;
@@ -257,6 +257,85 @@ public sealed class LeaderMarks
         return new LeaderMarks(mark, badgeRoot, badge, badgeMat);
     }
 
+    // ---------------------------------------------------------------- co-op players' gear (PlayerGear)
+
+    /// <summary>The body's frame for gear: skeleton, the body's axes in skeleton space, the bones and the height.</summary>
+    static bool Frame(Node3D model, Vector3 worldForward, out Skeleton3D sk, out Vector3 up, out Vector3 front, out Vector3 right, out int chest, out int head, out int pelvis, out float H)
+    {
+        sk = null!; up = front = right = default; chest = head = pelvis = -1; H = 0;
+        if (model.FindChildren("*", "Skeleton3D", true, false).FirstOrDefault() is not Skeleton3D s) return false;
+        sk = s;
+        chest = Bone(sk, "Spine2", "Chest", "Spine1", "Spine"); head = Bone(sk, "Bip01_Head", "Head"); pelvis = Bone(sk, "Pelvis", "Torso", "hips");
+        if (chest < 0 || head < 0) return false;
+        var toSk = sk.GlobalTransform.AffineInverse();
+        up = (toSk.Basis * Vector3.Up).Normalized();
+        front = toSk.Basis * worldForward; front -= up * front.Dot(up); front = front.Normalized();
+        right = front.Cross(up).Normalized();
+        var headP = sk.GetBoneGlobalPose(head);
+        float low = float.MaxValue;
+        foreach (var mi in sk.FindChildren("*", "MeshInstance3D", true, false).Cast<MeshInstance3D>().Append(sk.GetParent() as MeshInstance3D).Where(m => m != null))
+        {
+            var ab = mi!.GetAabb(); var xf = toSk * mi.GlobalTransform;
+            for (int i = 0; i < 8; i++) low = Mathf.Min(low, (xf * ab.GetEndpoint(i)).Dot(up));
+        }
+        H = (headP.Origin.Dot(up) - (low == float.MaxValue ? headP.Origin.Dot(up) - 1 : low)) / 0.9f;
+        return H > 0;
+    }
+
+    /// <summary>A piece of the body's own surface pushed out and skinned to its bones (a bandolier: Sash; a bag's strap;
+    /// a vest; a hood), in <paramref name="mat"/>. Null when the model has no skinned body.</summary>
+    public static Node3D? AttachShell(Node3D model, Vector3 worldForward, Style style, Material mat)
+    {
+        if (!Frame(model, worldForward, out var sk, out var up, out var front, out var right, out int chest, out int head, out int pelvis, out float H)) return null;
+        if (sk.GetParent() is not MeshInstance3D body || body.Mesh is not ArrayMesh bodyMesh) return null;
+        var chestP = sk.GetBoneGlobalPose(chest); var headP = sk.GetBoneGlobalPose(head);
+        var m = Shell(body, bodyMesh, sk, style, up, front, right, chestP.Origin, pelvis >= 0 ? sk.GetBoneGlobalPose(pelvis).Origin : chestP.Origin - up * 0.25f * H, headP.Origin, H,
+            ammoLift: style == Style.Sash ? AmmoLift : -1);
+        if (m == null) return null;
+        var holder = new Node3D { Name = "Gear" + style };
+        body.AddChild(holder);
+        var mi = new MeshInstance3D { Mesh = m, MaterialOverride = mat, Skin = body.Skin, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = body.GetAabb().Grow(body.GetAabb().GetLongestAxisSize()) };
+        holder.AddChild(mi);
+        mi.Skeleton = mi.GetPathTo(sk);
+        return holder;
+    }
+
+    /// <summary>Something built in mark space (x right, y up, -z front; sized by the body height given) hung on the head
+    /// bone with its origin at the eyes (a gas mask, goggles, a hood's visor).</summary>
+    public static Node3D? AttachAtEyes(Node3D model, Vector3 worldForward, System.Func<float, Node3D> build)
+    {
+        if (!Frame(model, worldForward, out var sk, out var up, out var front, out var right, out _, out int head, out int pelvis, out float H)) return null;
+        var at = Eyes(sk, head, pelvis, up, front, right, H, out float gH);
+        var ba = new BoneAttachment3D { BoneName = sk.GetBoneName(head), Name = "GearEyes" };
+        sk.AddChild(ba);
+        var root = build(gH);
+        ba.AddChild(root);
+        root.Transform = sk.GetBoneGlobalPose(head).AffineInverse() * new Transform3D(new Basis(right, up, -front), at);
+        return ba;
+    }
+
+    /// <summary>The same on the pelvis (or chest) bone, at an offset from it in body heights (x right, y up, z front).</summary>
+    public static Node3D? AttachAtHip(Node3D model, Vector3 worldForward, Vector3 offset, System.Func<float, Node3D> build)
+    {
+        if (!Frame(model, worldForward, out var sk, out var up, out var front, out var right, out int chest, out int head, out int pelvis, out float H)) return null;
+        int bone = pelvis >= 0 ? pelvis : chest;
+        var headRest = sk.GetBoneGlobalRest(head);
+        float gH = pelvis >= 0 && (headRest.Origin - sk.GetBoneGlobalRest(pelvis).Origin).Dot(up) is var hp && hp > 0 ? hp / 0.48f : H;
+        var bp = sk.GetBoneGlobalPose(bone);
+        var at = bp.Origin + (right * offset.X + up * offset.Y + front * offset.Z) * gH;
+        var ba = new BoneAttachment3D { BoneName = sk.GetBoneName(bone), Name = "GearHip" };
+        sk.AddChild(ba);
+        var root = build(gH);
+        ba.AddChild(root);
+        root.Transform = bp.AffineInverse() * new Transform3D(new Basis(right, up, -front), at);
+        return ba;
+    }
+
+    public static Material AmmoMaterial() => AmmoMat();
+    /// <summary>The hazmat hood's edges from the head bone, in body heights (test: --hood=NECK,FACE,BROW,CHIN).</summary>
+    static readonly float[] HoodArgs = ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--hood=")) is { } ha ? ha[7..].Split(',').Select(float.Parse).ToArray() : new[] { -0.045f, 0.05f, 0.07f, -0.025f };
+    static float HoodNeck => HoodArgs[0]; static float HoodFace => HoodArgs[1]; static float HoodBrow => HoodArgs[2]; static float HoodChin => HoodArgs[3];
+
     /// <summary>Where a pair of glasses sits on this model (skeleton space, current pose): found on the head's own
     /// mesh in the bind pose - the eye line a little under the crown, the face's front at that height beside the
     /// nose - then carried into the head bone's current pose. <paramref name="gH"/>: the body height to size them by.</summary>
@@ -354,7 +433,9 @@ public sealed class LeaderMarks
             string n = sk.GetBoneName(i).ToLowerInvariant();
             bool torso = n.Contains("spine") || n.Contains("pelvis") || n.Contains("clavicle") || n.Contains("torso") || n.Contains("chest");
             bool coat = n.Contains("upperarm") || n.Contains("forearm") || n.Contains("thigh") || (n.Contains("arm") && !n.Contains("hand"));
-            ok[i] = style is Style.Helmet or Style.GuardHelmet ? n.Contains("head") && !n.Contains("nub")
+            ok[i] = style == Style.Hood ? (n.Contains("head") || n.Contains("neck")) && !n.Contains("nub")
+                : style is Style.Vest or Style.HeavyVest or Style.Strap ? torso
+                : style is Style.Helmet or Style.GuardHelmet ? n.Contains("head") && !n.Contains("nub")
                 : style == Style.Bandana ? n.Contains("neck") || n.Contains("head") && !n.Contains("nub") || n.Contains("spine2") || n.Contains("spine3") || n.Contains("chest") || n.Contains("clavicle")
                 : torso || (style == Style.Coat && (coat || n.Contains("neck")) && !n.Contains("hand") && !n.Contains("finger"));
             // (the neck too, for the coat: the woman's rig hangs her collar, shoulders and upper chest on it, and the coat
@@ -382,7 +463,8 @@ public sealed class LeaderMarks
         if (hp > 0 && (style == Style.Bandana || ammoLift >= 0)) H = hp / 0.48f;   // (the D sash and coat keep their tuned sizes)
 
         bool helmet = style is Style.Helmet or Style.GuardHelmet;
-        float off = (helmet ? 0.004f : style == Style.Bandana ? 0.02f : style == Style.Sash ? 0.014f : 0.016f) * H;
+        float off = (helmet ? 0.004f : style == Style.Bandana ? 0.02f : style == Style.Sash ? 0.014f : style == Style.Strap ? 0.017f
+            : style == Style.Vest ? 0.008f : style == Style.HeavyVest ? 0.011f : style == Style.Hood ? 0.016f : 0.016f) * H;
         // the helmet band: between two levels on the helmet, part way from the head bone up to the crown
         float bandLo = 0, bandHi = 0;
         if (helmet)
@@ -422,6 +504,30 @@ public sealed class LeaderMarks
         {
             planes.Add(p => p.Dot(U) - bandLo);
             planes.Add(p => bandHi - p.Dot(U));
+        }
+        else if (style == Style.Strap)
+        {
+            // a bag's strap: over the left shoulder to the right hip (the other way to a bandolier), narrower
+            sashW = 0.034f * H;
+            sashC = cChest.Lerp(cHead, AmmoLift);   // over the chest, like a bandolier
+            sashN = new Basis(F, Mathf.DegToRad(-42)) * U;
+            planes.Add(p => sashW / 2 - (p - sashC).Dot(sashN));
+            planes.Add(p => sashW / 2 + (p - sashC).Dot(sashN));
+        }
+        else if (style is Style.Vest or Style.HeavyVest)
+        {
+            // the torso from the waist up (the torso's bones only: no arms, no neck)
+            planes.Add(p => p.Dot(U) - (waistY + (style == Style.HeavyVest ? -0.01f : 0.03f) * H));
+        }
+        else if (style == Style.Hood)
+        {
+            // the head and the top of the neck, the face left open from the brow to the chin (a hazmat suit's visor)
+            float hy = cHead.Dot(U), fz = cHead.Dot(F);
+            planes.Add(p => p.Dot(U) - (hy + HoodNeck * H));
+            // below the head bone only the neck itself, not a collar weighted to it (the clerk's blouse)
+            var hAxis = cHead - U * hy;
+            planes.Add(p => Mathf.Max(p.Dot(U) - hy, 0.055f * H - ((p - U * p.Dot(U)) - hAxis).Length()));
+            planes.Add(p => Mathf.Max(fz + HoodFace * H - p.Dot(F), Mathf.Max(p.Dot(U) - (hy + HoodBrow * H), (hy + HoodChin * H) - p.Dot(U))));
         }
         else if (style == Style.Sash)
         {
@@ -492,9 +598,9 @@ public sealed class LeaderMarks
                     foreach (var v in new[] { poly[0], poly[k], poly[k + 1] })
                     {
                         outV.Add(v.P + v.N * off); outN.Add(v.N);
-                        var rel = v.P - (style == Style.Sash ? sashC : cChest);
+                        var rel = v.P - (style is Style.Sash or Style.Strap ? sashC : cChest);
                         float ang = Mathf.Atan2(rel.Dot(R), rel.Dot(F));
-                        outUV.Add(helmet || style == Style.Bandana ? new Vector2(ang / Mathf.Tau * 6f, 0.15f + 0.7f * (bandHi - v.P.Dot(U)) / (bandHi - bandLo)) : style == Style.Sash ? new Vector2(ang / Mathf.Tau * 7f, 0.5f + rel.Dot(sashN) / sashW) : new Vector2(ang / Mathf.Tau + 0.5f, Mathf.Max(0.01f, (neckY - v.P.Dot(U)) / (neckY - hemY))));   // (above the old neckline it wrapped round to the hem's band)
+                        outUV.Add(helmet || style == Style.Bandana ? new Vector2(ang / Mathf.Tau * 6f, 0.15f + 0.7f * (bandHi - v.P.Dot(U)) / (bandHi - bandLo)) : style is Style.Sash or Style.Strap ? new Vector2(ang / Mathf.Tau * 7f, 0.5f + rel.Dot(sashN) / sashW) : new Vector2(ang / Mathf.Tau + 0.5f, Mathf.Max(0.01f, (neckY - v.P.Dot(U)) / (neckY - hemY))));   // (above the old neckline it wrapped round to the hem's band)
                         outB.Add(v.B0); outB.Add(v.B1); outB.Add(v.B2); outB.Add(v.B3);
                         outW.Add(v.W0); outW.Add(v.W1); outW.Add(v.W2); outW.Add(v.W3);
                     }

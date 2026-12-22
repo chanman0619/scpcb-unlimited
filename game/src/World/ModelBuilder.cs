@@ -60,6 +60,7 @@ public static class ModelBuilder
             var src = Instantiate(absPath);
             proto = src == null ? null : Merge(src);
             if (src != null && proto != src) src.Free();
+            if (proto != null && proto != src) NetAssets.TagTree(proto, "mm:" + absPath);
             MergedCache[absPath] = proto;
         }
         return proto == null ? null : CloneMerged(proto);
@@ -159,6 +160,7 @@ public static class ModelBuilder
             ModelData data = Parse(absPath);
             long tParse = swM.ElapsedMilliseconds;
             result = (Build(data), data);
+            NetAssets.TagTree(result.Value.Item1, "m:" + absPath);   // (co-op: a prop sends this name, not the mesh)
             if (ModelLog && swM.ElapsedMilliseconds > 20) GD.Print($"[model] {Path.GetFileName(absPath)}: parse {tParse} ms, build {swM.ElapsedMilliseconds - tParse} ms");
         }
         catch (Exception ex)

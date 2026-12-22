@@ -48,7 +48,7 @@ public partial class NpcHuman
         {
             if (!IsInstanceValid(it) || it.Data.Picked || !it.Visible || !WantsKit(it)) continue;
             float d = it.GlobalPosition.DistanceTo(P);
-            if (d < bd && Mathf.Abs(it.GlobalPosition.Y - P.Y) < 3 && !FetchClaimed(it) && LineOfSight(P + Vector3.Up * 1.5f, it.GlobalPosition + Vector3.Up * 0.2f)) { bd = d; best = it; }
+            if (d < bd && Mathf.Abs(it.GlobalPosition.Y - P.Y) < 3 && !FetchClaimed(it) && !FetchGaveUp(it) && LineOfSight(P + Vector3.Up * 1.5f, it.GlobalPosition + Vector3.Up * 0.2f)) { bd = d; best = it; }
         }
         return best;
     }

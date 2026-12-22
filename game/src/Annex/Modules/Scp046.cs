@@ -483,7 +483,7 @@ public sealed class Scp046 : AnnexModule
             return;
         }
         // asleep: black, five minutes; mashing Blink claws you back up toward the light
-        if (Input.IsActionJustPressed("blink")) _wake += Vulnerable > 0.5f ? 0.045f : 0.07f;
+        if (Player.TakeBlinkPress()) _wake += Vulnerable > 0.5f ? 0.045f : 0.07f;
         _wake = Mathf.Max(0, _wake - 0.0018f * ft);
         A.Ui.Fade = 1 - _wake * 0.45f;
         A.Ui.Vignette(new Color(0.12f, 0.25f, 0.08f), 0.8f);

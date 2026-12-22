@@ -108,6 +108,8 @@ public sealed class Scp088 : AnnexModule
     float _infect;
 
     public override string[] Afflictions => new[] { "_infect" };
+    public override string[] PerPlayer => new[] { "_infect", "_sayT" };
+    public override void PlayerTick(float ft) { if (!Annex.PhotoMode) Infection(ft / 70f); }   // each player's own infection
 
     bool Powered => _breakerOn && DoorNode.RemoteDoorOn;
     bool Awake => _s is S.Rising or S.Roam or S.Home or S.Settling;
@@ -256,7 +258,6 @@ public sealed class Scp088 : AnnexModule
         void Pz(string k) { if (tz != 0) { ScpcbD.Core.Prof.Add(k, tz); tz = System.Diagnostics.Stopwatch.GetTimestamp(); } }
         Converts(); Pz("(088 converts)");
         Clouds(ft, dt); Pz("(088 clouds)");
-        Infection(dt); Pz("(088 infection)");
         if (Log && Awake && (int)(_clock / 140) != (int)((_clock - ft) / 140)) GD.Print($"[088] {Describe()}");
         for (int i = _sprays.Count - 1; i >= 0; i--)
         {

@@ -657,13 +657,19 @@ void fragment(){
         if (_immune == null && Rng.Next(10) == 0 && NpcHuman.All.FirstOrDefault(h => h.Role == HumanRole.Scientist && !h.IsDead) is { } sci) _immune = sci;
         else if (_immune == null) _immune = A.Humans.FirstOrDefault() ?? NpcHuman.All.FirstOrDefault();   // (no one: only a placeholder - it never matters)
         TickMove(ft);
-        TickDrowsy(ft);
-        TickNightmares(ft);
         TickNpcs(ft);
         TickFeed(ft);
     }
 
     public override string[] Afflictions => new[] { "_drowsy", "Nightmares" };   // kept by a save
+    public override string[] PerPlayer => new[] { "_drowsy", "Nightmares", "_black0", "_nmT", "_flash", "_stumble" };
+    /// <summary>Its pull on each player and the nightmares after (co-op: each their own).</summary>
+    public override void PlayerTick(float ft)
+    {
+        if (Annex.PhotoMode) return;
+        TickDrowsy(ft);
+        TickNightmares(ft);
+    }
 
     public override string Describe() => $"at {L(_g):0.0} goal {_goal.DistanceTo(_g):0.0} m dark {Dark(_g)} drowsy {_drowsy / 70:0.0}/{DrowsyMax / 70:0}s nightmares {Nightmares} fed {_fed / 70:0}s";
 

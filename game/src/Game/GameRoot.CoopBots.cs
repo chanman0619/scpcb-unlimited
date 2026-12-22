@@ -68,6 +68,14 @@ public partial class GameRoot
             GD.Print($"mp after death f={_frames}: local kill {_player.KillTimer:0} playable {_player.Playable} darkA {_player.DarkA:0.00} msg \"{Messages.Text}\" paused {GetTree().Paused} bot kill {Players.All[1].KillTimer:0}");
         if (CmdArgs.All.Contains("--mpblinklog") && _frames > 250 && _frames < 480)
             foreach (var p in Players.All) GD.Print($"mpblink f={_frames} p{p.Slot} blink {p.BlinkTimer:0.0} fall {p.FallTimer:0} kill {p.KillTimer:0} playable {p.Playable} eyes {(p.EyesClosed ? "shut" : "open")}");
+        // what the bots wear and carry, as the host works it out for players (test: --botgear=Gun,GasMask,... set outright)
+        foreach (var b in Players.All)
+        {
+            if (b == _player) continue;
+            b.Gear = CmdArgs.All.FirstOrDefault(a => a.StartsWith("--botgear=")) is { } bg
+                ? bg[10..].Split(',').Aggregate(GearBits.None, (acc, s) => System.Enum.TryParse<GearBits>(s, true, out var f) ? acc | f : acc)
+                : PlayerGear.Of(b, b.Inv);
+        }
         // --tagshot=front|back: the first bot stood 1.4 m in front of the camera, facing it or turned away (the name on its shirt)
         if (CmdArgs.All.FirstOrDefault(a => a.StartsWith("--tagshot=")) is { } ts && _frames >= 60 && _frames % 10 == 0 && Players.All.Count > 1)
         {
@@ -77,6 +85,8 @@ public partial class GameRoot
             {
                 var fwd = (-_player.GlobalBasis.Z with { Y = 0 }).Normalized();
                 bot.Teleport(_player.GlobalPosition - feet + fwd * 0.75f, _player.Rotation.Y);
+                // a lamp by the camera, so the body can be seen (the rooms are dim)
+                var lamp = new OmniLight3D { OmniRange = 4, LightEnergy = 2.2f }; AddChild(lamp); lamp.GlobalPosition = _player.Camera.GlobalPosition + Vector3.Up * 0.3f;
             }
             // the front: PlayerAvatar draws the body turned round (its own look keeps turning it back)
             _player.SetPitch(-0.25f);
@@ -99,7 +109,7 @@ public partial class GameRoot
         for (int i = 0; i < n; i++)
         {
             var bot = new PlayerController { Name = $"Player{i + 2}", IsLocal = false, ProcessMode = ProcessModeEnum.Pausable };
-            bot.Threatened = UnderThreat;
+            bot.Threatened = () => UnderThreat(bot);
             Players.Add(bot);
             AddChild(bot);
             // their own inventory: no screen, the same world items
@@ -109,7 +119,8 @@ public partial class GameRoot
             AddChild(bot.Act);
             AddChild(new Melee { Name = $"Melee{i + 2}", Player = bot, Interaction = bot.Act, Inventory = bot.Inv, ProcessMode = ProcessModeEnum.Pausable });
             AddChild(new PlayerGun { Name = $"PlayerGun{i + 2}", Player = bot, Interaction = bot.Act, Inventory = bot.Inv, ProcessMode = ProcessModeEnum.Pausable });
-            PlayerAvatar.Attach(bot, $"Bot{i + 2}");
+            // (test: --botlook=F;SKIN;UNIFORM;FACE the bots' look)
+            PlayerAvatar.Attach(bot, $"Bot{i + 2}", CmdArgs.All.FirstOrDefault(a => a.StartsWith("--botlook=")) is { } bl ? CoopLook.Parse(bl[10..]) : null);
             var side = _player.GlobalBasis.X * ((i % 2 == 0 ? 1 : -1) * (0.7f + 0.5f * (i / 2)));
             if (mode == "spread" && i < rooms.Count)
             {

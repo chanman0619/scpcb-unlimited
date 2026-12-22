@@ -527,9 +527,9 @@ public sealed class Scp026 : AnnexModule
         Drinks.BlurTimer = Mathf.Max(Drinks.BlurTimer, 280);
         Say("You lie down on the cot. The leads are cold. Sleep comes much faster than it should...", 4);
         Player.Teleport(W(D + new Vector3(0, 0, 1.6f)), Mathf.DegToRad(RootYawDeg) + Mathf.Pi);
-        _sing = new AudioStreamPlayer { Stream = Sfx.Get(AnnexMesh.AssetPath("sing026.wav")), VolumeDb = -22, Autoplay = true };
-        if (_sing.Stream is AudioStreamWav w) { w.LoopMode = AudioStreamWav.LoopModeEnum.Forward; w.LoopEnd = (int)(w.GetLength() * w.MixRate); }
-        A.AddChild(_sing);
+        if (Player.IsLocal) _sing = new AudioStreamPlayer { Stream = Sfx.Get(AnnexMesh.AssetPath("sing026.wav")), VolumeDb = -22, Autoplay = true };
+        if (_sing?.Stream is AudioStreamWav w) { w.LoopMode = AudioStreamWav.LoopModeEnum.Forward; w.LoopEnd = (int)(w.GetLength() * w.MixRate); }
+        if (_sing != null) A.AddChild(_sing);
         GD.Print("[026] asleep");
     }
 

@@ -28,6 +28,12 @@ public partial class AnnexDialLock : Control
     /// <summary>Opens the lock view: <paramref name="code"/> is the digits; <paramref name="ok"/> runs when they're dialled and the shackle pulled.</summary>
     public static void Show(Annex a, string code, string title, System.Action ok)
     {
+        // co-op host, for a joined player: shown on their machine (it came up on the host's screen: user 2026-12-21)
+        if (ScpcbD.Player.Players.Focus is { IsLocal: false } p && AnnexUi.Relay is { } relay)
+        {
+            relay(p, "DialLock", new object?[] { code, title, new System.Action<int>(k => { if (k == 1) ok(); }) });
+            return;
+        }
         if (_instance == null || !IsInstanceValid(_instance))
         {
             var layer = new CanvasLayer { Layer = 20, ProcessMode = ProcessModeEnum.Always, Name = "DialLock" };

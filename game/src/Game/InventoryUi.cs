@@ -237,6 +237,9 @@ public partial class InventoryUi : Control
                 Inv.PlayPickSound(item);
                 _mouseDown = false;
                 bool inBox = Inv.OtherOpen != null;
+                // co-op: held straight from its pocket (a keycard from the wallet) on the host as well, or the door there
+                // sees empty hands (user 2026-12-21)
+                if (Net && inBox) ScpcbD.Player.Inventory.NetAct!(new ScpcbD.Player.PlayerAct(ScpcbD.Player.PlayerActKind.BoxSelect, BoxSlot, System.Array.IndexOf(Inv.OtherSlots, item)));
                 if (inBox) Inv.CloseContainer();
                 Inv.CloseForUse();
                 // co-op: a wallet or clipboard opens here, from the host's word on what's in it
@@ -308,7 +311,12 @@ public partial class InventoryUi : Control
             Inv.Slots[_mouseSlot] = sel;
         }
         else if (Inv.Slots[_mouseSlot] != sel && Net)
+        {
             ScpcbD.Player.Inventory.NetAct!(new ScpcbD.Player.PlayerAct(ScpcbD.Player.PlayerActKind.Combine, System.Array.IndexOf(Inv.Slots, sel), _mouseSlot));
+            // into a wallet, clipboard, bag or bandolier it'll go: out of its slot now, not back in it until the host's
+            // word comes (user 2026-12-21: it showed in its old slot for a moment)
+            if (Inv.WillStore(sel, Inv.Slots[_mouseSlot]!)) for (int z = 0; z < Inv.Slots.Length; z++) if (Inv.Slots[z] == sel) Inv.Slots[z] = null;
+        }
         else if (Inv.Slots[_mouseSlot] != sel)
         {
             // Clipboard/wallet storage isn't ported yet; batteries are.
@@ -429,9 +437,28 @@ public partial class InventoryUi : Control
                     var size = doc.GetSize() * s;
                     DrawTextureRect(doc, new Rect2(screen / 2 - size / 2, size), false);
                     PaperOverlay?.Invoke(this, new Rect2(screen / 2 - size / 2, size), sel.Data.Name, "");
+                    if (ScpcbD.Game.Events.EventSystem.LeafletDesignation(sel.Data.Name) is { } des) LeafletName(screen / 2 - size / 2, s, des);
                     break;
                 }
         }
+    }
+
+    static Font? _courier;
+
+    /// <summary>A co-op player's own orientation leaflet (user 2026-12-21): their designation over CB's "D-9341", in the
+    /// box at 184..397 x 424..458 of docORI.jpg (581 x 819), on the paper's grey, in Courier New like the original.</summary>
+    void LeafletName(Vector2 at, float s, string des)
+    {
+        DrawRect(new Rect2(at + new Vector2(185, 425) * s, new Vector2(212, 33) * s), new Color(0.898f, 0.898f, 0.898f));
+        if (_courier == null)
+        {
+            var fp = GamePaths.Resolve(@"GFX\font\cour\Courier New.ttf");
+            if (System.IO.File.Exists(fp)) { var ff = new FontFile(); ff.LoadDynamicFont(fp); _courier = ff; }
+        }
+        var font = _courier ?? ThemeDB.FallbackFont;
+        int fs = Mathf.Max(8, (int)(24 * s));
+        while (fs > 8 && font.GetStringSize(des, HorizontalAlignment.Left, -1, fs).X > 200 * s) fs--;
+        DrawString(font, at + new Vector2(185 * s, 441 * s + fs * 0.35f), des, HorizontalAlignment.Center, 212 * s, fs, new Color(0.22f, 0.22f, 0.22f));
     }
 
     /// <summary>The S-NAV (DrawGUI "navigator"/"nav"): the device image bottom-right, the map of

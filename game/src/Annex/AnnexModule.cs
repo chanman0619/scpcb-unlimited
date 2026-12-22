@@ -90,6 +90,12 @@ public abstract class AnnexModule
     /// a save keeps them and a load puts them back (user 2026-12-16: a debuff is there after a load only if it was
     /// there when the game was saved). Numbers, bools and enums.</summary>
     public virtual string[] Afflictions => System.Array.Empty<string>();
+    /// <summary>Co-op: the fields that are each player's own (AnnexAfflictions keeps a copy per player): the
+    /// afflictions, plus whatever else a module tracks about the player it's dealing with.</summary>
+    public virtual string[] PerPlayer => Afflictions;
+    /// <summary>Co-op and single-player: the module's part about one player (exposure, an affliction running its
+    /// course), run every tick for each player in turn with that player in focus - Tick runs once, about the nearest.</summary>
+    public virtual void PlayerTick(float ft) { }
 
     /// <summary>After a load restored Afflictions: rebuild whatever goes with them (overlays, sounds, flags).</summary>
     public virtual void AfflictionsRestored() { }
@@ -709,6 +715,15 @@ public abstract class AnnexModule
         var n = new Node3D { Position = local };
         Root.AddChild(n);
         var p = Sfx.Play3D(n, cbPath, range, volume);
+        // the spot goes with its sound (node census, user 2026-12-21: every sound left its empty Node3D behind - SCP-042's
+        // hooves alone ~90 a minute). By the clip's length too (allowing for callers slowing it to 0.4x), in case it never reports finishing
+        if (p == null) n.QueueFree();
+        else
+        {
+            p.Finished += n.QueueFree;
+            double len = p.Stream?.GetLength() ?? 0;
+            n.GetTree().CreateTimer((len > 0 ? len / 0.4 : 10) + 2, false).Timeout += () => { if (GodotObject.IsInstanceValid(n) && !n.IsQueuedForDeletion()) n.QueueFree(); };
+        }
         return new Sfx3D(n, p);
     }
 

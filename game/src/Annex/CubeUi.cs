@@ -282,6 +282,33 @@ public partial class CubeUi : Control
         return true;
     }
 
+    /// <summary>Co-op: every cubie's place and turn (the cube's whole state), to carry it between machines. The cubies
+    /// are made in the same order everywhere.</summary>
+    public byte[] State()
+    {
+        using var ms = new System.IO.MemoryStream(); using var w = new System.IO.BinaryWriter(ms);
+        foreach (var c in _cubies)
+        {
+            var t = c.Transform;
+            for (int i = 0; i < 3; i++) { w.Write((sbyte)Mathf.Round(t.Basis[i].X)); w.Write((sbyte)Mathf.Round(t.Basis[i].Y)); w.Write((sbyte)Mathf.Round(t.Basis[i].Z)); }
+            w.Write((sbyte)Mathf.Round(t.Origin.X * 2)); w.Write((sbyte)Mathf.Round(t.Origin.Y * 2)); w.Write((sbyte)Mathf.Round(t.Origin.Z * 2));
+        }
+        w.Flush();
+        return ms.ToArray();
+    }
+
+    public void SetState(byte[] s)
+    {
+        if (s.Length != _cubies.Count * 12) return;
+        if (_turning.Count > 0) { _turning.Clear(); }
+        for (int k = 0; k < _cubies.Count; k++)
+        {
+            int o = k * 12;
+            var b = new Basis(new Vector3((sbyte)s[o], (sbyte)s[o + 1], (sbyte)s[o + 2]), new Vector3((sbyte)s[o + 3], (sbyte)s[o + 4], (sbyte)s[o + 5]), new Vector3((sbyte)s[o + 6], (sbyte)s[o + 7], (sbyte)s[o + 8]));
+            _cubies[k].Transform = new Transform3D(b, new Vector3((sbyte)s[o + 9], (sbyte)s[o + 10], (sbyte)s[o + 11]) / 2f);
+        }
+    }
+
     public int[,] Faces()
     {
         var f = new int[6, N * N];

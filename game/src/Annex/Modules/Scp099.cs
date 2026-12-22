@@ -96,8 +96,15 @@ public sealed partial class Scp099 : AnnexModule
     {
         if (Annex.PhotoMode) return;
         FollowIris();
-        Afterimage(ft);
         if (Log && Engine.GetPhysicsFrames() % 700 == 0) GD.Print($"[099] {Describe()} sees {SeesPainting()} look {LookAt(PaintAt):0.00}");
+    }
+
+    public override string[] PerPlayer => new[] { nameof(Paranoia), nameof(Lasting), nameof(Exposure), nameof(_crowdMsg), nameof(_whisperT) };
+    /// <summary>Its hold on each player (co-op: each their own; the eyes and the afterimage on the one here's screen).</summary>
+    public override void PlayerTick(float ft)
+    {
+        if (Annex.PhotoMode) return;
+        if (Player.IsLocal) Afterimage(ft);
         // ---- exposure: looking at it from close, or for long
         if (SeesPainting() && LookAt(PaintAt) > 0.9f)
         {
@@ -110,10 +117,10 @@ public sealed partial class Scp099 : AnnexModule
             if (Exposure > 20 && !Lasting) { Lasting = true; Say("You've looked too long. You can feel it looking back, even with your eyes shut.", 6); }
         }
         else if (!Lasting && Paranoia > 0) Paranoia = Mathf.Max(0, Paranoia - 0.00025f * ft);   // a short look fades (~1 min for a full meter... nearly)
-        if (Paranoia <= 0.05f) { ClearEyes(); return; }
+        if (Paranoia <= 0.05f) { if (Player.IsLocal) ClearEyes(); return; }
 
         // ---- eyes opening on walls and doors (some stay, shut, and open to stare as you pass)
-        TickEyes(ft);
+        if (Player.IsLocal) TickEyes(ft);
 
         // ---- crowds: three or more people close by
         int near = NpcHuman.All.Count(n => GodotObject.IsInstanceValid(n) && !n.IsDead && n.GlobalPosition.DistanceTo(Player.GlobalPosition) < 6);

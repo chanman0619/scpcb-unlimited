@@ -413,6 +413,13 @@ void fragment() {
             for (int i = 0; i < _mist.Count; i++) _mist[i].Position = _mist[i].Position with { Y = _coolLevel + 0.03f + mh * (i + 0.5f) / _mist.Count };
         }
 
+    }
+
+    /// <summary>The red ice and the frost, for each player (co-op: each their own).</summary>
+    public override void PlayerTick(float ft)
+    {
+        var pl = PlayerLocal;
+        bool inChamber = PlayerInside && pl.Z > Wall + 0.2f;
         // the flood's cold
         if (_flooded && inChamber) { Player.Stamina = Mathf.Max(0, Player.Stamina - 0.35f * ft); A.Ui.Tint(new Color(0.6f, 0.8f, 1f, 0.15f)); }
 

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using ScpcbD.Core;
+using ScpcbD.Player;
 using ScpcbD.Sim.Map;
 using ScpcbD.World;
 using ScpcbD.World.Npcs;
@@ -314,27 +315,48 @@ public partial class EventSystem
         ref float t = ref WorldState.ExplosionTimer;
         if (t <= 0) return;
         t += 1;
+        float was = t - 1;
+        if (t < 140 && was < 5) t = 5;
+        // co-op: the warheads take everyone in the facility, not just the host (user 2026-12-21, cover the gaps)
+        foreach (var pl in Players.All.Count > 0 ? Players.All.ToList() : new List<PlayerController> { Player })
+        {
+            if (!IsInstanceValid(pl)) continue;
+            using var __f = Players.FocusOn(pl);
+            Explode(t, was);
+        }
+        if (t >= 140) WorldState.LightFlash = Mathf.Min((t - 140) / 10f, 5);
+        if (t > 500) t = 0;
+    }
+
+    /// <summary>A sound in the focused player's head that isn't theirs alone (the warheads): straight to their machine,
+    /// not played where they stand for everyone near them too.</summary>
+    void Head(string path)
+    {
+        if (!Player.IsLocal && ScpcbD.Core.Announcements.SendTo is { } send) send(Player, path);
+        else using (Players.FocusOn(Players.Local)) Sfx.Play2D(this, path);
+    }
+
+    /// <summary>The warheads on the player in focus (t this tick, was last tick's).</summary>
+    void Explode(float t, float was)
+    {
         if (t < 140)
         {
-            if (t - 1 < 5)
+            if (was < 5)
             {
-                Sfx.Play2D(this, "SFX\\Ending\\GateB\\Nuke1.ogg");
+                Head("SFX\\Ending\\GateB\\Nuke1.ogg");
                 Player.CameraShake = 10;
-                t = 5;
             }
             Player.CameraShake = Units.CurveValue(t / 60f, Player.CameraShake, 50);
         }
         else
         {
             Player.CameraShake = Mathf.Min(t / 20f, 20);
-            if (t - 1 < 140)
+            if (was < 140)
             {
                 Player.BlinkTimer = 1;
-                Sfx.Play2D(this, "SFX\\Ending\\GateB\\Nuke2.ogg");
+                Head("SFX\\Ending\\GateB\\Nuke2.ogg");
             }
-            WorldState.LightFlash = Mathf.Min((t - 140) / 10f, 5);
             if (t > 160 && Player.KillTimer >= 0) Player.Kill("");
-            if (t > 500) t = 0;
         }
     }
 }

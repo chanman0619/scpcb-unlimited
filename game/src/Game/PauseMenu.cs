@@ -293,7 +293,7 @@ public partial class PauseMenu : Control
                 cy += r * S; Label(cy, "Mute in background:");
                 GameSettings.MuteUnfocused = Tick(new Vector2(col, cy - 10 * S), GameSettings.MuteUnfocused);
                 if (GameSettings.CoopOn) {
-                cy += r * S; Label(cy, "Co-op voice:");
+                cy += r * S; Label(cy, "Online voice:");
                 if (Button(new Rect2(col, cy - 12 * S, cw, 26 * S), GameSettings.VoiceAlwaysOn ? "ALWAYS ON" : "PUSH TO TALK", 15)) GameSettings.VoiceAlwaysOn = !GameSettings.VoiceAlwaysOn;
                 cy += r * S; Label(cy, "Microphone:");
                 if (Button(new Rect2(col, cy - 12 * S, cw, 26 * S), ScpcbD.Net.Voice.MicName() is var mn && mn.Length > 16 ? mn[..14] + ".." : mn, 13)) ScpcbD.Net.Voice.NextMic();

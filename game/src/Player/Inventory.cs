@@ -110,7 +110,8 @@ public partial class Inventory : Node
             case PlayerActKind.Use:
                 if (it == null) break;
                 if (IsBox(it.Data)) break;   // opened on their own screen; what they do inside comes as Box* acts
-                SelectedItem = it; PlayPickSound(it); OnUsed();
+                using (Sfx.QuietFor(Player)) PlayPickSound(it);   // (their own screen played it already)
+                SelectedItem = it; OnUsed();
                 break;
             case PlayerActKind.Drop:
                 if (it == null) break;
@@ -139,6 +140,14 @@ public partial class Inventory : Node
                 break;
             case PlayerActKind.BoxEmpty: WithBox(it, () => EmptyOther()); break;
             case PlayerActKind.BoxSort: WithBox(it, SortOther); break;
+            case PlayerActKind.BoxSelect:
+            {
+                // a keycard (or anything) double-clicked in the wallet: held from its pocket, as on the local screen
+                ItemNode? held = null;
+                WithBox(it, () => { if (a.Slot2 >= 0 && a.Slot2 < OtherSlots.Length) held = OtherSlots[a.Slot2]; });
+                if (held != null) { SelectedItem = held; OnUsed(); }
+                break;
+            }
             case PlayerActKind.Code:
                 if (Player.Act?.ClosestDoor is not { } door || door.Data.Code == "") break;
                 if (a.Code == door.Data.Code)
@@ -170,17 +179,34 @@ public partial class Inventory : Node
 
     readonly Godot.Collections.Array<Rid> _seeExclude = new();
 
+    readonly List<ItemNode> _near = new();
+    Vector3 _nearAt; int _nearIn;
+    /// <summary>How far round the camera the near list reaches (metres): pick-up range (1.2 Blitz = 2.4 m) plus how far
+    /// a player or a falling item can go before the next gather.</summary>
+    const float NearR = 4.5f;
+
+    public static bool ReachLog;
     void PhysicsBody(double delta)
 {
         if (Player.IsLocal ? ScpcbD.Core.Menus.Paused(GetTree()) : GetTree().Paused) return;   // the local screen stops only the local hands
-        UpdateSelectedItem();
+        // a joined player's held item does its work on the host (wearing, healing, messages, sounds come back from there):
+        // doing it here as well put a gas mask on twice, dropped a vest that was still worn, doubled sounds
+        if (!(Player.IsLocal && ScpcbD.Game.GameRoot.NetPuppet)) UpdateSelectedItem();
         ClosestItem = null;
         var cam = Player.Camera;
         float best = float.MaxValue, k = Units.BlitzToMeters;
         var space = Player.GetWorld3D().DirectSpaceState;
-        foreach (var it in WorldItems)
+        // the items within a few metres, gathered 7 times a second (every item in the facility, every tick, for every
+        // player was the 4-player stress test's third biggest cost: user 2026-12-21); a moved item is at most 10 ticks late
+        if (--_nearIn <= 0 || _nearAt.DistanceSquaredTo(cam.GlobalPosition) > 1f)
         {
-            if (it.Data.Picked) continue;
+            _nearIn = 10; _nearAt = cam.GlobalPosition; _near.Clear();
+            float r2 = NearR * NearR;
+            foreach (var w in WorldItems) if (!w.Data.Picked && w.GlobalPosition.DistanceSquaredTo(_nearAt) < r2) _near.Add(w);
+        }
+        foreach (var it in _near)
+        {
+            if (it.Data.Picked || !IsInstanceValid(it)) continue;
             float dist = cam.GlobalPosition.DistanceTo(it.GlobalPosition) / k;
             if (dist >= 1.2f || dist >= best) continue;
             if (!cam.IsPositionInFrustum(it.GlobalPosition)) continue; // EntityInView
@@ -195,6 +221,7 @@ public partial class Inventory : Node
                 _seeExclude.Clear(); _seeExclude.Add((Rid)hit["rid"]);
                 hit = space.IntersectRay(ScpcbD.Core.Ray.Q(cam.GlobalPosition, target, ItemNode.MapMask, _seeExclude));
             }
+            if (ReachLog) GD.Print($"[reach] {it.Data.Name}: dist {dist:0.00} hit {(hit.Count > 0 ? ((Node)hit["collider"]).GetPath() + " at " + ((Vector3)hit["position"]) / k + " dist " + ((Vector3)hit["position"]).DistanceTo(target) / k : "none")}");
             if (hit.Count > 0 && ((Vector3)hit["position"]).DistanceTo(target) > 0.25f * k) continue; // collision hulls stand proud of the visible desks
             best = dist;
             ClosestItem = it;
@@ -446,6 +473,19 @@ public partial class Inventory : Node
         return true;
     }
 
+    /// <summary>Whether combining <paramref name="sel"/> with <paramref name="box"/> will put it in there (a co-op
+    /// player's screen moves it at once rather than wait for the host).</summary>
+    public bool WillStore(ItemNode sel, ItemNode box)
+    {
+        if (box.Data.TempName == StorageClip.Temp)
+            return StorageClip.Accepts(sel.Data) && !StorageClip.Holds(box.Data, sel.Data.Name) && StorageClip.FreeSlot(box.Data) >= 0;
+        if (box.Data.TempName is not ("clipboard" or "wallet" or "medbag" or "bandolier") || box.Data.InvSlots <= 0) return false;
+        if (FitsContainer(sel, box) != true) return false;
+        box.Data.EnsureSlots();
+        for (int c = 0; c < box.Data.InvSlots; c++) if (box.Data.SecondInv[c] == null) return true;
+        return false;
+    }
+
     /// <summary>An item taken out of the open container and dropped in the world.</summary>
     /// <summary>The open wallet's EMPTY button: everything in it dropped on the floor. False when it held nothing.</summary>
     public bool EmptyOther()
@@ -525,7 +565,11 @@ public partial class Inventory : Node
 
     public void PlayPickSound(ItemNode item)
     {
-        if (item.Data.Template.Sound != 66) Sfx.Play2D(this, PickSfx(item.Data.Template));
+        if (item.Data.Template.Sound == 66) return;
+        // another player's (co-op): heard where they stand, and sent to them as their own (it used to play in 2D on the
+        // host's speakers, as if the host had picked it up)
+        if (!Player.IsLocal) { Sfx.Play3D(Player, PickSfx(item.Data.Template), 4f); return; }
+        Sfx.Play2D(this, PickSfx(item.Data.Template));
     }
 
     // ---------------------------------------------------------------- PickItem
@@ -544,6 +588,7 @@ public partial class Inventory : Node
         if (free < 0 && IntoStorageClip(item)) return;
         if (free < 0 && IntoClipboard(item)) return;
         if (free < 0 && IntoMedBag(item)) return;
+        if (free < 0 && IntoBandolier(item)) return;
         if (free < 0) { Messages.Show("You cannot carry any more items.", 70 * 5); return; }
 
         switch (item.Data.TempName)
@@ -674,6 +719,11 @@ public partial class Inventory : Node
         if (item.Data.TempName is "firstaid" or "finefirstaid" or "veryfinefirstaid" or "firstaid2") item.Data.State = 0;   // as PickItem does
         return IntoCarried(item, "medbag", $"Your hands are full: the {item.Data.Template.Name} went into the medical bag.");
     }
+
+    /// <summary>A full inventory and a bandolier with a free pouch: ammunition goes into it (user 2026-12-21: "the same
+    /// change that the wallet and clipboards have").</summary>
+    bool IntoBandolier(ItemNode item) => ScpcbD.World.Guns.IsAmmo(item.Data.TempName)
+        && IntoCarried(item, ScpcbD.World.Guns.Bandolier, $"Your hands are full: the {item.Data.Template.Name} went into the bandolier.");
 
     /// <summary>The picked-up item into the first carried container of this kind that takes it and has a free slot.</summary>
     bool IntoCarried(ItemNode item, string containerTemp, string msg)

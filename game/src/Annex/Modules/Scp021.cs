@@ -228,9 +228,11 @@ public sealed class Scp021 : AnnexModule
         _d139.AttackPlayer(berserk: true);
     }
 
+    public override string[] PerPlayer => new[] { "_host", "_lastInj", "_shrugSaid" };
+    public override void PlayerTick(float ft) => Host(ft);   // being its host: each player's own
+
     public override void Tick(float ft)
     {
-        Host(ft);
         if (_dragonInHim && GodotObject.IsInstanceValid(_d139) && (_frameT -= ft) <= 0)
         {
             _frameT = 70 * 1.4f;

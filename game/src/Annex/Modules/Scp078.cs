@@ -222,9 +222,11 @@ public sealed class Scp078 : AnnexModule
     public override void Tick(float ft)
     {
         if (Annex.PhotoMode) { SetLit(true); return; }
-        TickExposure(ft);
         TickGate(ft);
     }
+
+    public override string[] PerPlayer => new[] { "Exposed", "_view" };
+    public override void PlayerTick(float ft) { if (!Annex.PhotoMode) TickExposure(ft); }   // the sign's hold on each player
 
     public override string[] Afflictions => new[] { "Exposed" };   // kept by a save
 

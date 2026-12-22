@@ -250,11 +250,18 @@ public sealed class Scp081 : AnnexModule
     {
         if (Annex.PhotoMode) return;
         float dt = ft / 70f;
-        PlayerInfection(ft, dt);
-        Shower(ft);
         AshContact(ft);
         Npcs(dt);
         Rats(ft, dt);
+    }
+
+    public override string[] PerPlayer => new[] { "_t", "_combustAt", "_hunger", "_weight", "_immune", "_stageSaid", "_flashT", "_flashLeft", "_starveMsgT", "_showerT", "_showerSfxT" };
+    /// <summary>The infection in each player and the shower stall (co-op: each their own).</summary>
+    public override void PlayerTick(float ft)
+    {
+        if (Annex.PhotoMode) return;
+        PlayerInfection(ft, ft / 70f);
+        Shower(ft);
     }
 
     void PlayerInfection(float ft, float dt)
@@ -357,21 +364,24 @@ public sealed class Scp081 : AnnexModule
         if ((_ashT -= ft) > 0) return;
         _ashT = 70;
         _ash.RemoveAll(a => !GodotObject.IsInstanceValid(a.node));
-        var pp = Player.GlobalPosition;
+        foreach (var who in Players.All)   // each player stepping in it (co-op: their own infection, in focus)
+        {
+            if (!Players.Usable(who, false)) continue;
+            using var __f = Players.FocusOn(who);
+            var pp = Player.GlobalPosition;
+            foreach (var (_, at) in _ash)
+                if (new Vector2(pp.X - at.X, pp.Z - at.Z).Length() < 0.9f && Mathf.Abs(pp.Y - at.Y) < 1.5f && Player.KillTimer >= 0 && !Suited)
+                    if (_t < 0 && !_immune && Rand(0, 99) < 35) Infect("You stepped in the ash. A grey puff of it rises round your legs, and you taste it.");
+            // the infected dead: their blood carries it
+            foreach (var h in _deadInfected)
+                if (GodotObject.IsInstanceValid(h) && !h.Vanished && Player.KillTimer >= 0 && !Suited && _t < 0 && h.GlobalPosition.DistanceTo(pp) < 1.2f && Rand(0, 99) < 8) Infect("You brushed against the body. Its blood is hot - far too hot.");
+        }
         foreach (var (_, at) in _ash)
         {
-            if (new Vector2(pp.X - at.X, pp.Z - at.Z).Length() < 0.9f && Mathf.Abs(pp.Y - at.Y) < 1.5f && Player.KillTimer >= 0)
-            {
-                if (Suited) continue;
-                if (_t < 0 && !_immune && Rand(0, 99) < 35) Infect("You stepped in the ash. A grey puff of it rises round your legs, and you taste it.");
-            }
             foreach (var h in NpcHuman.All)
                 if (GodotObject.IsInstanceValid(h) && !h.IsDead && !_npcs.ContainsKey(h) && new Vector2(h.GlobalPosition.X - at.X, h.GlobalPosition.Z - at.Z).Length() < 0.9f && Rand(0, 9) == 0) InfectNpc(h);
         }
-        // the infected dead: their blood carries it
         _deadInfected.RemoveWhere(h => !GodotObject.IsInstanceValid(h) || h.Vanished);
-        foreach (var h in _deadInfected)
-            if (Player.KillTimer >= 0 && !Suited && _t < 0 && h.GlobalPosition.DistanceTo(pp) < 1.2f && Rand(0, 99) < 8) Infect("You brushed against the body. Its blood is hot - far too hot.");
     }
 
     void Npcs(float dt)

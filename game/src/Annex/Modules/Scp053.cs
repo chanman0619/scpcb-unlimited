@@ -157,16 +157,24 @@ public sealed class Scp053 : AnnexModule
         float speed = Wander(ft);
         Pose(speed, ft);
         LookAtPlayer(ft);
-        Paranoia(ft);
         Crowd(ft);
         Guards(ft);
         // the line comes loose once the facility is breached (and a while after the game starts)
         if (!_loose && (_breachT -= ft) <= 0) { _loose = true; _inner.Open = true; if (Log) GD.Print("[053] loose"); }
+        _timer.Text = "10:00";   // (a player in her room puts their own time on it: PlayerTick, after this)
+    }
+
+    public override string[] PerPlayer => new[] { "_paranoia", "_inside", "_lunging", "_lungeT" };
+    /// <summary>Her effect on each player (co-op: each their own), and the timer over the door for whoever's inside.</summary>
+    public override void PlayerTick(float ft)
+    {
+        if (_dead || Annex.PhotoMode) return;
+        Paranoia(ft);
         // the timer over the door runs while you're in her room
         bool inRoom = PlayerInside && PlayerLocal.Z > RoomZ;
         if (inRoom) _inside += ft; else _inside = Mathf.Max(0, _inside - ft * 0.2f);
         float left = Mathf.Max(0, 600 - _inside / 70);
-        _timer.Text = $"{(int)left / 60:00}:{(int)left % 60:00}";
+        if (inRoom) _timer.Text = $"{(int)left / 60:00}:{(int)left % 60:00}";
     }
 
     /// <summary>She potters about: a few steps to a toy, a stop, another. Loose, her stops reach a little way out of the

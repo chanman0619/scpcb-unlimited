@@ -13,6 +13,9 @@ public partial class PlayerAvatar : Node3D
 {
     const float K = Units.BlitzToMeters;
     PlayerController _p = null!;
+    /// <summary>The lobby customizer's preview (LookPreview): no player behind it, it stands idle and turns slowly.</summary>
+    bool _preview;
+    public GearBits PreviewGear;
     Node3D? _obj;
     ModelAnimator? _anim;
     float _frame = 210;
@@ -29,18 +32,29 @@ public partial class PlayerAvatar : Node3D
 
     /// <summary>The name on their shirt: "D-" and the player's name, on the chest tag and across the back (user 2026-12-21).</summary>
     string _tag = "";
+    /// <summary>Their look from the co-op lobby's customizer (CoopLook): body, face, skin, uniform.</summary>
+    CoopLook _look = CoopLook.Default;
+    PlayerGear? _gear;
+    bool _hazmatShown;
 
-    public static PlayerAvatar Attach(PlayerController p, string name = "")
+    public static PlayerAvatar Attach(PlayerController p, string name = "", CoopLook? look = null)
     {
-        var a = new PlayerAvatar { Name = "Avatar", _p = p, _tag = name.Trim() };
+        var a = new PlayerAvatar { Name = "Avatar", _p = p, _tag = name.Trim(), _look = look ?? CoopLook.Default };
         p.AddChild(a);
+        return a;
+    }
+
+    public static PlayerAvatar Preview(Node parent, string name, CoopLook look)
+    {
+        var a = new PlayerAvatar { Name = "Preview", _preview = true, _tag = name.Trim(), _look = look };
+        parent.AddChild(a);
         return a;
     }
 
     public override void _Ready()
     {
-        TopLevel = true;   // drawn at _vis, not stuck to the body's updates
-        var abs = GamePaths.Resolve("GFX\\npcs\\classd.b3d");
+        TopLevel = !_preview;   // drawn at _vis, not stuck to the body's updates
+        var abs = GamePaths.Resolve(_look.ModelPath);
         _obj = ModelBuilder.Instantiate(abs);
         if (_obj == null) return;
         var data = ModelBuilder.GetData(abs);
@@ -50,77 +64,114 @@ public partial class PlayerAvatar : Node3D
         _obj.Rotation = new Vector3(0, Mathf.Pi, 0);
         AddChild(_obj);
         _anim = data != null ? ModelAnimator.For(_obj, data) : null;
-        if (_tag != "") NameShirt();
+        ApplyBody(false);
+        _gear = new PlayerGear(_obj);
         _anim?.SetFrame(_frame);
+        if (_preview) return;
         _last = _vis = _p.GlobalPosition;
         _visYaw = _p.GlobalRotation.Y;
     }
 
-    // ---- the name on the shirt: CB's Class-D texture drawn again in a little viewport with the name added, and that
-    // picture put on this body's shirt (only this one: the NPCs keep CB's)
+    // ---- the body's picture: CB's texture repainted for their look (CoopLook), with the name on the shirt drawn on it in
+    // a little viewport, put on this body only (the NPCs keep CB's)
 
     // where on classd1.jpg (1024 square): the front's right chest, above the pocket, and the back under "CLASS D". The
     // model mirrors its UVs: the text is drawn mirrored on both (user 2026-12-21: "patches are mirrored" - the front was
-    // drawn straight)
-    static readonly Rect2 FrontTag = new(232, 86, 118, 30);
-    static readonly Rect2 BackName = new(70, 505, 290, 56);
+    // drawn straight). The clerk's blouse: beside the logo, and the middle of the back.
+    static readonly Rect2 FrontTag = new(232, 86, 118, 30), BackName = new(70, 505, 290, 56);
+    // the clerk's blouse lies on its side in clerk_d1.jpg (the collar to the left): centre, size and turn (degrees) of
+    // each patch: the front across the chest under the logo (higher up the collar flaps cover it, and the right breast is
+    // too narrow to read: user 2026-12-21 "hard to read"), the back between the shoulders
+    static readonly (Vector2 c, Vector2 size, float rot) FrontTagF = TagF("front", 255, 185, 96, 28, -90), BackNameF = TagF("back", 660, 178, 180, 46, -90);
+    static (Vector2, Vector2, float) TagF(string which, float x, float y, float w, float h, float rot)
+    {
+        // (test: --tagfrontf=X,Y[,ROT] / --tagbackf=X,Y[,ROT])
+        if (System.Array.Find(CmdArgs.All, a => a.StartsWith($"--tag{which}f=")) is { } a2 && a2.Split('=')[1].Split(',') is { Length: >= 2 } xy)
+        { x = float.Parse(xy[0]); y = float.Parse(xy[1]); if (xy.Length > 2) rot = float.Parse(xy[2]); }
+        return (new Vector2(x, y), new Vector2(w, h), rot);
+    }
     static readonly bool TagMirrorFront = System.Array.IndexOf(CmdArgs.All, "--tagflipfront") < 0;
     /// <summary>Test (--tagshot=front): every body drawn turned round, to see its front.</summary>
     static readonly bool TestTurn = System.Array.IndexOf(CmdArgs.All, "--tagshot=front") >= 0;
     static readonly bool TagMirrorBack = System.Array.IndexOf(CmdArgs.All, "--tagflipback") < 0;
 
-    void NameShirt()
+    /// <summary>The surfaces wearing CB's body texture (found once: what gets the repainted one).</summary>
+    readonly System.Collections.Generic.List<(MeshInstance3D mi, int surf, BaseMaterial3D mat)> _bodySurfs = new();
+    SubViewport? _shirtVp;
+
+    void ApplyBody(bool hazmat)
     {
-        var texPath = GamePaths.Resolve("GFX\\npcs\\classd1.jpg");
-        var baseTex = TextureCache.Load(texPath);
-        if (baseTex == null || _obj == null) return;
+        if (_obj == null) return;
+        _hazmatShown = hazmat;
+        if (_bodySurfs.Count == 0)
+        {
+            var cbTex = TextureCache.Load(GamePaths.Resolve(_look.Female ? "GFX\\npcs\\clerk_d1.jpg" : "GFX\\npcs\\classd1.jpg"));
+            void Visit(Node n)
+            {
+                if (n is MeshInstance3D mi && mi.Mesh != null)
+                    for (int i = 0; i < mi.Mesh.GetSurfaceCount(); i++)
+                        if (mi.GetActiveMaterial(i) is BaseMaterial3D m && cbTex != null && m.AlbedoTexture == cbTex) _bodySurfs.Add((mi, i, m));
+                foreach (var c in n.GetChildren()) Visit(c);
+            }
+            Visit(_obj);
+        }
+        var baseTex = _look.BodyTexture(hazmat);
+        if (baseTex == null) return;
+        Texture2D tex = baseTex;
+        if (_tag != "") tex = NameShirt(baseTex);
+        foreach (var (mi, i, m) in _bodySurfs)
+        {
+            var dup = (BaseMaterial3D)m.Duplicate();
+            dup.AlbedoTexture = tex;
+            mi.SetSurfaceOverrideMaterial(i, dup);
+        }
+        GD.Print($"[avatar] {(_preview ? "preview" : _p.Name)}: {(_look.Female ? "female" : "male")} look {_look}{(hazmat ? " in a hazmat suit" : "")}{(_tag != "" ? $", shirt reads \"D-{_tag.ToUpperInvariant()}\"" : "")} ({_bodySurfs.Count} surfaces)");
+    }
+
+    Texture2D NameShirt(Texture2D baseTex)
+    {
         string text = "D-" + _tag.ToUpperInvariant();
         var size = baseTex.GetSize();
         float k = size.X / 1024f;
-        var vp = new SubViewport { Size = new Vector2I((int)size.X, (int)size.Y), Disable3D = true, TransparentBg = false,
+        _shirtVp?.QueueFree();
+        var vp = _shirtVp = new SubViewport { Size = new Vector2I((int)size.X, (int)size.Y), Disable3D = true, TransparentBg = false,
             RenderTargetUpdateMode = SubViewport.UpdateMode.Once };
         AddChild(vp);
         vp.AddChild(new TextureRect { Texture = baseTex, Size = size, StretchMode = TextureRect.StretchModeEnum.Scale });
         Font? font = null;
         var fp = GamePaths.Resolve(@"GFX\font\courbd\Courier New.ttf");
         if (System.IO.File.Exists(fp)) { var ff = new FontFile(); ff.LoadDynamicFont(fp); font = ff; }
-        Label Lbl(Rect2 r, Color c, int px, bool mirror)
+        // a patch: a box at the centre given, turned, mirrored (the model's UVs are), holding the text and its backing
+        void Patch(Vector2 c, Vector2 sz, float rot, bool mirror, Color ink, int px, bool tag)
         {
-            var l = new Label { Text = text, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                Position = r.Position * k, Size = r.Size * k, ClipText = false };
+            var box = new Control { Position = (c - sz / 2) * k, Size = sz * k, PivotOffset = sz * k / 2, RotationDegrees = rot, Scale = mirror ? new Vector2(-1, 1) : Vector2.One };
+            vp.AddChild(box);
+            if (tag)
+            {
+                // a white ID tag with a thin dark edge
+                box.AddChild(new ColorRect { Position = -Vector2.One * 2 * k, Size = (sz + Vector2.One * 4) * k, Color = new Color(0.15f, 0.12f, 0.08f) });
+                box.AddChild(new ColorRect { Size = sz * k, Color = new Color(0.9f, 0.88f, 0.82f) });
+            }
+            var l = new Label { Text = text, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Size = sz * k, ClipText = false };
             if (font != null) l.AddThemeFontOverride("font", font);
-            // shrink until it fits the patch
-            int fs = (int)(px * k);
-            while (fs > 6 && font != null && font.GetStringSize(text, HorizontalAlignment.Left, -1, fs).X > r.Size.X * k * 0.94f) fs--;
+            int fs = (int)(px * k);   // shrunk until it fits the patch
+            while (fs > 6 && font != null && font.GetStringSize(text, HorizontalAlignment.Left, -1, fs).X > sz.X * k * 0.94f) fs--;
             l.AddThemeFontSizeOverride("font_size", fs);
-            l.AddThemeColorOverride("font_color", c);
-            if (mirror) { l.PivotOffset = r.Size * k / 2; l.Scale = new Vector2(-1, 1); }
-            vp.AddChild(l);
-            return l;
+            l.AddThemeColorOverride("font_color", ink);
+            box.AddChild(l);
         }
-        // the front: a white ID tag with a thin dark edge, the name in black
-        vp.AddChild(new ColorRect { Position = (FrontTag.Position - Vector2.One * 2) * k, Size = (FrontTag.Size + Vector2.One * 4) * k, Color = new Color(0.15f, 0.12f, 0.08f) });
-        vp.AddChild(new ColorRect { Position = FrontTag.Position * k, Size = FrontTag.Size * k, Color = new Color(0.9f, 0.88f, 0.82f) });
-        Lbl(FrontTag, new Color(0.05f, 0.05f, 0.05f), 24, TagMirrorFront);
-        // the back: stencilled like "CLASS D" above it
-        Lbl(BackName, new Color(0.17f, 0.11f, 0.05f, 0.9f), 50, TagMirrorBack);
-        var vt = vp.GetTexture();
-        int swapped = 0;
-        void Visit(Node n)
+        // the front: the ID tag, the name in black; the back: stencilled like "CLASS D" above it (50 px was a bit big: user 2026-12-21)
+        if (_look.Female)
         {
-            if (n is MeshInstance3D mi && mi.Mesh != null)
-                for (int i = 0; i < mi.Mesh.GetSurfaceCount(); i++)
-                    if (mi.GetActiveMaterial(i) is BaseMaterial3D m && m.AlbedoTexture == baseTex)
-                    {
-                        var dup = (BaseMaterial3D)m.Duplicate();
-                        dup.AlbedoTexture = vt;
-                        mi.SetSurfaceOverrideMaterial(i, dup);
-                        swapped++;
-                    }
-            foreach (var c in n.GetChildren()) Visit(c);
+            Patch(FrontTagF.c, FrontTagF.size, FrontTagF.rot, TagMirrorFront, new Color(0.02f, 0.02f, 0.02f), 26, true);
+            Patch(BackNameF.c, BackNameF.size, BackNameF.rot, TagMirrorBack, new Color(0.07f, 0.05f, 0.03f), 36, false);
         }
-        Visit(_obj);
-        GD.Print($"[avatar] {_p.Name}: shirt reads \"{text}\" ({swapped} surfaces)");
+        else
+        {
+            Patch(FrontTag.GetCenter(), FrontTag.Size, 0, TagMirrorFront, new Color(0.05f, 0.05f, 0.05f), 24, true);
+            Patch(BackName.GetCenter(), BackName.Size, 0, TagMirrorBack, new Color(0.17f, 0.11f, 0.05f, 0.9f), 40, false);
+        }
+        return vp.GetTexture();
     }
 
     /// <summary>Their speed in Blitz units a tick (CB's 70), averaged over the last 20 ticks.</summary>
@@ -130,6 +181,16 @@ public partial class PlayerAvatar : Node3D
     {
         if (_anim == null || _obj == null) return;
         float ticks = Mathf.Clamp((float)delta * 70f, 0.25f, 4f);
+        if (_preview)
+        {
+            Play(210, 235, 0.1f * ticks, true);
+            _anim.SetFrame(_frame);
+            Rotation = new Vector3(0, Rotation.Y + 0.006f * ticks, 0);
+            if (PreviewGear.HasFlag(GearBits.Hazmat) != _hazmatShown) ApplyBody(PreviewGear.HasFlag(GearBits.Hazmat));
+            if (_gear != null && PreviewGear != _gear.Shown) _gear.Set(PreviewGear, GlobalBasis * Vector3.Forward);
+            _gear?.Follow(Rotation.Y);
+            return;
+        }
         var now = _p.GlobalPosition;
         var step = now - _last; step.Y = 0;
         _last = now;
@@ -155,6 +216,14 @@ public partial class PlayerAvatar : Node3D
         _vis = to.Length() <= move || to.Length() > 1.5f ? now : _vis + to.Normalized() * move;
         _visYaw = Mathf.LerpAngle(_visYaw, _p.GlobalRotation.Y, Mathf.Min(1f, 0.3f * ticks));
         GlobalTransform = new Transform3D(new Basis(Vector3.Up, _visYaw + (TestTurn ? Mathf.Pi : 0)), _vis);
+        // what they wear and carry (PlayerGear): a hazmat suit repaints the body as well
+        var gear = _p.KillTimer < 0 ? _p.Gear & ~GearBits.Gun : _p.Gear;
+        if (gear.HasFlag(GearBits.Hazmat) != _hazmatShown) ApplyBody(gear.HasFlag(GearBits.Hazmat));
+        if (_gear != null)
+        {
+            if (gear != _gear.Shown) { _gear.Set(gear, GlobalBasis * Vector3.Forward); GD.Print($"[avatar] {_p.Name}: gear {gear}"); }
+            _gear.Follow(_visYaw + (TestTurn ? Mathf.Pi : 0));
+        }
         if (GaitLog && Engine.GetPhysicsFrames() % 35 == 0)
             GD.Print($"[gait] {_p.Name}: speed {Speed:0.000} {(_p.KillTimer < 0 ? "dead" : Speed < 0.004f ? "idle" : _running ? "RUN" : "walk")}{(_along < 0 ? " backwards" : "")} frame {_frame:0.0} (drawn {(_vis - now).Length() / K:0.00} behind)");
     }

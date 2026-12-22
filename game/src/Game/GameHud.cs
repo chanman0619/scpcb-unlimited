@@ -144,7 +144,7 @@ public partial class GameHud : CanvasLayer
         // Hand icon: offset toward the button by the sine of the yaw/pitch difference (clamped to 90).
         bool gui = !Inventory.InvOpen && !ScpcbD.Core.Menus.Paused(GetTree()) && !ScpcbD.Annex.Annex.PhotoMode; // no hand icons in the inventory, keypad or a label photo
         PlaceHand(_hand, gui ? (Interaction.ClosestButton ?? Interaction.Grabbed?.Handle ?? Interaction.ClosestLever?.Handle ?? Interaction.EventHand ?? Interaction.ScreenHand) : null, screen);
-        PlaceHand(_hand2, gui ? (Inventory.ClosestItem ?? (Node3D?)Inventory.ClosestBody) : null, screen);
+        PlaceHand(_hand2, gui ? (Inventory.ClosestItem ?? Inventory.ClosestBody?.Body) : null, screen);
         bool search = gui && Inventory.ClosestItem == null && Inventory.ClosestBody != null;
         _prompt.Visible = _promptShadow.Visible = search;
         if (search)
@@ -251,11 +251,12 @@ public partial class GameHud : CanvasLayer
             if (p.Bloodloss > 25) _list.Add(("weak", "Blood loss", p.Bloodloss > 60, NoBuild));
             if (p.Infect > 0) _list.Add(("sickly", "Sickly", p.Infect > 60, NoBuild));
             // contagious: SCP-008 (p.Infect) or an annex infection that spreads (016, 020, 047)
-            float contagion = ScpcbD.Annex.AnnexEffects.Contagion();
+            bool net = ScpcbD.Game.GameRoot.NetPuppet;   // a joined player: the annex's part comes from the host
+            float contagion = net ? System.Linq.Enumerable.Aggregate(ScpcbD.Annex.AnnexEffects.NetBio, 0f, (m, b) => System.MathF.Max(m, b.severity)) : ScpcbD.Annex.AnnexEffects.Contagion();
             float bio = System.MathF.Max(p.Infect > 0 ? (p.Infect > 60 ? 1 : 0.3f) : 0, contagion);
             BioLayers(p);
             if (bio > 0) _list.Add(("biohazard", "Biohazard", bio > 0.5f, 0));   // its outline: BioLayers, one colour per SCP
-            if (ScpcbD.Annex.Scp059.Radiation is { } rad) _list.Add(("radiation", "Radiation", rad.infected, rad.build));
+            if (!net && ScpcbD.Annex.Scp059.Radiation is { } rad) _list.Add(("radiation", "Radiation", rad.infected, rad.build));
             if (p.EyeIrritation > 0) _list.Add(("irritated", "Irritated eyes", false, NoBuild));
             if (p.Deaf) _list.Add(("deafened", "Deafened", false, NoBuild));
             else if (p.EarsCovered) _list.Add(("deafened", "Ears covered", false, NoBuild));
@@ -265,11 +266,12 @@ public partial class GameHud : CanvasLayer
             if (Drinks.CameraShakeTimer > 0) _list.Add(("shaken", "Shaking", false, NoBuild));
             for (int i = 0; i < p.Scp1025State.Length; i++)
                 if (p.Scp1025State[i] > 0) _list.Add(("disease", Diseases[i], i is 2 or 3 or 5, NoBuild));
-            if (ScpcbD.Annex.Scp053.Level > 1) _list.Add(("paranoid", "Paranoid", ScpcbD.Annex.Scp053.Level > 70, Mathf.Clamp(ScpcbD.Annex.Scp053.Level / 100f, 0, 1)));   // SCP-053
+            if (!net && ScpcbD.Annex.Scp053.Level > 1) _list.Add(("paranoid", "Paranoid", ScpcbD.Annex.Scp053.Level > 70, Mathf.Clamp(ScpcbD.Annex.Scp053.Level / 100f, 0, 1)));   // SCP-053
             if (p.Sanity < -200) _list.Add(("unnerved", "Unnerved", p.Sanity < -800, NoBuild));
             if (p.CurrStepSFX == 1) _list.Add(("corroding", "Corroding", true, NoBuild)); // the pocket dimension
             // the annex modules' own afflictions (072's lost foot, 074's egg lump, 078's guilt, 080's drowsiness, ...)
-            foreach (var d in ScpcbD.Annex.AnnexEffects.Debuffs)
+            if (net) foreach (var x in ScpcbD.Annex.AnnexEffects.NetDebuffs) _list.Add((x.icon, x.label, x.severe, x.build < 0 ? NoBuild : x.build));
+            else foreach (var d in ScpcbD.Annex.AnnexEffects.Debuffs)
             {
                 (string icon, string label, bool severe, float build)? v = null;
                 try { v = d(); } catch { }
@@ -297,7 +299,8 @@ public partial class GameHud : CanvasLayer
                 _bio.Add((scp, c, build, rate));
             }
             if (p.Infect > 0) Add("008", ScpcbD.Annex.AnnexEffects.Colour008, Mathf.Clamp(p.Infect / 100f, 0, 1));
-            foreach (var inf in ScpcbD.Annex.AnnexEffects.Contagions)
+            if (ScpcbD.Game.GameRoot.NetPuppet) foreach (var nb in ScpcbD.Annex.AnnexEffects.NetBio) Add(nb.scp, nb.colour, Mathf.Max(nb.build, 0.01f));
+            else foreach (var inf in ScpcbD.Annex.AnnexEffects.Contagions)
             {
                 float b; try { b = inf.Severity() > 0 ? Mathf.Max(inf.Build(), 0.01f) : 0; } catch { b = 0; }
                 Add(inf.Scp, inf.Colour, b);

@@ -101,6 +101,7 @@ public partial class Annex : Node3D
     /// (keyed by its place in the list and its number: the save's seed rebuilds the same modules in the same order).</summary>
     public void SaveAfflictions(Dictionary<string, string> into)
     {
+        using var __mine = AnnexAfflictions.AsLocal();   // co-op: the host's own
         var c = System.Globalization.CultureInfo.InvariantCulture;
         AnnexEffects.Save(into);
         for (int i = 0; i < Modules.Count; i++)
@@ -112,6 +113,7 @@ public partial class Annex : Node3D
     /// <summary>A load: the annex afflictions the save had (none it didn't: the game started them clean).</summary>
     public void LoadAfflictions(Dictionary<string, string> from)
     {
+        using var __mine = AnnexAfflictions.AsLocal();   // co-op: the host's own
         var c = System.Globalization.CultureInfo.InvariantCulture;
         AnnexEffects.Load(from);
         for (int i = 0; i < Modules.Count; i++)
@@ -356,6 +358,7 @@ public partial class Annex : Node3D
         a.StreamModules();
         Inventory.ExtraUse = a.UseItem;
         GD.Print($"Annex (map): {a.Modules.Count} modules: {string.Join(", ", a.Modules.Select(m => $"{m.Number} {m.Root.GlobalPosition.ToString("0")}"))}");
+        AnnexAfflictions.Register(a); Players.FocusChanged = AnnexAfflictions.SwitchTo; AnnexRoomSync.Capture(a);   // co-op: the rooms' changes, host to joiners   // co-op: each player's own afflictions
         return a;
     }
 
@@ -372,6 +375,7 @@ public partial class Annex : Node3D
         a.StreamModules();
         Inventory.ExtraUse = a.UseItem;
         Facility.InAnnex = g => a._bounds.HasPoint(g - Origin);
+        AnnexAfflictions.Register(a); Players.FocusChanged = AnnexAfflictions.SwitchTo; AnnexRoomSync.Capture(a);   // co-op: the rooms' changes, host to joiners   // co-op: each player's own afflictions
         return a;
     }
 
@@ -768,6 +772,12 @@ public partial class Annex : Node3D
         _outside.Clear();
     }
 
+    void TryPlayerTick(AnnexModule m, float ft)
+    {
+        try { using var __scp = ScpcbD.World.Npcs.NpcHuman.ScpScope(); m.PlayerTick(ft); }
+        catch (Exception ex) { GD.PushError(_tickFailed.Add(m.Number + "p") ? $"Annex SCP-{m.Number} player tick: {ex}" : $"Annex SCP-{m.Number} player tick: {ex.Message}"); }
+    }
+
     public override void _UnhandledInput(InputEvent e)
     {
         if (Ui.DialogOpen) return;
@@ -786,7 +796,7 @@ public partial class Annex : Node3D
     int _physFrames;
     void AnnexPhysics(double delta)
     {
-        if (ScpcbD.Game.GameRoot.NetPuppet) return;   // co-op client: the host runs the annex SCPs
+        if (ScpcbD.Game.GameRoot.NetPuppet) { JoinerAnnex(); return; }   // co-op client: the host runs the annex SCPs
         float ft = (float)delta * 70f * TimeScale;
         if (++_physFrames == 120 && Args.Contains("--annex-lightscan")) AnnexWorld.LightAt(this, Player.GlobalPosition);
         _frame++;
@@ -926,9 +936,29 @@ public partial class Annex : Node3D
             if (tp != 0) ScpcbD.Core.Prof.Add(m.ProfKey, tp);   // each module's own share, for the spike log
             { if (t0 != 0) { var ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds; if (ms > 3) GD.Print($"tickprobe: frame {_frame} SCP-{m.Number} {ms:0} ms"); } }
         }
+        // each player's own part of every SCP (exposure, an affliction running its course), with that player in focus
+        // (co-op: their own afflictions in the fields - AnnexAfflictions)
+        if (!PhotoMode)
+        {
+            long tpt = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+            if (ScpcbD.Player.Players.All.Count > 1)
+            {
+                foreach (var who in ScpcbD.Player.Players.All)
+                {
+                    if (!ScpcbD.Player.Players.Usable(who, false)) continue;
+                    using var __pf = ScpcbD.Player.Players.FocusOn(who);
+                    foreach (var m in Modules) TryPlayerTick(m, ft);
+                }
+            }
+            else foreach (var m in Modules) TryPlayerTick(m, ft);
+            if (tpt != 0) ScpcbD.Core.Prof.Add("(annex player ticks)", tpt);
+        }
         long tq = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         void P(string k) { if (tq != 0) { ScpcbD.Core.Prof.Add(k, tq); tq = System.Diagnostics.Stopwatch.GetTimestamp(); } }
-        AnnexEffects.Tick(Player, ft); P("(annex effects)");
+        // each player's own slowness (co-op: it all went on the host's legs)
+        if (ScpcbD.Player.Players.All.Count > 1) foreach (var pl in ScpcbD.Player.Players.All) AnnexEffects.Tick(pl, ft);
+        else AnnexEffects.Tick(Player, ft);
+        P("(annex effects)");
         AnnexRest.Tick(this, ft); P("(annex rest)");
         using (ScpcbD.World.Npcs.NpcHuman.ScpScope())
         {
@@ -940,6 +970,22 @@ public partial class Annex : Node3D
     }
 
     static readonly bool NoCoast = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--nolod") >= 0;
+
+    /// <summary>Co-op joiner: the annex's own set-up that isn't SCP code (user 2026-12-21: on a joined player's screen
+    /// the rooms weren't drawn - only their collision was there - and had no label plates; all of this was after the
+    /// joiner's early return): the plates and signs, the door readers seated, the annex shown.</summary>
+    void JoinerAnnex()
+    {
+        _frame++;
+        if (_frame == 2 && _outside.Count > 0) HangOutsidePlates();
+        if (_frame == 2 && Halls.Count > 0)
+        {
+            var ex = new Godot.Collections.Array<Rid> { Player.GetRid() };
+            foreach (var h in Halls) h.HangSign(GetWorld3D().DirectSpaceState, ex);
+        }
+        if (_frame == 4) AnnexSeat.Run(this);
+        if (!Visible && InGrid) Visible = true;
+    }
 
     static string PhysCensus(Node root)
     {

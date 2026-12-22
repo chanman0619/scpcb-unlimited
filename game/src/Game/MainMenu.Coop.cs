@@ -3,6 +3,7 @@ using System.Linq;
 using Godot;
 using ScpcbD.Core;
 using ScpcbD.Net;
+using ScpcbD.Player;
 
 namespace ScpcbD.Game;
 
@@ -205,7 +206,8 @@ public partial class MainMenu
             Text(new Vector2(x + 20 * S, y + h - 50 * S), net.Started ? "starting..." : can ? (net.Members.Count == 1 ? "Ready (others can join later)." : "Everyone's ready.") : "Waiting for: " + Fit(string.Join(", ", waiting), 30), false, false, can ? Green : Grey);
             var autostart = CmdArgs.All.FirstOrDefault(a => a.StartsWith("--autostart="));
             bool auto = autostart != null && int.TryParse(autostart[12..], out var need) && net.Members.Count >= need && can;
-            if ((Button(new Rect2(x + w - 180 * S, y + h + 20 * S, 180 * S, 70 * S), "START", false) && can) || auto) StartCoop(net);
+            if ((Button(new Rect2(x + w - 180 * S, y + h + 20 * S, 180 * S, 70 * S), "START", false) && can) || auto) { StartCoop(net); return; }   // (the scene changes here: nothing more to draw)
+            if (!net.Started) CharacterButton(x, y + h + 20 * S);
             // the population (user 2026-12-20: spawned once, by the host's lobby settings; the players get the host's people)
             if (!net.Started) CoopSavePicker(net, new Rect2(x + w + 20 * S, y + 290 * S, 360 * S, 175 * S));
             if (net.ViaSteam) SteamInvitePanel(new Rect2(x + w + 400 * S, y, 340 * S, 425 * S));
@@ -220,7 +222,7 @@ public partial class MainMenu
                 GameSettings.PopScientists = Stepper(new Vector2(ar.Position.X + 20 * S, ar.Position.Y + 145 * S), "Scientists", GameSettings.PopScientists);
                 // the intro (user 2026-12-21): everyone wakes in a cell of their own and follows the escort
                 GameSettings.CoopIntro = Tick(new Vector2(ar.Position.X + 20 * S, ar.Position.Y + 186 * S), GameSettings.CoopIntro);
-                Text(new Vector2(ar.Position.X + 50 * S, ar.Position.Y + 184 * S), "Start with the intro (cells)", false, false, null, 16);
+                Text(new Vector2(ar.Position.X + 50 * S, ar.Position.Y + 184 * S), "Start with the intro", false, false, null, 16, ar.Size.X - 60 * S);
                 if (Button(new Rect2(ar.Position.X + 20 * S, ar.Position.Y + 222 * S, 140 * S, 34 * S), "DEFAULTS", false))
                 { GameSettings.PopClassD = 8; GameSettings.PopGuards = 6; GameSettings.PopScientists = 8; }
                 Text(new Vector2(ar.Position.X + 190 * S, ar.Position.Y + 230 * S), $"{GameSettings.PopClassD + GameSettings.PopGuards + GameSettings.PopScientists} people", false, false, Grey);
@@ -238,10 +240,110 @@ public partial class MainMenu
             Text(new Vector2(x + 20 * S, cy + 146 * S), net.Intro ? "Starts with the intro: a cell each, then the escort." : "No intro: everyone starts in SCP-173's chamber.", false, false, Grey, 16, w - 40 * S);
             Text(new Vector2(x + 20 * S, y + h - 50 * S), net.Started ? "The host is loading the game..." : me!.Ready ? "Waiting for the host to start." : "Press READY when you are.", false, false, net.Started ? Green : Grey);
             if (!net.Started && Button(new Rect2(x + w - 180 * S, y + h + 20 * S, 180 * S, 70 * S), me!.Ready ? "NOT READY" : "READY", false)) net.SetReady(!me.Ready);
+            if (!net.Started) CharacterButton(x, y + h + 20 * S);
             if (!_autoReadyDone && CmdArgs.All.Contains("--autoready") && !me!.Ready) { _autoReadyDone = true; net.SetReady(true); }
             LobbyChat(new Rect2(x + w + 20 * S, y, 420 * S, 425 * S));
         }
     }
+
+    // ---------------------------------------------------------------- the CHARACTER customizer (co-op only)
+    // user 2026-12-21: "put in a character customizer for coop only that lets them change their gender, skin tone, dclass
+    // uniform colour". What the others see of this player (PlayerAvatar): kept in settings.cfg and sent to the lobby.
+
+    bool _lookOpen = CmdArgs.All.Contains("--menulook");
+    bool _lookGear;
+    CoopLook _look, _lookWas;
+    LookPreview? _lookPrev;
+
+    void CharacterButton(float x, float y)
+    {
+        if (!Button(new Rect2(x, y, 220 * S, 70 * S), "CHARACTER", false)) return;
+        OpenLook();
+    }
+
+    void OpenLook()
+    {
+        _look = _lookWas = CoopLook.Parse(CoopNet.MyLook);
+        _lookOpen = true;
+    }
+
+    /// <summary>A row of colour swatches, the picked one framed in white; returns the pick.</summary>
+    int Swatches(Vector2 p, Color[] cols, int on)
+    {
+        float sz = 34 * S, gap = 8 * S;
+        for (int i = 0; i < cols.Length; i++)
+        {
+            var r = new Rect2(p + new Vector2(i * (sz + gap), 0), new Vector2(sz, sz));
+            Gamepad.Target(r);
+            if (i == on) DrawRect(r.Grow(4 * S), Colors.White);
+            else if (r.HasPoint(_mouse)) DrawRect(r.Grow(2 * S), new Color(0.5f, 0.5f, 0.5f));
+            DrawRect(r, cols[i]);
+            if (r.HasPoint(_mouse) && _clicked) { _clicked = false; ScpcbD.World.Sfx.Play2D(this, @"SFX\Interact\Button.ogg"); on = i; }
+        }
+        return on;
+    }
+
+    void CharacterTab(float x, float y, float w)
+    {
+        if (!_lookInit) { _lookInit = true; _look = _lookWas = CoopLook.Parse(CoopNet.MyLook); }
+        float h = 470 * S;
+        var r = new Rect2(x, y, w + 360 * S, h);
+        Frame(r);
+        // the body, turning, in its own little world
+        if (_lookPrev == null || !IsInstanceValid(_lookPrev)) _lookPrev = LookPreview.Make(this);
+        _lookPrev.Gear = _lookGear ? GearBits.GasMask | GearBits.Bandolier | GearBits.MedBag | GearBits.Gun : GearBits.None;
+        _lookPrev.Show(_look, CoopNet.I?.Me?.Name ?? CoopNet.MyName);
+        var pr = new Rect2(x + 10 * S, y + 10 * S, (h - 20 * S) * 360 / 520f, h - 20 * S);
+        DrawRect(pr, new Color(0.07f, 0.07f, 0.075f));
+        DrawTextureRect(_lookPrev.GetTexture(), pr, false);
+
+        float cx = pr.End.X + 30 * S, cy = y + 20 * S, cw = r.End.X - cx - 20 * S;
+        Text(new Vector2(cx, cy), "CHARACTER", false, false, null, 0, cw);
+        Text(new Vector2(cx, cy + 34 * S), "How the other players see you.", false, false, Grey, 16, cw);
+
+        cy += 80 * S;
+        Text(new Vector2(cx, cy), "Body:", false, false, null, 18);
+        bool male = Tick(new Vector2(cx + 120 * S, cy + 2 * S), !_look.Female);
+        Text(new Vector2(cx + 150 * S, cy), "Male", false, false, null, 18);
+        bool fem = Tick(new Vector2(cx + 250 * S, cy + 2 * S), _look.Female);
+        Text(new Vector2(cx + 280 * S, cy), "Female", false, false, null, 18);
+        if (male && _look.Female) _look = _look with { Female = false };
+        else if (fem && !_look.Female) _look = _look with { Female = true };
+
+        cy += 50 * S;
+        Text(new Vector2(cx, cy), "Face:", false, false, null, 18);
+        if (_look.Female) Text(new Vector2(cx + 120 * S, cy), "-", false, false, Grey, 18);
+        else
+        {
+            if (Button(new Rect2(cx + 120 * S, cy - 4 * S, 34 * S, 30 * S), "<", false)) _look = _look with { Face = (_look.Face + CoopLook.Faces.Length - 1) % CoopLook.Faces.Length };
+            Text(new Vector2(cx + 245 * S, cy + 11 * S), CoopLook.Faces[_look.Face], false, true, null, 18);
+            if (Button(new Rect2(cx + 336 * S, cy - 4 * S, 34 * S, 30 * S), ">", false)) _look = _look with { Face = (_look.Face + 1) % CoopLook.Faces.Length };
+        }
+
+        cy += 54 * S;
+        Text(new Vector2(cx, cy), "Skin tone:  " + CoopLook.Skins[_look.Skin].name, false, false, null, 18);
+        _look = _look with { Skin = Swatches(new Vector2(cx, cy + 32 * S), System.Array.ConvertAll(CoopLook.Skins, s => s.c), _look.Skin) };
+
+        cy += 90 * S;
+        Text(new Vector2(cx, cy), "Uniform:  " + CoopLook.Uniforms[_look.Uniform].name, false, false, null, 18);
+        _look = _look with { Uniform = Swatches(new Vector2(cx, cy + 32 * S), System.Array.ConvertAll(CoopLook.Uniforms, s => s.c), _look.Uniform) };
+
+        cy += 90 * S;
+        _lookGear = Tick(new Vector2(cx, cy + 2 * S), _lookGear);
+        Text(new Vector2(cx + 30 * S, cy), "Try on some gear (preview only)", false, false, Grey, 16, cw);
+
+        float by = y + h + 20 * S;
+        if (Button(new Rect2(x, by, 220 * S, 70 * S), "CANCEL", false)) { _look = _lookWas; _lookOpen = false; _lookInit = false; }
+        if (Button(new Rect2(r.End.X - 220 * S, by, 220 * S, 70 * S), "DONE", false))
+        {
+            GameSettings.CoopLook = _look.ToString();
+            GameSettings.Save();
+            CoopNet.I?.SetLook(GameSettings.CoopLook);
+            GD.Print($"[lobby] look saved: {GameSettings.CoopLook}");
+            _lookOpen = false; _lookInit = false;
+        }
+    }
+    bool _lookInit;
 
     /// <summary>The lobby's chat and voice (user 2026-12-20: "add both voice and global chat to the coop lobby"): the same
     /// conversation the game's chat carries on; voice as in the game (push to talk or always on), heard plainly here.</summary>

@@ -560,7 +560,7 @@ public partial class Facility : Node3D
     }
 
     public static long ParseTicks;
-    RMesh? GetRMesh(RoomTemplate rt)
+    public RMesh? GetRMesh(RoomTemplate rt)
     {
         if (!rt.MeshPath.EndsWith(".rmesh", System.StringComparison.OrdinalIgnoreCase)) return null;
         if (!_rmesh.TryGetValue(rt.Name, out var m))

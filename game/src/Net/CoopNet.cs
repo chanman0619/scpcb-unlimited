@@ -24,7 +24,7 @@ namespace ScpcbD.Net;
 public partial class CoopNet : Node
 {
     public const int DefaultPort = 27960, BeaconPort = 27961, MaxPlayers = 4;
-    public const string Proto = "scpcbu-coop-2";
+    public const string Proto = "scpcbu-coop-3";
     public static CoopNet? I { get; private set; }
     public static bool IsHost => I?._host == true;
     public static bool IsClient => I?._client == true;
@@ -59,6 +59,8 @@ public partial class CoopNet : Node
     public sealed class Member
     {
         public int Peer, Slot; public string Name = ""; public bool Ready; public bool InGame;
+        /// <summary>How they look (CoopLook as text: the lobby's CHARACTER customizer).</summary>
+        public string Look = "";
         /// <summary>Their Steam account (the host's list, over Steam; 0 otherwise).</summary>
         public ulong Steam;
         /// <summary>What a co-op save knows them by (user 2026-12-21): their Steam account, or their name off Steam.</summary>
@@ -182,7 +184,7 @@ public partial class CoopNet : Node
             mp.MultiplayerPeer = _peer;
             mp.PeerConnected += id => { Patient(enet?.GetPeer((int)id)); if (Log) GD.Print($"[net] peer {id} connected"); };
             mp.PeerDisconnected += id => PeerGone((int)id);
-            Members.Add(new Member { Peer = 1, Slot = 0, Name = MyName, Ready = true, InGame = Started });
+            Members.Add(new Member { Peer = 1, Slot = 0, Name = MyName, Ready = true, InGame = Started, Look = MyLook });
             MySlot = 0;
             if (steam != null) { Status = "hosting through Steam"; SteamNet.I?.CreateLobby(LobbyName, _steamPublic); }
             else { Status = $"hosting on port {_port}"; StartBeacon(); }
@@ -193,7 +195,7 @@ public partial class CoopNet : Node
             var err = steam == null ? enet!.CreateClient(_ip, _port) : _port > 0 ? steam.ConnectIp(_ip, _port) : steam.ConnectSteam(_steamHost);
             if (err != Error.Ok) { Fail($"could not connect to {where} ({err})"); return; }
             mp.MultiplayerPeer = _peer;
-            mp.ConnectedToServer += () => { Patient(enet?.GetPeer(1)); Status = "connected"; GD.Print("[net] connected to host"); RpcId(1, MethodName.Hello, Proto, MyName); };
+            mp.ConnectedToServer += () => { Patient(enet?.GetPeer(1)); Status = "connected"; GD.Print("[net] connected to host"); RpcId(1, MethodName.Hello, Proto, MyName); RpcId(1, MethodName.LookIs, MyLook); };
             mp.ConnectionFailed += () => Fail($"could not reach {where}{(steam?.LastError is { Length: > 0 } se ? ": " + se : "")}");
             mp.ServerDisconnected += () =>
             {
@@ -228,17 +230,31 @@ public partial class CoopNet : Node
         if (!_host) return;
         int peer = Multiplayer.GetRemoteSenderId();
         if (proto != Proto) { GD.Print($"[net] peer {peer} has {proto}, this is {Proto}: refused"); Refuse(peer, "a different version of the game"); return; }
+        name = Clean(name);
+        ulong steamId = _peer is SteamPeer sp && sp.SteamIds.TryGetValue(peer, out var sid) ? sid : 0;
+        // the same Steam account again while its old connection hasn't timed out yet (their game crashed or their line
+        // dropped, and they came straight back): the old one is gone - so they're back as themselves, with their pockets,
+        // afflictions and place, not a stranger "Name (2)" (user 2026-12-21). On one PC's test port every game shares one
+        // account: there the name has to match too.
+        if (steamId != 0 && Members.FirstOrDefault(m => m.Steam == steamId && (m.Name == name || !SameAccountTest)) is { } stale)
+        {
+            GD.Print($"[net] {stale.Name} is back on a new connection: the old one (peer {stale.Peer}) is dropped");
+            int old = stale.Peer;
+            PeerGone(old);
+            try { _peer?.DisconnectPeer(old); } catch (System.Exception ex) { GD.PushWarning($"[net] dropping peer {old}: {ex.Message}"); }
+        }
         if (Members.Count >= MaxPlayers) { Refuse(peer, "the lobby is full"); return; }
         int slot = Enumerable.Range(1, MaxPlayers - 1).First(s => Members.All(m => m.Slot != s));
-        name = Clean(name);
         if (Members.Any(m => m.Name == name)) name += $" ({slot + 1})";
-        ulong steamId = _peer is SteamPeer sp && sp.SteamIds.TryGetValue(peer, out var sid) ? sid : 0;
         Members.Add(new Member { Peer = peer, Slot = slot, Name = name, Steam = steamId });
         GD.Print($"[net] {name} (peer {peer}{(steamId != 0 ? $", Steam {steamId}" : "")}) joined the lobby as player {slot + 1}");
         RpcId(peer, MethodName.YouAre, slot);
         if (Started) _awaitingGame.Add(peer);
         Broadcast();
     }
+
+    /// <summary>Tests on one PC (--steamtestport): every game is the same Steam account.</summary>
+    static readonly bool SameAccountTest = CmdArgs.All.Any(a => a.StartsWith("--steamtestport=") || a.StartsWith("--steamjoinip="));
 
     void Refuse(int peer, string why)
     {
@@ -278,7 +294,7 @@ public partial class CoopNet : Node
         if (_steam) SteamNet.I?.UpdateLobby(Members.Count, Started);
         if (!IsInsideTree() || Multiplayer.MultiplayerPeer == null) return;   // not up yet: _Ready's own comes later
         var parts = new List<string> { LobbyName, Seed, Difficulty.ToString(), Started ? "1" : "0", PopClassD.ToString(), PopGuards.ToString(), PopScientists.ToString(), Intro ? "1" : "0" };
-        foreach (var m in Members) parts.Add($"{m.Peer}\u001f{m.Slot}\u001f{m.Name}\u001f{(m.Ready ? 1 : 0)}\u001f{(m.InGame ? 1 : 0)}");
+        foreach (var m in Members) parts.Add($"{m.Peer}\u001f{m.Slot}\u001f{m.Name}\u001f{(m.Ready ? 1 : 0)}\u001f{(m.InGame ? 1 : 0)}\u001f{m.Look}");
         var s = string.Join("\u001e", parts);
         foreach (var p in Multiplayer.GetPeers()) RpcId(p, MethodName.Lobby, s);
     }
@@ -293,7 +309,7 @@ public partial class CoopNet : Node
         foreach (var p in parts.Skip(8))
         {
             var f = p.Split('\u001f');
-            Members.Add(new Member { Peer = int.Parse(f[0]), Slot = int.Parse(f[1]), Name = f[2], Ready = f[3] == "1", InGame = f[4] == "1" });
+            Members.Add(new Member { Peer = int.Parse(f[0]), Slot = int.Parse(f[1]), Name = f[2], Ready = f[3] == "1", InGame = f[4] == "1", Look = f.Length > 5 ? f[5] : "" });
         }
         Changed?.Invoke();
     }
@@ -302,6 +318,28 @@ public partial class CoopNet : Node
     public static string Address => I == null ? "" : $"{I._ip}:{I._port}";
     public int Port => _port;
     public string NameOf(int slot) => Members.FirstOrDefault(m => m.Slot == slot)?.Name ?? $"Player {slot + 1}";
+
+    /// <summary>This machine's player's look (GameSettings.CoopLook, test: --look=F;SKIN;UNIFORM;FACE).</summary>
+    public static string MyLook => ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--coopsk=")) is { } l ? l[9..] : ScpcbD.Core.GameSettings.CoopLook;
+    public ScpcbD.Player.CoopLook LookOf(int slot) => ScpcbD.Player.CoopLook.Parse(Members.FirstOrDefault(m => m.Slot == slot)?.Look ?? "");
+
+    /// <summary>The look changed in the customizer: the host's own goes straight in, a joiner tells the host.</summary>
+    public void SetLook(string look)
+    {
+        if (_host) { if (Members.FirstOrDefault(m => m.Peer == 1) is { } me) { me.Look = look; Broadcast(); } }
+        else if (_client) RpcId(1, MethodName.LookIs, look);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    void LookIs(string look)
+    {
+        if (!_host) return;
+        var m = Members.FirstOrDefault(x => x.Peer == Multiplayer.GetRemoteSenderId());
+        if (m == null) return;
+        m.Look = ScpcbD.Player.CoopLook.Parse(look).ToString();
+        GD.Print($"[net] {m.Name} looks: {m.Look}");
+        Broadcast();
+    }
 
     /// <summary>Client: READY on or off.</summary>
     public void SetReady(bool on) { if (_client) RpcId(1, MethodName.ReadyIs, on); }

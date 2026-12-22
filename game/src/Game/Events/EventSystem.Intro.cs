@@ -96,7 +96,13 @@ public partial class EventSystem
             if (Player.KillTimer < 0 && _in[3]?.State == 1) Sfx.Play2D(this, @"SFX\Room\Intro\Guard\Ulgrin\EscortTerminated.ogg");
             e.State2 = 1;
             // co-op: the host died in the intro - it's over for everyone (the others to SCP-173's chamber)
-            if (Players.Multi && !_introDone) { IntroCoopOver(r); _introDone = true; GD.Print("[intro] the host died: the intro is over"); }
+            if (Players.Multi && !_introDone)
+            {
+                IntroCoopOver(r); _introDone = true; GD.Print("[intro] nobody's left alive in it: the intro is over");
+                // the intro's light off again, as its own ending does (user 2026-12-21: no fog for anyone after the host died)
+                if (Atmosphere != null) Atmosphere.Outdoor = null;
+                GD.Print("[intro] the facility's fog again (host)");
+            }
             return false;
         }
 
@@ -108,6 +114,15 @@ public partial class EventSystem
 
     // ---------------------------------------------------------------- the cell block and the escort
 
+    /// <summary>Co-op: the player the escort answers to - the living one nearest the guard.</summary>
+    PlayerController EscortPlayer(NpcHuman guard)
+    {
+        PlayerController best = Player; float bd = float.MaxValue;
+        foreach (var p in Players.All.Count > 0 ? Players.All : new System.Collections.Generic.List<PlayerController> { Player })
+            if (IsInstanceValid(p) && p.KillTimer >= 0 && Flat(B(p.GlobalPosition), guard.B) is var d && d < bd) { bd = d; best = p; }
+        return best;
+    }
+
     void Escort(EventInstance e)
     {
         var r = e.Room;
@@ -115,45 +130,33 @@ public partial class EventSystem
         if (_in[3] is { } u) Player.CurrSpeed = Mathf.Min(Player.CurrSpeed - Player.CurrSpeed * (0.008f / Mathf.Max(u.B.DistanceTo(PC), 0.01f)), Player.CurrSpeed);
         if (e.State3 < 170)
         {
-            if (e.State3 == 1)
-            {
-                Sfx.Play2D(this, @"SFX\Room\Intro\Light2.ogg");
-                Drinks.BlurTimer = 500;
-                WorldState.LightFlash = 0.5f;
-            }
+            if (e.State3 == 1) WakeStart();
             if (e.State3 < 3) e.State3 += 1f / 100f;
             else if (e.State3 < 15 || e.State3 >= 50) e.State3 += 1f / 30f;
             if (e.State3 < 15)
             {
-                // waking up: sitting up on the bed, getting up, turning to the door
-                float x = r.X - (3224 + 1024) * RS, z = r.Z + 8 * RS;
-                if (e.State3 < 14)
+                // waking up: CB's, lying on the bed, sitting up, getting up, turning to the door (EventSystem.IntroCoop)
+                if (!WakePose(e.State3, r, 0))
                 {
-                    Player.Playable = false;
-                    if (e.State3 - 1f / 30f < 12 && e.State3 > 12) Sfx.Play2D(this, @"SFX\Step\Step1.ogg", 0.3f);
-                    x += (r.X - (3048 + 1024) * RS - x) * Mathf.Max((e.State3 - 10) / 4, 0);
-                    z += (r.Z + 104 * RS - z) * Mathf.Clamp((e.State3 - 3) / 5, 0, 1);
-                    PutPlayer(x, 0.302f, z);
-                    Player.PitchDeg = 70 - 70 * Mathf.Clamp((e.State3 - 3) / 5, 0, 1) - Mathf.Sin(Mathf.DegToRad(e.State3 * 12.857f)) * 5;
-                    Player.YawDeg = -60 * Mathf.Max((e.State3 - 10) / 4, 0);
-                }
-                else
-                {
-                    Player.Playable = true;
                     e.State3 = 15;
                     Messages.Show("Pick up the paper on the desk.", 70 * 7);
                 }
             }
-            else if (e.State3 < 40)
+            // co-op: any player picking up their leaflet (and reading it) brings the guards, not only the host (user
+            // 2026-12-21)
+            var everyone = Players.Multi ? Players.All.Where(p => Players.Usable(p, true)).ToList() : new System.Collections.Generic.List<PlayerController> { Player };
+            if (e.State3 >= 15 && e.State3 < 40)
             {
-                if (Inventory?.Slots[0] != null)
-                {
-                    Messages.Show("Press TAB to open the inventory.", 70 * 7);
-                    e.State3 = 40;
-                    return;
-                }
+                foreach (var p in everyone)
+                    if (p.Inv?.Slots[0] != null || (p == Player && Inventory?.Slots[0] != null))
+                    {
+                        using (Players.FocusOn(p)) Messages.Show("Press TAB to open the inventory.", 70 * 7);
+                        if (Players.Multi) GD.Print($"[intro] player {p.Slot} picked up their leaflet: the guards are coming");
+                        e.State3 = 40;
+                        return;
+                    }
             }
-            if (Inventory?.SelectedItem != null) e.State3 += 1f / 5f;
+            if (everyone.Any(p => (p == Player ? Inventory : p.Inv)?.SelectedItem != null)) e.State3 += 1f / 5f;
             return;
         }
         var ulgrin = _in[3]!; var partner = _in[4]!; var musicGuard = _in[5];
@@ -174,7 +177,7 @@ public partial class EventSystem
             {
                 e.Str = "";
                 e.State3 = Mathf.Min(e.State3 + 1f / 4f, 699);
-                if (new Vector2(PC.X - (r.X - (3072 + 1024) * RS), PC.Z - (r.Z + 192 * RS)).Length() > 1.5f)
+                if (OutOfCell(r, Player))   // the player the intro's about: co-op, whoever stepped out first (IntroLeader)
                 {
                     if (e.State3 > 250)
                     {
@@ -332,7 +335,11 @@ public partial class EventSystem
                 }
             }
         }
-        float dist = new Vector2(PC.X - ulgrin.B.X, PC.Z - ulgrin.B.Z).Length();
+        // the escort goes at the pace of whoever is with it (user 2026-12-21: it only moved when the host moved with it):
+        // the living player nearest Ulgrin - the host alone, as in CB, when there's nobody else
+        var esc = EscortPlayer(ulgrin);
+        var ePB = B(esc.GlobalPosition); var ePC = ePB + new Vector3(0, 0.3f, 0);
+        float dist = new Vector2(ePC.X - ulgrin.B.X, ePC.Z - ulgrin.B.Z).Length();
         if (dist < 3) ulgrin.State3 = Mathf.Min(Mathf.Max(ulgrin.State3 - 1, 0), 50);
         else
         {
@@ -358,7 +365,7 @@ public partial class EventSystem
                 if (ulgrin.PathStatus != 1)
                 {
                     ulgrin.State = 7;
-                    ulgrin.Yaw = Units.CurveValue(YawTo(ulgrin.B, PB), ulgrin.Yaw, 20);
+                    ulgrin.Yaw = Units.CurveValue(YawTo(ulgrin.B, ePB), ulgrin.Yaw, 20);
                     if (ulgrin.PathStatus == 2)
                     {
                         var to = new Vector3(r.X - 320 * RS, 0.3f, r.Z - 704 * RS);
@@ -371,7 +378,7 @@ public partial class EventSystem
             else
             {
                 ulgrin.State = 7;
-                ulgrin.Yaw = Units.CurveValue(YawTo(ulgrin.B, PB), ulgrin.Yaw, 20);
+                ulgrin.Yaw = Units.CurveValue(YawTo(ulgrin.B, ePB), ulgrin.Yaw, 20);
                 if (dist > 5.5f)
                 {
                     // you ran: he comes after you
@@ -382,19 +389,19 @@ public partial class EventSystem
                         ulgrin.State2 = 1;
                     }
                     ulgrin.State = 5;
-                    ulgrin.EnemyX = PC.X; ulgrin.EnemyZ = PC.Z;
+                    ulgrin.EnemyX = ePC.X; ulgrin.EnemyZ = ePC.Z;
                 }
             }
-            float d2 = PC.DistanceTo(partner.B);
-            if (d2 > 1.5f && ulgrin.B.DistanceTo(PC) < ulgrin.B.DistanceTo(partner.B)) partner.State = 3;
-            else { partner.State = 5; partner.EnemyX = PC.X; partner.EnemyZ = PC.Z; }
+            float d2 = ePC.DistanceTo(partner.B);
+            if (d2 > 1.5f && ulgrin.B.DistanceTo(ePC) < ulgrin.B.DistanceTo(partner.B)) partner.State = 3;
+            else { partner.State = 5; partner.EnemyX = ePC.X; partner.EnemyZ = ePC.Z; }
         }
         // at the test chamber's door
         var door2 = Facility.DoorFor(r.RoomDoors[2]);
         if (door2 != null)
         {
             var db = B(door2.GlobalPosition);
-            if (new Vector2(ulgrin.B.X - db.X, ulgrin.B.Z - db.Z).Length() < 4.5f && new Vector2(PC.X - db.X, PC.Z - db.Z).Length() < 5)
+            if (new Vector2(ulgrin.B.X - db.X, ulgrin.B.Z - db.Z).Length() < 4.5f && new Vector2(ePC.X - db.X, ePC.Z - db.Z).Length() < 5)
             {
                 var o0 = Obj(e, 0); var o1 = Obj(e, 1); var o2 = Obj(e, 2); var o5 = Obj(e, 5);
                 _in[0] = SpawnHuman(NpcHuman.Kind.Guard, o0); _in[0]!.Angle = 180;
@@ -421,6 +428,7 @@ public partial class EventSystem
                     sci2.CurrSpeed = 0; sci2.State = 0;
                 }
                 e.State3 = 905;
+                IntroGatherAtDoor(e, esc);   // co-op: the others with the guards come up too, before the door shuts behind
                 OpenLocked(r, 3);
                 partner.State = 9;
             }
@@ -429,6 +437,7 @@ public partial class EventSystem
 
     public static bool ForceIntroClick;
     public NpcHuman? IntroGuard => _in[3];
+    public NpcHuman? IntroPartner => _in[4];
 
     /// <summary>Ulgrin: "Oh, and by the way..." and the SCP-173 document.</summary>
     void OhByTheWay(EventInstance e, NpcHuman ulgrin)
@@ -441,23 +450,29 @@ public partial class EventSystem
         }
         else if (ulgrin.Frame >= 358)
         {
-            ulgrin.Yaw = YawTo(ulgrin.B, PB);
+            ulgrin.Yaw = YawTo(ulgrin.B, B(EscortPlayer(ulgrin).GlobalPosition));   // to whoever's nearest him
             if (ulgrin.Frame <= 481.5f) ulgrin.Animate(358, 482, 0.4f, false);
             else
             {
                 ulgrin.Animate(483, 607, 0.2f);
-                if (ulgrin.B.DistanceTo(PC) < 1.5f && InView(ulgrin.GlobalPosition + new Vector3(0, 0.5f * K, 0)) || ForceIntroClick)
+                // co-op: any player beside him can take it (user 2026-12-21: only the host could, and the host had been
+                // left behind the door - a softlock); whoever does is the one the intro goes on with
+                foreach (var p in Players.All.Count > 0 ? Players.All.ToList() : new System.Collections.Generic.List<PlayerController> { Player })
                 {
+                    if (!Players.Usable(p, true)) continue;
+                    if (ForceIntroClick && p != EscortPlayer(ulgrin)) continue;   // (test: the click comes from the one beside him)
+                    using var __f = Players.FocusOn(p);
+                    if (!(ulgrin.B.DistanceTo(PC) < 1.5f && InView(ulgrin.GlobalPosition + new Vector3(0, 0.5f * K, 0)) || ForceIntroClick)) continue;
                     if (Interaction != null) Interaction.EventHand = ulgrin;
-                    if (ClickedThisTick() || ForceIntroClick)
-                    {
-                        ForceIntroClick = false;
-                        var doc = Facility.SpawnItem("Document SCP-173", "paper", PC.X, PC.Y, PC.Z);
-                        Inventory?.PickItem(doc);
-                        OpenLocked(e.Room, 2);
-                        e.State3 = 910;
-                        ulgrin.SetFrame(608);
-                    }
+                    if (!ClickedThisTick() && !ForceIntroClick) continue;
+                    ForceIntroClick = false;
+                    var doc = Facility.SpawnItem("Document SCP-173", "paper", PC.X, PC.Y, PC.Z);
+                    Inventory?.PickItem(doc);
+                    OpenLocked(e.Room, 2);
+                    e.State3 = 910;
+                    ulgrin.SetFrame(608);
+                    if (Players.Multi) { _eventOwner[e] = p; GD.Print($"[intro] player {p.Slot} took the SCP-173 document"); }
+                    break;
                 }
             }
         }
@@ -778,7 +793,7 @@ public partial class EventSystem
                     an[1] = _in[6];    // r\NPC[1] = the scientist
                 }
                 for (int i = 3; i <= 4; i++) { _in[i]?.QueueFree(); _in[i] = null; }
-                IntroCoopOver(r);   // co-op: the others (and the ones shot or killed in the intro) to SCP-173's chamber
+                IntroCoopOver(r, new Vector3(x, y, z));   // co-op: the others along with the host (the ones shot or killed: SCP-173's chamber)
                 PlayerRoom = start; Facility.PlayerRoom = start;
                 if (Atmosphere != null) Atmosphere.Outdoor = null;
                 _chamberHum?.Stop();

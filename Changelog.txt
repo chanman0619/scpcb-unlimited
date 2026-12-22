@@ -3,6 +3,23 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.18 (2026-12-21)
+Save files from v0.17 are compatible with this version: they keep the facility layout they were made with.
+
+- Added MULTIPLAYER (beta): up to 4 players in the same facility. One player creates a lobby and the others join it, through Steam (Steam must be running) or by address and the LAN list. The host sets the seed, difficulty and population, and the game starts when everyone is ready.
+- Multiplayer: everyone stays on the loading screen ("WAITING ON OTHER PLAYERS") until all players have loaded, then the game starts for all at once.
+- Multiplayer: the lobby can start with the intro: every player wakes in a cell of their own with a leaflet made out to them, and any player can bring the guards and go on with the escort.
+- Multiplayer: a CHARACTER customizer in the lobby for how the others see you, and the gear you wear and carry shows on your body.
+- Multiplayer: text chat (T), push-to-talk voice (X, or always on), with a mic test in the Audio options; radio channel 7 is a team channel, and an S-NAV Ultimate can show everyone's map (G).
+- Multiplayer: a dead player watches a living teammate, and can be revived by a teammate using SCP-500-01 or SCP-006 on their body.
+- Multiplayer: each player's injuries, infections and SCP afflictions are their own. Events, SCP rooms, boards, smoke, fires and the facility's intercom work for every player.
+- Multiplayer: the host can save the game and continue it from the lobby; players who rejoin, or come back after leaving or a crash, get back their items, injuries, afflictions and place.
+
+BugFixes:
+- Fixed NPCs trying again and again to reach an item they couldn't get to, which slowed the game down.
+
+----------------------------------------------------------------------------------
+
 v0.17 (2026-12-21)
 Save files from v0.16 are compatible with this version: they keep the facility layout they were made with.
 

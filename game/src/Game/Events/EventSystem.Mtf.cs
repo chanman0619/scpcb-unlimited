@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using ScpcbD.Core;
+using ScpcbD.Player;
 using ScpcbD.World.Npcs;
 
 namespace ScpcbD.Game.Events;
@@ -46,17 +47,24 @@ public partial class EventSystem
     void UpdateMtf()
     {
         foreach (var m in NpcMtf.All) m.Scp096 = Scp096;
-        if (PlayerRoom?.Template.Name == "gateaentrance") return;
+        // co-op: any player can bring them (by the gate) and each hears the intercom (user 2026-12-21, cover the gaps:
+        // this only ever looked at the host)
+        var everyone = Players.All.Count > 0 ? Players.All.ToList() : new List<ScpcbD.Player.PlayerController> { Player };
+        foreach (var pl in everyone)
+            using (Players.FocusOn(pl)) if (Players.Usable(pl, true) && PlayerRoom?.Template.Name == "gateaentrance") return;
         ref float t = ref WorldState.MtfTimer;
         if (t == 0)
         {
-            if ((Rand(30) == 1 && PlayerRoom?.Template.Name != "dimension1499") || _forceMtf)
-            {
-                // the Gate A-type entrance nearest the player (the multi-zone map has one per gate but B)
-                var entrance = System.Linq.Enumerable.FirstOrDefault(System.Linq.Enumerable.OrderBy(System.Linq.Enumerable.Where(Facility.Layout.Rooms, r => r.Template.Name == "gateaentrance"), r => new Vector2(r.X - PB.X, r.Z - PB.Z).LengthSquared()));
-                if (entrance != null && (Mathf.Abs(entrance.Z - PB.Z) < 30.0f || _forceMtf))
+            if (Rand(30) == 1 || _forceMtf)
+                foreach (var pl in everyone)
                 {
-                    if (PlayerInReachableRoom()) Announcements.Play("SFX\\Character\\MTF\\Announc.ogg");
+                    if (!IsInstanceValid(pl) || !Players.Usable(pl, true) && pl != Player) continue;
+                    using var __f = Players.FocusOn(pl);
+                    if (PlayerRoom?.Template.Name == "dimension1499" && !_forceMtf) continue;
+                    // the Gate A-type entrance nearest the player (the multi-zone map has one per gate but B)
+                    var entrance = System.Linq.Enumerable.FirstOrDefault(System.Linq.Enumerable.OrderBy(System.Linq.Enumerable.Where(Facility.Layout.Rooms, r => r.Template.Name == "gateaentrance"), r => new Vector2(r.X - PB.X, r.Z - PB.Z).LengthSquared()));
+                    if (entrance == null || !(Mathf.Abs(entrance.Z - PB.Z) < 30.0f || _forceMtf)) continue;
+                    MtfAnnounce(everyone, "SFX\\Character\\MTF\\Announc.ogg");
                     t = 1;
                     NpcMtf? leader = null;
                     var at = _forceMtf ? PB + new Vector3(0, 0.7f, 6) : new Vector3(entrance.X, 1.0f, entrance.Z + 8.0f);
@@ -65,27 +73,42 @@ public partial class EventSystem
                         var n = SpawnMtf(new Vector3(at.X + 0.3f * (i - 1), at.Y, at.Z));
                         if (i == 0) leader = n; else n.Leader = leader;
                     }
+                    if (Players.Multi) GD.Print($"[mtf] the squad comes for player {pl.Slot}");
+                    break;
                 }
-                _forceMtf = false;
-            }
+            _forceMtf = false;
             return;
         }
         if (t <= 70 * 120) t += 1;
-        else if (t < 10000) { if (PlayerInReachableRoom()) Announcements.Play("SFX\\Character\\MTF\\AnnouncAfter1.ogg"); t = 10000; }
+        else if (t < 10000) { MtfAnnounce(everyone, "SFX\\Character\\MTF\\AnnouncAfter1.ogg"); t = 10000; }
         else if (t <= 10000 + 70 * 120) t += 1;
-        else if (t < 20000) { if (PlayerInReachableRoom()) Announcements.Play("SFX\\Character\\MTF\\AnnouncAfter2.ogg"); t = 20000; }
+        else if (t < 20000) { MtfAnnounce(everyone, "SFX\\Character\\MTF\\AnnouncAfter2.ogg"); t = 20000; }
         else if (t <= 20000 + 70 * 60) t += 1;
         else if (t < 25000)
         {
-            if (PlayerInReachableRoom())
+            int pick = Rand(1, 3);
+            foreach (var pl in everyone)
             {
+                using var __f = Players.FocusOn(pl);
+                if (!IsInstanceValid(pl) || !PlayerInReachableRoom()) continue;
                 bool scp = Inventory != null && Inventory.Slots.Any(s => s != null && s.Data.Template.Name.StartsWith("SCP-")
                     && !s.Data.Template.Name.StartsWith("SCP-035") && !s.Data.Template.Name.StartsWith("SCP-093"));
-                Announcements.Play(scp ? "SFX\\Character\\MTF\\ThreatAnnouncPossession.ogg" : $"SFX\\Character\\MTF\\ThreatAnnounc{Rand(1, 3)}.ogg");
+                Announcements.PlayFor(pl, scp ? "SFX\\Character\\MTF\\ThreatAnnouncPossession.ogg" : $"SFX\\Character\\MTF\\ThreatAnnounc{pick}.ogg");
             }
             t = 25000;
         }
         else if (t <= 25000 + 70 * 60) t += 1;
-        else if (t < 30000) { if (PlayerInReachableRoom()) Announcements.Play("SFX\\Character\\MTF\\ThreatAnnouncFinal.ogg"); t = 30000; }
+        else if (t < 30000) { MtfAnnounce(everyone, "SFX\\Character\\MTF\\ThreatAnnouncFinal.ogg"); t = 30000; }
+    }
+
+    /// <summary>The MTF intercom, to each player in a room it reaches.</summary>
+    void MtfAnnounce(List<ScpcbD.Player.PlayerController> everyone, string path)
+    {
+        foreach (var pl in everyone)
+        {
+            if (!IsInstanceValid(pl)) continue;
+            using var __f = Players.FocusOn(pl);
+            if (PlayerInReachableRoom()) Announcements.PlayFor(pl, path);
+        }
     }
 }

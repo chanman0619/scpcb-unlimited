@@ -347,7 +347,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     /// <summary>A co-op joiner's puppet (its processing is off: the host runs it): the skeleton posed to the frame the
     /// host sent. Nothing did that before (2026-12-21): NPCs the host made mid-game stood in a T-pose on the joiners,
     /// the rest frozen in the pose they loaded with.</summary>
-    public void PuppetPose() => PoseIfSeen();
+    public void PuppetPose() => PoseIfSeen();   // the model's placement comes from the host (GameRoot.Net ObjOf)
 
     /// <summary>In the camera's view last tick (the brain's think-rate LOD keeps full rate for anyone you can see).</summary>
     public bool CamSeen = true;
@@ -708,6 +708,14 @@ public partial class NpcHuman : CharacterBody3D, ILootable
         if (IsOnFloor()) DropSpeed = 0;
 
         Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0);
+        PlaceModel();
+    }
+
+    /// <summary>The model in the body: lowered to the floor and turned to face the way it walks (also for a co-op
+    /// joiner's puppet, which never runs its own tick: one made after the joiner loaded floated, facing backwards).</summary>
+    void PlaceModel()
+    {
+        if (_obj == null) return;
         // D: obj at y-0.32 turned yaw-180; guard: y-0.2 turned yaw+180.
         _obj.Position = new Vector3(0, (Type == Kind.Guard ? -0.2f : -0.32f) * K, 0);
         _obj.Rotation = new Vector3(0, Mathf.Pi, 0);

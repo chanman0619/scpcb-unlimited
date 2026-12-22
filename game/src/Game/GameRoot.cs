@@ -156,6 +156,7 @@ public partial class GameRoot : Node3D
         ScpcbD.World.Npcs.Population.ResetMapCaches();
         ScpcbD.World.Npcs.DPatch.ClearCache();
         ScpcbD.World.Npcs.Eyelids.ClearCache();
+        ScpcbD.World.Decals.ResetCap();
         // the playthrough's achievement record, beside its save: same name and seed = the same game
         try
         {
@@ -668,8 +669,13 @@ public partial class GameRoot : Node3D
         _built = true;
         _Ready(); // generate the facility and everything in it
         _loadScreen.Percent = 80; await Frames(2);
-        _loadScreen.Percent = 100;
         tree.Paused = true;
+        // co-op: everyone waits on the loading screen until all have loaded (GameRoot.LoadWait), then starts at once
+        bool coopWait = ScpcbD.Net.CoopNet.Active;
+        if (ScpcbD.Net.CoopNet.IsHost) await HostWaitForAll(Frames);
+        else if (ScpcbD.Net.CoopNet.IsClient) await JoinerWaitForAll(Frames);
+        _loadScreen.Waiting = null;
+        _loadScreen.Percent = 100;
         Input.MouseMode = Input.MouseModeEnum.Visible;
         if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--loadscreen=")) is { } shot)
         {
@@ -681,8 +687,7 @@ public partial class GameRoot : Node3D
         // co-op host: the lobby's players get the game now, while this one waits on its key (nothing moves meanwhile);
         // the lobby tests (--autostart/--autoready) go on by themselves
         bool coopAuto = ScpcbD.Net.CoopNet.Active && ScpcbD.Core.CmdArgs.All.Any(a => a == "--autoready" || a.StartsWith("--autostart="));
-        if (ScpcbD.Net.CoopNet.IsHost) { ScpcbD.Net.CoopNet.Game = this; ScpcbD.Net.CoopNet.I!.SendGameToWaiting(); }
-        for (int f = 0; !_loadScreen.Done && !(ScpcbD.Core.CmdArgs.All.Contains("--menustart") && f > 300) && !(coopAuto && f > 60); f++) await Frames(1);
+        for (int f = 0; !coopWait && !_loadScreen.Done && !(ScpcbD.Core.CmdArgs.All.Contains("--menustart") && f > 300) && !(coopAuto && f > 60); f++) await Frames(1);
         tree.Paused = false;
         Input.MouseMode = Input.MouseModeEnum.Captured;
         _loadScreen.GetParent().QueueFree();
@@ -1320,8 +1325,9 @@ public partial class GameRoot : Node3D
 
     public override void _Process(double delta)
     {
+        StressTick(delta);   // --netstress
         if (_loadFrames < 3 && ScpcbD.Core.LoadProf.On) GD.Print($"loadprof frame{_loadFrames + 1}: process {Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:0} ms physics {Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000:0} ms, pipelines compiled: mesh {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.PipelineCompilationsMesh)} surface {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.PipelineCompilationsSurface)} draw {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.PipelineCompilationsDraw)} spec {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.PipelineCompilationsSpecialization)}, objects {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalObjectsInFrame)} draws {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} | prof " + string.Join(", ", System.Linq.Enumerable.Take(System.Linq.Enumerable.OrderByDescending(ScpcbD.Core.Prof.Times, k => k.Value), 12).Select(k => $"{k.Key} {k.Value:0}"))); if (ScpcbD.Core.LoadProf.On) ScpcbD.Core.Prof.Times.Clear();
-        if (_loadFrames < 3) { _loadFrames++; ScpcbD.Core.LoadTimer.Mark("frame" + _loadFrames); if (_loadFrames == 3) ScpcbD.Core.LoadTimer.End(); } // through the first frames drawn
+        if (_loadFrames < 3) { _loadFrames++; ScpcbD.Core.LoadTimer.Mark("frame" + _loadFrames); if (_loadFrames == 3) { ScpcbD.Core.LoadTimer.End(); ScpcbD.World.Decals.Capped = true; } } // through the first frames drawn
         if (ScpcbD.Core.CmdArgs.All.Contains("--frame-spikes"))
         {
             // worst frame each second, and how many frames took over 20 ms (below 50 fps)
@@ -1808,14 +1814,60 @@ public partial class GameRoot : Node3D
             GD.Print($"intro fps {Engine.GetFramesPerSecond()} draws {Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame)} prims {Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame)} phys {Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000:0}ms t={_frames}: r ({ein.Room.X},{ein.Room.Z}) ulgrin {_events.IntroGuard?.B} st {_events.IntroGuard?.State} room {_facility.PlayerRoom?.Template.Name} s {ein.State:0} s2 {ein.State2} s3 {ein.State3:0.0} at {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} yaw {_player.YawDeg:0} pitch {_player.PitchDeg:0} kill {_player.KillTimer:0} msg '{Messages.Text}'");
         }
         if (System.Environment.GetEnvironmentVariable("BODYLOG") == "1" && _frames % 140 == 0 && _events.Find("173") is { } ebl) _events.LogIntroBodies($"t{_frames} s{ebl.State:0} s2 {ebl.State2}");
+        // --bandolierauto (test): a full inventory with a bandolier; a P90 magazine and a dart picked up go into its
+        // pouches, a gas mask doesn't fit anywhere
+        if (_frames == 60 && ScpcbD.Core.CmdArgs.All.Contains("--bandolierauto"))
+        {
+            var b0 = _player.GlobalPosition / Units.BlitzToMeters;
+            ItemNode Make(string n, string tn) => _facility.SpawnItem(n, tn, b0.X, b0.Y, -b0.Z);
+            _inventory.PickItem(Make("Bandolier", "bandolier"));
+            while (System.Array.IndexOf(_inventory.Slots, null) >= 0) _inventory.PickItem(Make("Level 1 Key Card", "key1"));
+            foreach (var (n, tn) in new[] { ("P90 Magazine", "p90mag"), ("Tranquilizer Dart", "dart027"), ("Gas Mask", "gasmask") })
+            {
+                var it = Make(n, tn); _inventory.PickItem(it);
+                GD.Print($"bandolierauto: {n}: picked {it.Data.Picked} - '{Messages.Text}'");
+            }
+            var bandA = _inventory.Slots.First(x => x?.Data.TempName == "bandolier")!;
+            GD.Print($"bandolierauto: pouches hold {string.Join(", ", ScpcbD.Player.Inventory.Contents(bandA.Data).Select(d => d.Name))}");
+            GetTree().Quit();
+        }
+        // --itemcount=TEMP (test): where every item of that kind lies on this map, then quit
+        if (_frames == 30 && ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--itemcount=")) is { } icArg)
+        {
+            var ic = _facility.Items.Where(i => IsInstanceValid(i) && i.Data.TempName == icArg[12..]).ToList();
+            GD.Print($"itemcount {icArg[12..]}: {ic.Count} - " + string.Join(", ", ic.Select(i => _facility.Layout.Rooms.OrderBy(rr => new Vector2(rr.X - i.GlobalPosition.X / Units.BlitzToMeters, rr.Z + i.GlobalPosition.Z / Units.BlitzToMeters).Length()).First().Template.Name)));
+            GetTree().Quit();
+        }
         if (ScpcbD.Core.CmdArgs.All.Contains("--introauto") && _events.Find("173") is { } eia && eia.State2 == 0)
         {
             const float rs = 8f / 2048f;
             var rIntro = eia.Room;
-            var me = _player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1);
-            void Put(float x, float z) => _player.Teleport(Units.FromBlitz(x, 0.05f, z), _player.Rotation.Y);
-            if (eia.State3 >= 15 && eia.State3 < 40 && _facility.Items.FirstOrDefault(i => i.Data.Name == "Class D Orientation Leaflet" && !i.Data.Picked) is { } leaf) _inventory.PickItem(leaf);
-            else if (eia.State3 >= 40 && eia.State3 < 170 && _inventory.Slots[0] != null) _inventory.SelectedItem = _inventory.Slots[0];
+            // who the escort is walking: the host, or once the host is dead (--introhostdie) the living player it goes on
+            // with - a dead host's body isn't moved about
+            // (--introhoststay: the host stays in their cell and player 2 steps out first - test)
+            // after that player 2 leads the escort and the host trails along as one of the others
+            bool hostStayArg = ScpcbD.Core.CmdArgs.All.Contains("--introhoststay"), hostStay = hostStayArg && eia.State3 > 0 && eia.State3 < 700;
+            var lead2 = hostStayArg ? _remotes.Values.FirstOrDefault(x => x.Slot == 1)?.Pc : null;
+            var subj = hostStay ? null : hostStayArg ? (lead2 is { KillTimer: >= 0 } ? lead2 : null) : _player.KillTimer >= 0 ? _player
+                : _remotes.Values.Select(x => x.Pc).Where(x => x != null && x.KillTimer >= 0).OrderBy(x => _events.IntroGuard is { } g0 ? x!.GlobalPosition.DistanceTo(g0.GlobalPosition) : 0).FirstOrDefault();
+            var me = (subj ?? _player).GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1);
+            void Put(float x, float z) { if (subj != null) subj.Teleport(Units.FromBlitz(x, 0.05f, z), subj.Rotation.Y); }
+            // --introjoinerleaf: player 2 picks up and reads their leaflet; the host never touches theirs
+            var leafBy = ScpcbD.Core.CmdArgs.All.Contains("--introjoinerleaf") ? _remotes.Values.FirstOrDefault(x => x.Slot == 1)?.Pc : _player;
+            if (leafBy?.Inv is not { } leafInv) { }
+            else if (eia.State3 >= 15 && eia.State3 < 40 && _frames % 35 == 0 && _facility.Items.FirstOrDefault(i => i.Data.Name.StartsWith("Class D Orientation Leaflet") && !i.Data.Picked && i.GlobalPosition.DistanceTo(leafBy.GlobalPosition) < 4) is { } leaf)
+            { using (ScpcbD.Player.Players.FocusOn(leafBy)) leafInv.PickItem(leaf); GD.Print($"[introauto] player {leafBy.Slot} picked up {leaf.Data.Name}"); }
+            else if (eia.State3 >= 40 && eia.State3 < 170 && leafInv.Slots[0] != null) leafInv.SelectedItem = leafInv.Slots[0];
+            // --introsplit: the host leads out, then hangs back 2.5 m behind the second guard while player 2 walks with
+            // Ulgrin (user 2026-12-21's softlock: the door shut between them, the document only for the host)
+            else if (ScpcbD.Core.CmdArgs.All.Contains("--introsplit") && eia.State3 >= 750 && eia.State3 < 905 && _frames % 35 == 0
+                && _events.IntroGuard is { } ugs && _events.IntroPartner is { } pts)
+            {
+                var away = new Vector3(pts.B.X - ugs.B.X, 0, pts.B.Z - ugs.B.Z);
+                away = away.LengthSquared() < 0.01f ? new Vector3(1, 0, 0) : away.Normalized();
+                var at = pts.B + away * 2.5f;
+                if (new Vector2(me.X - at.X, me.Z - at.Z).Length() > 1f) Put(at.X, at.Z);
+            }
             else if (eia.State3 >= 170 && eia.State3 < 905 && _frames % 35 == 0 && _events.IntroGuard is { } ug)
             {
                 _inventory.SelectedItem = null;
@@ -1843,10 +1895,19 @@ public partial class GameRoot : Node3D
             // down the cell block once the escort's under way, and is shot)
             if (ScpcbD.Net.CoopNet.IsHost && _frames % 700 == 0)
                 GD.Print($"[introauto] t={_frames} s {eia.State:0} s3 {eia.State3:0} host at {me.X - rIntro.X:0.0},{me.Z - rIntro.Z:0.0} " + string.Join(" ", _remotes.Values.Where(x => x.Pc != null).Select(x => $"p{x.Slot} at {x.Pc!.GlobalPosition.X / Units.BlitzToMeters - rIntro.X:0.0},{-x.Pc.GlobalPosition.Z / Units.BlitzToMeters - rIntro.Z:0.0} alive {x.Pc.KillTimer >= 0}")) + $" D1 {_events.IntroD(1)} D2 {_events.IntroD(2)}");
+            if (hostStayArg && !hostStay && _frames % 35 == 0 && _player.KillTimer >= 0 && _events.IntroGuard is { } ugh && eia.State3 >= 170 && eia.State3 < 905)
+            {
+                float ya = Mathf.DegToRad(ugh.Yaw);
+                var hb = _player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1);
+                if (new Vector2(hb.X - ugh.B.X, hb.Z - ugh.B.Z).Length() > 3f)
+                    _player.Teleport(Units.FromBlitz(ugh.B.X + Mathf.Sin(ya) * 1.6f - Mathf.Cos(ya) * 0.7f, 0.05f, ugh.B.Z - Mathf.Cos(ya) * 1.6f - Mathf.Sin(ya) * 0.7f), _player.Rotation.Y);
+            }
+            else if (hostStayArg && eia.State3 >= 910 && _frames % 70 == 0 && lead2 != null && _player.GlobalPosition.DistanceTo(lead2.GlobalPosition) > 3)
+                _player.Teleport(lead2.GlobalPosition + Vector3.Right * 0.8f, _player.Rotation.Y);
             if (ScpcbD.Net.CoopNet.IsHost && _frames % 35 == 0 && _events.IntroCell(1) == null)
                 foreach (var rm in _remotes.Values)
                 {
-                    if (rm.Pc is not { } rp || rp.KillTimer < 0) continue;
+                    if (rm.Pc is not { } rp || rp.KillTimer < 0 || rp == subj) continue;
                     var rb = rp.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1);
                     void PutR(float x, float z) => rp.Teleport(Units.FromBlitz(x, 0.05f, z), rp.Rotation.Y);
                     if (ScpcbD.Core.CmdArgs.All.Contains("--introstray") && rm.Slot == 1 && eia.State3 >= 750 && eia.State3 < 905)
@@ -1855,7 +1916,7 @@ public partial class GameRoot : Node3D
                     {
                         float ya = Mathf.DegToRad(ug2.Yaw), side = 0.7f * rm.Slot;
                         var behind = new Vector3(ug2.B.X + Mathf.Sin(ya) * 1.6f + Mathf.Cos(ya) * side, 0, ug2.B.Z - Mathf.Cos(ya) * 1.6f + Mathf.Sin(ya) * side);
-                        if (new Vector2(rb.X - ug2.B.X, rb.Z - ug2.B.Z).Length() > 3f) PutR(behind.X, behind.Z);
+                        if (new Vector2(rb.X - ug2.B.X, rb.Z - ug2.B.Z).Length() > 3f || (hostStay && rm.Slot == 1 && _frames % 140 == 0 && new Vector2(rb.X - (rIntro.X - 3584 * rs), rb.Z - (rIntro.Z + 192 * rs)).Length() < 1.5f)) PutR(behind.X, behind.Z);
                     }
                     else if (new Vector2(rb.X - me.X, rb.Z - me.Z).Length() > 3f) PutR(me.X + 0.8f * rm.Slot, me.Z);
                 }

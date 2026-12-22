@@ -53,7 +53,7 @@ public partial class MainMenu : Control
         CoopReady();
         _difficulty = GameSettings.LaunchDifficulty;
         if (System.Linq.Enumerable.FirstOrDefault(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--menudiff=")) is { } md) _difficulty = int.Parse(md[11..]);   // screenshot test
-        if (System.Linq.Enumerable.FirstOrDefault(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--menutab=")) is { } t) _tab = int.Parse(t[10..]);
+        if (System.Linq.Enumerable.FirstOrDefault(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--menutab=")) is { } t) { if (t == "--menutab=coopbeta") _coopWarn = true; else _tab = int.Parse(t[10..]); }
         if (System.Linq.Enumerable.FirstOrDefault(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--optpage=")) is { } op) _optPage = int.Parse(op[10..]);
         if (System.Linq.Enumerable.Contains(ScpcbD.Core.CmdArgs.All, "--menucontrols")) _optPage = 1;
         if (System.Linq.Enumerable.Contains(ScpcbD.Core.CmdArgs.All, "--padbinds")) PadBindsOpen = true;   // screenshot hook
@@ -184,7 +184,7 @@ public partial class MainMenu : Control
         Frame(r);
         bool over = r.HasPoint(_mouse);
         if (over) DrawRect(r.Grow(-3 * S), new Color(0.12f, 0.12f, 0.12f));
-        Text(r.GetCenter(), label, big, true, null, px, r.Size.X - 10 * S);   // a long label shrinks to fit its button
+        Text(r.GetCenter(), label, big, true, null, px, r.Size.X - (big ? 44 : 24) * S);   // a long label shrinks to fit its button (with a margin)
         if (over && _clicked) { _clicked = false; Sfx.Play2D(this, @"SFX\Interact\Button.ogg"); return true; }
         return false;
     }
@@ -202,6 +202,32 @@ public partial class MainMenu : Control
         float by = r.End.Y - 66 * S;
         if (Button(new Rect2(tx, by, 260 * S, 48 * S), "OPEN FOLDER", false)) ScpcbD.Core.CrashReport.OpenFolder();
         if (Button(new Rect2(r.End.X - 20 * S - 200 * S, by, 200 * S, 48 * S), "DISMISS", false)) ScpcbD.Core.CrashReport.Pending = null;
+    }
+
+    bool _coopWarn, _coopWarnTick;
+
+    /// <summary>Shown when CO-OP is picked from the main menu (user 2026-12-21): co-op is in beta. CONTINUE goes on to the
+    /// CO-OP page, BACK returns to the menu; "Do not show again" is saved and skips it from then on.</summary>
+    void CoopBetaNotice()
+    {
+        float x = 159 * S, w = 580 * S;
+        var r = new Rect2(x, 286 * S, w, 320 * S);
+        Frame(r);
+        float tx = r.Position.X + 20 * S, ty = r.Position.Y + 18 * S, tw = r.Size.X - 40 * S;
+        Text(new Vector2(tx, ty), "MULTIPLAYER IS IN BETA", false, false, new Color(1, 0.35f, 0.3f), 0, tw);
+        string[] lines = { "Multiplayer is still being worked on and", "may not have complete functionality", "yet. Some things may not work for", "every player, and you may run into bugs." };
+        for (int i = 0; i < lines.Length; i++) Text(new Vector2(tx, ty + (40 + 24 * i) * S), lines[i], false, false, null, 16, tw);
+        Text(new Vector2(tx, ty + 144 * S), "Please report any problems you find.", false, false, null, 16, tw);
+        _coopWarnTick = Tick(new Vector2(tx, ty + 184 * S), _coopWarnTick);
+        Text(new Vector2(tx + 32 * S, ty + 184 * S), "Do not show again", false, false, null, 16, tw);
+        float by = r.End.Y - 66 * S;
+        if (Button(new Rect2(tx, by, 200 * S, 48 * S), "BACK", false)) _coopWarn = false;
+        if (Button(new Rect2(r.End.X - 20 * S - 240 * S, by, 240 * S, 48 * S), "CONTINUE", false))
+        {
+            _coopWarn = false;
+            if (_coopWarnTick) { GameSettings.CoopBetaHide = true; GameSettings.Save(); }
+            _tab = 6;
+        }
     }
 
     bool _advanced = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--menuadvanced") >= 0;
@@ -279,10 +305,18 @@ public partial class MainMenu : Control
 
         _name.Visible = _seed.Visible = _tab == 1;
         _coopName.Visible = _tab == 6; _coopAddr.Visible = false;   // co-op is Steam only: no address to type
-        _lobbySeed.Visible = _tab == 7 && ScpcbD.Net.CoopNet.IsHost;
+        _lobbySeed.Visible = _tab == 7 && ScpcbD.Net.CoopNet.IsHost && !_lookOpen;
+        if (_lookPrev != null) _lookPrev.RenderTargetUpdateMode = _tab == 7 && _lookOpen ? SubViewport.UpdateMode.Always : SubViewport.UpdateMode.Disabled;
         _lobbyChat.Visible = _lobbyChatShown && _tab == 7; _lobbyChatShown = false;   // LobbyChat places it each frame it's drawn
         float x = 159 * S, y = 286 * S, w = 400 * S, h = 70 * S;
         if (_tab == 0 && ScpcbD.Core.CrashReport.Pending is { } crash) CrashNotice(screen, crash);
+        if (_tab == 0 && _coopWarn)
+        {
+            CoopBetaNotice();
+            VersionTag(screen);
+            _clicked = false;
+            return;
+        }
         if (_tab == 0)
         {
             // NEW GAME+ appears once a run has been beaten (user 2026-12-18); tab 4
@@ -290,12 +324,13 @@ public partial class MainMenu : Control
             var items = new System.Collections.Generic.List<(string label, int tab)> { ("NEW GAME", 1) };
             if (_hasBeaten == true) items.Add(("NEW GAME+", 4));
             items.Add(("LOAD GAME", 2));
-            if (GameSettings.CoopOn) items.Add(("CO-OP", 6));
+            if (GameSettings.CoopOn) items.Add(("MULTIPLAYER", 6));
             items.AddRange(new[] { ("OPTIONS", 3), ("QUIT", -1) });
             for (int i = 0; i < items.Count; i++)
                 if (Button(new Rect2(x, (286 + 100 * i) * S, w, h), items[i].label))
                 {
                     if (items[i].tab < 0) ScpcbD.Core.FastExit.Quit(GetTree());
+                    else if (items[i].tab == 6 && !GameSettings.CoopBetaHide) { _coopWarn = true; _coopWarnTick = false; }   // the beta notice first
                     else _tab = items[i].tab;
                     _saves = null;
                     if (_tab == 1) _seed.Text = RandomSeed();
@@ -317,7 +352,7 @@ public partial class MainMenu : Control
             if (_tab == 6) { ScpcbD.Net.CoopNet.Leave(); _finder?.Close(); _finder = null; }
             _tab = 0; _clicked = false; return;
         }
-        Text(new Vector2(x + w / 2, y + h / 2), _tab switch { 1 => "NEW GAME", 2 => "LOAD GAME", 4 => "NEW GAME+", 5 => "UPDATE", 6 => "CO-OP", 7 => "LOBBY", _ => "OPTIONS" }, true, true);
+        Text(new Vector2(x + w / 2, y + h / 2), _tab switch { 1 => "NEW GAME", 2 => "LOAD GAME", 4 => "NEW GAME+", 5 => "UPDATE", 6 => "MULTIPLAYER", 7 => "LOBBY", _ => "OPTIONS" }, true, true, null, 0, w - 20 * S);
         x = 160 * S; y += h + 20 * S; w = 580 * S;
         switch (_tab)
         {
@@ -389,7 +424,8 @@ public partial class MainMenu : Control
                 CoopTab(x, y, w);
                 break;
             case 7:
-                LobbyTab(x, y, w);
+                if (_lookOpen && ScpcbD.Net.CoopNet.I is { Started: false }) CharacterTab(x, y, w);
+                else { _lookOpen = false; LobbyTab(x, y, w); }
                 break;
             default:
                 OptionsTab(x, y, w);
@@ -448,7 +484,7 @@ public partial class MainMenu : Control
             GameSettings.MuteUnfocused = Tick(new Vector2(col, cy - 10 * S), GameSettings.MuteUnfocused);
             // co-op voice (user 2026-12-20): push to talk or always on, the microphone, the others' volume, and a test
             if (GameSettings.CoopOn) {
-            cy += row; Label(cy, "Co-op voice:");
+            cy += row; Label(cy, "Online voice:");
             if (Button(new Rect2(col, cy - 16 * S, 200 * S, 32 * S), GameSettings.VoiceAlwaysOn ? "ALWAYS ON" : "PUSH TO TALK", false, 15)) GameSettings.VoiceAlwaysOn = !GameSettings.VoiceAlwaysOn;
             cy += row; Label(cy, "Microphone:");
             if (Button(new Rect2(col, cy - 16 * S, 200 * S, 32 * S), Fit(ScpcbD.Net.Voice.MicName(), 18), false, 13)) ScpcbD.Net.Voice.NextMic();
@@ -604,6 +640,7 @@ public partial class MainMenu : Control
         string[] diff = ScpcbD.Core.Difficulty.Names;
         int pages = (_saves.Count + 4) / 5;
         _loadPage = Mathf.Clamp(_loadPage, 0, pages - 1);
+        bool coopOnPage = false;
         for (int i = 0; i < 5; i++)
         {
             int k = _loadPage * 5 + i;
@@ -624,7 +661,8 @@ public partial class MainMenu : Control
             Text(new Vector2(x + 30 * S, ry + 36 * S), $"{(sd.Date.Length == 19 ? sd.Date[..16] : sd.Date)}  {diff[Mathf.Clamp(sd.Difficulty, 0, 3)]}{(sd.NewGamePlus > 0 ? $" NG+{sd.NewGamePlus}" : "")}{(ngPlus ? " -> " + diff[Mathf.Min(sd.Difficulty + 1, 3)] : sd.Cleared ? "  BEATEN" : "")}  seed {sd.Seed}", false, false, new Color(0.7f, 0.7f, 0.7f));
             // a beaten run: NEW GAME+ - a fresh facility one difficulty up (Chaos stays Chaos), the inventory carried over
             // a co-op save is continued from a lobby (the host's CREATE LOBBY), where the others can come back to it
-            if (sd.IsCoop && !ngPlus) Text(new Vector2(x + w - 470 * S, ry + 36 * S), "CO-OP: continue it from CREATE LOBBY", false, false, new Color(0.6f, 0.8f, 1f), 14);
+            // (it used to write a long note over the row's date line: a tag where LOAD would be, and the how-to under the list)
+            if (sd.IsCoop && !ngPlus) { Text(new Vector2(x + w - 190 * S, ry + 20 * S), "MULTIPLAYER", false, true, new Color(0.6f, 0.8f, 1f), 14, 100 * S); coopOnPage = true; }
             if (sd.Cleared && Button(new Rect2(x + w - 240 * S, ry + 6 * S, 100 * S, 28 * S), ngPlus ? "START" : "NG+", false))
             {
                 GameSettings.LaunchName = sd.Name;
@@ -657,6 +695,11 @@ public partial class MainMenu : Control
             if (_loadPage > 0 && Button(new Rect2(x, y + h + 20 * S, 60 * S, 50 * S), "<", false)) _loadPage--;
             Text(new Vector2(x + w / 2, y + h + 45 * S), $"Page {_loadPage + 1}/{pages}", false, true);
             if (_loadPage < pages - 1 && Button(new Rect2(x + w - 60 * S, y + h + 20 * S, 60 * S, 50 * S), ">", false)) _loadPage++;
+        }
+        if (coopOnPage)
+        {
+            Text(new Vector2(x, y + h + 80 * S), "Multiplayer saves: host from MULTIPLAYER,", false, false, new Color(0.6f, 0.8f, 1f), 16, w);
+            Text(new Vector2(x, y + h + 102 * S), "then pick the save under \"Game\".", false, false, new Color(0.6f, 0.8f, 1f), 16, w);
         }
     }
 

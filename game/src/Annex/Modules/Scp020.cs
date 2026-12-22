@@ -161,6 +161,15 @@ public sealed class Scp020 : AnnexModule
     public override void Tick(float ft)
     {
         SporeSpread(ft);
+        _meter.Text = "STAND HERE";   // (whoever stands at it gets their reading: PlayerTick, after this)
+        Feeders(ft);
+        Scientist(ft);
+    }
+
+    public override string[] PerPlayer => new[] { "_spores", "_showerT", "_cough", "_sayT", "_warnedRoom" };
+    /// <summary>The spores in each player (co-op: each their own), the shower, the readout.</summary>
+    public override void PlayerTick(float ft)
+    {
         var p = Player;
         // the spores: a suit keeps them out, a mask only slows them
         if (InLab && p.WearingHazmat == 0)
@@ -192,9 +201,7 @@ public sealed class Scp020 : AnnexModule
         else if (_showerT != 0) { _showerT = 0; ShowerFx(false); }
         // the readout measures whoever stands at it
         bool atMeter = PlayerInside && new Vector2(PlayerLocal.X + 1.4f, PlayerLocal.Z - (Lock - 0.6f)).Length() < 1.0f;
-        _meter.Text = atMeter ? $"SPORES {_spores:0}%" : "STAND HERE";
-        Feeders(ft);
-        Scientist(ft);
+        if (atMeter) _meter.Text = $"SPORES {_spores:0}%";
     }
 
     void Symptoms(PlayerController p, float ft)

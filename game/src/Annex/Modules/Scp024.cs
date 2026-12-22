@@ -276,7 +276,7 @@ public sealed class Scp024 : AnnexModule
                 _crusher.Position = _crusher.Position with { Y = S.Y + _crushY };   // (it's in the studio, 190 m down: it was flying off above the wing)
                 if (_crushLight != null) _crushLight.LightEnergy = 1.4f + 0.8f * Mathf.Sin(_phaseT * 0.5f);
                 if ((_klaxonT -= ft) <= 0) { _klaxonT = 70 * 0.9f; Sound(AnnexMesh.AssetPath("buzzer024.wav"), new Vector3(0, Top + 1, (QuizZ1 + ExitZ) / 2), 25, 0.5f); }
-                float eyeY = (Root.GetViewport()?.GetCamera3D() is { } cam ? L(cam.GlobalPosition).Y - S.Y : p.Y + 1.1f) + 0.12f;   // the top of your head
+                float eyeY = (Player.Camera is { } cam ? L(cam.GlobalPosition).Y - S.Y : p.Y + 1.1f) + 0.12f;   // the top of your head
                 if (p.Z > QuizZ1 && _crushY - 0.15f < eyeY) { if (Log) GD.Print($"[024] flattened at z {p.Z:0.0} of {ExitZ}, {_phaseT / 70:0.0}s"); Lose("Flattened by the finale."); return; }
                 if (p.Z > ExitZ) Win();
                 break;
@@ -310,7 +310,7 @@ public sealed class Scp024 : AnnexModule
     void ThemeTick()
     {
         bool on = _phase is Phase.Intro or Phase.Tiles or Phase.Beam or Phase.Quiz or Phase.Finale;
-        if (on && _theme == null && Sfx.Get(AnnexMesh.AssetPath("theme024.wav")) is AudioStreamWav w)
+        if (on && _theme == null && Player.IsLocal && Sfx.Get(AnnexMesh.AssetPath("theme024.wav")) is AudioStreamWav w)
         {
             w = (AudioStreamWav)w.Duplicate();
             w.LoopMode = AudioStreamWav.LoopModeEnum.Forward; w.LoopBegin = 0; w.LoopEnd = (int)(w.GetLength() * w.MixRate);

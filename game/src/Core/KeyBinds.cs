@@ -30,8 +30,8 @@ public static class KeyBinds
         new("quick_save", "Quick save", Key.F5),
         new("quick_load", "Quick load", Key.F9),
         new("screenshot", "Screenshot", Key.F12),
-        new("chat", "Co-op chat", Key.T),
-        new("voice", "Co-op voice (hold)", Key.X),
+        new("chat", "Online chat", Key.T),
+        new("voice", "Online voice (hold)", Key.X),
     };
 
     static readonly System.Collections.Generic.Dictionary<string, long> Current = new();

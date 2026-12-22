@@ -21,7 +21,7 @@ public partial class VisualStreamer : Node
     sealed class Entry { public Node3D N = null!; public Vector3 P; public float R = Margin; public bool On; }
 
     /// <summary>Nodes hidden only by a streamer: still "out" for game logic.</summary>
-    static readonly HashSet<Node> StreamHidden = new();
+    internal static readonly HashSet<Node> StreamHidden = new();
 
     /// <summary>IsVisibleInTree, but a node hidden only because a streamer has it out of the camera's reach still counts as
     /// shown: game logic (S-NAV, SCPs choosing prey, ...) must see the same world whatever the camera's position.</summary>

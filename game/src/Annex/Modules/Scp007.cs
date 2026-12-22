@@ -152,6 +152,8 @@ public sealed class Scp007 : AnnexModule
     {
         _chessGames++;
         Player.Playable = false;
+        // co-op: a joined player plays on their own machine (he thinks there too); the result comes back here
+        if (AnnexUi.ForRemote("Chess", _chessLevel, Weather, new System.Action<int>(r => ChessOver(r == 99 ? null : r)))) return;
         A.Ui.Chess.Remark = mv => Rng.Next(5) == 0 ? Weather[Rng.Next(Weather.Length)] : "";
         A.Ui.Chess.Begin(_chessLevel, ChessOver);
     }
@@ -177,7 +179,7 @@ public sealed class Scp007 : AnnexModule
             return;
         }
         int won = _chessLevel;
-        ScpcbD.Core.Achievements.Give(won switch { 0 => ScpcbD.Core.Achievements.Chess007Easy, 1 => ScpcbD.Core.Achievements.Chess007Mid, _ => ScpcbD.Core.Achievements.Chess007Expert });
+        if (Player.IsLocal) ScpcbD.Core.Achievements.Give(won switch { 0 => ScpcbD.Core.Achievements.Chess007Easy, 1 => ScpcbD.Core.Achievements.Chess007Mid, _ => ScpcbD.Core.Achievements.Chess007Expert });
         string[] win =
         {
             "Well played! I was going easy, mind you. Next time I'll actually try.",

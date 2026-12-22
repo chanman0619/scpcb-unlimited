@@ -399,6 +399,20 @@ public sealed class Scp090 : AnnexModule
         Inv.SelectedItem = null;
         var ui = A.Ui.Cube;
         if (_turnsLeft < 0) _turnsLeft = Rand(1, 20);
+        // co-op: a joined player's hands - the cube comes up on their machine, its every twist and its closing sent back
+        // here (user 2026-12-21: it came up on the host's screen)
+        if (!Player.IsLocal)
+        {
+            var who = Player;
+            if (AnnexUi.ForRemote("Cube", ui.State(), new AnnexUi.Keep(ans =>
+                {
+                    if (ans.Length > 1) ui.SetState(System.Convert.FromBase64String(ans[1..]));
+                    if (ans[0] == 'T') Twisted();
+                    else if (ans[0] == 'S') { SyncFaces(); who.Playable = false; who.Implode("Someone inform the Black Queen that the Baseline Reality has been destroyed. The Library can no longer be opened in this location."); }
+                    else { who.Playable = true; SyncFaces(); }
+                })))
+            { who.Playable = false; return true; }
+        }
         ui.Twisted = Twisted;
         ui.Solved = SolvedIt;
         Player.Playable = false;
@@ -418,7 +432,7 @@ public sealed class Scp090 : AnnexModule
     void SolvedIt()
     {
         if (Log) GD.Print("[090] solved: the universe implodes");
-        Achievements.Give(Achievements.Solved090);
+        if (Player.IsLocal) Achievements.Give(Achievements.Solved090);
         var ui = A.Ui.Cube;
         ui.Solved = null;
         ui.Close();

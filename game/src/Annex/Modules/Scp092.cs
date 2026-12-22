@@ -47,6 +47,9 @@ public sealed partial class Scp092 : AnnexModule
     public static int Effect = -1;
     public static float EffectT;
     public override string[] Afflictions => new[] { nameof(Effect), nameof(EffectT) };
+    public override string[] PerPlayer => new[] { nameof(Effect), nameof(EffectT), nameof(_effectTick), nameof(_cry), nameof(_carrier) };
+    /// <summary>What the song did to each player (co-op: each their own; the screen effects only on the one here).</summary>
+    public override void PlayerTick(float ft) { if (!Annex.PhotoMode) Effects(ft, ft / 70f); }
 
     // playback
     bool _playing;
@@ -312,7 +315,7 @@ public sealed partial class Scp092 : AnnexModule
         if (Effect == Weeks) { Player.Lying = false; Player.Playable = true; }
         Player.EyeOffset = 0; if (Effect == Eyes) Player.FovOverride = null;   // only the FOV it set (not another module's or photo mode's)
         Overlay(-1);
-        if (_nightLight != null) { _nightLight.QueueFree(); _nightLight = null; }
+        if (_nightLight != null && Player.IsLocal) { _nightLight.QueueFree(); _nightLight = null; }
         if (_cry != null) { _cry.QueueFree(); _cry = null; }
         if (_carrier != null && GodotObject.IsInstanceValid(_carrier)) _carrier.CarryingPlayer = false;
         _carrier = null;
@@ -337,7 +340,7 @@ public sealed partial class Scp092 : AnnexModule
         {
             case Eyes:
                 Player.FovOverride = 108;
-                if (_nightLight == null) { _nightLight = new OmniLight3D { LightColor = new Color(0.6f, 1f, 0.7f), LightEnergy = 0.8f, OmniRange = 14, ShadowEnabled = false }; Player.Camera.AddChild(_nightLight); }
+                if (_nightLight == null && Player.IsLocal) { _nightLight = new OmniLight3D { LightColor = new Color(0.6f, 1f, 0.7f), LightEnergy = 0.8f, OmniRange = 14, ShadowEnabled = false }; Player.Camera.AddChild(_nightLight); }
                 break;
             case Flat: Slip(); Overlay(Flat); break;
             case Five: Overlay(Five); break;
@@ -370,7 +373,7 @@ public sealed partial class Scp092 : AnnexModule
     /// <summary>2D form: walk into a closed door and you slide through the gap to its far side.</summary>
     void Slip()
     {
-        if (!Input.IsActionPressed("move_forward")) return;
+        if (!Player.ForwardHeld) return;
         var fwd = -Player.Camera.GlobalBasis.Z; fwd.Y = 0; fwd = fwd.Normalized();
         var d = Facility.Doors.FirstOrDefault(x => GodotObject.IsInstanceValid(x) && !x.Open && x.GlobalPosition.DistanceTo(Player.GlobalPosition) < 1.0f && (x.GlobalPosition - Player.GlobalPosition).Normalized().Dot(fwd) > 0.5f);
         if (d == null) return;
@@ -384,7 +387,7 @@ public sealed partial class Scp092 : AnnexModule
     {
         Player.Playable = false;
         if (!Player.Lying) { Player.LiePitch = 1.5f; Player.LieNow(); }
-        if (_cry == null) { _cry = new AudioStreamPlayer { Stream = LoopWav("cry092.wav"), VolumeDb = -4, Autoplay = true }; A.AddChild(_cry); }
+        if (_cry == null && Player.IsLocal) { _cry = new AudioStreamPlayer { Stream = LoopWav("cry092.wav"), VolumeDb = -4, Autoplay = true }; A.AddChild(_cry); }
         if (_effectTick > 70 * 3) { _effectTick = 0; NpcHuman.Noise(Player.GlobalPosition, 22); }
         // anything that isn't a person reaching you is the end
         foreach (var s in Scps(NpcHuman.All.FirstOrDefault(GodotObject.IsInstanceValid)?.GetParent()))
@@ -467,6 +470,7 @@ void fragment() {
 
     void Overlay(int kind)
     {
+        if (!Player.IsLocal) return;   // co-op: drawn on this screen only
         if (kind == _overlayKind) { _overlayMat?.SetShaderParameter("t", (float)(Time.GetTicksMsec() % 100000) / 1000f); return; }
         _overlay?.QueueFree(); _overlay = null; _overlayMat = null; _overlayKind = kind;
         if (kind < 0) return;
@@ -505,7 +509,6 @@ void fragment() {
         if (Annex.PhotoMode) return;
         float dt = ft / 70f;
         Playback(ft);
-        Effects(ft, dt);
         NpcFx(ft);
         Lockers(ft);
     }

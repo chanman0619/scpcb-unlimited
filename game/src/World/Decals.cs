@@ -36,6 +36,14 @@ public static class Decals
         return Spawn(parent, id, new Vector3(p.X, p.Y + 0.006f, -p.Z) / Units.BlitzToMeters, 90, System.Random.Shared.Next(360), 0, size, alpha);
     }
 
+    /// <summary>Decals made in play (blood, bullet holes, SCP-106's stains) are capped: past <see cref="Cap"/> the oldest
+    /// goes (node census, user 2026-12-21: ~30 a minute were added for good, a slow climb over a long game). The room
+    /// decals and a save's are made while loading, before <see cref="Capped"/> is set, and are never counted.</summary>
+    public static bool Capped;
+    public const int Cap = 500;
+    static readonly System.Collections.Generic.Queue<CbDecal> _runtime = new();
+    public static void ResetCap() { Capped = false; _runtime.Clear(); }
+
     public static CbDecal? Spawn(Node parent, int id, Vector3 b, float pitch, float yaw, float roll, float size = 1, float alpha = 1, bool multiply = false)
     {
         var tex = TextureCache.Load(GamePaths.Resolve(TexturePath(id)));
@@ -57,6 +65,11 @@ public static class Decals
         m.Position = Units.FromBlitz(b.X, b.Y, b.Z);
         m.ApplyScale();
         parent.AddChild(m);
+        if (Capped)
+        {
+            _runtime.Enqueue(m);
+            while (_runtime.Count > Cap) { var old = _runtime.Dequeue(); if (GodotObject.IsInstanceValid(old) && !old.IsQueuedForDeletion()) old.QueueFree(); }
+        }
         return m;
     }
 }

@@ -188,6 +188,7 @@ public partial class EventSystem
                     piece.Position = Units.FromBlitz(tx, 8, tz);
                     piece.Rotation = new Vector3(0, Mathf.DegToRad(yaw), 0);
                     piece.Visible = false;
+                    piece.Name = $"Tunnel{r.Index}_{idx}";   // (co-op: a joined player builds its own - EventPropSync leaves these)
                     AddChild(piece);
                     tg.Entities[idx] = piece;
                 }

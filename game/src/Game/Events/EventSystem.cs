@@ -85,6 +85,7 @@ public partial class EventSystem : Node3D
         Sinkholes.Clear();
         _events.AddRange(Facility.Init.Events);
         InitZoneProps();
+        EventPropSync.CaptureInit(this);   // co-op: the props both machines have built (only their changes go to joiners)
         ScpcbD.Player.Inventory.Touch1123 = Touch1123;
         ScpcbD.Player.Inventory.Toggle1499 = Toggle1499;
         ScpcbD.Player.Inventory.Ring513 = () => { if (Npc5131.Current == null) SpawnNpc<Npc5131>(Vector3.Zero, "SCP-513-1"); };
@@ -121,7 +122,7 @@ public partial class EventSystem : Node3D
     {
         if (!Players.Multi) return null;
         // the intro is the host's (co-op intro: the others follow from cells of their own, EventSystem.IntroCoop)
-        if (e.Name == "173" && Players.Local is { } host && Players.Usable(host, false)) return host;
+        if (e.Name == "173" && Players.Local is { } host && Players.Usable(host, false)) return IntroSubject(e, host);
         _inEventRoom.Clear();
         foreach (var p in Players.All) if (p.Room == e.Room && Players.Usable(p, true)) _inEventRoom.Add(p);
         bool started = e.State != 0 || e.State2 != 0 || e.State3 != 0;
@@ -146,7 +147,11 @@ public partial class EventSystem : Node3D
         if (!(sh || lb || ey)) return;
         foreach (var p in Players.All)
         {
-            if (p == fx || !Players.Usable(p, true) || p.Room != fx.Room) continue;
+            if (p == fx || !Players.Usable(p, true)) continue;
+            // the intro (173's chamber, the guards, the run-in at the start room) is everyone's: the others watch from
+            // cells of their own, another room (user 2026-12-21: its blackouts never reached a joined player)
+            bool together = e.Name == "173" && !_introDone ? Flat(B(p.GlobalPosition), B(fx.GlobalPosition)) < 90 : p.Room == fx.Room;
+            if (!together) continue;
             if (sh) p.CameraShake = Mathf.Max(p.CameraShake, fx.CameraShake);
             if (lb) p.LightBlink = Mathf.Max(p.LightBlink, fx.LightBlink);
             if (ey) p.BlinkTimer = Mathf.Min(p.BlinkTimer, fx.BlinkTimer);
@@ -169,10 +174,20 @@ public partial class EventSystem : Node3D
                     if (gx >= 0 && gz >= 0 && gx < Facility.MapFound.GetLength(0) && gz < Facility.MapFound.GetLength(1)) Facility.MapFound[gx, gz] = true;
                 }
             }
-        if (ScpcbD.Game.GameRoot.NetPuppet) { JoinerTunnels(); JoinerIntroCells(); return; }   // co-op client: the host runs the events (the tunnels' floor is built here too)
-        if (Audio != null) Audio.EventMusic = -1;
+        // the hand icons things set this tick start clear (a joined player's too: user 2026-12-21, a zone map's hand,
+        // once set, stayed on their screen everywhere - this used to come after the joiner's return)
         foreach (var pl in Players.All) if (pl.Act != null) pl.Act.EventHand = null;
         if (Interaction != null) Interaction.EventHand = null;
+        if (ScpcbD.Game.GameRoot.NetPuppet)
+        {
+            JoinerTunnels(); JoinerIntroCells(); JoinerTesla();
+            // their own SCP-008 infection, as the host sends it: the tint, and the dementia (their own screen, their own
+            // steps - the host only ever ran it for the host; user 2026-12-21, cover the gaps)
+            GameHud.InfectAlpha = Player.KillTimer >= 0 ? InfectTint(Player.Infect) : 0;
+            Dementia008();
+            return;
+        }   // co-op client: the host runs the events (the tunnels' floor is built here too)
+        if (Audio != null) Audio.EventMusic = -1;
         DoorNode.PlayerInRoom2Elevator = PlayerRoom?.Template.Name == "room2elevator";
         for (int i = _events.Count - 1; i >= 0; i--)
         {
@@ -1368,7 +1383,9 @@ public partial class EventSystem : Node3D
 
     void PlayTesla(TeslaVisual t, string file)
     {
-        if (t.HumChn != null && IsInstanceValid(t.HumChn)) t.HumChn.Stop();
+        // freed, not stopped: a stopped player never reports Finished, so Sfx's self-cleanup never ran and every tesla left
+        // one behind each time it changed sound (node census, user 2026-12-21: ~80 in 5 minutes)
+        if (t.HumChn != null && IsInstanceValid(t.HumChn)) t.HumChn.QueueFree();
         t.HumChn = Sfx.Play3D(t.Hum, file, 4.0f, 0.5f);
     }
 
@@ -1426,6 +1443,42 @@ public partial class EventSystem : Node3D
         public bool Charging => State is >= 1 and < 70;
     }
     public static readonly List<TeslaGate> TeslaGates = new();
+
+    /// <summary>Co-op host: the tesla gates' states (room index, 0..150), for the joined players' screens.</summary>
+    public IEnumerable<(int room, int state)> TeslaStates()
+    {
+        foreach (var e in _events) if (e.Name == "room2tesla") yield return (e.Room.Index, (int)e.State);
+    }
+
+    /// <summary>Co-op joiner: the host's word on a gate (room index -> its state).</summary>
+    public static readonly Dictionary<int, int> NetTesla = new();
+
+    /// <summary>Co-op joiner: the gates as the host runs them (user 2026-12-21: no arc, no light on a joined player's
+    /// screen - the events run on the host). The state comes from there, ticked on here between its words; the sounds
+    /// come from the host as well.</summary>
+    void JoinerTesla()
+    {
+        ulong ms = Time.GetTicksMsec();
+        foreach (var e in _events)
+        {
+            if (e.Name != "room2tesla" || !e.Room.Objects.ContainsKey(3)) continue;
+            bool told = NetTesla.Remove(e.Room.Index, out int s);
+            float dist = Dist(e.Room);
+            if (!told && dist > 12 && !_visuals.ContainsKey(e)) continue;
+            var t = Tesla(e);
+            if (told) { e.State = s; if (ScpcbD.Net.CoopNet.Log) GD.Print($"[net] tesla room {e.Room.Index}: state {s} (dist {dist:0.0})"); }
+            else if (e.State > 0) { e.State += 1; if (e.State > 150) e.State = 0; }
+            if (e.State == 0) { t.Beam.Visible = false; t.Light.Visible = dist < 8 && ms % 1500 < 800; }
+            else if (e.State <= 40) { t.Beam.Visible = false; t.Light.Visible = ms % 100 < 50; }
+            else if (e.State < 70)
+            {
+                t.Light.Visible = false;
+                t.Beam.Visible = Rand(5) < 5;
+                if (t.Beam.Visible) t.BeamMat.Uv1Offset = new Vector3(0, Rnd(0, 1.0f), 0);
+            }
+            else { t.Beam.Visible = false; t.Light.Visible = false; }
+        }
+    }
 
     TeslaGate TeslaFor(EventInstance e)
     {

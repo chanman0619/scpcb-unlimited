@@ -135,7 +135,7 @@ public sealed class Scp030 : AnnexModule
         _ariel.Visible = true;
     }
 
-    Camera3D? GetCam() => Root.GetViewport()?.GetCamera3D();
+    Camera3D? GetCam() => Player.Camera;   // (co-op: the one putting it down's view)
 
     void Dimmer()
     {

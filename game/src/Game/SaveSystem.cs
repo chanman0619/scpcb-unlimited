@@ -85,6 +85,8 @@ public sealed class SaveData
         public string Nav = "";
         /// <summary>Their Steam account (user 2026-12-21: saves follow the account, not the name); 0 off Steam and in older saves.</summary>
         public ulong Steam;
+        /// <summary>What the annex SCPs have done to them (AnnexAfflictions.Export; user 2026-12-21).</summary>
+        public Dictionary<string, string> Annex = new();
     }
 
     public sealed class DoorSave

@@ -506,11 +506,26 @@ public sealed class Scp082 : AnnexModule
 
     // ------------------------------------------------------------------ moving him
 
+    Vector3[] _doorAt = System.Array.Empty<Vector3>();
+    int _doorScan;
+
     void Walk(NpcHuman n, Vector3 goal, float speed)
     {
-        // he opens doors in his way (a big man, used to doors being opened for him)
-        foreach (var d in Facility.Doors)
-            if (!d.Open && !d.Locked && d.Data.KeyCard <= 2 && d.Data.Code == "" && d.GlobalPosition.DistanceSquaredTo(n.GlobalPosition) < 2.6f) d.Open = true;
+        // he opens doors in his way (a big man, used to doors being opened for him). Every facility door's position
+        // every tick he walked was most of his cost (4-player stress test, user 2026-12-21: ~100 ms a second): the
+        // positions cached (doors don't move), looked at 10 times a second
+        if (_doorAt.Length != Facility.Doors.Count) _doorAt = Facility.Doors.Select(d => d.GlobalPosition).ToArray();
+        if ((_doorScan -= 1) <= 0)
+        {
+            _doorScan = 7;
+            var at = n.GlobalPosition;
+            for (int i = 0; i < _doorAt.Length; i++)
+            {
+                if (_doorAt[i].DistanceSquaredTo(at) >= 2.6f) continue;
+                var d = Facility.Doors[i];
+                if (!d.Open && !d.Locked && d.Data.KeyCard <= 2 && d.Data.Code == "") d.Open = true;
+            }
+        }
         if (!n.PuppetWalk(goal)) { Stand(n); return; }
         n.ExtraMove = speed;   // (the walk or run is picked from how far he really moves: AnimByMotion)
     }

@@ -323,13 +323,6 @@ public sealed class Scp047 : AnnexModule
         if ((_riskT -= ft) <= 0)
         {
             _riskT = 70;
-            var p = PlayerLocal;
-            if (InGas(p) && !Hazmat)
-            {
-                A.Ui.Tint(new Color(0.6f, 0.75f, 0.45f, 0.08f));
-                bool open = Player.Injuries > 0.4f || Player.Bloodloss > 0;
-                if (_strain == Strain.None && open && Rand(0, 99) < 12) Infect(Rand(0, 1) == 0 ? Strain.A : Strain.C, "The air in the lab stings your open wounds.");
-            }
             // NPCs in the gas, or near a coughing one, catch 047-C
             foreach (var h in NpcHuman.All)
             {
@@ -345,15 +338,33 @@ public sealed class Scp047 : AnnexModule
                 if (t > 240 && Rand(0, 59) == 0) h.Hurt(200);   // ~35-40% of them, eventually
             }
         }
+        Protocol(ft);
+        _panel.Text = "q047\nREADY";   // (a player sealed in the suite puts their countdown on it: PlayerTick, after this)
+    }
+
+    float _pRiskT;
+    public override string[] PerPlayer => new[] { "_strain", "_sev", "_coughT", "_quarT", "_pRiskT" };
+    /// <summary>The gas, the strains and the quarantine suite, for each player (co-op: each their own).</summary>
+    public override void PlayerTick(float ft)
+    {
+        if ((_pRiskT -= ft) <= 0)
+        {
+            _pRiskT = 70;
+            if (InGas(PlayerLocal) && !Hazmat)
+            {
+                A.Ui.Tint(new Color(0.6f, 0.75f, 0.45f, 0.08f));
+                bool open = Player.Injuries > 0.4f || Player.Bloodloss > 0;
+                if (_strain == Strain.None && open && Rand(0, 99) < 12) Infect(Rand(0, 1) == 0 ? Strain.A : Strain.C, "The air in the lab stings your open wounds.");
+            }
+        }
         // anywhere past the shutter, without a hazmat suit, it has you at once (user 2026-12-13)
         if (_strain == Strain.None && PlayerInside && !Hazmat && Player.KillTimer >= 0 && PlayerLocal.Z > AirlockZ + WallT / 2 + 0.1f)
             Infect(Rand(0, 1) == 0 ? Strain.A : Strain.C, "The moment you step into the lab the air tastes of metal and something sweet.");
         Infection(ft);
-        Protocol(ft);
         // the quarantine suite: 90 s sealed in there and it burns out of you
         if (_strain != Strain.None && InQuarantine(PlayerLocal) && !_quarDoor.Open) { _quarT += ft; if (_quarT > 70 * 90) Cure("The suite's UV cycle finishes. The doctor's voice over the intercom: 'Clear. You're clear.' You can breathe again."); }
         else _quarT = 0;
-        _panel.Text = _strain == Strain.None ? "q047\nREADY" : InQuarantine(PlayerLocal) ? $"q047 SEALED\n{(_quarDoor.Open ? "CLOSE DOOR" : $"{(70 * 90 - _quarT) / 70:0} s")}" : "q047\nREADY";
+        if (_strain != Strain.None && InQuarantine(PlayerLocal)) _panel.Text = $"q047 SEALED\n{(_quarDoor.Open ? "CLOSE DOOR" : $"{(70 * 90 - _quarT) / 70:0} s")}";
     }
 
     void Infection(float ft)

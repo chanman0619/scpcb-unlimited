@@ -42,17 +42,19 @@ public static class Players
 
     public static void Remove(PlayerController p)
     {
+        ScpcbD.Annex.AnnexAfflictions.Forget(p);   // (while they still count: their afflictions out of the fields)
         All.Remove(p);
         ScpcbD.World.DoorNode.Players.Remove(p);
         if (Local == p) Local = null;
         if (_focus == p) _focus = null;
+        if (_was == p) _was = null;
     }
 
     /// <summary>Make <paramref name="p"/> "the player" until the returned scope is disposed (scopes nest).</summary>
     public static FocusScope FocusOn(PlayerController? p)
     {
         var prev = _focus;
-        if (p != null) _focus = p;
+        if (p != null) { _focus = p; Changed(); }
         return new FocusScope(prev);
     }
 
@@ -60,7 +62,20 @@ public static class Players
     {
         readonly PlayerController? _prev;
         public FocusScope(PlayerController? prev) => _prev = prev;
-        public void Dispose() => _focus = _prev;
+        public void Dispose() { _focus = _prev; Changed(); }
+    }
+
+    /// <summary>The player the code is about has changed (co-op: AnnexAfflictions puts that player's afflictions in the
+    /// annex SCPs' fields).</summary>
+    public static Action<PlayerController?>? FocusChanged;
+    static PlayerController? _was;
+    static void Changed()
+    {
+        if (FocusChanged == null || All.Count < 2) return;
+        var now = Focus;
+        if (now == _was) return;
+        _was = now;
+        FocusChanged(now);
     }
 
     internal static bool Usable(PlayerController p, bool alive) => GodotObject.IsInstanceValid(p) && p.IsInsideTree() && (!alive || p.KillTimer >= 0);
@@ -128,10 +143,11 @@ public static class Players
 /// the network for the others.</summary>
 /// <summary>What another player does with their inventory or a keypad (co-op): the commands their inventory screen
 /// and keypad screen send, run by the host on that player's own inventory.</summary>
-public enum PlayerActKind { Select, Deselect, Use, Drop, Combine, Move, Code, Sort, BoxMove, BoxDrop, BoxEmpty, BoxSort }
+public enum PlayerActKind { Select, Deselect, Use, Drop, Combine, Move, Code, Sort, BoxMove, BoxDrop, BoxEmpty, BoxSort, BoxSelect }
 
 /// <summary>One such command: slots are inventory indices; Code is a keypad entry for the door in reach.</summary>
-/// The Box* kinds work inside the wallet or clipboard in Slot: BoxMove its pocket Slot2 to Slot3, BoxDrop its pocket Slot2.
+/// The Box* kinds work inside the wallet or clipboard in Slot: BoxMove its pocket Slot2 to Slot3, BoxDrop its pocket Slot2,
+/// BoxSelect takes pocket Slot2 in hand (a keycard used straight from the wallet).
 public readonly record struct PlayerAct(PlayerActKind Kind, int Slot = -1, int Slot2 = -1, string Code = "", int Slot3 = -1);
 
 public struct PlayerInput
@@ -145,6 +161,8 @@ public struct PlayerInput
     public bool UsePress, UseHeld;
     /// <summary>The reload key (R), pressed.</summary>
     public bool Reload;
+    /// <summary>Co-op (a joined player's keys, for the host's SCPs): forward held, and blink pressed (kept until taken).</summary>
+    public bool FwdHeld, BlinkTap;
     /// <summary>Mouse movement while dragging something held (a lever, 914's knob, a lid), in the local mouse's units.</summary>
     public float DragX, DragY;
     /// <summary>Where to look, radians (absolute; remote players send their own view).</summary>

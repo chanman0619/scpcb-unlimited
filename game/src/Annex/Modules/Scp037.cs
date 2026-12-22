@@ -206,7 +206,7 @@ public sealed class Scp037 : AnnexModule
         _button.Position += new Vector3(0.025f, 0, 0);   // pressed in, and it stays in
         _cover.RotationDegrees = new Vector3(0, 0, -100);
         Sound("SFX\\Interact\\LeverFlip.ogg", new Vector3(Width / 2 - 0.1f, 1.5f, 2.6f), 8);
-        _alarm = Sfx.Play2D(A, "SFX\\Alarm\\Alarm2_1.ogg");
+        using (Players.FocusOn(Players.Local)) _alarm = Sfx.Play2D(A, "SFX\\Alarm\\Alarm2_1.ogg");   // (everyone's alarm)
         Say("PITUAQ PROTOCOL INITIATED. \"All personnel: evacuate the site immediately. All exits are open. This is not a drill.\"", 9);
         ScpcbD.Game.Events.EventSystem.Current?.UnlockExits();
         GD.Print("[037] Pituaq Protocol initiated");
@@ -410,14 +410,21 @@ public sealed class Scp037 : AnnexModule
             }
         }
         if (ScpcbD.Core.CmdArgs.All.Contains("--annexlog") && (int)t != (int)(t - ft / 70f)) GD.Print($"[037] nova t={t:0} kill {Player.KillTimer:0} msg {(Player.DeathMsg.Length > 20 ? Player.DeathMsg[..20] : Player.DeathMsg)}");
-        if (!_novaKilled && t > 3.2f)
+        // everyone (co-op: the others see the white on their own screens, and go with it)
+        foreach (var who in Players.All)
         {
-            _novaKilled = true;
-            if (Player.KillTimer < 0) Player.DeathMsg = NovaReport;   // already down: the report is still what's read
-            else Player.KillAs(DeathKind.Vanish, null, NovaReport);
+            if (!GodotObject.IsInstanceValid(who)) continue;
+            using var __f = Players.FocusOn(who);
+            if (!who.IsLocal) { A.Ui.Tint(new Color(k, k, k, a)); if (t < 3.5f) who.CameraShake = Mathf.Max(who.CameraShake, 3 + t * 2); }
+            if (!_novaKilled && t > 3.2f)
+            {
+                if (who.KillTimer < 0) who.DeathMsg = NovaReport;   // already down: the report is still what's read
+                else who.KillAs(DeathKind.Vanish, null, NovaReport);
+            }
+            // belt and braces: nothing survives a nova - if the death didn't take, try again
+            if (t > 5f && who.KillTimer >= 0) who.KillAs(DeathKind.Vanish, null, NovaReport);
         }
-        // belt and braces: nothing survives a nova - if the death didn't take, try again
-        if (t > 5f && Player.KillTimer >= 0) Player.KillAs(DeathKind.Vanish, null, NovaReport);
+        if (t > 3.2f) _novaKilled = true;
     }
 
     /// <summary>The roar of the star tearing open: deep rumble swelling to a crackling, rising roar, ~6 s.</summary>
@@ -466,6 +473,7 @@ public sealed class Scp037 : AnnexModule
     void PituaqTick(float ft)
     {
         _pituaqT -= ft;
+        using (Players.FocusOn(Players.Local))   // (everyone's alarm)
         if (_alarm == null || !GodotObject.IsInstanceValid(_alarm) || !_alarm.Playing) _alarm = Sfx.Play2D(A, $"SFX\\Alarm\\Alarm2_{Rand(1, 11)}.ogg");
         int s = (int)(_pituaqT / 70);
         // the red clock beside the button counts it down (user 2026-12-12: a clock instead of text), blinking in the last minute

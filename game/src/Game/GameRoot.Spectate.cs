@@ -55,8 +55,10 @@ public partial class GameRoot
             return;
         }
         if (!Spectating) { StartSpectating(); _specFrames = 0; }
+        if (CmdArgs.All.Contains("--netspecfps") && _specFrames % 60 == 30) GD.Print($"[net] spectating fps {Engine.GetFramesPerSecond()} far {_specCam!.Far:0}");   // test
         if (++_specFrames == 140 && CmdArgs.All.FirstOrDefault(a => a.StartsWith("--netshot-spec=")) is { } shot) GetViewport().GetTexture().GetImage().SavePng(shot[15..]);   // test
         if (_specTarget == null || !living.Contains(_specTarget)) _specTarget = living[0];
+        MatchPlayerCam();
         FollowTarget(_specTarget);
         _player.Spectating = true;
         string name = CoopNet.I?.NameOf(SlotOf(_specTarget)) ?? "a teammate";
@@ -65,7 +67,8 @@ public partial class GameRoot
 
     void StartSpectating()
     {
-        _specCam = new Camera3D { Name = "SpectatorCam", Fov = _player.Camera.Fov, Near = 0.05f };
+        _specCam = new Camera3D { Name = "SpectatorCam", Near = 0.05f };
+        MatchPlayerCam();
         AddChild(_specCam);
         _specCam.GlobalPosition = _player.Camera.GlobalPosition;
         _specCam.MakeCurrent();
@@ -80,6 +83,20 @@ public partial class GameRoot
         if (_pause is { Death: true } && _pause.Open) _pause.Toggle();
         Input.MouseMode = Input.MouseModeEnum.Captured;
         GD.Print("[net] dead: spectating");
+    }
+
+    /// <summary>The spectator camera sees as the player's own does: the same fog distance (user 2026-12-21: spectating
+    /// cost most of the frame rate - its default 4000 m far made VisualStreamer show the whole facility, "fog off"),
+    /// field of view, layers and environment.</summary>
+    void MatchPlayerCam()
+    {
+        if (_specCam == null || !IsInstanceValid(_player.Camera)) return;
+        var pc = _player.Camera;
+        _specCam.Far = pc.Far;
+        _specCam.Fov = pc.Fov;
+        _specCam.CullMask = pc.CullMask;
+        _specCam.Environment = pc.Environment;
+        _specCam.Attributes = pc.Attributes;
     }
 
     void StopSpectating()

@@ -214,6 +214,22 @@ public partial class NpcHuman
     Sim.Map.RoomInstance? _exploreRoom;
     readonly Dictionary<Sim.Map.RoomInstance, int> _exploreTries = new();
     ItemNode? _fetch;
+    // gear or a gun it saw but couldn't get to (on a shelf out of reach, behind a barrier, past a locked door): left
+    // alone for a minute. Without it the NPC went for the same item again at every think, and each try planned a route
+    // that never got there (4-player stress test, user 2026-12-21: ~115 route searches a second from fetches alone)
+    readonly Dictionary<ItemNode, ulong> _fetchGaveUp = new();
+    ulong _fetchSince; int _fetchPlans;
+    bool FetchGaveUp(ItemNode it) => _fetchGaveUp.TryGetValue(it, out var until) && Engine.GetPhysicsFrames() < until;
+    void GiveUpFetch()
+    {
+        if (_fetch != null && IsInstanceValid(_fetch))
+        {
+            if (_fetchGaveUp.Count > 24) foreach (var k in _fetchGaveUp.Where(kv => Engine.GetPhysicsFrames() >= kv.Value || !IsInstanceValid(kv.Key)).Select(kv => kv.Key).ToList()) _fetchGaveUp.Remove(k);
+            _fetchGaveUp[_fetch] = Engine.GetPhysicsFrames() + 70 * 60;
+            if (PopLog) GD.Print($"[KIT] {Name} gives up on the {_fetch.Data.Name} for now");
+        }
+        _fetch = null;
+    }
     // guards: the SCP chambers of the zone they're posted in, and that zone (they know what's in them)
     HashSet<Sim.Map.RoomInstance>? _knownScpRooms;
     int _postZone = -1;
@@ -237,6 +253,7 @@ public partial class NpcHuman
     static bool PopLog => System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--poplog") >= 0;
     static readonly System.Collections.Generic.HashSet<NpcHuman> _wdiag = new();
 
+    const float VeryFar = 120f;   // metres: past this from every player, a slower think rate (Coasting)
     const float NearPlayer = 45f;   // metres: closer than this, full physics; else cheap travel
 
     Vector3 Home => new(HomeX, HomeY, HomeZ);
@@ -613,7 +630,7 @@ public partial class NpcHuman
         if (_goal is Goal.Explore or Goal.Fetch && (_needControl != null || _fetch != null))
         {
             if (_route.Count > 0) return;
-            _fetch = null;
+            if (_goal == Goal.Fetch) GiveUpFetch(); else _fetch = null;
             if (_needControl != null && GuardGoToControls()) return;
             if (PopLog) GD.Print($"[KNOWS] {Name} {_goal} ended at {Population.RoomAt(P)?.Template.Name ?? "-"} (route empty)");
             _needControl = null; _fetch = null; SetGoal(Goal.Idle);
@@ -755,7 +772,7 @@ public partial class NpcHuman
     {
         if (g is Goal.Fight or Goal.Shoot && !MayAttack()) { g = Goal.Wander; _targetNpc = null; _targetPlayer = false; _groupFight = false; }
         if (g == Goal.Shoot && !HasGun) g = Goal.Fight;
-        if (_goal != g) { _route.Clear(); _stuckTimer = 0; if (g == Goal.Hold) { _holdYaw = _yaw; Angle = _yaw; } }
+        if (_goal != g) { _route.Clear(); _stuckTimer = 0; if (g == Goal.Hold) { _holdYaw = _yaw; Angle = _yaw; } if (g == Goal.Fetch) { _fetchSince = Engine.GetPhysicsFrames(); _fetchPlans = 0; } }
         if (g is not (Goal.Fight or Goal.Shoot)) _groupFight = false;
         _goal = g; _goalTimer = timer;
         if (g is not (Goal.Flee or Goal.Counter or Goal.Group)) { _tactic = Tactic.None; _panicked = false; }
@@ -785,8 +802,13 @@ public partial class NpcHuman
     {
         if (NoLod || CamSeen || ScpTag != "" || ScpcbD.Annex.AnnexOmega7.IsMember(this)) return false;
         if (_goal is Goal.Fight or Goal.Shoot or Goal.Counter || _tesla != null || _lunge > 0) return false;
-        if (P.DistanceSquaredTo(PlayerPos) < NearPlayer * NearPlayer) return false;
-        return (Engine.GetPhysicsFrames() + GetInstanceId()) % 3 != 0;
+        // (co-op: from whichever player is nearest - the one it's about can be a far-off leader it follows)
+        float d2 = ScpcbD.Player.Players.Multi ? ScpcbD.Player.Players.NearestDistance(GlobalPosition) is var nd ? nd * nd : 0 : P.DistanceSquaredTo(PlayerPos);
+        if (d2 < NearPlayer * NearPlayer) return false;
+        // very far from everyone (over 120 m: 4-player stress test, user 2026-12-21: four players spread out keep far more of
+        // the population near someone): one tick in six thinks, the rest coast
+        ulong k = Engine.GetPhysicsFrames() + GetInstanceId();
+        return d2 > VeryFar * VeryFar ? k % 6 != 0 : k % 3 != 0;
     }
     void CoastTick(ref float move)
     {
@@ -860,7 +882,8 @@ public partial class NpcHuman
                 want = Walk();
                 if (_fetch == null || !IsInstanceValid(_fetch) || !Facility.Items.Contains(_fetch) || _fetch.Data.Picked) { _fetch = null; SetGoal(Goal.Idle); break; }
                 if (new Vector2(_fetch.GlobalPosition.X - P.X, _fetch.GlobalPosition.Z - P.Z).Length() < 1.3f) PickUpCard(_fetch);
-                else if (_route.Count == 0) { _fetch = null; SetGoal(Goal.Idle, 70); }
+                // the route ran out short of it, or it's taking too long / too many re-plans: not reachable from here
+                else if (_route.Count == 0 || _fetchPlans > 6 || Engine.GetPhysicsFrames() - _fetchSince > 70 * 25) { GiveUpFetch(); SetGoal(Goal.Idle, 70); }
                 break;
             case Goal.Loot: want = ActLoot(); break;
             case Goal.Counter: want = ActCounter(); break;
@@ -1324,6 +1347,7 @@ public partial class NpcHuman
     /// lift it without reading the screen there, and walk straight to it. Cut by a door above their card: they know
     /// where the nearest keycard that opens it lies, anywhere in reach, and fetch it. True when it set off.
     /// </summary>
+    DoorNode? _noCardDoor; ulong _noCardUntil;
     bool GuardClearWay()
     {
         if (Role != HumanRole.Guard || _cutDoor is not { } d || !IsInstanceValid(d)) return false;
@@ -1339,9 +1363,12 @@ public partial class NpcHuman
         }
         if (!d.Locked && d.Data.Code == "" && d.Data.KeyCard > KeyLevel)
         {
+            // no card it could reach for this door a moment ago: not again for a minute (up to six route searches a think,
+            // every think: ~70 a second from guards waiting at card doors - 4-player stress test, user 2026-12-21)
+            if (_noCardDoor == d && Engine.GetPhysicsFrames() < _noCardUntil) return false;
             // the nearest card that opens it which they can actually walk to (no other door in the way)
             var cards = Facility.Items.Where(it => IsInstanceValid(it) && !it.Data.Picked && CardLevel(it.Data.TempName) >= d.Data.KeyCard
-                    && !All.Any(h => h != this && h._fetch == it)).OrderBy(it => it.GlobalPosition.DistanceSquaredTo(P)).Take(6).ToList();
+                    && !All.Any(h => h != this && h._fetch == it) && !FetchGaveUp(it)).OrderBy(it => it.GlobalPosition.DistanceSquaredTo(P)).Take(6).ToList();
             SetGoal(Goal.Fetch);
             foreach (var card in cards)
             {
@@ -1351,6 +1378,7 @@ public partial class NpcHuman
                 return true;
             }
             if (PopLog) GD.Print($"[KNOWS] {Name} knows no card it can reach for door #{d.Data.Index} ({cards.Count} looked at)");
+            _noCardDoor = d; _noCardUntil = Engine.GetPhysicsFrames() + 70 * 60;
             _route.Clear(); SetGoal(Goal.Idle);
         }
         return false;
@@ -1539,7 +1567,7 @@ public partial class NpcHuman
         {
             if (!IsInstanceValid(it) || it.Data.Picked || !ScpcbD.World.Guns.IsGun(it.Data.TempName) || it.Data.State + it.Data.State2 <= 0) continue;
             float d = it.GlobalPosition.DistanceTo(P);
-            if (d < bd && Mathf.Abs(it.GlobalPosition.Y - P.Y) < 3 && !FetchClaimed(it) && LineOfSight(P + Vector3.Up * 1.5f, it.GlobalPosition + Vector3.Up * 0.2f)) { bd = d; best = it; }
+            if (d < bd && Mathf.Abs(it.GlobalPosition.Y - P.Y) < 3 && !FetchClaimed(it) && !FetchGaveUp(it) && LineOfSight(P + Vector3.Up * 1.5f, it.GlobalPosition + Vector3.Up * 0.2f)) { bd = d; best = it; }
         }
         return best;
     }
@@ -2030,6 +2058,7 @@ public partial class NpcHuman
             if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Times["(nav deadend skips)"] = ScpcbD.Core.Prof.Times.GetValueOrDefault("(nav deadend skips)") + 1;
             return false;
         }
+        if (_goal == Goal.Fetch) _fetchPlans++;
         _route.Clear();
         // a new trip (not a re-plan of the same one): a new roll of which ways look longer
         if (goal.DistanceTo(_routeGoal) > 6) RouteSeed = System.Random.Shared.Next();

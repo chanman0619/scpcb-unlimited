@@ -865,13 +865,14 @@ End of audio. The remains of D-10022 were sighted on landing 89 by Exploration I
     void Enter(bool inShaft)
     {
         _inShaft = inShaft;
-        var atmo = CbAtmosphere.Instance;
+        var atmo = Player.IsLocal || !inShaft ? CbAtmosphere.Instance : null;   // (co-op: the fog is this machine's view)
+        if (!inShaft && _savedOutdoor == null) atmo = null;
         if (inShaft)
         {
             // whatever you carry, you see a flight and a half
             if (atmo != null) { _savedOutdoor = atmo.Outdoor; atmo.Outdoor = (0.3f, 3.2f, Colors.Black, new Color(0.05f, 0.05f, 0.055f), 4.8f); }
             _cap.Visible = true;
-            if (_cry == null && Sfx.Get(Asset("cry087.wav")) is AudioStreamWav w0)
+            if (_cry == null && Player.IsLocal && Sfx.Get(Asset("cry087.wav")) is AudioStreamWav w0)
             {
                 var w = (AudioStreamWav)w0.Duplicate();
                 w.LoopMode = AudioStreamWav.LoopModeEnum.Forward;
@@ -1066,7 +1067,7 @@ End of audio. The remains of D-10022 were sighted on landing 89 by Exploration I
         _face.Scale = Vector3.One * (1 + 0.3f * Mathf.Clamp((4.5f - dist) / 3.5f, 0, 1));
         // while it is out the crying stops, and there is only the pressure in your ears, louder the nearer it is
         if (_cry != null) _cry.VolumeDb = -60;
-        if (_drone == null && Sfx.Get(Asset("drone087.wav")) is AudioStreamWav dw0)
+        if (_drone == null && Player.IsLocal && Sfx.Get(Asset("drone087.wav")) is AudioStreamWav dw0)
         {
             var dw = (AudioStreamWav)dw0.Duplicate();
             dw.LoopMode = AudioStreamWav.LoopModeEnum.Forward;
@@ -1123,7 +1124,7 @@ End of audio. The remains of D-10022 were sighted on landing 89 by Exploration I
         // the fog's reach goes out, but the dark outside the beam gets darker to match (no ambient, the near glow
         // dimmed), so what isn't in the cone stays as hidden as before; the beam itself lights the haze it crosses
         _fogK = Mathf.MoveToward(_fogK, have && _inShaft ? 1 : 0, 0.02f);
-        if (_inShaft && CbAtmosphere.Instance is { } atmo)
+        if (_inShaft && _savedOutdoor != null && CbAtmosphere.Instance is { } atmo)
         {
             atmo.Outdoor = (0.3f + 0.9f * _fogK, 3.2f + 3.3f * _fogK, Colors.Black, new Color(0.05f, 0.05f, 0.055f) * (1 - 0.85f * _fogK), 4.8f + 4f * _fogK);
             _cap.LightEnergy = 0.75f - 0.35f * _fogK;

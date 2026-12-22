@@ -14,9 +14,10 @@ namespace ScpcbD.Annex;
 public static class AnnexEffects
 {
     /// <summary>Ticks of slowed movement left, and how slow (0..1 speed).</summary>
-    public static float SlowTimer, SlowFactor = 1f;
-    /// <summary>Per-tick movement multiplier requests; the smallest wins.</summary>
-    static float _speedWant = 1f;
+    /// (Each player's own: these read and write the focused player's - co-op.)
+    public static float SlowTimer { get => Who?.SlowTimerOwn ?? 0; set { if (Who is { } p) p.SlowTimerOwn = value; } }
+    public static float SlowFactor { get => Who?.SlowFactorOwn ?? 1f; set { if (Who is { } p) p.SlowFactorOwn = value; } }
+    static PlayerController? Who => ScpcbD.Player.Players.Focus;
     /// <summary>Raised when something cures every condition (SCP-006).</summary>
     public static event Action? CuredAll;
     /// <summary>A new annex starts with no listeners (the last game's modules are freed).</summary>
@@ -44,14 +45,55 @@ public static class AnnexEffects
         return worst;
     }
 
+    // ---------------------------------------------------------------- co-op: a joined player's annex HUD
+
+    /// <summary>Joined player: the annex afflictions the host has on them (their own modules are untouched), for the HUD.</summary>
+    public static readonly List<(string icon, string label, bool severe, float build)> NetDebuffs = new();
+    public static readonly List<(string scp, Color colour, float severity, float build)> NetBio = new();
+    public static bool NetNoSprint;
+
+    /// <summary>Host: what the annex has done to <paramref name="p"/>, as their HUD shows it (with p in focus: their
+    /// own afflictions in the modules' fields - AnnexAfflictions), and whether something stops them sprinting.</summary>
+    public static void WriteHud(System.IO.BinaryWriter w, PlayerController p)
+    {
+        using var __f = Players.FocusOn(p);
+        w.Write(PlayerController.SprintBlocks.Exists(f => { try { return f(); } catch { return false; } }));
+        var list = new List<(string icon, string label, bool severe, float build)>();
+        if (Scp059.Radiation is { } rad) list.Add(("radiation", "Radiation", rad.infected, rad.build));
+        if (Scp053.Level > 1) list.Add(("paranoid", "Paranoid", Scp053.Level > 70, Mathf.Clamp(Scp053.Level / 100f, 0, 1)));
+        foreach (var d in Debuffs) { try { if (d() is { } x) list.Add(x); } catch { } }
+        w.Write((byte)Math.Min(list.Count, 255));
+        foreach (var x in list.GetRange(0, Math.Min(list.Count, 255))) { w.Write(x.icon); w.Write(x.label); w.Write(x.severe); w.Write(x.build); }
+        var bio = new List<(Infection inf, float sev, float build)>();
+        foreach (var c in Contagions)
+        {
+            float sev, b;
+            try { sev = c.Severity(); b = c.Build(); } catch { continue; }
+            if (sev > 0) bio.Add((c, sev, b));
+        }
+        w.Write((byte)bio.Count);
+        foreach (var (c, sev, b) in bio) { w.Write(c.Scp); w.Write(c.Colour.R); w.Write(c.Colour.G); w.Write(c.Colour.B); w.Write(sev); w.Write(b); }
+    }
+
+    /// <summary>Joined player: the host's WriteHud.</summary>
+    public static void ReadHud(System.IO.BinaryReader r)
+    {
+        NetNoSprint = r.ReadBoolean();
+        NetDebuffs.Clear();
+        for (int i = r.ReadByte(); i > 0; i--) NetDebuffs.Add((r.ReadString(), r.ReadString(), r.ReadBoolean(), r.ReadSingle()));
+        NetBio.Clear();
+        for (int i = r.ReadByte(); i > 0; i--) NetBio.Add((r.ReadString(), new Color(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()), r.ReadSingle(), r.ReadSingle()));
+    }
+
     public static void Slow(float factor, float ticks) { SlowFactor = Mathf.Min(SlowFactor, factor); SlowTimer = Mathf.Max(SlowTimer, ticks); }
-    public static void SpeedThisTick(float mult) => _speedWant = Mathf.Min(_speedWant, mult);
+    /// <summary>Per-tick movement multiplier requests (the focused player's); the smallest wins.</summary>
+    public static void SpeedThisTick(float mult) { if (Who is { } p) p.SpeedWantOwn = Mathf.Min(p.SpeedWantOwn, mult); }
 
     /// <summary>New game or load: the afflictions held in statics start clean (the modules' own statics too, even
     /// the ones whose module isn't in this game's map); a load then restores what its save had (Annex.SaveAfflictions).</summary>
     public static void ResetStatics()
     {
-        SlowTimer = 0; SlowFactor = 1f; _speedWant = 1f;
+        foreach (var p in ScpcbD.Player.Players.All) { p.SlowTimerOwn = 0; p.SlowFactorOwn = 1f; p.SpeedWantOwn = 1f; }
         PlayerController.BleedMult = 1f; PlayerController.StaminaBonus = 0;
         Scp053.Level = 0;
         Scp059.Radiation = null;
@@ -81,11 +123,11 @@ public static class AnnexEffects
 
     public static void Tick(PlayerController p, float ft)
     {
-        float mult = _speedWant;
-        if (SlowTimer > 0) { SlowTimer -= ft; mult = Mathf.Min(mult, Mathf.Lerp(1f, SlowFactor, Mathf.Clamp(SlowTimer / 700f, 0.3f, 1f))); }
-        else SlowFactor = 1f;
+        float mult = p.SpeedWantOwn;
+        if (p.SlowTimerOwn > 0) { p.SlowTimerOwn -= ft; mult = Mathf.Min(mult, Mathf.Lerp(1f, p.SlowFactorOwn, Mathf.Clamp(p.SlowTimerOwn / 700f, 0.3f, 1f))); }
+        else p.SlowFactorOwn = 1f;
         p.SpeedMult = mult;
-        _speedWant = 1f;
+        p.SpeedWantOwn = 1f;
     }
 
     /// <summary>A cure-all (SCP-500, SCP-006 - user 2026-12-12: "should heal all wounds and cure all debuffs"):
@@ -99,7 +141,7 @@ public static class AnnexEffects
         p.BlinkEffect = 1f; p.BlinkEffectTimer = 0; p.StaminaEffect = 1f; p.StaminaEffectTimer = 0;
         p.Stamina = 100; p.EyeIrritation = 0;
         Drinks.BlurTimer = 0; Drinks.VomitTimer = 0; Drinks.DeathTimer = 0; Drinks.CameraShakeTimer = 0;
-        SlowTimer = 0; SlowFactor = 1f;
+        p.SlowTimerOwn = 0; p.SlowFactorOwn = 1f;
         p.CameraShake = 0;
         if (PlayerController.BleedMult > 1f) PlayerController.BleedMult = 1f;     // only harmful changes are undone
         if (PlayerController.StaminaBonus < 0) PlayerController.StaminaBonus = 0;  // (040's gifts stay)

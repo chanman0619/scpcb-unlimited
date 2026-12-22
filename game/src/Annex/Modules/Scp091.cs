@@ -206,7 +206,7 @@ public sealed class Scp091 : AnnexModule
             _door.RotationDegrees = new Vector3(0, 105 * e, 0);
             if (_doorT >= 1) Sound("SFX\\Door\\DoorOpen1.ogg", _boxAt, 4, 0.25f);
         }
-        if (_doorT > 0.55f && (_video == null || !_video.IsPlaying()) && Sees(_boxAt + new Vector3(0, 0.08f, 0), 14f))
+        if (_doorT > 0.55f && Player.IsLocal && (_video == null || !_video.IsPlaying()) && Sees(_boxAt + new Vector3(0, 0.08f, 0), 14f))
             StartVideo();
     }
 

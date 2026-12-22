@@ -43,6 +43,14 @@ public partial class KeypadUi : Control
     /// <summary>Opens the keypad for a code lock on something other than a door; <paramref name="ok"/> runs on the right code.</summary>
     public void OpenCode(string code, Node3D button, System.Action ok)
     {
+        // co-op host, for a joined player: their machine shows it, held at the same panel
+        if (ScpcbD.Player.Players.Focus is { IsLocal: false } p && ScpcbD.Annex.AnnexUi.Relay is { } relay)
+        {
+            var b = button.GlobalTransform;
+            relay(p, "CodePad", new object?[] { code, b.Origin.X, b.Origin.Y, b.Origin.Z, b.Basis.Z.X, b.Basis.Z.Y, b.Basis.Z.Z,
+                new System.Action<int>(k => { if (k == 1) ok(); }) });
+            return;
+        }
         _door = null; _code = code; _onOk = ok;
         Begin(button);
     }
@@ -97,11 +105,14 @@ public partial class KeypadUi : Control
         _savedCam = cam.Transform;
         var b = button.GlobalTransform;
         var pos = b.Origin + b.Basis.Z.Normalized() * 0.22f * Units.BlitzToMeters;
-        cam.GlobalTransform = new Transform3D(Basis.Identity, pos).LookingAt(b.Origin, Vector3.Up);
+        cam.GlobalTransform = _view = new Transform3D(Basis.Identity, pos).LookingAt(b.Origin, Vector3.Up);
+        ProcessPriority = 1000;   // after the player's own camera work
         ScpcbD.Core.Menus.Pause(this, true);
         Input.MouseMode = Input.MouseModeEnum.Visible;
         MouseFilter = MouseFilterEnum.Stop;
     }
+
+    Transform3D _view;
 
     void Close()
     {
@@ -129,6 +140,9 @@ public partial class KeypadUi : Control
         var screen = GetViewportRect().Size;
         if (Size != screen) { Position = Vector2.Zero; Size = screen; }
         if (!_active) return;
+        // co-op doesn't pause the world, so the player's camera went straight back to their eyes and the keypad was drawn
+        // tiny, at the far button (user 2026-12-21: "keypads do not show for the joiner"): held at the panel each frame
+        if (ScpcbD.Core.Menus.Shared) Player.Camera.GlobalTransform = _view;
         if (_msg != "")
         {
             _msgTimer -= (float)delta * 70f; // FPSfactor2: real time

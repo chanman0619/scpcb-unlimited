@@ -586,10 +586,6 @@ public sealed class Scp074 : AnnexModule
         if (Log && Engine.GetPhysicsFrames() % 70 == 0) GD.Print($"[074] at {_g:0.0} vis {_louse.IsVisibleInTree()} path {_walk.Path.Count}");
         _block.GlobalPosition = _g;
         _block.GlobalRotation = _louse.GlobalRotation;
-        // light radiation for anyone close who isn't a host
-        bool near2 = Player.GlobalPosition.DistanceTo(_g) < 3.5f && !PhysicsKnown;
-        if (near2) { _radT = 70 * 4; Player.Injuries += 0.0004f * ft; }
-        else if (_radT > 0) _radT -= ft;
     }
 
     public override void Tick(float ft)
@@ -597,9 +593,20 @@ public sealed class Scp074 : AnnexModule
         if (Annex.PhotoMode) return;
         TickBrood(ft);
         TickIwu(ft);
-        TickHost(ft);
         if (_loose) TickLoose(ft); else TickContained(ft);
         AnimateIdle(ft);
+    }
+
+    public override string[] PerPlayer => new[] { "Lump", "_radT", "PhysicsKnown", "_hostT" };
+    /// <summary>Hosting its brood, and its light radiation, for each player (co-op: each their own).</summary>
+    public override void PlayerTick(float ft)
+    {
+        if (Annex.PhotoMode) return;
+        TickHost(ft);
+        // light radiation for anyone close who isn't a host
+        bool near2 = _loose && Player.GlobalPosition.DistanceTo(_g) < 3.5f && !PhysicsKnown;
+        if (near2) { _radT = 70 * 4; Player.Injuries += 0.0004f * ft; }
+        else if (_radT > 0) _radT -= ft;
     }
 
     public override string[] Afflictions => new[] { "Lump", "_radT" };   // kept by a save

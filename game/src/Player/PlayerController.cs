@@ -45,6 +45,42 @@ public partial class PlayerController : CharacterBody3D
 
     // CB player state
     public float Stamina = 100f, StaminaEffect = 1f;
+    /// <summary>Co-op host: stamina the host's game took from a joined player (a punch, a shove), sent to their
+    /// machine - which runs their stamina itself - with the vitals, and cleared.</summary>
+    // ---- co-op host: what the host's game did to a joined player's body between its own ticks (their machine moves
+    // it and reports it back, so a drain, a pull on the view or a shove made here would be lost) - sent to them
+    public bool NetTracked;
+    public float NudgeStamina, NudgeYaw, NudgePitch, NudgeBlink;
+    /// <summary>Eyes held shut here (a blackout's BlinkTimer = -10, set again every tick): the lowest value set, sent as
+    /// it is - as a change it piled up (user 2026-12-21: the joiner's eyes went to -1400, then +600).</summary>
+    public float NudgeEyes;
+    /// <summary>Joined player: the host holds these eyes shut (a blackout) until then - its word comes ~10 times a second
+    /// and the blink here would open them again in between.</summary>
+    public float HoldEyes; public ulong HoldEyesUntil;
+    public Vector3 NudgePos;
+    bool _hasBase; float _bSt, _bYaw, _bPitch, _bBlink; Vector3 _bPos;
+    void NudgeBefore()
+    {
+        if (!NetTracked || !_hasBase) return;
+        NudgeStamina += Stamina - _bSt; NudgeYaw += Mathf.Wrap(_yaw - _bYaw, -Mathf.Pi, Mathf.Pi); NudgePitch += _pitch - _bPitch;
+        if (BlinkTimer < 0 && BlinkTimer != _bBlink) NudgeEyes = Mathf.Min(NudgeEyes, BlinkTimer);   // shut: as it is
+        else NudgeBlink += BlinkTimer - _bBlink;
+        NudgePos += GlobalPosition - _bPos;
+    }
+    void NudgeAfter() { if (!NetTracked) return; _hasBase = true; _bSt = Stamina; _bYaw = _yaw; _bPitch = _pitch; _bBlink = BlinkTimer; _bPos = GlobalPosition; }
+    /// <summary>Co-op host: the joined player's own report of their body, taken in without counting as the host's doing.</summary>
+    public void NetReport(Vector3 pos, float blink, float? stamina)
+    {
+        if (_hasBase) { _bPos += pos - GlobalPosition; _bBlink += blink - BlinkTimer; if (stamina is { } s) _bSt += s - Stamina; }
+        GlobalPosition = pos; BlinkTimer = blink;
+        if (stamina is { } s2) Stamina = s2;
+    }
+    /// <summary>This player's keys, wherever they sit (co-op: a joined player's come with their body's report).</summary>
+    public bool SprintHeld => IsLocal ? ScpcbD.Core.KeyBinds.Held("sprint") : Cmd.Sprint;
+    public bool ForwardHeld => IsLocal ? Input.IsActionPressed("move_forward") : Cmd.FwdHeld;
+    /// <summary>Blink pressed just now (one reader: it's taken).</summary>
+    public bool TakeBlinkPress() { if (IsLocal) return Input.IsActionJustPressed("blink"); bool b = Cmd.BlinkTap; Cmd.BlinkTap = false; return b; }
+    public void ClearNudges() { NudgeStamina = NudgeYaw = NudgePitch = NudgeBlink = NudgeEyes = 0; NudgePos = Vector3.Zero; }
     /// <summary>CB Sanity: recovers toward 0; below -200 the screen darkens (up to 0.6).</summary>
     public float Sanity;
     public bool RestoreSanity = true;
@@ -95,6 +131,9 @@ public partial class PlayerController : CharacterBody3D
     public float ForceMove;
     /// <summary>Walking speed multiplier (SCP annex effects set it each tick).</summary>
     public float SpeedMult = 1f;
+    /// <summary>Annex slowness, this player's own (AnnexEffects.Slow / SpeedThisTick go to the focused player: co-op,
+    /// user 2026-12-21 - they were one for the whole game, and slowed the host for what happened to a joiner).</summary>
+    public float SlowTimerOwn, SlowFactorOwn = 1f, SpeedWantOwn = 1f;
     /// <summary>Things that stop the player sprinting (SCP-098's cut tendon); annex modules add theirs, a new annex clears them.</summary>
     public static readonly System.Collections.Generic.List<System.Func<bool>> SprintBlocks = new();
     /// <summary>Wounds don't slow you (SCP-021's host: the dragon carries the pain).</summary>
@@ -104,6 +143,8 @@ public partial class PlayerController : CharacterBody3D
     public float PitchDeg { get => -Mathf.RadToDeg(_pitch); set => _pitch = Mathf.Clamp(Mathf.DegToRad(-value), -1.5f, 1.5f); }
     /// <summary>Equipment (CB Wearing* globals): 0 = off, otherwise the item variant.</summary>
     public int WearingGasMask, WearingVest, WearingHazmat, WearingNightVision;
+    /// <summary>Co-op: what this player visibly wears and carries (PlayerGear; the host works it out, joiners are told).</summary>
+    public GearBits Gear;
     /// <summary>Wearing1499: 0 off, 1 SCP-1499, 2 the refined one (stamina recovers).</summary>
     public int Wearing1499;
     /// <summary>Wearing714: 0 off, 1 SCP-714, 2 the plain ring.</summary>
@@ -315,15 +356,19 @@ public partial class PlayerController : CharacterBody3D
     public void Teleport(Vector3 feet, float yaw = 0)
     {
         var to = feet + new Vector3(0, 0.3f * K + 0.05f, 0);
-        bool jump = !IsLocal && Moved != null && IsInsideTree() && GlobalPosition.DistanceTo(to) > 1.5f;
+        // any deliberate move of a co-op joiner goes to them (it was > 1.5 m only: short moves were lost to their own position)
+        bool jump = !IsLocal && Moved != null && IsInsideTree() && GlobalPosition.DistanceTo(to) > 0.05f;
         GlobalPosition = to;
         _yaw = yaw; _pitch = 0; Velocity = Vector3.Zero; DropSpeed = 0;
         ApplyLook(0);
-        if (jump) Moved!(this, yaw);
+        if (jump) { Moved!(this, yaw); if (_hasBase) { _bPos = GlobalPosition; _bYaw = _yaw; _bPitch = _pitch; } }   // (sent whole: not a nudge)
     }
 
     /// <summary>Scripted moves (SCP-044's climb into the breech): no collision, position set from outside.</summary>
     public void SetNoclip(bool on) { Noclip = on; _collider.Disabled = on; }
+
+    /// <summary>The eye at its height now (EyeOffset), without waiting for the next frame (the tree may be paused).</summary>
+    public void ApplyEyeNow() => Camera.Position = new Vector3(0, 0.6f * K + EyeOffset, 0);
 
     public void SetPitch(float radians) { _pitch = Mathf.Clamp(radians, -1.5f, 1.5f); ApplyLook(0); }
 
@@ -383,7 +428,9 @@ public partial class PlayerController : CharacterBody3D
         using var __pp = ScpcbD.Core.LoadProf.T("PP.PlayerController");
         long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         UpdateUse();
+        NudgeBefore();
         using (Players.FocusOn(this)) PhysicsBody(delta);
+        NudgeAfter();
         Cmd.CrouchToggle = Cmd.BlinkPress = Cmd.UsePress = false;
         if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("Player", __t);
     }
@@ -419,6 +466,7 @@ public partial class PlayerController : CharacterBody3D
         if (ForceMove > 0) input = new Vector2(0, -1);
         if (IsZombie) { Crouch = false; sprintKey = false; }
         if (SprintBlocks.Count > 0 && SprintBlocks.Exists(f => f())) sprintKey = false;   // SCP-098's cut tendon
+        if (IsLocal && ScpcbD.Game.GameRoot.NetPuppet && ScpcbD.Annex.AnnexEffects.NetNoSprint) sprintKey = false;   // co-op: the host's say
         bool moving = input != Vector2.Zero;
 
         // ---- stamina
@@ -577,6 +625,7 @@ public partial class PlayerController : CharacterBody3D
     void UpdateBlink(float fps)
     {
         float dark = 0f;
+        if (HoldEyesUntil > Time.GetTicksMsec()) BlinkTimer = HoldEyes;
         if (BlinkTimer < 0)
         {
             if (BlinkTimer > -5) dark = Mathf.Max(dark, Mathf.Sin(Mathf.DegToRad(Mathf.Abs(BlinkTimer * 18f))));

@@ -314,8 +314,10 @@ public sealed class Scp023 : AnnexModule
         Pose(speed);
         if (_peek && _loose && _dog.GlobalPosition.DistanceTo(W(new Vector3(0, 0, Cz))) > 14) { _peek = false; _contact = -9999; Player.Teleport(W(new Vector3(0.3f, 0, 1.0f)), Mathf.DegToRad(RootYawDeg) + Mathf.Pi + 0.5f); }
         _glow.LightEnergy = 0.2f + _insertsOut * 0.35f + (_moving ? 0.4f : 0);
-        Curse(ft);
     }
+
+    public override string[] PerPlayer => new[] { "_cursed", "_curseT", "_curseLen", "_contact", "_warned" };
+    public override void PlayerTick(float ft) { if (!Annex.PhotoMode && _gaitDemo < 0) Curse(ft); }   // its eyes and its curse, for each player
 
     /// <summary>Lying still, the head comes round to whoever's in the room.</summary>
     void LookAtPlayer(float ft)

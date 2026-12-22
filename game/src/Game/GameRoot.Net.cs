@@ -27,6 +27,27 @@ public partial class GameRoot : INetGame
     int _netSent;
     static readonly Dictionary<System.Type, (FieldInfo? frame, MethodInfo? set)> _frameOf = new();
 
+    /// <summary>An NPC's model node (its _obj): where it sits in the body, its turn and tilt. Sent to the joiners when
+    /// it changes (user 2026-12-21: a puppet made on a joiner never ran its own tick, so its model floated, turned
+    /// backwards; MTF keep their facing in the model, not the body).</summary>
+    static Node3D? ObjOf(Node3D n)
+    {
+        var t = n.GetType();
+        if (!_objOf.TryGetValue(t, out var f))
+        {
+            const BindingFlags F = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+            for (var tt = t; tt != null && f == null; tt = tt.BaseType) f = tt.GetField("_obj", F);
+            if (f != null && !typeof(Node3D).IsAssignableFrom(f.FieldType)) f = null;
+            _objOf[t] = f;
+        }
+        return f?.GetValue(n) is Node3D o && IsInstanceValid(o) ? o : null;
+    }
+    static readonly Dictionary<System.Type, FieldInfo?> _objOf = new();
+    readonly Dictionary<Node3D, Transform3D> _objSent = new();
+
+    static bool Near(Transform3D a, Transform3D b) => a.Origin.DistanceSquaredTo(b.Origin) < 1e-6f
+        && (a.Basis.X - b.Basis.X).LengthSquared() < 1e-6f && (a.Basis.Y - b.Basis.Y).LengthSquared() < 1e-6f && (a.Basis.Z - b.Basis.Z).LengthSquared() < 1e-6f;
+
     static (FieldInfo? frame, MethodInfo? set) FrameOf(System.Type t)
     {
         if (_frameOf.TryGetValue(t, out var v)) return v;
@@ -57,7 +78,9 @@ public partial class GameRoot : INetGame
         CoopNet.Game = this;
         CoopSaveTick();
         if (!CoopNet.Active) return;   // left this tick (quit to the menu)
-        if (CoopNet.IsHost) { HostHooks(); HostTick(); } else { ClientHooks(); ClientTick(); ClientJoinerTick(); }
+        if (CoopNet.IsHost) { HostHooks(); HostTick(); NetGiveTick(); NetGearTick(); NetPuzzleTick(); NetDebuffTick(); NetAfflTick(); NetPropShotTick(); NetFxTick(); NetGapsTick(); NetScpTick();
+            if (_frames % 6 == 3) ScpcbD.Annex.AnnexRoomSync.Tick(_remotes.Values.Where(x => x.Pc != null && CoopNet.I?.Members.FirstOrDefault(m => m.Peer == x.Peer)?.InGame == true).Select(x => (x.Peer, x.Pc!)), (peer, b) => CoopNet.I?.SendEvent(b, peer), () => EvMirror);
+            if (_frames % 10 == 5) ScpcbD.Game.Events.EventPropSync.Tick(_events, _remotes.Values.Where(x => x.Pc != null && CoopNet.I?.Members.FirstOrDefault(m => m.Peer == x.Peer)?.InGame == true).Select(x => x.Peer).ToList(), (peer, b) => CoopNet.I?.SendEvent(b, peer), EvEventProp); } else { ClientHooks(); ClientTick(); ClientJoinerTick(); SmoothPuppets((float)GetProcessDeltaTime()); NetInvCycleTick(); NetWalletCardTick(); NetAnnexShotTick(); NetTeslaTick(); NetBodyTick(); NetPuzzleTick(); NetDebuffTick(); NetAfflTick(); NetPropShotTick(); NetFxTick(); NetGapsTick(); if (!_wakeChecked) { _wakeChecked = true; _events.JoinerWakeAtStart(CoopNet.MySlot); } }
         SpectateTick();
         if (_comms == null || !IsInstanceValid(_comms)) AddChild(_comms = new CoopComms { Name = "CoopComms" });   // chat (T) and voice (X)
     }
@@ -103,12 +126,14 @@ public partial class GameRoot : INetGame
     public void NetPeerReady(int peer, int slot, string name)
     {
         if (!_remotes.TryGetValue(peer, out var r)) _remotes[peer] = r = new Remote { Peer = peer, Slot = slot };
+        ReleaseLateJoiner(peer);
+        _objSent.Clear();   // the newcomer gets every model's placement   // a game already under way: in they come (else the loading screens wait for everyone)
         if (r.Pc == null)
         {
             var pc = new PlayerController { Name = $"NetPlayer{slot}", IsLocal = false, ProcessMode = ProcessModeEnum.Pausable };
             Players.Add(pc);
             AddChild(pc);
-            PlayerAvatar.Attach(pc, name);
+            PlayerAvatar.Attach(pc, name, CoopNet.I?.LookOf(slot));
             pc.Inv = new Inventory { Name = $"NetInventory{slot}", Player = pc, WorldItems = _facility.Items, ProcessMode = ProcessModeEnum.Pausable };
             AddChild(pc.Inv);
             pc.Act = new Interaction { Name = $"NetInteraction{slot}", Player = pc, Facility = _facility, Inventory = pc.Inv, ProcessMode = ProcessModeEnum.Pausable };
@@ -120,6 +145,9 @@ public partial class GameRoot : INetGame
             pc.Teleport(_player.GlobalPosition + side, _player.Rotation.Y);
             pc.Room = _player.Room;
             r.Pc = pc; r.Parts = new Node[] { pc.Inv, pc.Act, melee, gun };
+            pc.NetTracked = true;
+            pc.Threatened = () => UnderThreat(pc);   // its own (its stamina cap)
+            ScpcbD.Game.Events.EventPropSync.Forget(peer);   // (all the events' props again, from scratch)   // what the game here does to their body goes to them (PlayerController.Nudge*)
             bool back = KeptKeyFor(slot) != null;
             CoopRestore(pc, name, slot);   // back from a save, or from leaving earlier
             if (!back && SpawnSpot(slot) is { } st)   // new to this playthrough: SCP-173's chamber (or a cell in the intro), as their snapshot said
@@ -173,7 +201,7 @@ public partial class GameRoot : INetGame
         }
         if (pc.KillTimer >= 0)
         {
-            pc.GlobalPosition = said;
+            pc.NetReport(said, s[6], s.Length >= 11 ? s[10] : null);
             pc.Velocity = Vector3.Zero;
             r.Ears = null;
         }
@@ -184,10 +212,11 @@ public partial class GameRoot : INetGame
         cmd.UseHeld = (b & 1) != 0;
         cmd.UsePress |= (b & 2) != 0;   // kept until the body's next tick takes it
         cmd.Reload |= (b & 4) != 0;
+        cmd.Sprint = (b & 8) != 0; cmd.BlinkTap |= (b & 16) != 0; cmd.FwdHeld = (b & 32) != 0;
         cmd.DragX += s[8]; cmd.DragY += s[9];
         pc.Cmd = cmd;
         pc.Crouch = s[5] > 0.5f;
-        pc.BlinkTimer = s[6];   // their eyes, for SCP-173
+        if (pc.KillTimer < 0) pc.BlinkTimer = s[6];   // their eyes, for SCP-173 (alive: NetReport)
         r.Last = s;
         if (CoopNet.Log && (b & 2) != 0)
         {
@@ -229,6 +258,9 @@ public partial class GameRoot : INetGame
             var g = p.GlobalPosition; w.Write(g.X); w.Write(g.Y); w.Write(g.Z);
             w.Write(p.Rotation.Y); w.Write(p.Camera.Rotation.X);
             w.Write((byte)((p.Crouch ? 1 : 0) | (p.KillTimer < 0 ? 2 : 0) | (p.BlinkTimer < 0 ? 4 : 0)));
+            // what they wear and carry, for the others to see on their body (PlayerGear)
+            p.Gear = PlayerGear.Of(p, p == _player ? _inventory : p.Inv);
+            w.Write((ushort)p.Gear);
         }
         w.Write((ushort)live.Count);
         foreach (var n in live)
@@ -238,15 +270,28 @@ public partial class GameRoot : INetGame
             w.Write(n.Rotation.Y);
             var (fr, _) = FrameOf(n.GetType());
             w.Write(fr != null ? (float)fr.GetValue(n)! : -1f);
-            w.Write((byte)(n.Visible ? 1 : 0));
+            var obj = ObjOf(n);
+            bool objNew = obj != null && (!_objSent.TryGetValue(n, out var was) || !Near(was, obj.Transform) || _frames % 210 == 0);
+            // 4: down (dead or knocked out) - a body a joined player can search shows them the hand
+            bool down = n is ScpcbD.World.Npcs.NpcHuman dh ? dh.CanLoot : n is ScpcbD.World.Npcs.NpcMtf dm && dm.IsDead;
+            w.Write((byte)((n.Visible ? 1 : 0) | (objNew ? 2 : 0) | (down ? 4 : 0)));
+            if (objNew)
+            {
+                var tr = obj!.Transform; _objSent[n] = tr;
+                w.Write(tr.Basis.X.X); w.Write(tr.Basis.X.Y); w.Write(tr.Basis.X.Z);
+                w.Write(tr.Basis.Y.X); w.Write(tr.Basis.Y.Y); w.Write(tr.Basis.Y.Z);
+                w.Write(tr.Basis.Z.X); w.Write(tr.Basis.Z.Y); w.Write(tr.Basis.Z.Z);
+                w.Write(tr.Origin.X); w.Write(tr.Origin.Y); w.Write(tr.Origin.Z);
+            }
         }
+        if (_frames % 700 == 0) foreach (var k in _objSent.Keys.Where(k => !IsInstanceValid(k) || !liveSet.Contains(k)).ToList()) _objSent.Remove(k);
         w.Flush();
         CoopNet.I!.SendWorld(ms.ToArray());
         _netSent++;
         if (CoopNet.Log && _netSent % 70 == 0) GD.Print($"[net] world #{_netSent}: {players.Count} players, {live.Count} npcs, {ms.Length} bytes | " + string.Join(" ", players.Select(x => $"p{x.slot} {x.p.GlobalPosition:0.0} room {x.p.Room?.Template.Name ?? "-"}")));
     }
 
-    void Announce(Node3D n, int peer) => CoopNet.I!.SendEvent(AnnounceBytes(n), peer);
+    void Announce(Node3D n, int peer) { _objSent.Remove(n); CoopNet.I!.SendEvent(AnnounceBytes(n), peer); }
 
     byte[] AnnounceBytes(Node3D n)
     {
@@ -327,6 +372,38 @@ public partial class GameRoot : INetGame
                 if (_frames is 659 or 760) GD.Print($"[net] doortest f={_frames}: door open here {_ndDoor.Open}");
             }
         }
+        // --netkeypadtest[=PNG]: stand at the nearest keypad door's panel, click it (a real mouse press and release), and
+        // say whether the keypad screen came up
+        if (CmdArgs.All.FirstOrDefault(a => a.StartsWith("--netkeypadtest")) is { } kpt)
+        {
+            if (_frames == 600)
+            {
+                _ndDoor = _facility.Doors.Where(d => d.Data.Code != "" && d.ButtonPicks[0] != null).OrderBy(d => d.GlobalPosition.DistanceTo(_player.GlobalPosition)).FirstOrDefault();
+                if (_ndDoor != null)
+                {
+                    var b0 = _ndDoor.ButtonPicks[0]!.GlobalPosition; var away = (b0 - _ndDoor.GlobalPosition) with { Y = 0 };
+                    _player.Teleport((b0 + away.Normalized() * 0.45f * Units.BlitzToMeters) with { Y = _ndDoor.GlobalPosition.Y + 0.05f }, 0);
+                    GD.Print($"[net] keypadtest: door #{_facility.Doors.IndexOf(_ndDoor)} code {_ndDoor.Data.Code} at {_ndDoor.GlobalPosition:0.0}");
+                }
+            }
+            if (_ndDoor != null && _frames > 600 && _frames < 700)
+            {
+                var d = _ndDoor.ButtonPicks[0]!.GlobalPosition - _player.Camera.GlobalPosition;
+                _player.YawDeg = Mathf.RadToDeg(Mathf.Atan2(-d.X, -d.Z)); _player.PitchDeg = Mathf.RadToDeg(Mathf.Atan2(d.Y, new Vector2(d.X, d.Z).Length()));
+            }
+            if (_ndDoor != null && _frames == 680)
+            {
+                GD.Print($"[net] keypadtest: aiming at door {(_interaction.ClosestDoor == null ? "none" : "#" + _facility.Doors.IndexOf(_interaction.ClosestDoor))}, mouse {Input.MouseMode}");
+                var press = new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = true, Position = GetViewport().GetVisibleRect().Size / 2 };
+                Input.ParseInputEvent(press);
+            }
+            if (_ndDoor != null && _frames == 684) Input.ParseInputEvent(new InputEventMouseButton { ButtonIndex = MouseButton.Left, Pressed = false, Position = GetViewport().GetVisibleRect().Size / 2 });
+            if (_ndDoor != null && _frames == 720)
+            {
+                GD.Print($"[net] keypadtest: keypad open {_keypad.IsOpen}");
+                if (kpt.Contains('=')) GetViewport().GetTexture().GetImage().SavePng(kpt[(kpt.IndexOf('=') + 1)..]);
+            }
+        }
         // --netwalk: walk forward for a few seconds (test)
         // --netgait (test): walk 6 s, sprint 6 s, back up 4 s, stop; --netshot-at=F:PNG screenshots
         if (CmdArgs.All.Contains("--netgait"))
@@ -368,10 +445,13 @@ public partial class GameRoot : INetGame
         if (down && !_useWasNet) _sendButtons |= 2;
         _useWasNet = down;
         if (Input.IsKeyPressed(Key.R) && Input.MouseMode == Input.MouseModeEnum.Captured) _sendButtons |= 4;
+        if (KeyBinds.Held("sprint")) _sendButtons |= 8;   // (keys some SCPs watch: SCP-015/016/065 sprinting, 046 blinking, 092 walking)
+        if (Input.IsActionJustPressed("blink")) _sendButtons |= 16;
+        if (Input.IsActionPressed("move_forward")) _sendButtons |= 32;
         _sendDragX += _interaction.LastMouseDx; _sendDragY += _interaction.LastMouseDy;
         if (_frames % 2 != 0) return;
         var g = Spectating ? _specCam!.GlobalPosition : _player.GlobalPosition;   // dead and watching: my ears are the camera
-        CoopNet.I!.SendState(new[] { g.X, g.Y, g.Z, _player.Rotation.Y, _player.Camera.Rotation.X, _player.Crouch ? 1f : 0f, _player.BlinkTimer, _sendButtons, _sendDragX, _sendDragY });
+        CoopNet.I!.SendState(new[] { g.X, g.Y, g.Z, _player.Rotation.Y, _player.Camera.Rotation.X, _player.Crouch ? 1f : 0f, _player.BlinkTimer, _sendButtons, _sendDragX, _sendDragY, _player.Stamina });
         _sendButtons = down ? 1 : 0; _sendDragX = _sendDragY = 0;
     }
 
@@ -388,11 +468,13 @@ public partial class GameRoot : INetGame
             var pos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
             float yaw = r.ReadSingle(), pitch = r.ReadSingle();
             int flags = r.ReadByte();
+            var gear = (GearBits)r.ReadUInt16();
             if (slot == CoopNet.MySlot) continue;   // my own body is mine
             var gp = Ghost(slot);
             gp.GlobalPosition = pos; gp.Velocity = Vector3.Zero;
             var cmd = gp.Cmd; cmd.HasLook = true; cmd.Yaw = yaw; cmd.Pitch = pitch; gp.Cmd = cmd;
             gp.Crouch = (flags & 1) != 0;
+            gp.Gear = gear;
             // dead: their body lies there (the avatar's dead pose)
             if ((flags & 2) != 0) { if (_ghostDead.Add(gp)) { gp.KillTimer = Mathf.Min(gp.KillTimer, -1); GD.Print($"[net] {CoopNet.I?.NameOf(slot)} died"); } }
             else if (_ghostDead.Remove(gp)) gp.KillTimer = 0;
@@ -403,19 +485,87 @@ public partial class GameRoot : INetGame
             ushort id = r.ReadUInt16();
             var pos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
             float rot = r.ReadSingle(), fr = r.ReadSingle();
-            bool vis = r.ReadByte() != 0;
-            if (!_puppets.TryGetValue(id, out var n) || !IsInstanceValid(n)) continue;
-            n.GlobalPosition = pos;
-            n.Rotation = new Vector3(n.Rotation.X, rot, n.Rotation.Z);
-            n.Visible = vis;
-            if (fr >= 0 && FrameOf(n.GetType()) is { frame: { } ff, set: var set })
+            int vf = r.ReadByte();
+            bool vis = (vf & 1) != 0;
+            Transform3D? objT = null;
+            if ((vf & 2) != 0)
             {
-                ff.SetValue(n, fr);
-                set?.Invoke(n, new object[] { fr });
+                var bx = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                var by = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                var bz = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                objT = new Transform3D(new Basis(bx, by, bz), new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()));
             }
-            if (n is ScpcbD.World.Npcs.NpcHuman hp) hp.PuppetPose();
+            if (!_puppets.TryGetValue(id, out var n) || !IsInstanceValid(n)) continue;
+            if (objT is { } ot && ObjOf(n) is { } po) po.Transform = ot;
+            n.Visible = vis;
+            bool down = (vf & 4) != 0;
+            if (n is ScpcbD.World.Npcs.NpcHuman dh) { if (dh.CanLoot != down) { dh.IsDead = down; if (!down) dh.KnockedOut = 0; } }
+            else if (n is ScpcbD.World.Npcs.NpcMtf dm) dm.IsDead = down;
+            // glided to between the host's words (~23 a second), not jumped (user 2026-12-21: NPCs near a joined player
+            // moved strangely) - a big jump (a teleport, a respawn) goes at once
+            if (!_smooth.TryGetValue(n, out var sm) || pos.DistanceTo(n.GlobalPosition) > 3f)
+            {
+                _smooth[n] = new Smooth { From = pos, To = pos, RotFrom = rot, RotTo = rot, FrFrom = fr, FrTo = fr, T = 1 };
+                PlacePuppet(n, pos, rot, fr);
+            }
+            else
+            {
+                var (ff, _) = FrameOf(n.GetType());
+                sm.From = n.GlobalPosition; sm.To = pos; sm.RotFrom = n.Rotation.Y; sm.RotTo = rot;
+                sm.FrFrom = ff != null ? (float)ff.GetValue(n)! : fr; sm.FrTo = fr; sm.T = 0;
+            }
         }
+        // the time between the host's words, for the gliding
+        ulong nowUs = Time.GetTicksUsec();
+        if (_lastWorldUs != 0) _worldGap = Mathf.Lerp(_worldGap, Mathf.Clamp((nowUs - _lastWorldUs) / 1e6f, 0.01f, 0.25f), 0.2f);
+        _lastWorldUs = nowUs;
         if (CoopNet.Log && _worldsGot % 70 == 0) GD.Print($"[net] world from host f={frame}: {np} players, {nn} npcs ({_puppets.Count} matched here) | me {_player.GlobalPosition:0.0} | " + string.Join(" ", _ghosts.Select(kv => $"p{kv.Key} {kv.Value.GlobalPosition:0.0}")));
+    }
+
+    sealed class Smooth { public Vector3 From, To; public float RotFrom, RotTo, FrFrom, FrTo, T; }
+    readonly Dictionary<Node3D, Smooth> _smooth = new();
+    float _worldGap = 3f / 70f; ulong _lastWorldUs;
+    static readonly bool SmoothLog = System.Array.IndexOf(CmdArgs.All, "--netsmoothlog") >= 0;
+    Node3D? _slNode; Vector3 _slLast;
+
+    static void PlacePuppet(Node3D n, Vector3 pos, float rot, float fr)
+    {
+        n.GlobalPosition = pos;
+        n.Rotation = new Vector3(n.Rotation.X, rot, n.Rotation.Z);
+        if (fr >= 0 && FrameOf(n.GetType()) is { frame: { } ff, set: var set })
+        {
+            ff.SetValue(n, fr);
+            set?.Invoke(n, new object[] { fr });
+        }
+        if (n is ScpcbD.World.Npcs.NpcHuman hp) hp.PuppetPose();
+    }
+
+    /// <summary>Joined player, each frame: the puppets part of the way from where they were to where the host last
+    /// said (its animation frame too, when it runs on without wrapping round); far ones only when the word comes.</summary>
+    void SmoothPuppets(float dt)
+    {
+        if (_smooth.Count == 0) return;
+        var cam = _player.Camera.GlobalPosition;
+        if (SmoothLog && _frames == 690 && _smooth.Where(kv => kv.Key.Visible && kv.Value.From.DistanceTo(kv.Value.To) > 0.02f).Select(kv => kv.Key).FirstOrDefault() is { } walker)
+        {
+            _player.Teleport(walker.GlobalPosition + Vector3.Up * 0.1f, 0);
+            _slNode = walker; _slLast = walker.GlobalPosition;
+        }
+        if (SmoothLog && _frames is > 700 and < 760)
+        {
+            if (_slNode == null || !IsInstanceValid(_slNode))
+                _slNode = _smooth.Where(kv => kv.Key.Visible && kv.Value.From.DistanceTo(kv.Value.To) > 0.02f && kv.Key.GlobalPosition.DistanceTo(cam) < 45).OrderBy(kv => kv.Key.GlobalPosition.DistanceTo(cam)).Select(kv => kv.Key).FirstOrDefault();
+            if (_slNode != null) { GD.Print($"[net] smooth f={_frames}: {_slNode.Name} moved {_slNode.GlobalPosition.DistanceTo(_slLast) * 100:0.0} cm at {_slNode.GlobalPosition.DistanceTo(cam):0} m gap {_worldGap * 1000:0} ms"); _slLast = _slNode.GlobalPosition; }
+        }
+        foreach (var (n, s) in _smooth.ToList())
+        {
+            if (!IsInstanceValid(n)) { _smooth.Remove(n); continue; }
+            if (s.T >= 1) continue;
+            s.T = Mathf.Min(1, s.T + dt / _worldGap);
+            if (n.GlobalPosition.DistanceSquaredTo(cam) > 50 * 50) { s.T = 1; PlacePuppet(n, s.To, s.RotTo, s.FrTo); continue; }
+            float fr = s.FrTo < 0 ? -1 : s.FrTo >= s.FrFrom && s.FrTo - s.FrFrom < 20 ? Mathf.Lerp(s.FrFrom, s.FrTo, s.T) : s.FrTo;
+            PlacePuppet(n, s.From.Lerp(s.To, s.T), Mathf.LerpAngle(s.RotFrom, s.RotTo, s.T), fr);
+        }
     }
 
     PlayerController Ghost(int slot)
@@ -424,7 +574,7 @@ public partial class GameRoot : INetGame
         g = new PlayerController { Name = $"NetPlayer{slot}", IsLocal = false, ProcessMode = ProcessModeEnum.Pausable };
         Players.Add(g);
         AddChild(g);
-        PlayerAvatar.Attach(g, CoopNet.I?.NameOf(slot) ?? "");
+        PlayerAvatar.Attach(g, CoopNet.I?.NameOf(slot) ?? "", CoopNet.I?.LookOf(slot));
         _ghosts[slot] = g;
         GD.Print($"[net] {CoopNet.I?.NameOf(slot)} (player {slot + 1}) appears here");
         return g;

@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using Godot;
 using ScpcbD.Core;
@@ -27,12 +28,20 @@ public static class Sfx
     /// <summary>Network co-op (host): every positional sound, so the ones near a joined player can be sent to them
     /// (a player's own sounds play at them: those go to them as their own). Unset elsewhere.</summary>
     public static System.Action<Node3D, string, float, float>? Played3D;
+    /// <summary>Co-op host: a player whose own machine has already played the sounds made while this lasts (their
+    /// screen's double-click): those aren't sent back to them.</summary>
+    public static Node? Quiet { get; private set; }
+    public static System.IDisposable QuietFor(Node who) { var was = Quiet; Quiet = who; return new Restore(() => Quiet = was); }
+    sealed class Restore(System.Action a) : System.IDisposable { public void Dispose() => a(); }
+    /// <summary>Test (--sfxlog): every sound played, where.</summary>
+    public static readonly bool Log = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--sfxlog") >= 0;
 
     /// <summary>PlaySound2: positional sound that follows <paramref name="at"/>.</summary>
     public static AudioStreamPlayer3D? Play3D(Node3D at, string cbPath, float rangeBlitz = 10f, float volume = 1f)
     {
         var s = Get(cbPath);
         if (s == null || !at.IsInsideTree()) return null;
+        if (Log) GD.Print($"[sfx] f={Engine.GetPhysicsFrames()} 3D {cbPath} at {at.Name}");
         if (Played3D != null) { try { Played3D(at, cbPath, rangeBlitz, volume); } catch (System.Exception ex) { GD.PushError("Sfx.Played3D: " + ex.Message); } }
         var p = new AudioStreamPlayer3D
         {
@@ -50,6 +59,9 @@ public static class Sfx
     }
 
     /// <summary>PlaySound_Strict: non-positional sound.</summary>
+    /// <summary>Test (--netscp): 2D sounds this machine played that weren't a player's own (cleared by the test).</summary>
+    public static readonly System.Collections.Generic.List<string> Local2D = new();
+    public static bool Track2D;
     public static AudioStreamPlayer? Play2D(Node parent, string cbPath, float volume = 1f)
     {
         // co-op: another player's own sounds (steps, breath, coughs, wounds) come from where they stand
@@ -58,8 +70,20 @@ public static class Sfx
             Play3D(other, cbPath, 8f, volume);   // (network co-op: the host sends it on - to them as their own sound)
             return null;
         }
+        // co-op: a sound "in the head" while the code is about another player (an NPC on its target, an event on its
+        // owner, an annex SCP on whoever it has: their cough, 173's neck snap, a horror sting) is theirs - from where they
+        // stand, and sent on to them - not this machine's (user 2026-12-21: check every SCP against a joiner). Ambience
+        // and alarms are everyone's.
+        if (ScpcbD.Player.Players.Focus is { IsLocal: false } fo && GodotObject.IsInstanceValid(fo)
+            && cbPath.IndexOf("Ambient", System.StringComparison.OrdinalIgnoreCase) < 0 && cbPath.IndexOf("Alarm", System.StringComparison.OrdinalIgnoreCase) < 0)
+        {
+            Play3D(fo, cbPath, 8f, volume);
+            return null;
+        }
         var s = Get(cbPath);
         if (s == null || !parent.IsInsideTree()) return null;
+        if (Log) GD.Print($"[sfx] f={Engine.GetPhysicsFrames()} 2D {cbPath} on {parent.Name}" + (cbPath.Contains("PickItem") ? " | " + string.Join(" < ", new System.Diagnostics.StackTrace().GetFrames().Skip(1).Take(5).Select(f => f.GetMethod()?.DeclaringType?.Name + "." + f.GetMethod()?.Name)) : ""));
+        if (Track2D && parent is not ScpcbD.Player.PlayerController && cbPath.IndexOf("Ambient", System.StringComparison.OrdinalIgnoreCase) < 0) Local2D.Add(cbPath);   // (test: --netscp)
         var p = new AudioStreamPlayer { Stream = s, VolumeDb = Mathf.LinearToDb(volume) };
         parent.AddChild(p);
         p.Finished += p.QueueFree;

@@ -149,8 +149,14 @@ public sealed class Scp002 : AnnexModule
         }
 
         if (_vision >= 0) { Vision(ft); return; }
-        if (Player.KillTimer < 0) return;
+    }
 
+    /// <summary>Its pull on each player (co-op: each their own).</summary>
+    public override void PlayerTick(float ft)
+    {
+        if (_vision >= 0 || Player.KillTimer < 0) return;
+        var pl = PlayerLocal;
+        if (DistTo(new Vector3(0, 1, 11)) >= 25 && _pull <= 0) return;
         if (InChamber(pl) && !SomeoneElseInChamber())
         {
             float look = LookAt(Hatch);
@@ -161,7 +167,7 @@ public sealed class Scp002 : AnnexModule
         }
         else _pull = Mathf.Max(0, _pull - 0.8f * ft);
 
-        if (_murmur != null) _murmur.VolumeDb = Mathf.Lerp(-22, 2, _pull / 100f);
+        if (_murmur != null && Player.IsLocal) _murmur.VolumeDb = Mathf.Lerp(-22, 2, _pull / 100f);
         if (_pull > 5)
         {
             float t = _pull / 100f;

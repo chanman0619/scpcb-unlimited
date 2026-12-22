@@ -530,8 +530,9 @@ void fragment() {
     {
         if (Annex.PhotoMode) { _lamp.Visible = true; return; }
         TickLamp(ft);
-        if (FootLost) AnnexEffects.SpeedThisTick(0.62f);
     }
+
+    public override void PlayerTick(float ft) { if (FootLost) AnnexEffects.SpeedThisTick(0.62f); }   // each player's own foot
 
     public override string[] Afflictions => new[] { "FootLost" };   // kept by a save
 

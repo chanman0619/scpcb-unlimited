@@ -182,8 +182,8 @@ public sealed partial class Scp094 : AnnexModule
         UpdateRope();
         float want = hall && _clip < 0 && !Player.CantHear ? Mathf.Clamp(0.35f + (14 - new Vector2(p.X - Sphere.X, p.Z - Sphere.Z).Length()) / 14f, 0, 1) : 0;
         _lure = Mathf.MoveToward(_lure, want, dt * (want > _lure ? 0.06f : 0.5f));
-        Dull(_lure);
-        if (_hum != null) _hum.VolumeDb = _lure > 0.01f ? Mathf.LinearToDb(0.2f + _lure * 0.8f) : -80;
+        Dull(Player.IsLocal ? _lure : 0);   // (co-op: the muffling is this machine's sound - only for the one here)
+        if (_hum != null) _hum.VolumeDb = Player.IsLocal && _lure > 0.01f ? Mathf.LinearToDb(0.2f + _lure * 0.8f) : -80;
         if (_lure > 0.05f) Pull(p, dt);
 
         Things(dt);

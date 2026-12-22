@@ -25,6 +25,8 @@ public partial class AnnexUi : CanvasLayer
     public bool DocOpen => _doc.Visible;
 
     Color _tintWant; float _tintA;
+    /// <summary>Test (--netscp): what this machine's screen shows of the annex's effects (tint, vignette, fade).</summary>
+    public (float tint, float vig, float fade) LocalFx => (_tintA, _vigA, _fadeV);
     Font? _font;
     sealed class MeterRow { public Control Root = null!; public Label Name = null!, Status = null!; public TextureRect Bar = null!, Icon = null!; public ReferenceRect Frame = null!; public float Seen; }
     readonly System.Collections.Generic.List<MeterRow> _meters = new();
@@ -41,7 +43,11 @@ public partial class AnnexUi : CanvasLayer
     public CubeUi Cube { get; private set; } = null!;
     public bool CubeOpen => Cube != null && Cube.Visible;
     /// <summary>Fade to black: 0 clear .. 1 black.</summary>
-    public float Fade;
+    public float Fade { get => _fadeV; set { if (ForOther("SetFade", value)) return; _fadeV = value; } }
+    float _fadeV;
+    /// <summary>Co-op, joined player: the host's fade for them, held while it keeps coming (it lapses on its own).</summary>
+    public void SetFade(float v) { _netFade = v; _netFadeUntil = Time.GetTicksMsec() + 400; }
+    float _netFade; ulong _netFadeUntil;
     /// <summary>Keep the screen black under the death menu (SCP-022: the player vanished, there's nothing to see).</summary>
     public bool HoldBlack;
     float _captionTimer;
@@ -184,6 +190,14 @@ void fragment(){
     /// <summary>Network co-op (host): what this screen would have shown a joined player, sent to their machine to show
     /// there (the method's name and arguments; a dialog's or prompt's answer comes back and runs its callback here).</summary>
     public static System.Action<ScpcbD.Player.PlayerController, string, object?[]>? Relay;
+
+    /// <summary>Co-op: an answer that can come back more than once (the SCP-090 cube's twists), until one starting with
+    /// 'C' (closed) or 'S' (solved).</summary>
+    public sealed record Keep(System.Action<string> Act);
+
+    /// <summary>Co-op host: a screen of the module's own (chess, the cube) for a joined player - sent to their machine
+    /// when the code is about them. True when it isn't the local player's (nothing to show here).</summary>
+    public static bool ForRemote(string what, params object?[] args) => ForOther(what, args);
 
     static bool ForOther(string what, params object?[] args)
     {
@@ -535,13 +549,13 @@ void fragment(){
     {
         // dead: let go of the screen before CB's death menu opens (KillTimer < -360), which is drawn
         // under this layer (SCP-017's engulf left it black, so the death screen never showed)
-        if (Player.KillTimer < -300) { _tintWant.A = 0; _vigWant = 0; if (!HoldBlack) Fade = Mathf.Min(Fade, 0); }
+        if (Player.KillTimer < -300) { _tintWant.A = 0; _vigWant = 0; if (!HoldBlack) _fadeV = Mathf.Min(_fadeV, 0); }
         // the black stays, but drops under the game HUD so the death menu shows on it
         Layer = HoldBlack && Player.KillTimer < -360 ? 0 : 5;
         _tintA = Mathf.MoveToward(_tintA, _tintWant.A, (float)delta * 2.5f);
         _tint.Color = new Color(_tintWant.R, _tintWant.G, _tintWant.B, _tintA);
         _tintWant = new Color(_tintWant.R, _tintWant.G, _tintWant.B, 0);
-        _fade.Color = new Color(0, 0, 0, Mathf.Clamp(Fade, 0, 1));
+        _fade.Color = new Color(0, 0, 0, Mathf.Clamp(Mathf.Max(_fadeV, Time.GetTicksMsec() < _netFadeUntil ? _netFade : 0), 0, 1));
         _vigA = Mathf.MoveToward(_vigA, _vigWant, (float)delta * 0.8f);
         _vigMat.SetShaderParameter("amount", _vigA);
         _vigMat.SetShaderParameter("tint", _vigColor);

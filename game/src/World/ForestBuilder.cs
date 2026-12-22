@@ -75,7 +75,7 @@ public sealed class ForestBuilder
                     case 4: type = 5; break;
                 }
                 if (type == 0) continue;
-                var tm = tileMeshes[type] ??= TileMesh(hmapPath[type]);
+                var tm = tileMeshes[type] ??= TileMeshTagged(hmapPath[type]);
                 if (tm == null) continue;
                 var (gMesh, pMesh, shape, x) = tm.Value;
                 float scale = TileSize / x;
@@ -178,6 +178,14 @@ public sealed class ForestBuilder
     /// <summary>load_terrain(hmap, 0.03, ground, path, mask): an (x+1)^2 vertex grid centred on the
     /// origin, heights red * 0.03, UVs repeating every x/4 vertices, path alpha from the mask's
     /// alpha channel (four samples 5 pixels apart, averaged, square-rooted).</summary>
+    /// <summary>A tile's meshes, named for co-op (NetAssets "ft:"): a joined player builds the same from the same files.</summary>
+    internal static (Mesh, Mesh, HeightMapShape3D, int)? TileMeshTagged(string name)
+    {
+        var tm = TileMesh(name);
+        if (tm is { } t) { NetAssets.Tag(t.Item1, $"ft:{name}|0"); NetAssets.Tag(t.Item2, $"ft:{name}|1"); NetAssets.Tag(t.Item3, $"ft:{name}|2"); }
+        return tm;
+    }
+
     static (Mesh, Mesh, HeightMapShape3D, int)? TileMesh(string name)
     {
         var hm = TextureCache.LoadImageAny(GamePaths.Resolve($"GFX\\map\\forest\\{name}.png"));
