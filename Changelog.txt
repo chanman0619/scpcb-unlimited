@@ -3,6 +3,15 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.18.2 (2026-12-21)
+Save files from v0.18.1 are compatible with this version. In multiplayer, every player needs v0.18.2.
+
+BugFixes:
+- Fixed the host's quick load (F9) in multiplayer loading the save for the host alone: the other players were left in the old game and the host waited on them. Everyone now loads the save together.
+- Quick load is now refused for a player who joined a game ("Only the host can load the game.").
+
+----------------------------------------------------------------------------------
+
 v0.18.1 (2026-12-21)
 Save files from v0.18 are compatible with this version. Players on v0.18 and v0.18.1 can play together.
 

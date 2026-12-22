@@ -74,7 +74,7 @@ public partial class GameRoot : INetGame
 
     void NetTick()
     {
-        if (!CoopNet.Active) return;
+        if (!CoopNet.Active || _reloading) return;   // a save loading: this game is on its way out
         CoopNet.Game = this;
         CoopSaveTick();
         if (!CoopNet.Active) return;   // left this tick (quit to the menu)
@@ -192,7 +192,7 @@ public partial class GameRoot : INetGame
     /// <summary>A client's body and buttons: [x, y, z, yaw, pitch, crouch, blink, buttons, dragX, dragY].</summary>
     public void NetPlayerState(int peer, float[] s)
     {
-        if (!_remotes.TryGetValue(peer, out var r) || r.Pc is not { } pc || s.Length < 10) return;
+        if (!IsInsideTree() || !_remotes.TryGetValue(peer, out var r) || r.Pc is not { } pc || s.Length < 10) return;   // not while this game is going
         var said = new Vector3(s[0], s[1], s[2]);
         if (r.MovedTo is { } mt)   // still on the way (their machine hasn't had the EvMoved yet)
         {

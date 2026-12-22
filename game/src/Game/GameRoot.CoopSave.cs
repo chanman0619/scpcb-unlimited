@@ -58,6 +58,9 @@ public partial class GameRoot
             }
             if (_frames == 70 * 36) { SaveGame(); GD.Print($"[net] savetest: saved as \"{GameSettings.LaunchName}\""); }
         }
+        // host --netquickload=N (test, with --netsavetest): F9 at frame N, once per run - everyone should load it too
+        if (CoopNet.IsHost && !_netQuickLoaded && CmdArgs.All.FirstOrDefault(a => a.StartsWith("--netquickload=")) is { } nq && _frames == int.Parse(nq[15..]))
+        { _netQuickLoaded = true; GD.Print("[net] quickloadtest: F9"); QuickLoad(); return; }
         // joiner --netscreensave=N: a screen click (Euclid's save) at frame N, then F5 a second later
         if (CoopNet.IsClient && CmdArgs.All.FirstOrDefault(a => a.StartsWith("--netscreensave=")) is { } ss)
         {
@@ -75,6 +78,8 @@ public partial class GameRoot
             PauseMenu.QuitToMenu(GetTree());
         }
     }
+
+    static bool _netQuickLoaded;
 
     SaveData.CoopPlayer CoopRecord(PlayerController pc, string name, int slot) => new()
     {

@@ -24,7 +24,7 @@ namespace ScpcbD.Net;
 public partial class CoopNet : Node
 {
     public const int DefaultPort = 27960, BeaconPort = 27961, MaxPlayers = 4;
-    public const string Proto = "scpcbu-coop-3";
+    public const string Proto = "scpcbu-coop-4";   // 4: v0.18.2 (the Reloading RPC)
     public static CoopNet? I { get; private set; }
     public static bool IsHost => I?._host == true;
     public static bool IsClient => I?._client == true;
@@ -390,6 +390,28 @@ public partial class CoopNet : Node
 
     [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     void Starting() { Started = true; Status = "the host is loading the game..."; Changed?.Invoke(); }
+
+    /// <summary>Host, in the game: loading the save again (quick load, or LOAD GAME after dying). Everyone comes too:
+    /// each joiner is sent the reloaded game, as at the start (v0.18.1: the host reloaded alone, its loading screen
+    /// waited on a player still in the old game, and they never had the new one).</summary>
+    public void HostReloading()
+    {
+        if (!_host) return;
+        Game = null;   // the old game has a frame left: it mustn't send out its own half-freed world (the new one takes over)
+        foreach (var m in Members) if (m.Peer != 1) { m.InGame = false; _awaitingGame.Add(m.Peer); }
+        Broadcast();
+        foreach (var p in Multiplayer.GetPeers()) RpcId(p, MethodName.Reloading);
+        GD.Print($"[net] the host is loading the save: {Members.Count - 1} other player(s) get it too");
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    void Reloading()
+    {
+        Status = "the host is loading the save...";
+        GD.Print("[net] the host is loading the save: waiting for it");
+        ScpcbD.Core.Messages.Show("The host is loading the saved game...", 70 * 30);
+        Changed?.Invoke();
+    }
 
     /// <summary>Host, from the game once it has loaded: the game to everyone waiting for it.</summary>
     public void SendGameToWaiting()

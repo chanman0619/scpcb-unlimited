@@ -25,12 +25,14 @@ public partial class GameRoot
         Sfx.Play2D(this, @"SFX\General\Save2.ogg");
         Messages.Show("Game progress saved.", 70 * 4);
     }
-    bool _saveDeleted;
+    bool _saveDeleted, _reloading;
 
     /// <summary>Quick load (F9 by default): this game's save, as LOAD GAME would open it.</summary>
     void QuickLoad()
     {
+        if (ScpcbD.Net.CoopNet.IsClient) { Messages.Show("Only the host can load the game.", 70 * 4); return; }
         if (GameSettings.LaunchDifficulty == 3 || !HasOwnSave(out var path)) { Messages.Show("No saves found.", 70 * 4); return; }
+        _reloading = true; ScpcbD.Net.CoopNet.I?.HostReloading();
         GameSettings.LaunchLoad = path;
         GameSettings.Launch = true;
         LastSeed = null;
@@ -96,7 +98,8 @@ public partial class GameRoot
     /// <summary>Death menu's LOAD GAME.</summary>
     void LoadOwnSave()
     {
-        if (!HasOwnSave(out var path)) return;
+        if (ScpcbD.Net.CoopNet.IsClient || !HasOwnSave(out var path)) return;
+        _reloading = true; ScpcbD.Net.CoopNet.I?.HostReloading();
         GameSettings.LaunchLoad = path;
         GameSettings.Launch = true;
         LastSeed = null;
