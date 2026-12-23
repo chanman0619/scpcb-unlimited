@@ -172,7 +172,6 @@ public partial class GameRoot : Node3D
         _intro = intro;
         // the annex SCP rooms are carved into the map (unless the --annex test wing is used instead)
         ScpcbD.Annex.AnnexModels.Hook(); ScpcbD.World.Guns.Register(); // procedural items (P90) exist in every game
-        Facility.AnnexSpecs = _annex == null && !ScpcbD.Core.CmdArgs.All.Contains("--no-annex-map") ? ScpcbD.Annex.Annex.Specs() : null;
         ScpcbD.Sim.Map.MapGenerator.NoClusters = ScpcbD.Core.CmdArgs.All.Contains("--annex-noclusters");
         // the multi-zone facility is the map (phase 5, 2026-12-10); --cbmap gives CB's own 18x18 one. A save
         // regenerates the map it was made on: CB's map is 20 cells across with its ring, multi-zone ones 40+
@@ -184,6 +183,8 @@ public partial class GameRoot : Node3D
         ScpcbD.Sim.Map.MapGenerator.LayoutVersion = load != null ? load.Layout
             : ScpcbD.Core.CmdArgs.All.Contains("--layout1") || System.Environment.GetEnvironmentVariable("LAYOUT") == "1" ? 1
             : int.TryParse(System.Environment.GetEnvironmentVariable("LAYOUT"), out int lyo) && lyo >= 2 ? lyo : ScpcbD.Sim.Map.MapGenerator.CurrentLayout;   // layout 3 (rings) from 2026-12-18
+        // (after the layout version: which SCPs have a room depends on it)
+        Facility.AnnexSpecs = _annex == null && !ScpcbD.Core.CmdArgs.All.Contains("--no-annex-map") ? ScpcbD.Annex.Annex.Specs() : null;
         if (load != null)
         {
             if (load.Margin >= 0) { ScpcbD.Sim.Map.MapGenerator.MarginW = load.Margin; ScpcbD.Sim.Map.MapGenerator.NoTramHubs = !load.Hubs; }
@@ -2260,6 +2261,7 @@ public partial class GameRoot : Node3D
         // --stare173: a scientist who knows SCP-173 with it 4 m in front of them; then a line a second
         if (ScpcbD.Core.CmdArgs.All.Contains("--stare173") && Scp173 != null)
         {
+            if (_frames > 60 && _frames % 40 == 0 && ScpcbD.Core.CmdArgs.All.Contains("--stareforce")) { _stareNpc?.TestStare(Scp173); if (_stareNpc != null) _player.Teleport(_stareNpc.GlobalPosition + new Vector3(1.2f, 0.3f, 0), 0); }
             if (_frames == 60)
             {
                 _stareNpc = ScpcbD.World.Npcs.NpcHuman.All.Where(h => !h.IsDead && h.Role == ScpcbD.World.Npcs.HumanRole.Scientist && h.Group == null)
@@ -2878,6 +2880,16 @@ public partial class GameRoot : Node3D
         if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--loadchain=")) is { } lch)
         {
             if (_frames > 490) { _lcPhys += Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess); _lcProc += Performance.GetMonitor(Performance.Monitor.TimeProcess); _lcN++; }
+            // --lcset=103._power=0.4;113.Switched=true : fields of annex modules set just before the first save, for the --statedump diff
+            if (_frames == 838 && _reloads == 0 && CmdArgs.All.FirstOrDefault(a => a.StartsWith("--lcset=")) is { } lset)
+                foreach (var kv in lset[8..].Split(';'))
+                {
+                    var q = kv.Split('.', 2); var e = q[1].Split('=', 2);
+                    var m = ScpcbD.Annex.Annex.Current?.Modules.FirstOrDefault(x => x.Number == q[0]);
+                    var fi = m?.GetType().GetField(e[0], System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+                    if (fi == null) { GD.Print($"lcset: no {kv}"); continue; }
+                    fi.SetValue(m, fi.FieldType.IsEnum ? System.Enum.Parse(fi.FieldType, e[1]) : System.Convert.ChangeType(e[1], fi.FieldType, System.Globalization.CultureInfo.InvariantCulture));
+                }
             if (_frames == 840)
             {
                 var all = GetTree().Root.FindChildren("*", "", true, false);

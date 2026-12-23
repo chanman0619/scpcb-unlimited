@@ -394,7 +394,7 @@ public partial class Facility : Node3D
             // layout 4+: room clashes the third check (MapGenerator.Audit.cs) could not swap away count too
             int score = gen.AnnexUnplaced.Count * 10 + gen.AnnexProblemCount() + (MapGenerator.LayoutVersion >= 4 ? gen.AuditLeft * 5 : 0);
             if (score < bestScore) { bestScore = score; best = (gen, filler, layout, templates); }
-            if (System.Environment.GetEnvironmentVariable("OVERLAPLOG") == "1") GD.Print($"annex attempt {attempt}: score {score} unplaced {gen.AnnexUnplaced.Count}");
+            if (System.Environment.GetEnvironmentVariable("OVERLAPLOG") == "1") GD.Print($"annex attempt {attempt}: score {score} unplaced {gen.AnnexUnplaced.Count} audit left {gen.AuditLeft} [{string.Join("; ", gen.MapOverlaps().Where(o => o.Kind != "room/room").Select(o => $"{o.Kind} {o.A} x {o.B}"))}] audit [{string.Join("; ", gen.AuditHits)}]");
             if (score == 0) break;
         }
         var b = best!.Value;

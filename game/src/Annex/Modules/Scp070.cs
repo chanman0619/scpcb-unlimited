@@ -18,7 +18,7 @@ namespace ScpcbD.Annex;
 /// bleeding or death; a vest halves it). A food tray dropped in his path diverts him; the sticky-foam gun (few shots)
 /// pins his chains, but kept pinned too long he smothers. Hostile SCPs that go for him (SCP-049-2) are torn apart.
 /// </summary>
-public sealed class Scp070 : AnnexModule
+public sealed partial class Scp070 : AnnexModule
 {
     public override string Number => "070";
     public override string Title => "Iron Wings";
@@ -33,7 +33,7 @@ public sealed class Scp070 : AnnexModule
     static readonly Vector3 HangAt = new(1.0f, 0, 10.0f);
     static readonly bool Log = System.Array.IndexOf(CmdArgs.All, "--annexlog") >= 0;
 
-    enum St { Sedated, Stirring, Out, Eating, Home, Dead }
+    enum St { Sedated, Stirring, Out, Eating, Home, Dead, Fallen }   // Fallen: SCP-068 has had his wings
     St _st = St.Sedated;
     float _t, _clock, _lashCd, _blockT, _pinT, _pinTotal, _chainT;
     Node3D _body = null!;                  // origin = the floor under him; the figure hangs above it
@@ -167,7 +167,7 @@ public sealed class Scp070 : AnnexModule
             AnnexMesh.Tube(_cellChains, new[] { a, (a + b) / 2 + new Vector3(0, -0.15f, 0), b }, _ => 0.014f, chain, 10, 6);
         _hit = ScpBody.Make(_body, "070", 1.8f, 0.35f);
         _hit.Position = new Vector3(0, HangY, 0);
-        _hit.IsAlive = () => _st != St.Dead;
+        _hit.IsAlive = () => _st is not (St.Dead or St.Fallen);
         ScpAttack.Attempted += n => { if (n == "070" && _st is not (St.Dead or St.Sedated)) Lash("shot"); else if (n == "070" && _st == St.Sedated) Wake("shot"); };
         var threat = NpcHuman.AddThreat(_body, false, null, () => _st is St.Out or St.Eating or St.Home);
         threat.Label = "070";
@@ -351,7 +351,7 @@ public sealed class Scp070 : AnnexModule
         // on the strike flung forward round him
         float fold = (1 - _spread) * 50 + wind * 30 - strike * 45;
         float droop = (1 - _spread) * -38;
-        float sc = Mathf.Lerp(0.45f, 1f, _spread);
+        float sc = Mathf.Lerp(0.45f, 1f, _spread) * Mathf.Lerp(0.5f, 1f, Iron / (float)FullIron);   // what SCP-068 has left of them
         _wingL.Transform = Pivot(new Basis(Vector3.Up, Mathf.DegToRad(fold)) * new Basis(Vector3.Back, Mathf.DegToRad(-(up + droop))), new Vector3(-0.14f, 0, 0), sc);
         _wingR.Transform = Pivot(new Basis(Vector3.Up, Mathf.DegToRad(-fold)) * new Basis(Vector3.Back, Mathf.DegToRad(up + droop)), new Vector3(0.14f, 0, 0), sc);
         _flare = Mathf.MoveToward(_flare, 0, ft / 30f);
@@ -503,6 +503,14 @@ public sealed class Scp070 : AnnexModule
         if (blocked) { if ((_blockT += ft) > 70 * 2) { _blockT = 0; Lash("blocked"); } return; }
         _blockT = Mathf.Max(0, _blockT - ft);
         if (_pinT > 0) return;   // foamed to the ceiling
+        if (_beset > 0)
+        {
+            // SCP-068 on his wings: he hangs where he is and fights
+            _flap += ft / 70 * 1.8f * Mathf.Tau; _flapAmp = Mathf.MoveToward(_flapAmp, 30 * _spread, ft);
+            FigWalk(false, 0);
+            PoseBody(ft, Mathf.Lerp(0, FlyY, Mathf.SmoothStep(0, 1, _alt)) - Mathf.Cos(_flap) * 0.05f * _alt);
+            return;
+        }
         float speed = _fly switch { Fly.Air => Speed, Fly.Walk => WalkSpeed, Fly.Landing => Speed * 0.4f, _ => _flyT < 70 * 0.7f ? 0 : Speed * 0.5f };
         var next = _walk.Advance(A, at, Via(at, _goal, (FrontZ, 2.6f)), speed / 70 * ft, ft);
         var d = next - at; d.Y = 0;
@@ -638,9 +646,9 @@ public sealed class Scp070 : AnnexModule
     float AtkWindK => _atkT < 0 ? 0 : _atkT < AtkWind ? Mathf.SmoothStep(0, 1, _atkT / AtkWind) : _atkT < AtkWind + AtkStrike ? 1 - (_atkT - AtkWind) / AtkStrike : 0;
     float AtkStrikeK => _atkT < AtkWind ? 0 : _atkT < AtkWind + AtkStrike ? (_atkT - AtkWind) / AtkStrike : Mathf.Max(0, 1 - (_atkT - AtkWind - AtkStrike) / AtkBack);
 
-    void Lash(string why)
+    void Lash(string why, Vector3? aimAt = null)
     {
-        if (_st == St.Dead || _lashCd > 0 || _pinT > 0 || _atkT >= 0) return;
+        if (_st is St.Dead or St.Fallen || _lashCd > 0 || _pinT > 0 || _atkT >= 0) return;
         _lashCd = 70 * 3; _atkT = 0; _atkWhy = why; _atkLanded = false;
         var at = _body.GlobalPosition + Vector3.Up * (_fig.Position.Y + 1.2f);
         // aim: the player if close, else the nearest person, else straight ahead
@@ -649,6 +657,7 @@ public sealed class Scp070 : AnnexModule
         if (Player.KillTimer >= 0 && Player.GlobalPosition.DistanceTo(at) < best) { best = Player.GlobalPosition.DistanceTo(at); _atkAim = Player.GlobalPosition + Vector3.Up * 0.3f; }
         foreach (var h in NpcHuman.All)
             if (GodotObject.IsInstanceValid(h) && !h.IsDead && h.GlobalPosition.DistanceTo(at) < best) { best = h.GlobalPosition.DistanceTo(at); _atkAim = h.GlobalPosition + Vector3.Up * 1.2f; }
+        if (aimAt is { } wire) _atkAim = wire;
         Sfx.Play3D(_body, "SFX\\Room\\106Chamber\\MagnetUp.ogg", 14, 1f);
         SayNear(_body.GlobalPosition, "His wings rear back with a shriek of iron and every chain draws taut.", 3, 16);
         BuildWhips();
@@ -752,6 +761,7 @@ public sealed class Scp070 : AnnexModule
             }
             foreach (var h in NpcHuman.All.ToList())
                 if (GodotObject.IsInstanceValid(h) && !h.IsDead && h.GlobalPosition.DistanceTo(at) < LashR && h.GlobalPosition.DistanceTo(_atkAim) < 2.5f) h.Hurt(70);
+            Scp068.Lashed(at, _atkAim, 2.2f);
             if (Log) GD.Print($"[070] lash strike ({_atkWhy})");
         }
         if (_atkT >= AtkWind + AtkStrike + AtkBack) { _atkT = -1; ClearWhips(); }
@@ -795,7 +805,8 @@ public sealed class Scp070 : AnnexModule
         }
         TickAttack(ft);
         for (int ci = _curtains.Count - 1; ci >= 0; ci--) { var c = _curtains[ci]; if (_clock > c.until) { _curtains.RemoveAt(ci); _ex = null; if (GodotObject.IsInstanceValid(c.node)) c.node.QueueFree(); } }
-        if (_st == St.Dead) return;
+        if (_st is St.Dead or St.Fallen) return;
+        TickWire(ft);
         // pinned: the clock to smothering
         if (_pinT > 0)
         {
@@ -877,7 +888,7 @@ public sealed class Scp070 : AnnexModule
     /// <summary>Chaos difficulty (and SCP-090 / --stress): out now.</summary>
     public override bool CanBreach => _st == St.Sedated;
     public override bool ForceBreach() { if (!CanBreach) return false; Wake("breach forced"); return true; }
-    public override string Describe() => $"{_st} t {_t / 70:0} clock {_clock / 70:0}/{_sleepUntil / 70:0}s pin {_pinT / 70:0}/{_pinTotal / 70:0}s curtains {_curtains.Count} fly {_fly} alt {_alt:0.00} spread {_spread:0.00} at {(_body.IsInsideTree() ? L(_body.GlobalPosition).ToString("0.0") : "-")}";
+    public override string Describe() => $"{_st} iron {Iron} t {_t / 70:0} clock {_clock / 70:0}/{_sleepUntil / 70:0}s pin {_pinT / 70:0}/{_pinTotal / 70:0}s curtains {_curtains.Count} fly {_fly} alt {_alt:0.00} spread {_spread:0.00} at {(_body.IsInsideTree() ? L(_body.GlobalPosition).ToString("0.0") : "-")}";
 
     public override void Test(string arg)
     {
@@ -892,6 +903,7 @@ public sealed class Scp070 : AnnexModule
         switch (arg)
         {
             case "wake": Wake("test"); _t = 70 * 5; break;
+            case "stripped": Iron = 1; LoseIron(); Player.Teleport(W(new Vector3(2.6f, 0.3f, FrontZ + 1.6f)), Mathf.DegToRad(RootYawDeg + 180)); break;
             // a zone-map-sized board square across his way out (the 2026-12-19 tram-hall stand): he should veer round it
             case "board":
                 Wake("test"); _t = 70 * 5;

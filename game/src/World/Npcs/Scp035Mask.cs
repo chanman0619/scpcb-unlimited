@@ -96,6 +96,18 @@ public partial class Scp035Mask : Node3D
         return root;
     }
 
+    /// <summary>The mask worn: upright, looking along -z (SCP-076-2's face).</summary>
+    public static Node3D FaceMesh()
+    {
+        var up = new Node3D { Name = "Mask035" };
+        var m = BuildMesh();
+        m.Position = Vector3.Zero;
+        // on the floor it lies face up (its front to +y): stood up, the front goes to -z
+        m.RotationDegrees = new Vector3(-90, 0, 0);
+        up.AddChild(m);
+        return up;
+    }
+
     bool Clear(Vector3 from)
     {
         var to = GlobalPosition + Vector3.Up * 0.1f;

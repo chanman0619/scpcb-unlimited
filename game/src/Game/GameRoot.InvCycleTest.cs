@@ -125,6 +125,16 @@ public partial class GameRoot
     /// screenshot of each (is the plate there, is the room drawn?).</summary>
     void NetAnnexShotTick()
     {
+        // --netstand=NUM: held 16 m to the side of that SCP's room, outside the room's own 14 m - are its loose creatures
+        // still sent? (read with --looselog on both machines)
+        if (_frames > 400 && CmdArgs.All.FirstOrDefault(a => a.StartsWith("--netstand=")) is { } st && ScpcbD.Annex.Annex.Current is { } sa
+            && sa.Modules.FirstOrDefault(x => x.Number == st[11..] && x.Root != null) is { } sm)
+        {
+            ScpcbD.Player.PlayerController.GodMode = true;
+            var at = sm.W(new Vector3(sm.Width / 2 + 16, 0.1f, -2));
+            if (_player.GlobalPosition.DistanceTo(at) > 1) _player.Teleport(at, 0);
+            if (_frames % 300 == 0) GD.Print($"[net] netstand: at {_player.GlobalPosition:0.0}");
+        }
         if (CmdArgs.All.FirstOrDefault(a => a.StartsWith("--netannexshot=")) is not { } arg || ScpcbD.Annex.Annex.Current is not { } an) return;
         string dir = arg[15..];
         if (_frames == 650)

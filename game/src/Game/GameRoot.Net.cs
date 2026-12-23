@@ -80,7 +80,7 @@ public partial class GameRoot : INetGame
         if (!CoopNet.Active) return;   // left this tick (quit to the menu)
         if (CoopNet.IsHost) { HostHooks(); HostTick(); NetGiveTick(); NetGearTick(); CoopRoundHost(); NetPuzzleTick(); NetDebuffTick(); NetAfflTick(); NetPropShotTick(); NetFxTick(); NetGapsTick(); NetScpTick();
             if (_frames % 6 == 3) ScpcbD.Annex.AnnexRoomSync.Tick(_remotes.Values.Where(x => x.Pc != null && CoopNet.I?.Members.FirstOrDefault(m => m.Peer == x.Peer)?.InGame == true).Select(x => (x.Peer, x.Pc!)), (peer, b) => CoopNet.I?.SendEvent(b, peer), () => EvMirror);
-            if (_frames % 10 == 5) ScpcbD.Game.Events.EventPropSync.Tick(_events, _remotes.Values.Where(x => x.Pc != null && CoopNet.I?.Members.FirstOrDefault(m => m.Peer == x.Peer)?.InGame == true).Select(x => x.Peer).ToList(), (peer, b) => CoopNet.I?.SendEvent(b, peer), EvEventProp); } else { ClientHooks(); ClientTick(); ClientJoinerTick(); SmoothPuppets((float)GetProcessDeltaTime()); NetInvCycleTick(); NetWalletCardTick(); NetAnnexShotTick(); NetTeslaTick(); NetBodyTick(); NetPuzzleTick(); NetDebuffTick(); NetAfflTick(); NetPropShotTick(); NetFxTick(); NetGapsTick(); if (!_wakeChecked) { _wakeChecked = true; _events.JoinerWakeAtStart(CoopNet.MySlot); } }
+            if (_frames % 10 == 5) ScpcbD.Game.Events.EventPropSync.Tick(_events, _remotes.Values.Where(x => x.Pc != null && CoopNet.I?.Members.FirstOrDefault(m => m.Peer == x.Peer)?.InGame == true).Select(x => x.Peer).ToList(), (peer, b) => CoopNet.I?.SendEvent(b, peer), EvEventProp); } else { ClientHooks(); ClientTick(); ClientJoinerTick(); SmoothPuppets((float)GetProcessDeltaTime()); ScpcbD.Annex.AnnexAble.NetTick(_puppets.Values, (float)GetProcessDeltaTime() * 70); NetInvCycleTick(); NetWalletCardTick(); NetAnnexShotTick(); NetTeslaTick(); NetBodyTick(); NetPuzzleTick(); NetDebuffTick(); NetAfflTick(); NetPropShotTick(); NetFxTick(); NetGapsTick(); if (!_wakeChecked) { _wakeChecked = true; _events.JoinerWakeAtStart(CoopNet.MySlot); } }
         SpectateTick();
         if (_comms == null || !IsInstanceValid(_comms)) AddChild(_comms = new CoopComms { Name = "CoopComms" });   // chat (T) and voice (X)
     }
@@ -168,7 +168,7 @@ public partial class GameRoot : INetGame
         SendDoorsAll(peer);
         ItemChanges(peer);   // every item, where it is now
         LeverChanges(peer);   // every lever
-        Send079(peer);
+        Send079(peer); SendAble(peer);
         _invSent.Remove(peer); _deadSent.Remove(peer); _audioSent.Clear();
     }
 

@@ -302,7 +302,27 @@ public partial class Npc173 : CharacterBody3D
         if (IsDead && CollisionLayer != 0) CollisionLayer = 0; // CB EntityType HIT_DEAD: only the map
         long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         PhysicsBody(delta);
+        TickStain();
         if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("Npc173", __t);
+    }
+
+    // the reddish brown it leaves where it stands (user 2026-12-22)
+    Vector3 _stoodAt; float _stoodT;
+    readonly List<Vector3> _stained = new();
+    public string TestStood => $"{GlobalPosition:0.00} still {_stoodT:0} stains {_stained.Count} caged {Caged} processing {IsPhysicsProcessing()} {ProcessMode} in tree paused {GetTree().Paused}";
+    public static float StainAfter = 70 * 25;
+    void TickStain()
+    {
+        if (GlobalPosition.DistanceTo(_stoodAt) > 0.25f) { _stoodAt = GlobalPosition; _stoodT = 0; return; }
+        if (Caged || !ModelVisible || _stoodT < 0 || (_stoodT += 1) < StainAfter) return;
+        _stoodT = -1;   // once a stop
+        if (_stained.Exists(s => s.DistanceTo(_stoodAt) < 1f)) return;
+        _stained.Add(_stoodAt); if (_stained.Count > 40) _stained.RemoveAt(0);
+        var d = Decals.SpawnOnFloor(this, 3, GlobalPosition, 0.06f, 0.92f);
+        if (d == null) return;
+        if (d.MaterialOverride is StandardMaterial3D m) m.AlbedoColor = new Color(0.62f, 0.36f, 0.2f, 0.92f);
+        d.Grow(0.00025f, 0.32f);
+        LogLine($"t={Time.GetTicksMsec() / 1000.0:0.0} STAIN at {GlobalPosition:0.0}");
     }
 
     /// <summary>Ticks it has been in its cage with nobody of Nine-Tailed Fox near and nobody watching.</summary>

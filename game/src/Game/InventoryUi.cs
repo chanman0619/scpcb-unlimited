@@ -1045,7 +1045,7 @@ public partial class InventoryUi : Control
         // the annex's SCPs out and about (SCP-017's shadow, SCP-019's creatures, ...): red, labelled
         foreach (var t in ScpcbD.World.Npcs.NpcHuman.AnnexThreats)
         {
-            if (!t.IsActive || !t.Hostile || !ScpcbD.World.VisualStreamer.VisibleInTree(t.Node) || OmegaHidden(t.Node)) continue;
+            if (!t.IsActive || !t.Hostile && !t.Nav || !ScpcbD.World.VisualStreamer.VisibleInTree(t.Node) || OmegaHidden(t.Node)) continue;
             var tb = t.Node.GlobalPosition / Units.BlitzToMeters;
             if (Mathf.Abs(tb.Y - pb.Y) > 3f) continue;
             var ta = scr(tb.X, -tb.Z);

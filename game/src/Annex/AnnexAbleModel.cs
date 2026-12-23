@@ -431,6 +431,43 @@ public sealed partial class AbleModel : Node3D
         return n;
     }
 
+    // ---------------------------------------------------------------- SCP-035 on his face, SCP-068 at his blades (user 2026-12-22)
+
+    /// <summary>His hands are empty: no steel in the sounds of a blow.</summary>
+    public bool Unarmed;
+    Node3D? _mask;
+    public void WearMask(bool on)
+    {
+        if (on && _mask == null)
+        {
+            _mask = ScpcbD.World.Npcs.Scp035Mask.FaceMesh();
+            _mask.Position = new Vector3(0, 0.105f, -0.108f);
+            _head.AddChild(_mask);
+        }
+        if (_mask != null) _mask.Visible = on;
+    }
+
+    /// <summary>The blades torn out of his fists and drawn across to a point (global), shrinking to nothing there.</summary>
+    public void LoseBlades(Vector3 to)
+    {
+        if (!IsInsideTree()) return;
+        foreach (var b in new[] { _sword, _knife })
+        {
+            if (!b.Visible) continue;
+            var c = (Node3D)b.Duplicate();
+            c.TopLevel = true;
+            AddChild(c);
+            c.GlobalTransform = b.GlobalTransform;
+            var tw = c.CreateTween();
+            tw.TweenProperty(c, "global_position", to + Vector3.Up * 0.15f, b == _sword ? 0.45f : 0.3f).SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
+            tw.Parallel().TweenProperty(c, "rotation:y", c.Rotation.Y + 7f, 0.45f);
+            tw.TweenProperty(c, "scale", Vector3.One * 0.02f, 0.9f);
+            tw.TweenCallback(Callable.From(c.QueueFree));
+        }
+        _summon = 0; _bladesOut = false; _sword.Visible = _knife.Visible = false;
+        Snd(AnnexMesh.AssetPath("break068.wav"), 14, 0.9f, 1.2f, 1.3f);
+    }
+
     // ---------------------------------------------------------------- posing
 
     /// <summary>Called every tick. run: 0 standing .. 1 full sprint; strike: -1 none, else 0..1 through a slash;
@@ -490,9 +527,10 @@ public sealed partial class AbleModel : Node3D
                 _torso.Rotation += new Vector3(0, R(-18 * k2), 0);
             }
             // the sword cutting the air on the way down; the blow landing; the knife's quick swish
-            if (_prevStrike < 0.13f && strike >= 0.13f) Snd(AnnexMesh.AssetPath($"swing076_{SndRng.Next(0, 3)}.wav"), 14, 1f, 0.9f, 1.08f);
-            if (_prevStrike < 0.3f && strike >= 0.3f) Snd($"SFX\\General\\Slash{SndRng.Next(1, 3)}.ogg", 14, 0.9f, 0.85f, 0.95f);
-            if (_prevStrike < 0.47f && strike >= 0.47f) Snd(AnnexMesh.AssetPath($"knife076_{SndRng.Next(0, 2)}.wav"), 12, 0.8f, 0.95f, 1.1f);
+            if (!Unarmed && _prevStrike < 0.13f && strike >= 0.13f) Snd(AnnexMesh.AssetPath($"swing076_{SndRng.Next(0, 3)}.wav"), 14, 1f, 0.9f, 1.08f);
+            if (Unarmed && _prevStrike < 0.3f && strike >= 0.3f) Snd("SFX\\General\\BodyFall.ogg", 10, 0.7f, 1.3f, 1.5f);
+            if (!Unarmed && _prevStrike < 0.3f && strike >= 0.3f) Snd($"SFX\\General\\Slash{SndRng.Next(1, 3)}.ogg", 14, 0.9f, 0.85f, 0.95f);
+            if (!Unarmed && _prevStrike < 0.47f && strike >= 0.47f) Snd(AnnexMesh.AssetPath($"knife076_{SndRng.Next(0, 2)}.wav"), 12, 0.8f, 0.95f, 1.1f);
         }
         _prevStrike = strike;
         // the blades come out of nothing: drawn out of the fist along their length

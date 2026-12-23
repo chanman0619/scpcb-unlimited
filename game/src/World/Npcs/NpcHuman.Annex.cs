@@ -16,6 +16,8 @@ public partial class NpcHuman
     {
         public Node3D Node = null!;
         public bool Hostile = true;
+        /// <summary>Shown on the S-NAV Ultimate although nobody runs from it (SCP-111).</summary>
+        public bool Nav;
         /// <summary>What the S-NAV Ultimate writes by its dot ("018", "019-2").</summary>
         public string Label = "";
         public ScpcbD.World.IShootable? Target;

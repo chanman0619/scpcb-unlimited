@@ -19,7 +19,7 @@ namespace ScpcbD.Annex;
 /// safe to carry back); the room's breaker (power back on) stops it waking. SCP-294 asked for "SCP-075" pours a cup of
 /// its secretion: poured on a door's lock it melts it; thrown at an SCP it does heavy damage; the cup is safe to carry.
 /// </summary>
-public sealed class Scp075 : AnnexModule
+public sealed partial class Scp075 : AnnexModule
 {
     public override string Number => "075";
     public override string Title => "Corrosive Snail";
@@ -324,6 +324,7 @@ public sealed class Scp075 : AnnexModule
     {
         if (_power) _humidity = Mathf.MoveToward(_humidity, DryAt, ft * Creep * 3);
         else _humidity += ft * Creep;
+        TickDamp(ft);
         _gauge.Text = $"REL. HUMIDITY\n{_humidity:0.00} %";
         _gauge.Modulate = _humidity >= 0.8f ? new Color(1f, 0.35f, 0.3f) : _humidity >= 0.6f ? new Color(1f, 0.8f, 0.3f) : new Color(0.5f, 1f, 0.6f);
         if (_st == St.Boxed && _humidity >= WakeAt) Wake();
@@ -364,7 +365,10 @@ public sealed class Scp075 : AnnexModule
         foreach (var d in _eaten) if (GodotObject.IsInstanceValid(d) && !d.Open) d.Open = true;
         if (_leap >= 0) { TickLeap(ft); return; }
         var prey = AnnexWorld.Nearest(A, _g, 30);
-        Vector3 goal = prey?.At ?? _g;
+        // SCP-054's water, unless someone's close
+        var trail = Trail(ft, prey is { } cl && cl.At.DistanceTo(_g) < 10);
+        if (trail != null) prey = null;
+        Vector3 goal = trail ?? prey?.At ?? _g;
         // shut doors in its way: it corrodes through
         if ((_scan -= ft) <= 0)
         {
@@ -373,11 +377,11 @@ public sealed class Scp075 : AnnexModule
             {
                 if (d.Open || !GodotObject.IsInstanceValid(d)) continue;
                 var dp = d.GlobalPosition - _g; if (Mathf.Abs(dp.Y) > 2) continue; dp.Y = 0;
-                if (dp.Length() < 0.9f && prey is { } pr && pr.At.DistanceTo(_g) > dp.Length()) { _eating = d; _doorT = 0; return; }
+                if (dp.Length() < 0.9f && goal.DistanceTo(_g) > dp.Length()) { _eating = d; _doorT = 0; return; }
             }
         }
         _walk.Door = d => true;   // it goes through anything (slowly, above)
-        var next = _walk.Advance(A, _g, prey is { } pf ? goal with { Y = AnnexWorld.FeetY(pf) } : goal, 2.0f * dt, ft);
+        var next = _walk.Advance(A, _g, Via(_g, prey is { } pf ? goal with { Y = AnnexWorld.FeetY(pf) } : goal, (LockZ, -1.0f)), 2.0f * dt, ft);   // (round its own airlock wall, not into it)
         if (next.Y - _g.Y > 0.4f) next.Y = _g.Y;   // the floor probe found someone's shoulders, not a step
         var mv = next - _g; mv.Y = 0;
         if (mv.LengthSquared() > 1e-6f) _snail.GlobalRotation = new Vector3(0, Mathf.Atan2(-mv.X, -mv.Z), 0);
@@ -471,6 +475,7 @@ public sealed class Scp075 : AnnexModule
     bool ThrowPack(ItemNode pack)
     {
         Inv.SelectedItem = null;
+        if (DryTheStep()) { Inv.RemoveItem(pack); Say("You shake the beads out over the water. It draws in from the edges, and the floor is dry.", 4); return true; }
         if (_st != St.Awake) { Say("A sachet of silica gel. DO NOT EAT.", 3); return true; }
         var eye = Player.Camera.GlobalPosition;
         var to = _snail.GlobalPosition + Vector3.Up * 0.05f - eye;
@@ -544,6 +549,7 @@ public sealed class Scp075 : AnnexModule
 
     public override void Test(string arg)
     {
+        if (TestTrail(arg)) return;
         switch (arg)
         {
             case "wake": _humidity = WakeAt; Player.Teleport(W(new Vector3(-1.0f, 1.4f, 6.0f)), Mathf.DegToRad(RootYawDeg + 180)); break;

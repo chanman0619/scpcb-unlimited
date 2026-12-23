@@ -314,6 +314,9 @@ public sealed class Scp081 : AnnexModule
         }
     }
 
+    /// <summary>A naked flame on someone far enough gone (SCP-111): it doesn't wait any longer.</summary>
+    public bool Ignite() { if (_t < 0 || _stageSaid < 3 || Player.KillTimer < 0) return false; CombustPlayer(); return true; }
+
     void CombustPlayer()
     {
         var feet = Player.GlobalPosition + Vector3.Down * (0.3f * K + 0.05f);

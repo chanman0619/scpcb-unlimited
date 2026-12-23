@@ -204,7 +204,7 @@ public static partial class Population
     static readonly Dictionary<string, string[]> _skins = new();
 
     /// <summary>A random variant skin of a kind (m_d, m_s, f_d, f_s), or null if none were built.</summary>
-    static string? PickSkin(string kind)
+    internal static string? PickSkin(string kind)
     {
         if (!_skins.TryGetValue(kind, out var list))
         {

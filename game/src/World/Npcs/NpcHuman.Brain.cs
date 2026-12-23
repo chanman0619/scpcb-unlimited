@@ -112,7 +112,7 @@ public partial class NpcHuman
     static bool PlayerPassesAsStaff => PlayerDisguise is HumanRole.Guard or HumanRole.Scientist;
     /// <summary>SCP-034 (user 2026-12-12: "allow the player or npc pass by groups or other factions that would normally be
     /// hostile to them"): while the player wears a face, nobody who'd be hostile picks them out - until they attack.</summary>
-    public static bool PlayerDisguised => PlayerDisguise != null && Time.GetTicksMsec() - PlayerLastAttackMs > 3000;
+    public static bool PlayerDisguised => (PlayerDisguise != null || Me?.NewFace == true) && Time.GetTicksMsec() - PlayerLastAttackMs > 3000;
 
     /// <summary>An NPC wearing a face cut with SCP-034: how everyone else reads it (its real role still drives its own
     /// choices and its group).</summary>
@@ -391,6 +391,12 @@ public partial class NpcHuman
         if (_playerAlertT > 0) _playerAlertT -= 10;
         // SCP-041: an armed one near the patient hears the player's thoughts - knows where they are, seen or not
         if (!_seesPlayer && Player.KillTimer >= 0 && HasGun && HearsPlayerThoughts?.Invoke(GlobalPosition) == true) _seesPlayer = true;
+        // SCP-113: a face nobody knows, until a guard sees it do something wrong
+        if (_seesPlayer && Role == HumanRole.Guard && Player.NewFace && PlayerMisbehaving())
+        {
+            Player.NewFace = false; PlayerHostile = Mathf.Max(PlayerHostile, 70 * 20);
+            Shout("Guard: \"Hey! That one too!\"", 70 * 3);
+        }
         // SCPs (any non-human NPC of the facility nearby and visible)
         foreach (var n in Scps())
         {

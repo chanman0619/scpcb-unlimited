@@ -29,6 +29,8 @@ public static class ViewHands
         public float ThumbCurl = 25;
         public Vector3 Elbow;
         public bool Left;
+        /// <summary>Thick insulated gloves over the hand (SCP-104 and SCP-113 are handled in them).</summary>
+        public bool Glove;
     }
 
     static readonly Color Skin = new(0.72f, 0.53f, 0.43f);   // matte skin, a shade darker so it doesn't read pale under CB's lights
@@ -164,7 +166,7 @@ public static class ViewHands
         return (pts, at);
     }
 
-    public static void Build(Node3D parent, Grip g)
+    public static Node3D Build(Node3D parent, Grip g)
     {
         // no self-lit fill (user 2026-12-12: "make sure they are not brightened"): lit by the room like everything else
         SkinTextures();
@@ -172,6 +174,9 @@ public static class ViewHands
         skin.SetShaderParameter("albedo_tex", _skinTex); skin.SetShaderParameter("normal_tex", _skinNrm);
         skin.SetShaderParameter("use_normal", true); skin.SetShaderParameter("normal_depth", 0.16f);
         skin.SetShaderParameter("triplanar", true); skin.SetShaderParameter("tri_scale", 9f); skin.SetShaderParameter("spec", 0.3f);
+        if (g.Glove) skin = Mat(new Color(0.42f, 0.25f, 0.11f), 0.05f, 0.95f);
+        float fat = g.Glove ? 1.2f : 1f;   // the padding
+        List<Vector2> Pad(List<Vector2> r) { if (g.Glove) for (int i = 0; i < r.Count; i++) r[i] *= fat; return r; }
         // nails (user 2026-12-12: "the fingernails need to look a little more better"): a pinkish, slightly glossy nail plate
         // set into the fingertip, curved across, with a paler free edge at the tip
         var nail = Mat(new Color(0.92f, 0.7f, 0.64f), 0f, 0.28f); nail.SetShaderParameter("spec", 0.55f);
@@ -182,6 +187,7 @@ public static class ViewHands
         // middle and sinks into it at the edges, with a rounded root (cuticle) and a pale free edge flush with the tip
         void Nail(Vector3 end, Vector3 tipDir, Vector3 backOut, float rx, float ry, float len)
         {
+            if (g.Glove) return;
             var side = tipDir.Cross(backOut).Normalized();
             Add(NailShell(end, tipDir, backOut, side, rx, ry, len, 0.0012f, len - 0.0006f), nail);
             Add(NailShell(end, tipDir, backOut, side, rx, ry, len, 0f, 0.0028f, 0.00015f), nailTip);
@@ -207,7 +213,7 @@ public static class ViewHands
         var palmRad = new List<Vector2> { new(0.027f, 0.02f), new(0.035f, 0.018f), new(0.041f, 0.017f), new(0.045f, 0.0155f), new(0.044f, 0.014f) };
         // shift the palm slightly toward the little finger near the wrist, and the line of knuckles toward the index
         for (int i = 0; i < palmPts.Count; i++) palmPts[i] += acr * (-0.004f + 0.002f * i);
-        Add(Tube(palmPts, palmRad, nrm, 18), skin);
+        Add(Tube(palmPts, Pad(palmRad), nrm, 18), skin);
 
         // the fingers: index, middle, ring, little
         float[] across = { 0.029f, 0.0095f, -0.0095f, -0.027f };
@@ -231,7 +237,7 @@ public static class ViewHands
                 rad.Add(new Vector2(r * 1.05f, r * 0.92f));
             }
             var bend = nrm.Rotated(axis, Mathf.DegToRad(curl[f][0] + curl[f][1] + curl[f][2]));
-            Add(Tube(pts, rad, nrm, 12), skin);
+            Add(Tube(pts, Pad(rad), nrm, 12), skin);
             // the nail: on the back of the tip
             var tipDir = (pts[^1] - pts[^3]).Normalized();
             var backOut = (-bend - tipDir * (-bend).Dot(tipDir)).Normalized();
@@ -250,19 +256,29 @@ public static class ViewHands
             var tip = j1 + td2 * 0.026f;
             var pts = new List<Vector3> { tb, tb.Lerp(mid, 0.5f), mid, mid.Lerp(j1, 0.5f), j1, j1 + td2 * 0.013f, tip };
             var rad = new List<Vector2> { new(0.017f, 0.014f), new(0.0145f, 0.0125f), new(0.012f, 0.0108f), new(0.0112f, 0.0102f), new(0.0108f, 0.0098f), new(0.0102f, 0.009f), new(0.0094f, 0.0082f) };
-            Add(Tube(pts, rad, nrm, 12), skin);
+            Add(Tube(pts, Pad(rad), nrm, 12), skin);
             var backOut = (-nrm - td2 * (-nrm).Dot(td2)).Normalized();
             var side = td2.Cross(backOut).Normalized();
             Nail(tip, td2, backOut, rad[^1].X, rad[^1].Y, 0.016f);
         }
 
-        // the forearm, into the cuff and the sleeve
-        var toElbow = (g.Elbow - wrist).Normalized();
-        var armPts = new List<Vector3> { wrist + toElbow * 0.005f, wrist + toElbow * 0.03f, wrist + toElbow * 0.06f };
+        // the forearm, into the cuff and the sleeve: a node at the wrist, so a moving hand's arm can be turned to run off
+        // the screen the right way ("rest": which way it lies as built)
+        var toElbow = (g.Elbow - wrist).Normalized(); float reach = g.Elbow.DistanceTo(wrist);
+        var arm = new Node3D { Position = wrist }; arm.SetMeta("rest", toElbow); parent.AddChild(arm);
+        void Arm(Mesh m, Material mat) => arm.AddChild(new MeshInstance3D { Mesh = m, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
+        var armPts = new List<Vector3> { toElbow * 0.005f, toElbow * 0.03f, toElbow * 0.06f };
         var armRad = new List<Vector2> { new(0.025f, 0.019f), new(0.026f, 0.02f), new(0.028f, 0.022f) };
-        Add(Tube(armPts, armRad, nrm, 14), skin);
-        var c0 = wrist + toElbow * 0.05f;
-        Add(Tube(new List<Vector3> { c0, c0 + toElbow * 0.035f }, new List<Vector2> { new(0.036f, 0.032f), new(0.037f, 0.033f) }, nrm, 16), cuff);
-        Add(Tube(new List<Vector3> { c0 + toElbow * 0.03f, g.Elbow }, new List<Vector2> { new(0.04f, 0.036f), new(0.05f, 0.045f) }, nrm, 16, false), sleeve);
+        Arm(Tube(armPts, Pad(armRad), nrm, 14), skin);
+        // the glove's gauntlet, flaring over the cuff, with its rolled edge
+        if (g.Glove)
+        {
+            Arm(Tube(new List<Vector3> { toElbow * 0.02f, toElbow * 0.07f, toElbow * 0.13f }, new List<Vector2> { new(0.034f, 0.028f), new(0.043f, 0.039f), new(0.052f, 0.048f) }, nrm, 18), skin);
+            Arm(Tube(new List<Vector3> { toElbow * 0.122f, toElbow * 0.134f }, new List<Vector2> { new(0.055f, 0.051f), new(0.055f, 0.051f) }, nrm, 18), Mat(new Color(0.22f, 0.13f, 0.06f), 0.05f, 0.95f));
+        }
+        var c0 = toElbow * 0.05f;
+        Arm(Tube(new List<Vector3> { c0, c0 + toElbow * 0.035f }, new List<Vector2> { new(0.036f, 0.032f), new(0.037f, 0.033f) }, nrm, 16), cuff);
+        Arm(Tube(new List<Vector3> { c0 + toElbow * 0.03f, toElbow * reach }, new List<Vector2> { new(0.04f, 0.036f), new(0.05f, 0.045f) }, nrm, 16, false), sleeve);
+        return arm;
     }
 }

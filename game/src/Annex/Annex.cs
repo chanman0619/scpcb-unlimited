@@ -56,18 +56,27 @@ public partial class Annex : Node3D
         new Scp086(),
         new Scp087(), new Scp088(), new Scp090(),
         new Scp091(), new Scp092(), new Scp093(), new Scp094(), new Scp095(), new Scp096(), new Scp097(), new Scp098(), new Scp099(),
+        new Scp101(), new Scp103(), new Scp104(), new Scp107(), new Scp109(), new Scp111(), new Scp113(), new Scp123(),
     };
 
     /// <summary>The batch under test: the --annex wing holds these (user 2026-12-09: the same test
     /// corridor as before, its rooms swapped for the SCPs being tested). --annex-set=all, or a list
     /// (002,005,...), picks others; a module named by --annex=NNN, --annex-photo, --annex-test or
     /// --annex-shots is always added.</summary>
-    public static readonly string[] TestBatch = { "091", "092", "093", "094", "095", "096", "097", "098", "099" }; // 2026-12-17: the 091-099 batch (096 is a CB change, 100 skipped); modules added as they are built
+    public static readonly string[] TestBatch = { "101", "103", "104", "107", "109", "111", "113", "123" }; // 2026-12-22: the first round of the 101-200 batch (106 and 173 are CB changes)
 
     /// <summary>Modules kept out of the generated map until the user has fully tested them in the annex test wing
     /// (user 2026-12-14: "until ive tested them fully in the annex do not add them to the map generator"). They are
     /// still built in --annex runs; remove a number here once the user has signed it off.</summary>
-    public static readonly HashSet<string> NotInMap = new();   // 091-099 signed off 2026-12-18 ("load these scps in to the map generator")   // 081-090 batch signed off 2026-12-17 ("load them into the map generator")   // 061-070 signed off 2026-12-15; 072-080 signed off 2026-12-16 ("add all scps to the map generator")
+    public static readonly HashSet<string> NotInMap = ScpcbD.Core.CmdArgs.All.Contains("--allannex") ? new() : new() { };   // (--allannex: a test map with them in)   // 101, 103, 104, 107, 109, 111, 113, 123 signed off 2026-12-22 ("add these scps to the map generator")   // 091-099 signed off 2026-12-18 ("load these scps in to the map generator")   // 081-090 batch signed off 2026-12-17 ("load them into the map generator")   // 061-070 signed off 2026-12-15; 072-080 signed off 2026-12-16 ("add all scps to the map generator")
+
+    /// <summary>The SCPs a layout version brought into the map: a save made on an older layout is rebuilt from its seed without
+    /// them, or its whole facility would come out differently. Every sign-off from here on needs a new
+    /// MapGenerator.CurrentLayout and its numbers here (up to layout 7: 002-099, always in).</summary>
+    static readonly Dictionary<string, int> SinceLayout = new()
+    {
+        ["101"] = 8, ["103"] = 8, ["104"] = 8, ["107"] = 8, ["109"] = 8, ["111"] = 8, ["113"] = 8, ["123"] = 8,
+    };
 
     /// <summary>Temporary test-wing rooms for SCPs that have no annex room in play (user 2026-12-16): SCP-076 (Able
     /// arrives with Omega-7, AnnexAble) and SCP-079 (CB's room079, AnnexScp079). Never placed in the generated map.</summary>
@@ -154,12 +163,12 @@ public partial class Annex : Node3D
         ScpcbD.World.Npcs.Npc096.Celled = false;            // SCP-096 starts in its cell only when the cell is in this map
         AnnexIris105.Pics096.Clear();
         ScpcbD.World.Npcs.NpcHuman.OnDied = null;      // SCP-069's death tracking
-        ScpcbD.Player.Inventory.ClearDropped(); ScpcbD.Player.Inventory.On500 = null;   // SCP-009's SCP-500 hook kept every old annex alive   // SCP-038's and SCP-048's drop listeners from the last game
+        ScpcbD.Player.Inventory.ClearDropped(); ScpcbD.Player.Inventory.Stored = null; ScpcbD.Player.Inventory.On500 = null;   // SCP-009's SCP-500 hook kept every old annex alive   // SCP-038's and SCP-048's drop listeners from the last game
         AnnexEffects.ClearCuredAll(); AnnexEffects.Contagions.Clear();             // and the afflictions SCP-500 cures (002, 009, 016, 020, 021)
         ScpcbD.Game.InventoryUi.Overlay = null;   // SCP-021's dragon on the inventory screen
         ScpcbD.World.ScpAttack.ClearAttempted();   // SCP-053's and SCP-056's "attacked" listeners
         ScpcbD.Game.InventoryUi.NavHidden.Clear(); // SCP-055's cells
-        AnnexFires.Clear(); AnnexWater.Clear(); Scp053.Level = 0;
+        AnnexFires.Clear(); AnnexWater.Clear(); AnnexVoid.Clear(); AnnexPour.Clear(); ScpcbD.World.Npcs.Npc106.ClearStains(); Scp053.Level = 0;
         AnnexEffects.Debuffs.Clear();
         AnnexAble.Reset();                         // SCP-076-2
         AnnexModels10.Preload077();                  // SCP-077's sculpted skull, meshed on a worker thread
@@ -259,8 +268,9 @@ public partial class Annex : Node3D
         At("room2offices", -100, 151, 120);
     }
 
+    /// <summary>The rooms to carve into the map, for the layout being built (MapGenerator.LayoutVersion: set it first).</summary>
     public static List<ScpcbD.Sim.Map.AnnexSpec> Specs() =>
-        CreateAll().Where(m => !NotInMap.Contains(m.Number) && !WingOnly.Contains(m.Number)).Select(m => new ScpcbD.Sim.Map.AnnexSpec(m.Number, m.Zone switch { "HCZ" => 1, "EZ" => 2, _ => 0 }, m.Width, m.Depth, m.ObjectClass)
+        CreateAll().Where(m => !NotInMap.Contains(m.Number) && SinceLayout.GetValueOrDefault(m.Number) <= ScpcbD.Sim.Map.MapGenerator.LayoutVersion && !WingOnly.Contains(m.Number)).Select(m => new ScpcbD.Sim.Map.AnnexSpec(m.Number, m.Zone switch { "HCZ" => 1, "EZ" => 2, _ => 0 }, m.Width, m.Depth, m.ObjectClass)
         {
             RealmMin = m.Realm is { } r ? new System.Numerics.Vector3(r.Position.X, r.Position.Y, r.Position.Z) : null,
             RealmMax = m.Realm is { } r2 ? new System.Numerics.Vector3(r2.End.X, r2.End.Y, r2.End.Z) : null,
@@ -612,7 +622,8 @@ public partial class Annex : Node3D
             Interaction.EventHand = c.Node;
             if (click && !Inventory.InvOpen) { if (ClickLog && !local) GD.Print($"[annex] player {Player.Slot} works SCP-{c.Owner.Number}'s click spot {c.Node.Name}"); c.Act(); }
         }
-        else if (click && !Inventory.InvOpen && Inventory.SelectedItem is { } held)
+        // (not the press that picked something up or took this in hand, and not one that is picking something up now)
+        else if (click && !Inventory.InvOpen && Inventory.SelectedItem is { } held && Time.GetTicksMsec() - Inventory.HandsBusyMs > 300 && Inventory.ClosestItem == null)
         {
             if (held.Data.TempName == "extinguisher") AnnexExtinguisher.Spray(this, Inventory, held);
             else foreach (var m in Modules) if (m.HeldClick(held)) break;
@@ -827,7 +838,7 @@ public partial class Annex : Node3D
                 eye = at + flat * ld[0]; eye.Y = floorY;
             }
             var w = pm.W(at);
-            Player.FovOverride = _frame >= 6 && pm.PhotoFov is { } pf && !Args.Contains("--loadshot") ? pf : 74f;   // CB's own field of view, whatever the player's option says (user's is 100); a module's own photo FOV once it is framed (was overwritten every frame)
+            Player.FovOverride = _frame >= 6 && pm.PhotoFov is { } pf && !Args.Contains("--loadshot") ? pf : Nums(Args.FirstOrDefault(x => x.StartsWith("--loadfov="))) is { Length: 1 } lf ? lf[0] : 74f;   // CB's own field of view, whatever the player's option says (user's is 100); a module's own photo FOV once it is framed (was overwritten every frame)
             if (_frame > 6) { Messages.Show("", 0); }
             else if (_frame == 3)
             {
@@ -908,6 +919,15 @@ public partial class Annex : Node3D
                 var mod = Modules.Find(m => m.Number == (c < 0 ? spec : spec[..c]));
                 if (mod != null) { GD.Print($"annex test SCP-{mod.Number}: {(c < 0 ? "" : spec[(c + 1)..])}"); mod.Test(c < 0 ? "" : spec[(c + 1)..]); }
             }
+        // a test written in steps (AnnexModule.StepTest): called again every second; --annex-testquit ends the run after StepTest steps
+        if (_frame > 60 && (_frame - 60) % 70 == 0)
+            foreach (var t in Args.Where(x => x.StartsWith("--annex-test=")))
+            {
+                var spec = t[13..]; int c = spec.IndexOf(':'); int step = (_frame - 60) / 70;
+                if (Modules.Find(m => m.Number == (c < 0 ? spec : spec[..c])) is not { StepTest: > 0 } mod) continue;
+                if (step < mod.StepTest) mod.Test(c < 0 ? "" : spec[(c + 1)..]);
+                else if (step == mod.StepTest && Args.Contains("--annex-testquit")) { GD.Print($"[cross] end {spec}: {mod.Describe()}"); GetTree().Quit(); }
+            }
         if (Log && _frame % 70 == 0)
             GD.Print($"annex t={_frame / 70}s: {Describe()} | kill {Player.KillTimer:0} msg \"{Messages.Text}\" death \"{Player.DeathMsg}\" pos {Modules.Find(m => m.PlayerInside)?.PlayerLocal.ToString("0.0") ?? "-"} g {(Player.GlobalPosition - Origin).ToString("0.0")}");
         bool click = ClickedThisTick();
@@ -968,10 +988,21 @@ public partial class Annex : Node3D
         using (ScpcbD.World.Npcs.NpcHuman.ScpScope())
         {
             AnnexAble.Tick(this, ft); P("(annex able)");
+            LooseLog();
             AnnexScp079.Tick(this, ft); P("(annex 079net)");
-            AnnexFires.Tick(this, ft); P("(annex fires)");
+            AnnexFires.Tick(this, ft); AnnexVoid.Tick(ft / 70f); AnnexPour.Tick(); P("(annex fires)");
         }
         if (!Visible && InGrid) { long tv = System.Diagnostics.Stopwatch.GetTimestamp(); Visible = true; if (TickProbe) GD.Print($"tickprobe: annex shown in {System.Diagnostics.Stopwatch.GetElapsedTime(tv).TotalMilliseconds:0} ms, {CountNodes(this)} nodes; physics: {PhysCensus(this)}"); }
+    }
+
+    /// <summary>--looselog: every second, where each module's loose creatures are, on this machine (host against joiner).</summary>
+    static readonly bool LooseLogOn = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--looselog") >= 0;
+    void LooseLog()
+    {
+        if (!LooseLogOn || Engine.GetPhysicsFrames() % 60 != 0) return;
+        foreach (var m in Modules)
+            if (m.Number is "054" or "070" or "075" && m.LooseBodies is { } b) GD.Print($"[loose] {m.Number} {string.Join(" ", b.Select(x => x.ToString("0.0")))}{(m is Scp054 s54 ? " " + s54.RedParts() : "")}");
+        GD.Print($"[loose] able {AnnexAble.NetDescribe()}");
     }
 
     static readonly bool NoCoast = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--nolod") >= 0;
@@ -990,6 +1021,7 @@ public partial class Annex : Node3D
         }
         if (_frame == 4) AnnexSeat.Run(this);
         AnnexScp079.JoinerTick(this, 1);
+        LooseLog();
         if (!Visible && InGrid) Visible = true;
     }
 

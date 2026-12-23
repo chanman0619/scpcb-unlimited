@@ -43,7 +43,7 @@ public partial class PlayerGun : Node
     public string LastHit { get; private set; } = "";
 
     /// <summary>The gun in hand right now (selected, inventory shut, alive), or null.</summary>
-    public ItemNode? Held => Inventory.SelectedItem is { } s && Guns.IsGun(s.Data.TempName) && !Inventory.InvOpen && Player.KillTimer >= 0 ? s : null;
+    public ItemNode? Held => Inventory.SelectedItem is { } s && Guns.IsGun(s.Data.TempName) && !ScpcbD.Annex.Scp101.ArmLost && !Inventory.InvOpen && Player.KillTimer >= 0 ? s : null;
 
     /// <summary>Test hook: fire as if the trigger were held.</summary>
     public bool ForceTrigger;

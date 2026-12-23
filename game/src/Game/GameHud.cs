@@ -373,6 +373,7 @@ public partial class GameHud : CanvasLayer
 
     void PlaceHand(TextureRect hand, Node3D? target, Vector2 screen)
     {
+        if (target != null && !IsInstanceValid(target)) target = null;   // taken away this very tick (SCP-103, SCP-123)
         if (Player.Spectating) target = null;   // co-op, dead: nothing's in reach
         hand.Visible = target != null;
         if (target == null) return;

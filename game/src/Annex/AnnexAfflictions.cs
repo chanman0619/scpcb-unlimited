@@ -26,7 +26,7 @@ public static class AnnexAfflictions
     public static int Slots => _slots.Count;
 
     /// <summary>Static fields whose clean value isn't the type's default.</summary>
-    static readonly Dictionary<string, object> CleanStatic = new() { ["Scp078.Exposed"] = -1f, ["Scp092.Effect"] = -1 };
+    static readonly Dictionary<string, object> CleanStatic = new() { ["Scp078.Exposed"] = -1f, ["Scp092.Effect"] = -1, ["Scp113.T"] = -1f, ["Scp113.Since"] = 9999f, ["Scp104._whisperT"] = (float)(70 * 30) };
     /// <summary>Global per-player statics outside any module's list (the HUD reads them).</summary>
     static readonly (System.Type t, string f)[] Extra = { (typeof(Scp053), nameof(Scp053.Level)), (typeof(Scp059), nameof(Scp059.Radiation)) };
 

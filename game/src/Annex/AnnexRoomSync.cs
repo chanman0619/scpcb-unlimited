@@ -21,6 +21,7 @@ public static class AnnexRoomSync
     {
         public AnnexModule M = null!;
         public readonly List<Node> Nodes = new();
+        public readonly List<Node3D?> Under = new();          // each one's parent when it was built
         public int Sig;
         public ulong[] Built = System.Array.Empty<ulong>();   // each node's state straight after the build (what a joiner has)
         public ulong[] Now = System.Array.Empty<ulong>();
@@ -51,7 +52,7 @@ public static class AnnexRoomSync
                     if (Skip(c)) continue;
                     if (c is Node3D)
                     {
-                        r.Nodes.Add(c);
+                        r.Nodes.Add(c); r.Under.Add(n as Node3D);
                         sig = unchecked(sig * 31 + Stable(c.GetClass()));   // (not string.GetHashCode: that's random per process)
                     }
                     Walk(c);
@@ -60,7 +61,7 @@ public static class AnnexRoomSync
             Walk(m.Root);
             r.Sig = sig ^ r.Nodes.Count;
             r.Built = new ulong[r.Nodes.Count];
-            for (int i = 0; i < r.Nodes.Count; i++) r.Built[i] = Hash(r.Nodes[i]);
+            for (int i = 0; i < r.Nodes.Count; i++) r.Built[i] = Hash(r.Nodes[i], false, r.Under[i]);
             _rooms[m.Number] = r;
         }
         if (Log) GD.Print($"[roomsync] {_rooms.Count} rooms, {Count()} nodes");
@@ -104,11 +105,20 @@ public static class AnnexRoomSync
         return f;
     }
 
-    internal static ulong Hash(Node n, bool global = false)
+    /// <summary>A node's place as the joined player's copy needs it: there it still hangs where it was built, while here a
+    /// creature that has got loose may have been moved onto the annex itself or let go of its parent (SCP-070, SCP-075).</summary>
+    static Transform3D Place(Node3D d, bool global, Node3D? under)
+    {
+        if (global) return d.IsInsideTree() ? d.GlobalTransform : d.Transform;
+        if (under != null && (d.TopLevel || d.GetParent() != under) && d.IsInsideTree() && GodotObject.IsInstanceValid(under) && under.IsInsideTree()) return under.GlobalTransform.AffineInverse() * d.GlobalTransform;
+        return d.Transform;
+    }
+
+    internal static ulong Hash(Node n, bool global = false, Node3D? under = null)
     {
         if (!GodotObject.IsInstanceValid(n) || n is not Node3D d) return 0;
         var h = new System.HashCode();
-        var t = global && d.IsInsideTree() ? d.GlobalTransform : d.Transform;
+        var t = Place(d, global, under);
         h.Add(Q(t.Origin.X)); h.Add(Q(t.Origin.Y)); h.Add(Q(t.Origin.Z));
         h.Add(Q(t.Basis.X.X)); h.Add(Q(t.Basis.X.Y)); h.Add(Q(t.Basis.X.Z)); h.Add(Q(t.Basis.Y.X)); h.Add(Q(t.Basis.Y.Y)); h.Add(Q(t.Basis.Y.Z));
         h.Add(Q(t.Basis.Z.X)); h.Add(Q(t.Basis.Z.Y)); h.Add(Q(t.Basis.Z.Z));
@@ -136,11 +146,17 @@ public static class AnnexRoomSync
                 var m = r.M;
                 if (!GodotObject.IsInstanceValid(m.Root)) continue;
                 var lp = m.L(pc.GlobalPosition);   // within 14 m of its footprint, at any height (024's studio, 087's shaft)
-                if (Mathf.Abs(lp.X) > m.Width / 2 + 14 || lp.Z < -14 || lp.Z > m.Depth + 14) continue;
+                if (Mathf.Abs(lp.X) > m.Width / 2 + 14 || lp.Z < -14 || lp.Z > m.Depth + 14)
+                {
+                    // out of its room and near them (user 2026-12-22: SCP-054's red form, SCP-075 on her trail)
+                    bool near = false;
+                    if (m.LooseBodies is { } bodies) foreach (var b in bodies) if (b.DistanceTo(pc.GlobalPosition) < 30) { near = true; break; }
+                    if (!near) continue;
+                }
                 if (r.NowFrame != frame)
                 {
                     if (r.Now.Length != r.Nodes.Count) r.Now = new ulong[r.Nodes.Count];
-                    for (int i = 0; i < r.Nodes.Count; i++) r.Now[i] = Hash(r.Nodes[i]);
+                    for (int i = 0; i < r.Nodes.Count; i++) r.Now[i] = Hash(r.Nodes[i], false, r.Under[i]);
                     r.NowFrame = frame;
                 }
                 if (!sent.TryGetValue(m.Number, out var had)) sent[m.Number] = had = (ulong[])r.Built.Clone();
@@ -151,7 +167,7 @@ public static class AnnexRoomSync
                     ulong now = r.Now[i];
                     if (now == 0 || now == had[i]) continue;   // (freed here: left as it was there)
                     if (n == 0) { w.Write(evId()); w.Write(m.Number); w.Write(r.Sig); countAt = ms.Position; w.Write((ushort)0); }
-                    Write(w, i, r.Nodes[i]);
+                    Write(w, i, r.Nodes[i], false, r.Under[i]);
                     had[i] = now;
                     if (++n >= 600) break;   // (the rest next time)
                 }
@@ -164,12 +180,12 @@ public static class AnnexRoomSync
         }
     }
 
-    internal static void Write(BinaryWriter w, int i, Node n, bool global = false)
+    internal static void Write(BinaryWriter w, int i, Node n, bool global = false, Node3D? under = null)
     {
         var d = (Node3D)n;
         byte f = Flags(n);
         w.Write(i); w.Write(f);
-        var t = global && d.IsInsideTree() ? d.GlobalTransform : d.Transform;
+        var t = Place(d, global, under);
         w.Write(t.Origin.X); w.Write(t.Origin.Y); w.Write(t.Origin.Z);
         var q = t.Basis.GetRotationQuaternion(); var s = t.Basis.Scale;
         w.Write(q.X); w.Write(q.Y); w.Write(q.Z); w.Write(q.W); w.Write(s.X); w.Write(s.Y); w.Write(s.Z);
@@ -216,6 +232,14 @@ public static class AnnexRoomSync
             if ((f & FLight) != 0 && d is Light3D li) { li.LightEnergy = le; li.LightColor = lc; }
             if ((f & FMat) != 0 && d is GeometryInstance3D g)
             {
+                // SCP-054 in red ice: the colour alone would lose its rock texture, so its own material goes on here
+                if (alb == Scp054.RedColor)
+                {
+                    if (!g.HasMeta("beforeRed")) g.SetMeta("beforeRed", g.MaterialOverride is { } was ? Variant.From(was) : Variant.From(0));
+                    g.MaterialOverride = Scp054.RedMat;
+                    Applied++; continue;
+                }
+                if (g.HasMeta("beforeRed")) { g.MaterialOverride = g.GetMeta("beforeRed").Obj as Material; g.RemoveMeta("beforeRed"); }
                 // their own material (the built one may be shared with other meshes)
                 if (g.MaterialOverride is not StandardMaterial3D sm || !sm.HasMeta("mirror"))
                 {

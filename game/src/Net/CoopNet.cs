@@ -24,7 +24,7 @@ namespace ScpcbD.Net;
 public partial class CoopNet : Node
 {
     public const int DefaultPort = 27960, BeaconPort = 27961, MaxPlayers = 4;
-    public const string Proto = "scpcbu-coop-6";   // 6: v0.19.2 (loading together, caged SCP-173 and SCP-079 in the packets); 5: map layout 7 (new checkpoints: an older version would build another map); 4: v0.18.2 (the Reloading RPC)
+    public const string Proto = "scpcbu-coop-7";   // 7: Able drawn for joiners, loose annex creatures placed by the world; 6: v0.19.2 (loading together, caged SCP-173 and SCP-079 in the packets); 5: map layout 7 (new checkpoints: an older version would build another map); 4: v0.18.2 (the Reloading RPC)
     public static CoopNet? I { get; private set; }
     public static bool IsHost => I?._host == true;
     public static bool IsClient => I?._client == true;
@@ -334,6 +334,13 @@ public partial class CoopNet : Node
     public ScpcbD.Player.CoopLook LookOf(int slot) => ScpcbD.Player.CoopLook.Parse(Members.FirstOrDefault(m => m.Slot == slot)?.Look ?? "");
 
     /// <summary>The look changed in the customizer: the host's own goes straight in, a joiner tells the host.</summary>
+    /// <summary>Host: a player's look changed in play (SCP-113); everyone's told.</summary>
+    public void ChangeLook(int slot, string look)
+    {
+        if (!_host || Members.FirstOrDefault(m => m.Slot == slot) is not { } m || m.Look == look) return;
+        m.Look = look; GD.Print($"[net] {m.Name} looks: {look}"); Broadcast();
+    }
+
     public void SetLook(string look)
     {
         if (_host) { if (Members.FirstOrDefault(m => m.Peer == 1) is { } me) { me.Look = look; Broadcast(); } }

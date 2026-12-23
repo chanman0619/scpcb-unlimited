@@ -272,7 +272,9 @@ public partial class GameRoot
         if (s.Statics.TryGetValue("DocsFound", out var docs)) ScpcbD.Player.DocCollection.Load(docs); else ScpcbD.Player.DocCollection.Reset();
         Achievements.MergeKept();   // and everything earned since that save, in this playthrough
         if (Scp173 != null && s.N173.Count > 0) { SaveData.Apply(Scp173, Scp173.GetType(), false, s.N173); Scp173.GlobalPosition = Vec(s.N173["pos"]); Scp173.Velocity = Vector3.Zero; }
-        if (Scp106 != null && s.N106.Count > 0) { SaveData.Apply(Scp106, Scp106.GetType(), false, s.N106); Scp106.GlobalPosition = Vec(s.N106["pos"]); }
+        if (Scp106 != null && s.N106.Count > 0) { SaveData.Apply(Scp106, Scp106.GetType(), false, s.N106); Scp106.GlobalPosition = Vec(s.N106["pos"]);
+            // a save from before v0.20 didn't say he was out after an NPC, only that it wasn't the player
+            if (!s.N106.ContainsKey("OutForNpc") && Scp106.State <= 0 && !Scp106.ChasesPlayer && !Scp106.Idle && s.Room is not ("pocketdimension" or "gatea")) Scp106.OutForNpc = true; }
 
         // items: keep the generated ones by id, drop the ones gone since, spawn the rest
         var byId = new System.Collections.Generic.Dictionary<int, ItemNode>();

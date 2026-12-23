@@ -146,6 +146,17 @@ Sequence 6-6-6-5: [the rest of the page is torn away]";
         ItemTemplates.Register("Cereal", "cereal093", "annexgen:cereal093", "annexgen:icon:cereal093", "", S).Snd(0);
         ItemTemplates.Register("Lord's Tears", "tears093", "annexgen:tears093", "annexgen:icon:tears093", "", S).Snd(1);
         ItemTemplates.Register("Revolver", "revolver093", "annexgen:revolver093", "annexgen:icon:revolver093", "", S).Snd(2);
+        // 101-123
+        ItemTemplates.Register("SCP-104", "ball104", "annexgen:ball104", "annexgen:icon:ball104", "", S).Snd(1);
+        ItemTemplates.Register("Insulated Gloves", AnnexGloves.Temp, "annexgen:gloves104", "annexgen:icon:gloves104", "", S).Snd(0);
+        ItemTemplates.Register("SCP-107", "shell107", "annexgen:shell107", "annexgen:icon:shell107", "", S).Snd(2);
+        ItemTemplates.Register("SCP-109", "canteen109", "annexgen:canteen109", "annexgen:icon:canteen109", "", S).Snd(1);
+        Scp101.RegisterItems();
+        ItemTemplates.Register("Intravenous Feed Bag", "ivbag103", "annexgen:ivbag103", "annexgen:icon:ivbag103", "", S).Snd(0);
+        ItemTemplates.Register("Support Unit Battery", "batt103", "annexgen:batt103", "annexgen:icon:batt103", "", S).Snd(2);
+        ItemTemplates.Register("Iceberg Lettuce", "lettuce111", "annexgen:lettuce111", "annexgen:icon:lettuce111", "", S).Snd(0);
+        ItemTemplates.Register("SCP-113", "stone113", "annexgen:stone113", "annexgen:icon:stone113", "", S).Snd(1);
+        ItemTemplates.Register("SCP-123", "hole123", "annexgen:hole123", "annexgen:icon:hole123", "", S).Snd(3);
         foreach (var c in new[] { "Velvet Cape", "Plumed Hat", "Jewelled Sash" }) ItemTemplates.Register(c, "costume082", "annexgen:costume082", "annexgen:icon:costume082", "", S).Snd(0);
     }
 }

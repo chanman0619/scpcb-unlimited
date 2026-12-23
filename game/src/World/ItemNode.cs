@@ -16,6 +16,10 @@ public partial class ItemNode : Node3D
     public ItemInstance Data = null!;
     public Node3D Model = null!;
 
+    /// <summary>In flight (AnnexThrow moves it): its own fall waits.</summary>
+    public bool Flying;
+    /// <summary>Strapped or locked in place: it can't be picked up (SCP-123 on its table).</summary>
+    public bool TiedDown;
     int _restTicks;
     static readonly Dictionary<string, Material> OverrideMats = new();
 
@@ -146,6 +150,7 @@ public partial class ItemNode : Node3D
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.ItemNode");
         if (Data.Picked) { SetPhysicsProcess(false); return; }   // dropping it moves it, which wakes it
+        if (Flying) { SyncToData(); return; }
         if (_restTicks > 0) { _restTicks--; return; }
 
         float k = Units.BlitzToMeters;

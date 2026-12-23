@@ -88,6 +88,8 @@ public abstract class AnnexModule
     /// ticked every other tick, with the time owed, while its room and all of them are over 45 m from the player.
     /// Null (the default) keeps it at full rate. Only for modules checked to run on elapsed time, not tick counts.</summary>
     public virtual IEnumerable<Vector3>? CoastBodies => null;
+    /// <summary>Co-op: where this module's creatures are, so a joined player near one sees it move wherever it has got to.</summary>
+    public virtual IEnumerable<Vector3>? LooseBodies => CoastBodies;
     internal float CoastOwed;
     /// <summary>Input nothing else took (no dialog open); true if the module used it.</summary>
     public virtual bool OnInput(InputEvent e) => false;
@@ -101,6 +103,8 @@ public abstract class AnnexModule
     public virtual (Vector3 eye, Vector3 at) Photo => (new Vector3(0, 0, 3), new Vector3(0, 1.4f, Depth - 2));
     /// <summary>Scripted test hook (--annex-test=NNN:arg), run once a second into the game.</summary>
     public virtual void Test(string arg) { }
+    /// <summary>Above 0: Test is called again every second, this many times (a test written in steps).</summary>
+    public virtual int StepTest => 0;
 
     /// <summary>The fields (by name, instance or static, any access) holding what this SCP has done to the player:
     /// a save keeps them and a load puts them back (user 2026-12-16: a debuff is there after a load only if it was
@@ -546,6 +550,9 @@ public abstract class AnnexModule
         var b = ToBlitz(W(local));
         return Facility.SpawnItem(name, tempName, b.X, b.Y, b.Z);
     }
+
+    /// <summary>An item that lies in a holder: turned to fit it (degrees, local) instead of the random turn items get.</summary>
+    protected void Turn(ItemNode i, float yaw) { i.Data.Yaw = RootYawDeg + yaw; i.Rotation = new Vector3(0, Mathf.DegToRad(i.Data.Yaw), 0); }
 
     /// <summary>A clickable spot: the hand icon shows within range (metres) while in view; click runs act.</summary>
     public Annex.Clickable Click(Vector3 local, float range, Action act, Func<bool>? enabled = null)

@@ -208,6 +208,19 @@ public partial class NpcHuman
         if (Log035) GD.Print($"[035] talks {coming.Count} Class-D round ({string.Join(",", coming.Select(c => c.Name))}); group {g.Members.Count}, second {g.Second?.Name}");
     }
 
+    /// <summary>The mask leaves this host's face for SCP-076-2's (user 2026-12-22): the host drops where it stands, rotted,
+    /// with no mask to fall, and the Class-D who followed it run.</summary>
+    public void GiveUpMask(Vector3 from)
+    {
+        var g = Group;
+        var scared = g?.Members.Where(m => m != this && IsInstanceValid(m) && !m.IsDead).ToList() ?? new List<NpcHuman>();
+        if (g != null) foreach (var m in g.Members.ToList()) if (IsInstanceValid(m)) Leave(m, g);
+        foreach (var m in scared) { m.Shun(ShunSeconds); m._threat = from; m._hasThreat = true; m.Fear = 95; m._targetNpc = null; m._targetPlayer = false; m.SetGoal(Goal.Flee, 70 * 20); }
+        Is035 = false; WearsScp = false;
+        Die();
+        ChangeTexture(7);
+    }
+
     float _askT;
     /// <summary>The end of a host: walk up to a follower and talk them into taking the mask. True while busy with it.</summary>
     bool HandOff(List<NpcHuman> ds, float dt)

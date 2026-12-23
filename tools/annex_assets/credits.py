@@ -95,7 +95,15 @@ A = [
 ("097", "Old Fairgrounds", "Dexanote", []),
 ("098", "Bladed Crabs", "DrEverettMann", []),
 ("099", "The Portrait", "Zaeyde", ["Sorts"]),
+("101", "Hungry Bag", "Jo Black", []),
+("103", "The Never-Hungry Man", "Spade103", ["tunedtoadeadchannel", "fairydoctor", "BitOddInnit", "AstersQuill"]),
+("104", "The Lonely Ball", "Dr Gears", []),
 ("105", "\"Iris\"", "thedeadlymoose, Dantensen and DrClef", []),
+("107", "The Turtle Shell", "RichardJ28", []),
+("109", "Infinite Canteen", "Proxtown", []),
+("111", "Dragon-Snails(TM)", "Adam Henderson", []),
+("113", "The Gender-Switcher", "kabu", ["Robin Sure", "thedeadlymoose"]),
+("123", "Contained Miniature Black Hole", "sloppyjoes7", []),
 ]
 
 def entry(n, title, by, rw):

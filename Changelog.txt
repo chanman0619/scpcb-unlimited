@@ -3,6 +3,38 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.20 (2026-12-23)
+Save files from v0.19.2 are compatible with this version: they keep the facility layout they were made with, so the new SCPs only appear in a new game. In multiplayer, every player needs v0.20.
+
+- Added SCP-101 ("Hungry Bag").
+- Added SCP-103 ("The Never-Hungry Man").
+- Added SCP-104 ("The Lonely Ball").
+- Added SCP-107 ("The Turtle Shell").
+- Added SCP-109 ("Infinite Canteen").
+- Added SCP-111 ("Dragon-Snails").
+- Added SCP-113 ("The Gender-Switcher").
+- Added SCP-123 ("Contained Miniature Black Hole").
+- SCP-101, SCP-103, SCP-104, SCP-107, SCP-109, SCP-111, SCP-113 and SCP-123 are now part of the facility map.
+- SCP-106 is now slowed for a few seconds by lead-lined containment walls and heavy doors, and leaves a dark stain where it comes through.
+- SCP-173 now leaves a stain on the floor where it has stood for a while.
+- SCP-035 now tries to talk SCP-076-2 into wearing it, if his collar has failed and he is near the mask or its host. Hurting either of them, or killing the host, stops it. If it succeeds, SCP-076-2 becomes faster and much harder to kill.
+- SCP-076-2 now goes after SCP-073 before anyone else once he has seen him. Every blow lands on SCP-076-2 instead, and can kill him.
+- SCP-068 now tries to strip the iron from SCP-070's wings. The wings fight back.
+- SCP-068 now pulls SCP-076-2's blades out of his hands. He fights with his fists until he draws new ones.
+- SCP-009 can now reach SCP-054's fountain. If nothing is done in time, SCP-054 freezes into a hostile red form.
+- Added heat lamps to SCP-054's chamber. The lamps or the liquid nitrogen flush stop SCP-009 in the fountain.
+- The photographs SCP-105 throws away now have a 1 in 3 chance of disappearing.
+- Water left by SCP-054 now draws SCP-075 out of its chamber, and raises the humidity inside when it is at the door. A desiccant pack dries it.
+
+BugFixes:
+- Fixed SCP-106 appearing next to the player at random, often right after loading a save. This happened when he had gone after someone else in the facility.
+- Fixed some maps taking a minute or more to load and placing an SCP's chamber inside SCP-079's.
+- Fixed SCP-054, SCP-070 and SCP-075 not moving for players who joined a multiplayer game, when they were outside their chambers.
+- Fixed SCP-076-2 not being drawn correctly for players who joined a multiplayer game.
+- Fixed the camera tripod in SCP-093's chamber standing upside down.
+
+----------------------------------------------------------------------------------
+
 v0.19.2 (2026-12-22)
 Save files from v0.19.1 are compatible with this version. In multiplayer, every player needs v0.19.2.
 

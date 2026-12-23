@@ -38,6 +38,29 @@ public partial class GameRoot
             }
             if (f == 45) { System.IO.Directory.CreateDirectory(dir); GetViewport().GetTexture().GetImage().SavePng($"{dir}/{tmpl}_{i}.png"); }
         }
+        // --lead106 (with --annex): he comes at the player in a containment room, through its wall; --stain106: the player steps
+        // in what he left; --stain173: it stands in one spot out of sight, then what's on the floor
+        if (CmdArgs.All.Contains("--lead106") && Scp106 is { } l6 && ScpcbD.Annex.Annex.Current is { } lx)
+        {
+            var m = lx.Modules[0];
+            if (_frames == 150) { ScpcbD.Player.PlayerController.GodMode = true; _player.Teleport(m.W(new Vector3(2.4f, 0.7f, 2.6f)), 0); }
+            if (_frames == 200) { l6.B = Bz(m.W(new Vector3(2.4f, 0.9f, -1.6f))); l6.State = -10; l6.Frame = 284; }
+            if (_frames > 200 && _frames % 35 == 0) GD.Print($"[cross] lead106 {(_frames - 200) / 70f:0.0} s: z {m.L(l6.GlobalPosition).Z:0.00} speed {l6.CurrSpeed:0.000} stains {ScpcbD.World.Npcs.Npc106.Stains}");
+            if (_frames == 200 + 70 * 16) FastExit.Quit(GetTree());
+        }
+        if (CmdArgs.All.Contains("--stain106") && Scp106 is { } s6)
+        {
+            if (_frames == 200) { ScpcbD.Player.PlayerController.GodMode = true; s6.State = 9000; s6.TestStain(_player.GlobalPosition + Vector3.Down * 0.6f); }
+            if (_frames is 199 or 230 or 300) GD.Print($"[cross] stain106: state {s6.State:0} stains {ScpcbD.World.Npcs.Npc106.Stains} speed x{_player.SpeedWantOwn:0.00}");
+            if (_frames == 330) FastExit.Quit(GetTree());
+        }
+        if (CmdArgs.All.Contains("--stain173") && Scp173 is { } s7)
+        {
+            if (_frames == 150) { ScpcbD.World.Npcs.Npc173.StainAfter = 100; s7.ModelVisible = true; s7.Idle = 1; GD.Print($"[cross] stain173: decals near {CbDecal.Live.Count(d => d.GlobalPosition.DistanceTo(s7.GlobalPosition) < 1.6f)}, visible {s7.ModelVisible} idle {s7.Idle}"); }
+            if (_frames % 60 == 0) GD.Print($"stain173 {s7.TestStood}");
+            if (_frames > 150) s7.ModelVisible = true;
+            if (_frames == 420) { GD.Print($"[cross] stain173: decals near {CbDecal.Live.Count(d => d.GlobalPosition.DistanceTo(s7.GlobalPosition) < 1.6f)}"); FastExit.Quit(GetTree()); }
+        }
         // --catch106: SCP-106 walks up to the player standing still, 4 units off: does he take them to the pocket dimension?
         if (CmdArgs.All.Contains("--catch106") && Scp106 is { } om)
         {

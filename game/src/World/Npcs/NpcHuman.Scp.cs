@@ -173,6 +173,8 @@ public partial class NpcHuman
         else { _tactic = t; _counterScp = n; _panicked = false; if (Group != null && _goal != Goal.Group) SetGoal(Goal.Group); _running = t is Tactic.Lure or Tactic.Flee; }
     }
 
+    /// <summary>Test (--stareforce): they hold a stare on it.</summary>
+    public void TestStare(Node3D n) { StartCounter(Tactic.Stare, n); BlinkTimer = Mathf.Min(BlinkTimer, 100); }
     void StartCounter(Tactic t, Node3D n)
     {
         bool fresh = _goal != Goal.Counter || _tactic != t;

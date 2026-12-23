@@ -152,7 +152,31 @@ public partial class NpcHuman : CharacterBody3D, ILootable
         if (BlinkShut > 0) { BlinkShut -= 1; return; }
         if (BlinkTimer <= 1 && HoldBlink()) return; // the only one watching 173: not now
         BlinkTimer -= 1;
+        if (BlinkTimer is <= 32 and > 31) CallBlink();
         if (BlinkTimer <= 0) { BlinkShut = 14; BlinkTimer = BlinkFreq * (0.75f + (float)System.Random.Shared.NextDouble() * 0.5f); }
+    }
+    static ulong _blinkCallMs;
+    /// <summary>Watching SCP-173 beside the player: they say so before they blink (user 2026-12-22).</summary>
+    void CallBlink()
+    {
+        if (_goal != Goal.Counter || _tactic != Tactic.Stare || _counterScp is not Npc173 || Down || Time.GetTicksMsec() - _blinkCallMs < 2500) return;
+        if (!IsInstanceValid(Player) || GlobalPosition.DistanceTo(Player.GlobalPosition) > 5) return;
+        _blinkCallMs = Time.GetTicksMsec();
+        Shout($"{DisplayName}: \"Blinking!\"", 70 * 1.5f);
+        if (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--annexlog") >= 0) GD.Print($"[173] {Name} calls a blink");
+    }
+    /// <summary>SCP-113 on someone else: a Class-D's body changes over (theirs only; the staff's models have no other). A guard
+    /// who was after them no longer knows them.</summary>
+    public bool SwitchSex()
+    {
+        bool woman = Skin.StartsWith("f_");
+        if (Role != HumanRole.ClassD && Type != Kind.ClassD) return false;
+        string skin = Population.PickSkin(woman ? "m_d" : "f_d") ?? "";
+        Type = woman ? Kind.ClassD : Kind.Clerk;
+        LoadModel(woman ? "GFX\\npcs\\classd.b3d" : "GFX\\npcs\\clerk.b3d", null);
+        if (skin != "") Reskin(skin);
+        HostileTimer = 0;
+        return true;
     }
     public Vector3 B { get { var g = GlobalPosition; return new(g.X / K, g.Y / K, -g.Z / K); } }   // one engine call, not three
     Vector3 PB { get { var g = Player.GlobalPosition; return new(g.X / K, g.Y / K, -g.Z / K); } }
@@ -748,6 +772,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     Vector3? _objScale0;
     /// <summary>The CB body is hidden: a module draws its own (SCP-076-2's AbleModel) as a child of the NPC.</summary>
     public bool BodyHidden;
+    public Node3D? BodyNode => _obj;
     /// <summary>When set, the model's local rotation (radians, applied in place of the usual turn) and an extra shift
     /// (metres): lets a module lay a held pose on its side, e.g. a crouch rolled over into a curled-up body.</summary>
     public Vector3? ModelTilt;

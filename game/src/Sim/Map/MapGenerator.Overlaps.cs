@@ -283,6 +283,30 @@ public sealed partial class MapGenerator
         return false;
     }
 
+    /// <summary>Layout 8: an SCP's room that still runs into a CB room and found nowhere to go (CompensateAnnex): the CB room
+    /// trades places with a same-shaped one of its zone instead. SCP-079's stairwell reaches into the cell beside it, which
+    /// some SCP took on every try: 96 tries, near two minutes of loading, and the overlap still there (1 seed in 36).</summary>
+    void MoveRoomsOffAnnex()
+    {
+        string Key(RoomInstance r) => $"{r.Template.Name}({r.GridX},{r.GridY})";
+        var left = MapOverlaps().Where(o => o.Kind == "module/room").ToList();
+        if (left.Count == 0) return;
+        int Kind(RoomInstance r) => r.Region >= 0 && r.Region < _regions.Count ? _regions[r.Region].Kind : -1;
+        foreach (var name in left.Select(o => o.B).Distinct())
+        {
+            var r = _map.Rooms.FirstOrDefault(q => q.Y == 0 && Key(q) == name);
+            if (r == null || !Movable(r) || Kind(r) < 0) continue;
+            int before = AnnexProblemCount();
+            foreach (var o in _map.Rooms.Where(q => q != r && Movable(q) && q.Template.Shape == r.Template.Shape && q.Zone == r.Zone && Kind(q) == Kind(r))
+                         .OrderBy(q => q.Region == r.Region ? 0 : 1).ThenBy(q => MathF.Abs(q.X - r.X) + MathF.Abs(q.Z - r.Z)).Take(30).ToList())
+            {
+                Swap(r, o);
+                if (Clash(r) < MinSharedM2 && Clash(o) < MinSharedM2 && AnnexProblemCount() < before) { RoomsSwapped++; break; }
+                Swap(r, o);
+            }
+        }
+    }
+
     /// <summary>Runs after CompensateAnnex, before doors: every CB room pair whose floors run into each other has
     /// one of the two moved away (the movable one; checkpoints, the start room and gates stay).</summary>
     void FixRoomOverlaps()
@@ -300,5 +324,6 @@ public sealed partial class MapGenerator
                     if (Movable(r) && Resolve(r)) { RoomsSwapped++; done = true; break; }
                 if (!done) RoomClashesLeft++;
             }
+        if (LayoutVersion >= 8) MoveRoomsOffAnnex();
     }
 }

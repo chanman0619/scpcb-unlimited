@@ -531,10 +531,15 @@ public sealed class Scp073 : AnnexModule
         }
     }
 
+    bool _facing;
     void TickRoam(float ft)
     {
         if (_cain == null || !GodotObject.IsInstanceValid(_cain) || _cain.IsDead || !_cain.Autonomous) return;
         var me = _cain.GlobalPosition;
+        // SCP-076 has caught up with him: he stops running, turns round and lets him (user 2026-12-22)
+        bool caught = Able is { } ab && GodotObject.IsInstanceValid(ab) && ab.GlobalPosition.DistanceTo(me) < (_facing ? 6f : 4f);
+        if (caught) { if (!_facing || Engine.GetPhysicsFrames() % 10 == 0) _cain.Compel(_facing ? _cain.CompelAt ?? me : me, Able!.GlobalPosition); _facing = true; return; }
+        if (_facing) { _facing = false; _cain.Release(); _destWhat = ""; }
         // away from SCP-076
         if (Able is { } able && GodotObject.IsInstanceValid(able) && ScpcbD.World.VisualStreamer.VisibleInTree(able) && able.GlobalPosition.DistanceTo(me) < 22)
         {

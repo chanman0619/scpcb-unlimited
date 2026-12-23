@@ -94,6 +94,8 @@ public partial class PlayerController : CharacterBody3D
     public float BleedMultOwn = 1f, StaminaBonusOwn;
     /// <summary>Guards' view of this player (NpcHuman.PlayerHostile / PlayerDetainedTimer / PlayerDisguise, per player).</summary>
     public float GuardHostile, GuardDetained;
+    /// <summary>SCP-113: nobody hunting them knows this face yet (until they're seen doing wrong).</summary>
+    public bool NewFace;
     public ScpcbD.World.Npcs.HumanRole? Disguise;
     /// <summary>The guard ordering this player about (NpcHuman.PlayerOrderedBy, per player).</summary>
     public ScpcbD.World.Npcs.NpcHuman? OrderedBy;
@@ -414,10 +416,12 @@ public partial class PlayerController : CharacterBody3D
     public bool UseDown { get; private set; }
     public bool UseHit { get; private set; }
     bool _useWas;
+    /// <summary>Test hook: the local use button is down (headless there is no mouse to press).</summary>
+    public static bool TestHold;
     void UpdateUse()
     {
         bool down = IsLocal
-            ? Input.IsMouseButtonPressed(MouseButton.Left) && Input.MouseMode == Input.MouseModeEnum.Captured && !ScpcbD.Core.Menus.Paused(GetTree())
+            ? TestHold || Input.IsMouseButtonPressed(MouseButton.Left) && Input.MouseMode == Input.MouseModeEnum.Captured && !ScpcbD.Core.Menus.Paused(GetTree())
             : Cmd.UseHeld || Cmd.UsePress;
         UseHit = (down && !_useWas) || (!IsLocal && Cmd.UsePress);
         UseDown = down; _useWas = down;

@@ -21,7 +21,7 @@ namespace ScpcbD.Annex;
 /// picked up, carried and put back in its box. Deliberate use: a dormant figure set down by the live cable next to a
 /// sealed metal door is a door-breaker.
 /// </summary>
-public sealed class Scp068 : AnnexModule
+public sealed partial class Scp068 : AnnexModule
 {
     public override string Number => "068";
     public override string Title => "The Wire Figure";
@@ -47,6 +47,7 @@ public sealed class Scp068 : AnnexModule
         public ItemNode? Item;             // an item lying about
         public float FeedT, SnipT;
         public int Variant;                // the metal: 1 locker steel, 3 door steel, 0 loose items
+        public Scp070? Wings; public bool Blades;   // metal that moves: SCP-070's wings, SCP-076-2's blades
         public bool Flame;                 // a locker with a flame projector stored in it: left lying when the locker goes
     }
 
@@ -229,7 +230,7 @@ public sealed class Scp068 : AnnexModule
     void Wake(Vector3 world)
     {
         if (_awake) return;
-        _awake = true; _quietT = 0; _held = false; _boxed = false;
+        _awake = true; _quietT = 0; _held = false; _boxed = false; _live = this;
         _main.Node.Reparent(Root.GetParent(), false);
         _main.Node.GlobalPosition = world with { Y = Root.GlobalPosition.Y }; _main.Node.Rotation = Vector3.Zero; _main.Node.Visible = true;
         _main.Wander = world;
@@ -280,7 +281,7 @@ public sealed class Scp068 : AnnexModule
         foreach (var s in _sources)
         {
             if (s.Mass <= 0 || g.Skip.Contains(s)) continue;
-            float d = s.At.DistanceTo(from) + (_groups.Any(o => o != g && o.Target == s) ? 10 : 0);
+            float d = s.At.DistanceTo(from) - (s.Wings != null ? 12 : 0) + (_groups.Any(o => o != g && o.Target == s) ? 10 : 0);
             if (d < bd && d < 60) { bd = d; best = s; }
         }
         return best;
@@ -322,6 +323,8 @@ public sealed class Scp068 : AnnexModule
 
     void Feed(Source s, float ft, Grp? g = null)
     {
+        if (s.Blades) return;   // torn out of his hands from where they are (AnnexAble.TickBlades)
+        if (s.Wings != null) { FeedWings(s, ft, g); return; }
         if (s.Door != null && _eaten.Contains(s.Door)) { s.Mass = 0; _sources.Remove(s); return; }
         if ((s.SnipT -= ft) <= 0)
         {
@@ -768,6 +771,7 @@ public sealed class Scp068 : AnnexModule
         TickSpark(ft);
         if (!_awake) return;
         if (Engine.GetPhysicsFrames() % 20 == 0) FindLooseMetal();
+        TickLiveMetal(ft);
         bool hunt = PlayerHasMetal && Player.KillTimer >= 0;
         var pw = Player.GlobalPosition;
         int clinging = 0;
@@ -826,7 +830,7 @@ public sealed class Scp068 : AnnexModule
                 if (f.Arrived) { arrived++; f.Node.Rotation = new Vector3(0, f.Node.Rotation.Y + 0.01f * ft, 0); Animate(f, ft, false); continue; }
                 float toBand = new Vector2(bandGoal.X - at.X, bandGoal.Z - at.Z).Length();
                 // close enough to the metal (its collider keeps them off its centre): eat
-                if (!chase && !_converge && g.Target != null && bandThere && toBand < 1.3f) { Feed(g.Target, ft, g); Animate(f, ft, false); continue; }
+                if (!chase && !_converge && g.Target != null && bandThere && toBand < 1.3f) { Cling(f, ft); Feed(g.Target, ft, g); Animate(f, ft, false); continue; }
                 if (!chase && _converge && bandThere && toBand < 3.0f) { f.Arrived = true; arrived++; continue; }
                 if (d.Length() > reach)
                 {
@@ -1422,6 +1426,7 @@ public sealed class Scp068 : AnnexModule
 
     public override void Test(string arg)
     {
+        if (TestCross(arg)) return;
         switch (arg)
         {
             case "wake": Wake(W(BoxAt)); Player.Teleport(W(new Vector3(0, 1.4f, 7.5f)), Mathf.DegToRad(RootYawDeg + 180)); break;

@@ -13,7 +13,7 @@
 
 ### Installer (recommended)
 
-1. **Download** `SCPCB-Unlimited-Setup-0.19.2.exe` from the [Releases](https://github.com/chanman0619/scpcb-unlimited/releases) page.
+1. **Download** `SCPCB-Unlimited-Setup-0.20.exe` from the [Releases](https://github.com/chanman0619/scpcb-unlimited/releases) page.
 2. **Run it.** It installs everything the game needs:
    - the game
    - its .NET runtime
@@ -167,7 +167,15 @@ New games take about 10 to 15 seconds to load on the test machine. Allow longer 
 | SCP-097 | Old Fairgrounds |
 | SCP-098 | Bladed Crabs |
 | SCP-099 | The Portrait |
+| SCP-101 | Hungry Bag |
+| SCP-103 | The Never-Hungry Man |
+| SCP-104 | The Lonely Ball |
 | SCP-105 | "Iris" |
+| SCP-107 | The Turtle Shell |
+| SCP-109 | Infinite Canteen |
+| SCP-111 | Dragon-Snails |
+| SCP-113 | The Gender-Switcher |
+| SCP-123 | Contained Miniature Black Hole |
 
 </details>
 

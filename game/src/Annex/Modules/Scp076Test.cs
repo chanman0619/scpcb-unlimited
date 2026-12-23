@@ -231,6 +231,10 @@ public sealed class Scp076Test : AnnexModule
             case "release": Release(); break;
             case "rampage": Release(); AnnexAble.BreakCollar(); break;
             case "dclass": SendSubject(); SendSubject(); Release(); break;
+            // SCP-035, SCP-073 (AnnexAble.Cross.cs)
+            case "maskface": AnnexAble.HoldPose = (0, false, true); Release(); AnnexAble.Test(A, "masked", W(ReleaseAt + new Vector3(0, 0, -3))); break;
+            case "mask": case "maskfloor": case "maskhurt": case "maskkill": case "masked": case "maskdie": case "cain":
+                Release(); if (arg != "cain") AnnexAble.BreakCollar(); AnnexAble.Test(A, arg, W(ReleaseAt + (arg == "maskfloor" ? new Vector3(2.3f, 0, 0) : new Vector3(0, 0, -3)))); break;
             case "idle": AnnexAble.HoldPose = (0, false, false); Release(); break;
             case "armed": AnnexAble.HoldPose = (0, false, true); Release(); break;
             case "run": AnnexAble.HoldPose = (1, false, true); Release(); break;

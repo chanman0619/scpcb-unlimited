@@ -325,6 +325,23 @@ void fragment() {
         Say("Freezing coolant pours in and starts to fill the chamber. The red ice stops spreading. It's bitterly cold. Get out.", 7);
     }
 
+    /// <summary>Red ice brought somewhere else (SCP-107's rain), at a world point.</summary>
+    /// <summary>Heat on red ice (SCP-111's flame): it sets harder and grows. True if there was any there.</summary>
+    public bool Heat(Vector3 world, float r)
+    {
+        var l = L(world);
+        for (int i = 0; i < _patches.Count; i++)
+            if (_patches[i].Melt <= 0 && new Vector2(_patches[i].At.X - l.X, _patches[i].At.Z - l.Z).Length() < _patches[i].R + r)
+            {
+                if (_patches.Count > 60) return true;
+                float a = Rnd(0, Mathf.Tau), d = _patches[i].R + Rnd(0.3f, 0.7f);
+                AddPatch(_patches[i].At + new Vector3(Mathf.Cos(a) * d, 0, Mathf.Sin(a) * d), Rnd(0.4f, 0.7f));
+                return true;
+            }
+        return false;
+    }
+    public void IceAt(Vector3 world, float r) => AddPatch(L(world), r);
+
     void AddPatch(Vector3 at, float r)
     {
         // a glassy red puddle, a faint frosted halo around it, and a few shards that grow out of it
@@ -384,6 +401,7 @@ void fragment() {
             _patches[^1].Melt = Mathf.Max(_patches[^1].Melt, 0.001f);
         }
 
+        _looseT = Loose ? _looseT + ft : Mathf.Max(0, _looseT - ft);
         UpdateSpill(ft);
         for (int i = _patches.Count - 1; i >= 0; i--)
         {
@@ -466,6 +484,18 @@ void fragment() {
         _panel.Modulate = _flooded ? new Color(0.55f, 0.85f, 1f) : _breached && !UnitsOn ? new Color(1f, 0.35f, 0.3f) : new Color(0.5f, 1f, 0.6f);
     }
 
+    // ---- loose, for SCP-054's fountain (user 2026-12-22)
+    float _looseT;
+    /// <summary>Out of its tank with nothing holding it back.</summary>
+    public bool Loose => _breached && !_flooded && !UnitsOn;
+    public float LooseFor => _looseT;
+    public Vector3 TankAt => W(Tank);
+    /// <summary>In the coolant of the flooded chamber.</summary>
+    public bool ColdAt(Vector3 world) { var l = L(world); return _flooded && _coolLevel > 0.2f && InsideLocal(l, 0) && l.Z > Wall; }
+    /// <summary>The player (the one in focus) struck by something made of it / standing in it.</summary>
+    public void Infect(float amount) => _frost = Mathf.Max(_frost, 1) + amount;
+    public void Touched() => Expose(8);
+
     void Expose(float amount)
     {
         if (!_warned || _frost <= 0) { Say("You touched the red ice. A slight warmth spreads from your feet.", 6); _warned = true; }
@@ -484,6 +514,8 @@ void fragment() {
     public override void Test(string arg)
     {
         if (arg == "touch") Expose(8);
+        else if (arg == "breach") { if (_breached) return; _breached = true; _fuses[0] = _fuses[1] = false; Shatter(); AddPatch(Tank + SpillDir * 2.4f, 0.7f); }
+        else if (arg == "drains") { Test("breach"); _looseT = 70 * 60 * 8 - 70 * 5; }
         else if (arg == "fuses") { _fuseLever[0].Pitch = 80; _fuseLever[1].Pitch = 80; }
         else if (arg.StartsWith("lever=")) { var v = arg[6..].Split(','); LeverOut = float.Parse(v[0], System.Globalization.CultureInfo.InvariantCulture); LeverDy = float.Parse(v[1], System.Globalization.CultureInfo.InvariantCulture); }
         else if (arg == "flood") Flood();
@@ -508,5 +540,5 @@ void fragment() {
 
     public override string[] Afflictions => new[] { "_frost" };   // kept by a save
 
-    public override string Describe() => $"patches {_patches.Count} frost {_frost:0} units {(UnitsOn ? "on" : "off")} flood {_flooded} level {_coolLevel:0.00} valve {Mathf.RadToDeg(_valveTurn):0}";
+    public override string Describe() => $"loose {_looseT / 70:0}s patches {_patches.Count} frost {_frost:0} units {(UnitsOn ? "on" : "off")} flood {_flooded} level {_coolLevel:0.00} valve {Mathf.RadToDeg(_valveTurn):0}";
 }

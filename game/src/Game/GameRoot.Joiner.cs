@@ -185,7 +185,7 @@ public partial class GameRoot
             }
         }
         if (_frames % 10 == 5) ItemChanges(0);
-        if (_frames % 5 == 2) { LeverChanges(0); Send079(0); }
+        if (_frames % 5 == 2) { LeverChanges(0); Send079(0); SendAble(0); }
         BoxTestHost();
         // --netpictest (test): at 30 s the host's view, as a picture with no file, shown on the first joiner's screen
         if (CmdArgs.All.Contains("--netpictest") && _frames == 70 * 30 && _remotes.Values.FirstOrDefault(r => r.Pc != null)?.Pc is { } pp && ScpcbD.Annex.Annex.Current?.Ui is { } pui)
@@ -206,7 +206,17 @@ public partial class GameRoot
 
     // ---------------------------------------------------------------- tesla gates
 
-    const byte EvTesla = 26, EvMirror = 27, EvEventProp = 28, Ev079 = 29;
+    const byte EvTesla = 26, EvMirror = 27, EvEventProp = 28, Ev079 = 29, EvAble = 32;
+
+    int _ableSent = -1;
+    /// <summary>SCP-076-2 as a joined player draws him: blades out, off the collar, wearing SCP-035, disarmed, and his blows.</summary>
+    void SendAble(int peer)
+    {
+        int now = ScpcbD.Annex.AnnexAble.NetState;
+        if (peer == 0 && now == _ableSent) return;
+        if (peer == 0) _ableSent = now;
+        CoopNet.I!.SendEvent(new[] { EvAble, (byte)now }, peer);
+    }
 
     int _079Sent = -1;
     /// <summary>SCP-079 unplugged, crashed or out: a joined player's machine shows its plug by it (peer 0: everyone, on a change).</summary>
@@ -838,6 +848,7 @@ public partial class GameRoot
                 return true;
             case EvMirror: ScpcbD.Annex.AnnexRoomSync.Apply(r); return true;
             case EvEventProp: ScpcbD.Game.Events.EventPropSync.Apply(_events, r); return true;
+            case EvAble: ScpcbD.Annex.AnnexAble.NetApply(r.ReadByte()); return true;
             case Ev079: ScpcbD.Annex.AnnexScp079.NetApply(r.ReadByte()); return true;
             case EvTesla:
             {

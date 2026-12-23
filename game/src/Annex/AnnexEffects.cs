@@ -101,6 +101,7 @@ public static class AnnexEffects
         Scp074.Lump = 0;
         Scp078.Exposed = -1;
         Scp080.Nightmares = false;
+        Scp104.Cursed = false; Scp101.ArmLost = false; Scp113.ResetStatics();
     }
 
     /// <summary>The global affliction values a save keeps (with each module's own, Annex.SaveAfflictions).</summary>

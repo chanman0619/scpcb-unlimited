@@ -64,6 +64,9 @@ public partial class Inventory : Node
         for (int i = 0; i < sorted.Count; i++) slots[i] = sorted[i].it;
     }
     public ItemNode? SelectedItem;
+    /// <summary>When something was last picked up, or taken in hand (ms). The mouse press that did it is still down on the
+    /// next tick, and must not work the item as well (user 2026-12-22: SCP-104 and SCP-123 flew off as they were equipped).</summary>
+    public ulong HandsBusyMs { get; private set; }
     public bool InvOpen { get; private set; }
     public ItemNode? ClosestItem { get; private set; }
 
@@ -206,7 +209,7 @@ public partial class Inventory : Node
         }
         foreach (var it in _near)
         {
-            if (it.Data.Picked || !IsInstanceValid(it)) continue;
+            if (!IsInstanceValid(it) || it.Data.Picked || it.TiedDown) continue;
             float dist = cam.GlobalPosition.DistanceTo(it.GlobalPosition) / k;
             if (dist >= 1.2f || dist >= best) continue;
             if (!cam.IsPositionInFrustum(it.GlobalPosition)) continue; // EntityInView
@@ -469,6 +472,7 @@ public partial class Inventory : Node
             Messages.Show(bag ? $"You put {The(sel)} into the medical bag." : band ? $"You slide the {sel.Data.Template.Name} into a pouch of the bandolier." : clip
                 ? (b is "paper" or "oldpaper" or "adoc" ? "This document was added to the clipboard." : b == "badge" ? $"{sel.Data.Template.Name} was added to the clipboard." : $"The {sel.Data.Template.Name} was added to the clipboard.")
                 : $"You put {sel.Data.Template.Name} into the wallet.", 70 * 5);
+            Stored?.Invoke(this, sel, box);
             return true;
         }
         Messages.Show(bag ? "The medical bag is full." : band ? "Every pouch of the bandolier is full." : clip ? "The paperclip is not strong enough to hold any more items." : $"The {box.Data.Template.Name.ToLowerInvariant()} is full.", 70 * 5);
@@ -557,6 +561,7 @@ public partial class Inventory : Node
     /// <summary>Close after a double-click "use" (the selected item stays selected).</summary>
     public void CloseForUse()
     {
+        HandsBusyMs = Time.GetTicksMsec();
         EndTrade();
         InvOpen = false;
         ScpcbD.Core.Menus.Pause(this, false);
@@ -585,6 +590,7 @@ public partial class Inventory : Node
 
     public void PickItem(ItemNode item)
     {
+        if (item.TiedDown) return;   // strapped down (a joined player's own screen does not know it)
         int free = System.Array.IndexOf(Slots, null);
         if (free < 0 && IntoWallet(item)) return;
         if (free < 0 && IntoStorageClip(item)) return;
@@ -626,6 +632,7 @@ public partial class Inventory : Node
                 break;
         }
 
+        HandsBusyMs = Time.GetTicksMsec();
         PlayPickSound(item);
         switch (item.Data.TempName)
         {
@@ -701,7 +708,7 @@ public partial class Inventory : Node
                 item.Data.Template.Found = true;
                 item.Visible = false;
                 Messages.Show($"Your hands are full: the {item.Data.Template.Name} went into the wallet.", 70 * 5);
-                return true;
+                Stored?.Invoke(this, item, w); return true;
             }
         }
         return false;
@@ -759,6 +766,8 @@ public partial class Inventory : Node
     /// <summary>Every item the player drops (SCP-038 watches for one landing on its roots). CB's it\Dropped flag lasts a
     /// single tick and room970's event clears it every frame, so it can't be read once the item has fallen.</summary>
     public static event System.Action<ItemNode>? Dropped;
+    /// <summary>Something was put into a storage item (SCP-101 bites): the inventory, the thing, the storage item.</summary>
+    public static System.Action<Inventory, ItemNode, ItemNode>? Stored;
     /// <summary>A new game's annex starts with no listeners: the last game's modules (freed) stayed subscribed, and the
     /// first drop in a second game threw inside them, leaving the item stuck to the cursor (user 2026-12-13).</summary>
     public static void ClearDropped() => Dropped = null;
@@ -862,6 +871,7 @@ public partial class Inventory : Node
 
     public void OnUsed()
     {
+        HandsBusyMs = Time.GetTicksMsec();
         if (SelectedItem == null) return;
         { var sel = SelectedItem; if (PlayerGate.Stop("item", () => { SelectedItem = sel; OnUsed(); })) { SelectedItem = null; return; } }   // SCP-078
         // the annex first: a room may take any item (044's open breech swallows a wallet, a P90 or a magazine as well)

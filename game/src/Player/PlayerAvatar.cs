@@ -51,6 +51,19 @@ public partial class PlayerAvatar : Node3D
         return a;
     }
 
+    /// <summary>Someone's look changed in play (SCP-113): the body is built again.</summary>
+    public void SetLook(CoopLook look)
+    {
+        if (look == _look) return;
+        _look = look;
+        if (_shirtVp != null && IsInstanceValid(_shirtVp)) { _shirtVp.QueueFree(); _shirtVp = null; }
+        _bodySurfs.Clear(); _gear = null; _anim = null;
+        if (_obj != null && IsInstanceValid(_obj)) { RemoveChild(_obj); _obj.QueueFree(); }
+        _obj = null;
+        _Ready();
+    }
+    public bool Female => _look.Female;
+
     public override void _Ready()
     {
         TopLevel = !_preview;   // drawn at _vis, not stuck to the body's updates
@@ -179,6 +192,8 @@ public partial class PlayerAvatar : Node3D
 
     public override void _PhysicsProcess(double delta)
     {
+        // SCP-113: their look changed while playing
+        if (!_preview && Engine.GetPhysicsFrames() % 30 == 0 && ScpcbD.Net.CoopNet.I is { } net && ScpcbD.Player.Players.Multi && net.Members.Exists(m => m.Slot == _p.Slot)) SetLook(net.LookOf(_p.Slot));
         if (_anim == null || _obj == null) return;
         float ticks = Mathf.Clamp((float)delta * 70f, 0.25f, 4f);
         if (_preview)

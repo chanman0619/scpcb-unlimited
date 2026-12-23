@@ -136,7 +136,7 @@ public static partial class AnnexModels12b
         foreach (float a in new[] { 0f, 120f, 240f })
         {
             float rad = Mathf.DegToRad(a);
-            Cyl(r, new Vector3(Mathf.Sin(rad) * 0.18f, 0.6f, Mathf.Cos(rad) * 0.18f), 0.012f, 1.25f, Dark, new Vector3(Mathf.Cos(rad) * 16, 0, -Mathf.Sin(rad) * 16), 8);
+            Cyl(r, new Vector3(Mathf.Sin(rad) * 0.18f, 0.6f, Mathf.Cos(rad) * 0.18f), 0.012f, 1.25f, Dark, new Vector3(-Mathf.Cos(rad) * 16, 0, Mathf.Sin(rad) * 16), 8);
         }
         Box(r, new Vector3(0, 1.28f, 0), new Vector3(0.16f, 0.12f, 0.22f), Dark);
         Cyl(r, new Vector3(0, 1.29f, -0.15f), 0.04f, 0.1f, Solid(new Color(0.15f, 0.15f, 0.17f), 0.3f, 0.5f), new Vector3(90, 0, 0), 16);

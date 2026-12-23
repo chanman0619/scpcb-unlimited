@@ -19,7 +19,7 @@ namespace ScpcbD.Annex;
 /// fountain, freezes her solid; or restore the climate panel and refill the fountain from the spring-water tank, and
 /// when she next comes home she stays.
 /// </summary>
-public sealed class Scp054 : AnnexModule
+public sealed partial class Scp054 : AnnexModule
 {
     public override string Number => "054";
     public override string Title => "Water Nymph";
@@ -32,7 +32,7 @@ public sealed class Scp054 : AnnexModule
     static readonly Vector3 FountainAt = new(0, 0, 8.2f);
     static readonly bool Log = System.Array.IndexOf(CmdArgs.All, "--annexlog") >= 0;
 
-    enum State { Home, Travelling, Waiting, Grabbing, Frozen, Settled, Climbing, Walking, Drowning }
+    enum State { Home, Travelling, Waiting, Grabbing, Frozen, Settled, Climbing, Walking, Drowning, Red }
     State _state = State.Home;
     Node3D _nymph = null!, _nymphBody = null!, _water = null!;
     DoorNode _inner = null!;
@@ -123,8 +123,9 @@ public sealed class Scp054 : AnnexModule
         _shinL = (Node3D)_legL.FindChild("Shin", false, false)!; _shinR = (Node3D)_legR.FindChild("Shin", false, false)!;
         _foreL = (Node3D)_armL.FindChild("Fore", false, false)!; _foreR = (Node3D)_armR.FindChild("Fore", false, false)!;
         _iceMat = AnnexMesh.Solid(new Color(0.75f, 0.88f, 0.95f), 0.25f);
-        NpcHuman.AddThreat(_nymph, true, null, () => _state is State.Walking or State.Climbing or State.Drowning || _state is State.Waiting or State.Grabbing && _rise > 0.3f).Label = "054";
+        NpcHuman.AddThreat(_nymph, true, null, () => _state is State.Walking or State.Climbing or State.Drowning or State.Red || _state is State.Waiting or State.Grabbing && _rise > 0.3f).Label = "054";
         _rise = 0.7f;
+        BuildRed(hw);
     }
 
     void BuildAirlock(float hw)
@@ -157,7 +158,13 @@ public sealed class Scp054 : AnnexModule
         UpdatePanel();
     }
 
-    void UpdatePanel() => _climate.Text = _climateOk ? $"CLIMATE OK\n{16 + _heat * 14:0}C  RH 92%" : $"CLIMATE FAULT\n{16 + _heat * 14:0}C  RH {92 - _heat * 50:0}%";
+    void UpdatePanel()
+    {
+        bool redIce = _tainted || _fountainRed || _red;
+        _climate.Modulate = redIce ? new Color(1f, 0.3f, 0.25f) : new Color(0.4f, 1f, 0.6f);
+        if (redIce) { _climate.Text = _tainted ? $"SCP-009 DETECTED\nFOUNTAIN {Mathf.Min(99, _taintT / 70 / TaintSecs * 100):0}%" : $"SCP-009 DETECTED\n{(_red ? "SUBJECT CONVERTED" : "FOUNTAIN 100%")}"; return; }
+        _climate.Text = _climateOk ? $"CLIMATE OK\n{16 + _heat * 14:0}C  RH 92%" : $"CLIMATE FAULT\n{16 + _heat * 14:0}C  RH {92 - _heat * 50:0}%";
+    }
 
     // ---------------------------------------------------------------- controls
 
@@ -174,6 +181,8 @@ public sealed class Scp054 : AnnexModule
     {
         if (_refilled && _level > 0.95f) { Say("The spring-water valve is open. The fountain's full.", 3); return; }
         if (_iced) { Say("The valve turns, but nothing comes. The pipe to the fountain is frozen solid.", 3); return; }
+        if (_lamps) { Say("The water flashes to steam as it hits the bowl. The heat lamps are still on.", 3); return; }
+        if (_fountainRed) { Say("The fountain is a block of red ice. The spring water won't go near it.", 3); return; }
         _refilled = true;
         Sound("SFX\\General\\Hiss.ogg", new Vector3(Width / 2 - 1.5f, 0.8f, Depth - 0.9f), 8);
         Say("You open the spring-water valve. Water gurgles through the pipe into the fountain.", 4);
@@ -183,11 +192,12 @@ public sealed class Scp054 : AnnexModule
     {
         if (_iced) { Say(_state == State.Frozen ? "The flush is spent. She stands frozen in the fountain." : "The flush is spent. The fountain is frozen solid.", 3); return; }
         if (_inner.Open || PlayerLocal.Z > LockZ) { Say("FLUSH INHIBITED: ENCLOSURE NOT SEALED. Close the inner door and get out first.", 4); return; }
+        if (FlushRed()) return;
         // she's out in the drains: the flush would only freeze an empty fountain (user 2026-12-13: it has to stop her)
         if (_state is State.Travelling or State.Waiting or State.Grabbing or State.Climbing or State.Walking or State.Drowning) { Say("FLUSH INHIBITED: SUBJECT NOT IN ENCLOSURE. The panel holds the flush until she's back in the fountain.", 5); return; }
         Sound("SFX\\General\\Hiss.ogg", FountainAt + Vector3.Up, 14, 1f);
         AnnexFx.Steam(Root, FountainAt + new Vector3(0, 1, 0), new Vector3(3, 1, 3), 120, 0.35f);
-        FreezeFountain();
+        FreezeFountain(); PaintIceOver(); _tainted = _fountainRed = _carries = false;
         // she freezes exactly as she is (risen or sunk, and at least half out so you can see her), and never moves again
         _state = State.Frozen;
         _rise = Mathf.Max(_rise, 0.6f);
@@ -220,8 +230,9 @@ public sealed class Scp054 : AnnexModule
         if (!_fountainWet) { _fountainWet = true; AnnexWater.Spots.Add((W(FountainAt), 1.2f)); }
         if (!_breached && _state != State.Frozen && (_breachT -= ft) <= 0) Breach();
         _heat = Mathf.MoveToward(_heat, _climateOk ? 0 : 1, ft / 70 / 120);
+        TickRedIce(ft);
         if (_refilled) _level = Mathf.MoveToward(_level, 1, ft / 70 / 30);
-        else _level = Mathf.MoveToward(_level, 0.25f, ft / 70 / 200 * _heat);
+        else if (!_lamps && _level > 0.25f) _level = Mathf.MoveToward(_level, 0.25f, ft / 70 / 200 * _heat);
         if (!_iced)
         {
             _water.Position = new Vector3(0, 0.2f + 0.25f * _level, 0);
@@ -237,13 +248,14 @@ public sealed class Scp054 : AnnexModule
         {
             case State.Climbing: Climb(ft); break;
             case State.Walking: Walk(ft); break;
+            case State.Red: RedWalk(ft); break;
             case State.Drowning: DrownNpc(ft); break;
             case State.Home: Home(ft); break;
             case State.Travelling: Travel(ft); break;
             case State.Waiting: Wait(ft); break;
             case State.Grabbing: Grab(ft); break;
             case State.Frozen: break;   // frozen solid: she doesn't move
-            case State.Settled: Show(FountainAt + new Vector3(0, 0.45f, 0), 0.5f + Mathf.Sin(_t * 0.02f) * 0.2f); break;
+            case State.Settled: if (!_melted) Show(FountainAt + new Vector3(0, 0.45f, 0), 0.5f + Mathf.Sin(_t * 0.02f) * 0.2f); break;
         }
     }
 
@@ -269,7 +281,8 @@ public sealed class Scp054 : AnnexModule
     /// <summary>At home she rises from the fountain now and then; once the room's warm and the water low, she goes.</summary>
     void Home(float ft)
     {
-        float want = 0.4f + Mathf.Sin(_t * 0.01f) * 0.4f;
+        if (_iced) { _pool = PickPool(W(FountainAt)); _state = State.Travelling; _grabT = 70 * Rnd(10, 20); _nymph.Visible = false; return; }   // frozen over while she was out
+        float want = (0.4f + Mathf.Sin(_t * 0.01f) * 0.4f) * Mathf.Clamp(_level * 4, 0, 1);
         Show(FountainAt + new Vector3(0, 0.2f + 0.25f * _level, 0), Mathf.Max(0, want));
         if (!_breached) return;
         if (_climateOk && _level > 0.9f && _hops > 0)
@@ -301,7 +314,7 @@ public sealed class Scp054 : AnnexModule
             var n = new Node3D { Position = at + new Vector3(0, 0.006f, 0), Rotation = new Vector3(0, Rnd(0, Mathf.Tau), 0) };
             A.AddChild(n);
             n.AddChild(new MeshInstance3D { Mesh = AnnexMeshX.Puddle(Rnd(0.7f, 1.1f), seed++, 32, 0.01f), MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.2f, 0.28f, 0.3f, 0.55f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = 0.02f, MetallicSpecular = 1f } });
-            _pools.Add((at, n));
+            _pools.Add((at, n)); AnnexRoomSync.Spawned.Add(n);
             AnnexWater.Spots.Add((at, 0.8f));
         }
         if (Log) GD.Print($"[054] breach: climate failed, {_pools.Count} puddles");
@@ -320,6 +333,7 @@ public sealed class Scp054 : AnnexModule
     {
         var order = Enumerable.Range(0, _pools.Count).Where(i => i != _pool).OrderBy(i => _pools[i].at.DistanceTo(near)).ToList();
         if (order.Count == 0) return _pool;
+        if (Rng.Next(6) == 0 && DoorPool() is >= 0 and var dp && dp != _pool) return dp;   // SCP-075's door
         return Rng.Next(3) == 0 ? order[Rng.Next(order.Count)] : order[Mathf.Min(order.Count - 1, Rng.Next(2))];
     }
 
@@ -427,6 +441,7 @@ public sealed class Scp054 : AnnexModule
     {
         _climbT = Mathf.Min(1, _climbT + ft / 70 / 1.6f);
         var p = _climbFrom.Lerp(_climbTo, _climbT) + Vector3.Up * Mathf.Sin(_climbT * Mathf.Pi) * 0.45f;
+        if (_climbT < 0) p = _climbFrom;
         _nymph.GlobalPosition = p;
         Face(_climbTo - _climbFrom);
         _nymph.Visible = true;
@@ -434,11 +449,11 @@ public sealed class Scp054 : AnnexModule
         _nymphBody.Scale = new Vector3(1, Mathf.Max(0.05f, _rise), 1);
         Pose(0.012f * ft, 0, ft);
         if (_climbT < 1) return;
-        if (_climbOut) { _pos = _climbTo; _state = State.Walking; _walker.Path.Clear(); }
+        if (_climbOut) { _pos = _climbTo; _state = _red ? State.Red : State.Walking; _walker.Path.Clear(); }
         else { _state = State.Home; _grabT = 70 * Rnd(40, 80); _openT = -70 * 25; PoolForm(); _nymph.Rotation = _homeRot; }
     }
 
-    static bool IsMan(AnnexWorld.Prey p) => p.Npc == null || !p.Npc.Skin.StartsWith("f_");   // she mistrusts men (the player is D-9341)
+    static bool IsMan(AnnexWorld.Prey p) => p.Npc == null ? !Scp113.IsFemale(Players.Nearest(p.At)) : !p.Npc.Skin.StartsWith("f_");   // she mistrusts men (the player is D-9341, unless SCP-113 has changed that)
 
     /// <summary>Loose on foot: after the nearest man (she leaves women be), else wandering near her room; drying all the
     /// while. Dry enough, she heads for water: a puddle she can sink into, or home. Doors she can't open stop her.</summary>
@@ -525,6 +540,9 @@ public sealed class Scp054 : AnnexModule
         if (Log) GD.Print($"[054] collapses ({(dry ? "dried out" : "desiccant")}), back to the fountain");
     }
 
+    /// <summary>Water someone else spilled (SCP-107's rain, SCP-109): a puddle she can come up in. False when there's no more room for any.</summary>
+    public bool AddWater(Vector3 at) { if (_pools.Count >= 26) return false; AddPool(at); return true; }
+
     void AddPool(Vector3 at)
     {
         at = new Vector3(at.X, AnnexWorld.Floor(A, at), at.Z);
@@ -532,7 +550,7 @@ public sealed class Scp054 : AnnexModule
         var n = new Node3D { Position = at + new Vector3(0, 0.006f, 0), Rotation = new Vector3(0, Rnd(0, Mathf.Tau), 0) };
         A.AddChild(n);
         n.AddChild(new MeshInstance3D { Mesh = AnnexMeshX.Puddle(Rnd(0.7f, 1.0f), 560 + _pools.Count, 32, 0.01f), MaterialOverride = PuddleMat });
-        _pools.Add((at, n));
+        _pools.Add((at, n)); AnnexRoomSync.Spawned.Add(n);
         AnnexWater.Spots.Add((at, 0.8f));
     }
 
@@ -545,6 +563,7 @@ public sealed class Scp054 : AnnexModule
         var at = new Vector3(_pos.X, AnnexWorld.Floor(A, _pos) + 0.004f, _pos.Z);
         var n = new MeshInstance3D { Mesh = AnnexMeshX.Puddle(0.16f, Rng.Next(), 12, 0.004f), MaterialOverride = (Material)PuddleMat.Duplicate(), Position = at, Rotation = new Vector3(0, Rnd(0, Mathf.Tau), 0) };
         A.AddChild(n);
+        Printed(at);
         var tw = n.CreateTween();
         tw.TweenProperty(n.MaterialOverride, "albedo_color:a", 0f, 30);
         tw.TweenCallback(Callable.From(n.QueueFree));
@@ -583,7 +602,16 @@ public sealed class Scp054 : AnnexModule
 
     public override bool UseItem(ItemNode item)
     {
+        if (item.Data.TempName == "cup" && item.Data.Name.StartsWith("Cup of red ice") && InsideLocal(PlayerLocal) && DistTo2D(FountainAt) < 2.3f && !_iced)
+        {
+            Inv.RemoveItem(item);
+            if (_level < 0.1f) { Say("You tip the red ice into the empty bowl. It lies there, warm, with nothing to turn.", 4); return true; }
+            Say("You tip the red ice into the fountain. It doesn't sink. It spreads.", 5);
+            Taint("poured in");
+            return true;
+        }
         if (item.Data.TempName != "silica054") return false;
+        if (_state == State.Red && _pos.DistanceTo(Player.GlobalPosition) < 4) { Inv.RemoveItem(item); Say("The beads bounce off her. There's no water left in her for them to take.", 4); return true; }
         bool onFoot = _state is State.Walking or State.Climbing or State.Drowning || _state == State.Grabbing && _grabWalking;
         bool near = onFoot ? _pos.DistanceTo(Player.GlobalPosition) < 4 : _state is State.Waiting or State.Grabbing && _pools[_pool].at.DistanceTo(Player.GlobalPosition) < 4;
         Inv.RemoveItem(item);
@@ -602,13 +630,16 @@ public sealed class Scp054 : AnnexModule
         return true;
     }
 
-    public override string Describe() => $"{_state} wet {_wet / 70:0}s at {L(_nymph.GlobalPosition):0.0} pool {_pool}/{_pools.Count} hops {_hops} heat {_heat:0.00} level {_level:0.00} climate {_climateOk} rise {_rise:0.0}";
+    public override string Describe() => $"{_state} wet {_wet / 70:0}s at {L(_nymph.GlobalPosition):0.0} pool {_pool}/{_pools.Count} hops {_hops} heat {_heat:0.00} level {_level:0.00} climate {_climateOk} lamps {_lamps} taint {(_tainted ? (_taintT / 70).ToString("0") : "-")}{(_fountainRed ? " FOUNTAIN RED" : "")}{(_red ? " RED" : "")}{(_melted ? " MELTED" : "")} rise {_rise:0.0}";
 
-    public override bool CanBreach => !_breached && _state != State.Frozen;
+    public override bool CanBreach => !_breached && !_red && !_melted && _state != State.Frozen;
     public override bool ForceBreach() { if (!CanBreach) return false; _breachT = 1; return true; }
 
     public override void Test(string arg)
     {
+        if (TestRed(arg)) return;
+        if (arg == "door075") { _pool = DoorPool(); _state = State.Waiting; _grabT = 70 * 60; _nymph.GlobalPosition = _pools[_pool].at; return; }
+        if (arg == "leave075") { _pool = -1; _state = State.Travelling; _grabT = 70 * 200; return; }
         switch (arg)
         {
             case "breach": _breachT = 1; break;

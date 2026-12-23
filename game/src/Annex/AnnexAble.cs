@@ -15,7 +15,7 @@ namespace ScpcbD.Annex;
 /// anything scrambling electronics, and then he kills everyone. He goes for SCP-073 on sight - and every blow comes back
 /// to him. Killed, he crumbles to ash and doesn't come back this game.
 /// </summary>
-public static class AnnexAble
+public static partial class AnnexAble
 {
     const float Speed = 0.05f, Pool = 1000, Reach = 1.25f;
     static readonly bool Log = System.Array.IndexOf(CmdArgs.All, "--annexlog") >= 0;
@@ -31,7 +31,7 @@ public static class AnnexAble
     /// <summary>Test: Able held still in one pose (run 0..1, strike loops, blades out) for screenshots.</summary>
     public static (float run, bool strike, bool hunt)? HoldPose;
 
-    public static void Reset() { _load = null; _puppeted = false; AnnexOmega7.Reset(); AbleModel.Preload(); _model = null; HoldPose = null; _wait = -1; _able = null; _target = null; _gone = false; _rampage = false; _announced = false; Forced = false; Scp073.Able = null; _at = null; }
+    public static void Reset() { ResetCross(); _load = null; _puppeted = false; AnnexOmega7.Reset(); AbleModel.Preload(); _model = null; HoldPose = null; _wait = -1; _able = null; _target = null; _gone = false; _rampage = false; _announced = false; Forced = false; Scp073.Able = null; _at = null; }
 
     // ---------------------------------------------------------------- the test wing's stand-in chamber (Scp076Test)
 
@@ -102,6 +102,7 @@ public static class AnnexAble
             if (m != null && GodotObject.IsInstanceValid(m)) m.QueueFree();
         AnnexOmega7.Reset();
         _able = null; _target = null; _rampage = false; _cry = false; _gone = true; Scp073.Able = null;
+        ResetCross();
     }
 
     // ---------------------------------------------------------------- saves (user 2026-12-22: SCP-105 was gone after a load)
@@ -116,7 +117,7 @@ public static class AnnexAble
         var c = System.Globalization.CultureInfo.InvariantCulture;
         string At(NpcHuman n) => string.Create(c, $"{n.GlobalPosition.X}|{n.GlobalPosition.Y}|{n.GlobalPosition.Z}|{n.Yaw}");
         // what's become of him: still to come (and how long he's waited), here, or ash
-        into[KAble] = Alive ? string.Create(c, $"up|{At(_able!)}|{_hp}|{(_rampage ? 1 : 0)}") : _gone || _able != null ? "gone" : string.Create(c, $"wait|{_wait}");
+        into[KAble] = Alive ? string.Create(c, $"up|{At(_able!)}|{_hp}|{(_rampage ? 1 : 0)}|{(_masked ? _maskT : 0)}|{Mathf.Max(0, _disarmT)}") : _gone || _able != null ? "gone" : string.Create(c, $"wait|{_wait}");
         if (AnnexOmega7.IrisUp) into[KIris] = string.Create(c, $"up|{At(AnnexOmega7.Iris!)}|{AnnexOmega7.Iris!.Health}");
         else if (AnnexOmega7.Iris != null) into[KIris] = "gone";
     }
@@ -149,6 +150,7 @@ public static class AnnexAble
             _announced = true;
             Place(a, new Vector3(F(p[1]), F(p[2]), F(p[3])), F(p[4]));
             _hp = F(p[5]); _rampage = p[6] == "1";
+            if (p.Length > 8) { if (F(p[7]) > 0) WearMask(F(p[7])); _disarmT = F(p[8]); }   // SCP-035 on his face, his blades taken
         }
         if (from.TryGetValue(KIris, out var si) && si.Split('|') is { Length: > 5 } q)
             AnnexOmega7.RestoreIris(a, new Vector3(F(q[1]), F(q[2]), F(q[3])), F(q[4]), F(q[5]));
@@ -169,7 +171,7 @@ public static class AnnexAble
     static float Rnd(float a, float b) => a + (float)System.Random.Shared.NextDouble() * (b - a);
 
     public static string Describe() => _able == null ? (_gone ? "ash" : _wait < 0 ? "waiting for MTF" : $"in {(70 * 300 - _wait) / 70:0}s")
-        : $"hp {_hp:0} {(_rampage ? "RAMPAGE" : "collared")} target {(_target is NpcHuman h ? h.DisplayName : _target != null ? _target.Name.ToString() : "-")}";
+        : $"hp {_hp:0} {(_masked ? $"MASKED {_maskT / 70:0}s" : _talk >= 0 ? $"035 TALKING {_talk:0.0}s" : _rampage ? "RAMPAGE" : "collared")}{(_disarmT > 0 ? $" unarmed {_disarmT / 70:0}s" : "")} target {(_target is NpcHuman h ? h.DisplayName : _target != null ? _target.Name.ToString() : "-")}";
 
     public static void Tick(Annex a, float ft)
     {
@@ -201,7 +203,9 @@ public static class AnnexAble
         }
         long td = ScpcbD.Core.Prof.Detail ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         if (_puppeted) { if (_swing > 0) _swing -= ft; if (_target is NpcHuman th && (th.IsDead || !GodotObject.IsInstanceValid(th))) _target = null; CheckCollar(a, ft); }   // SCP-010's module walks the body
-        else Drive(a, ft);
+        else if (!TickMask(a, ft)) Drive(a, ft);
+        if (_able.IsDead) { Ash(a); return; }   // the mask has used the body up
+        if (_puppeted && _talk >= 0) EndTalk("the remote has him");
         if (td != 0) ScpcbD.Core.Prof.Add("(able drive)", td);
         if (_model != null && GodotObject.IsInstanceValid(_model))
         {
@@ -211,7 +215,11 @@ public static class AnnexAble
             _runSm = Mathf.Lerp(_runSm, _run, Mathf.Min(1, 0.2f * ft));
             _run = 0;
             bool hunting = _target != null && GodotObject.IsInstanceValid(_target) && _target.GlobalPosition.DistanceTo(_able.GlobalPosition) < 14;
-            _model.Pose(ft, _runSm, _strikeClock < 30 ? _strikeClock / 30 : -1, hunting || _rampage, _rampage);
+            bool drawn = (hunting || _rampage) && _talk < 0;
+            TickBlades(a, ft, drawn);
+            _drawn = drawn && _disarmT <= 0;
+            _model.Unarmed = _disarmT > 0;
+            _model.Pose(ft, _runSm, _strikeClock < 30 ? _strikeClock / 30 : -1, _drawn, _rampage);
         }
     }
 
@@ -243,12 +251,14 @@ public static class AnnexAble
         n.DamageHook = (dmg, from, byPlayer) =>
         {
             _hp -= dmg * (byPlayer ? 1 : 1.6f);
+            if (_talk >= 0) _hurtBy = byPlayer ? 2 : Mathf.Max(_hurtBy, 1);   // SCP-035 has lost his attention
             _swing = Mathf.Max(_swing, 18);   // a bullet staggers him for a moment, no more
             if (_hp <= 0 && !n.IsDead) { n.IsDead = true; n.SetFrame(0); }
             return true;
         };
         var t = NpcHuman.AddThreat(n, true, null, () => !n.IsDead);
-        t.Label = "076";
+        t.Label = _masked ? "035" : "076";
+        _threat = t;
         _able = n;
         Scp073.Able = n;
         // Omega-7 comes in with him (AnnexOmega7: the PA, the agents, SCP-105), beside him at the entrance
@@ -292,12 +302,19 @@ public static class AnnexAble
         var n = _able!;
         var me = n.GlobalPosition;
         CheckCollar(a, ft);
+        // Cain: everything else is dropped the moment he's there (user 2026-12-22)
+        if (Engine.GetPhysicsFrames() % 8 == 0 && _target != Scp073.Cain && CainInSight(n) is { } brother)
+        {
+            _target = brother; _think = 70 * 3;
+            Near(a, me, _masked ? "SCP-035: \"Not him. NOT him - we've TALKED about this -\" The legs aren't listening." : "Able's head snaps round. Whatever he was doing, he has forgotten it. He has seen Cain.", 5);
+            if (Log) GD.Print("[076] sees Cain: drops everything");
+        }
         // choose: SCP-073 on sight first, then the nearest prey (the player too - you're Class-D)
         if ((_think -= ft) <= 0 || _target == null || !GodotObject.IsInstanceValid(_target) || (_target is NpcHuman th && (th.IsDead || th.Vanished)))
         {
             _think = 35;
             _target = null;
-            if (Scp073.Cain is { } cain && cain.GlobalPosition.DistanceTo(me) < 25 && n.CanSee(cain.GlobalPosition)) _target = cain;
+            if (CainInSight(n) is { } cain) _target = cain;
             else
             {
                 Node3D? best = null; float bd = 45;
@@ -313,7 +330,7 @@ public static class AnnexAble
                     float d = t.Node.GlobalPosition.DistanceTo(me); if (d < bd) { bd = d; best = t.Node; }
                 }
                 var pd = a.Player.GlobalPosition.DistanceTo(me);
-                if (a.Player.KillTimer >= 0 && a.Player.Playable && pd < Mathf.Min(bd, 20) && !Leashed(a.Player.GlobalPosition)) best = a.Player;
+                if (a.Player.KillTimer >= 0 && a.Player.Playable && pd < (_masked ? Mathf.Min(bd + 12, 45) : Mathf.Min(bd, 20)) && !Leashed(a.Player.GlobalPosition)) best = a.Player;
                 _target = best;
             }
         }
@@ -342,32 +359,39 @@ public static class AnnexAble
         var me = n.GlobalPosition;
         var tp = tg.GlobalPosition;
         float dist = new Vector2(tp.X - me.X, tp.Z - me.Z).Length();
-        if (dist > Reach) { Walk(a, n, tp, Speed); return; }
+        if (dist > Reach) { Walk(a, n, tp, _masked ? Speed * 1.35f : Speed); return; }
         // in reach: strike
         n.Yaw = Mathf.RadToDeg(Mathf.LerpAngle(Mathf.DegToRad(n.Yaw), Mathf.Atan2(-(tp.X - me.X), -(tp.Z - me.Z)), 0.35f));
         n.Animate(245, 248, 0.35f);
         if (_swing > 0) return;
-        _swing = 28;
-        _strikeClock = 0;
+        _swing = _masked ? 21 : 28;
+        _strikeClock = 0; _strikes++;
+        float hand = _disarmT > 0 ? 0.35f : 1;   // his fists, while SCP-068 has his blades
+        if (_masked && System.Random.Shared.Next(2) == 0) Speak(a, Cut, 3);
         _cry = true;   // the victim's cry, when the blow lands in the animation (AbleModel's slash, 30% through)
         if (tg is PlayerController pl)
         {
-            pl.Injuries += 1.1f; pl.Bloodloss += 18; pl.CameraShake = 3;
+            pl.Injuries += 1.1f * hand; pl.Bloodloss += 18 * hand * hand; pl.CameraShake = 3;
             if (pl.Injuries >= 3.5f) pl.KillAs(DeathKind.Default, n.GlobalPosition, "Subject D-9341 found in pieces. The cuts match the blade carried by SCP-076-2 during the Omega-7 deployment. Omega-7's after-action report lists the subject only as \"cleared\".");
-            else AnnexModule.Say("A blade you didn't see swing opens your side. He is already turning for the next blow.", 3);
+            else if (hand < 1) AnnexModule.Say("His empty fist takes you under the ribs like a hammer.", 3);
+            else if (!_masked) AnnexModule.Say("A blade you didn't see swing opens your side. He is already turning for the next blow.", 3);
         }
         else if (tg is NpcHuman h)
         {
             if (h == Scp073.Cain)
             {
                 // every blow comes back to him
-                h.DamageHook?.Invoke(180, n, false);
-                if (System.Random.Shared.Next(3) == 0) SayNear(a, h.GlobalPosition, "Able strikes Cain - and staggers, bleeding from the same wound, screaming in fury.", 4);
+                // (about eight from his full strength: four in a second and a half was over before anyone could see it)
+                h.DamageHook?.Invoke(80 * hand, n, false);
+                _swing = 55;
+                Decals.SpawnOnFloor(n, System.Random.Shared.Next(15, 17), n.GlobalPosition + new Vector3(Rnd(-0.4f, 0.4f), 0, Rnd(-0.4f, 0.4f)), 0.12f + Rnd(0, 0.1f));
+                Near(a, h.GlobalPosition, _hp > 0 ? "Able strikes Cain - and staggers, bleeding from the same wound, screaming in fury." : "Able's last blow goes home. It opens him from shoulder to hip.", 4);
+                if (Log) GD.Print($"[076] strikes Cain: his own hp {_hp:0}");
             }
-            else { h.Hurt(70); if (h.IsDead && Log) GD.Print($"[076] killed {h.DisplayName}"); }
+            else { h.Hurt(70 * hand); if (h.IsDead && Log) GD.Print($"[076] killed {h.DisplayName}"); }
         }
-        else if (tg is NpcMtf agent) agent.TakeBullet(60);
-        else foreach (var t in NpcHuman.AnnexThreats) if (t.Node == tg && t.Target != null) { t.Target.Shot(300); break; }
+        else if (tg is NpcMtf agent) agent.TakeBullet(60 * hand);
+        else foreach (var t in NpcHuman.AnnexThreats) if (t.Node == tg && t.Target != null) { t.Target.Shot(300 * hand); break; }
     }
 
     static void Walk(Annex a, NpcHuman n, Vector3 goal, float speed)
@@ -408,8 +432,15 @@ public static class AnnexAble
         AnnexMesh.Ball(pile, new Vector3(0.3f, 0, 0.2f), 0.25f, mat, new Vector3(1.2f, 0.2f, 1f));
         n.Vanish();
         n.QueueFree();
-        _able = null; _gone = true; Scp073.Able = null;
-        SayNear(a, at, "Able falls - and before he hits the floor he is grey, and then he is ash.", 6);
+        if (_talk >= 0) EndTalk("he's dead");
+        if (_masked)
+        {
+            // nothing left to wear: the mask drops through the ash
+            Scp035Mask.Drop(a, new Vector3(at.X, AnnexWorld.Floor(a, at), at.Z), a.Player);
+            Near(a, at, "SCP-035: \"Well, THAT was -\" The body goes grey round it, and then it is ash, and the mask is lying in it.", 6);
+        }
+        else SayNear(a, at, "Able falls - and before he hits the floor he is grey, and then he is ash.", 6);
+        _able = null; _gone = true; Scp073.Able = null; _masked = false; _disarmT = 0; _drawn = false;
         if (Log) GD.Print("[076] Able is ash");
     }
 }

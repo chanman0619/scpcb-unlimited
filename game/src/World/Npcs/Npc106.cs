@@ -37,6 +37,8 @@ public partial class Npc106 : Node3D
     public void AnimateExt(float start, float quit, float speed, bool loop = true) => Animate(start, quit, speed, loop);
     /// <summary>Out and after the player (not an NPC), and how far off it is (Blitz units; height beyond a floor counted).</summary>
     public bool ChasesPlayer;
+    /// <summary>He came up for an NPC far from the player (saved with the game).</summary>
+    public bool OutForNpc;
     public float PlayerDistance = 9999;
     public float State, State3, Speed = 0.012f, CurrSpeed, Frame = 110, PrevY, Reload, PathTimer;
     public int PathStatus, PathLocation;
@@ -279,6 +281,7 @@ public partial class Npc106 : Node3D
             Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0);
             return;
         }
+        TickStains();
         var me = B; var pl = PB;
         float dist = me.DistanceTo(pl);
         string room = RoomName;
@@ -288,16 +291,35 @@ public partial class Npc106 : Node3D
         float playerDist = dist;
         NpcHuman? prey = null;
         if (!attacking && HuntsPeople && !ScpcbD.Core.WorldState.Contained106 && !ScpPrey.Off && room != "pocketdimension" && Rand(70 * AmbushEvery) == 1 && AmbushTarget() is { } amb)
-        { _prey.Prey = amb; State = 0; attacking = true; B = amb.B + new Vector3(0, -25, 0); me = B; }
+        { _prey.Prey = amb; OutForNpc = true; State = 0; attacking = true; B = amb.B + new Vector3(0, -25, 0); me = B; }
+        if (Ambush106 && HuntsPeople)
+        {
+            _ambT++;
+            if (!attacking && _ambT == AmbushAt && EventSystem.Current is not null && AmbushTarget() is { } tst) { _prey.Prey = tst; OutForNpc = true; State = 0; attacking = true; B = tst.B + new Vector3(0, -25, 0); me = B; GD.Print($"[cross] 106 ambush: after {tst.Name}, {tst.GlobalPosition.DistanceTo(Player.GlobalPosition):0} m from the player"); }
+            if (_ambT % 70 == 0) GD.Print($"[cross] 106 t {_ambT / 70}: state {State:0.0} player {playerDist * K:0.0} m, chases player {ChasesPlayer}, prey {_prey.Prey?.Name ?? "-"}");
+        }
         if (attacking && HuntsPeople && room != "pocketdimension" && room != "gatea")
         {
             // still under the floor: whoever is nearest across the floor (it comes up under them)
-            bool under = me.Y < pl.Y - 5;
-            var from = under ? new Vector3(me.X, pl.Y, me.Z) : me;
+            // (at the height of the one he's after: they were looked for at the player's, so anyone on another level was
+            // dropped at once and he came up under the player instead; user report 2026-12-22)
+            float floorY = _prey.Prey is { } at && IsInstanceValid(at) ? at.B.Y : pl.Y;
+            bool under = me.Y < floorY - 5;
+            var from = under ? new Vector3(me.X, floorY, me.Z) : me;
             float pd = under ? new Vector2(me.X - pl.X, me.Z - pl.Z).Length() : playerDist;
             prey = _prey.Pick(from, _prey.Prey != null && under ? 9999 : pd, 14);
             if (prey != null) { pl = prey.B + new Vector3(0, 0.3f, 0); dist = me.DistanceTo(pl); }
+            else if (OutForNpc)
+            {
+                // the one he came up for is gone (or this is a loaded game, which doesn't know who it was): he takes the
+                // player if they're close by, else he goes back under to wait, as after taking someone - never across the
+                // map to the player (user report 2026-12-22: "106 would spawn in randomly on load in")
+                OutForNpc = false;
+                if (under || playerDist > 28) { State = Rand(22000, 27000); B = new Vector3(0, 500, 0); attacking = false; }
+            }
         }
+
+        if (!attacking) OutForNpc = false;
 
         // for the music: CB played 106's theme whenever it was out, but it hunts NPCs too now (user 2026-12-11:
         // "106's theme plays at all times ... even if he isnt near him")
@@ -311,6 +333,7 @@ public partial class Npc106 : Node3D
                 // Rise out of the floor under the player, the corrosion spreading where it comes up.
                 if (prey != null || Facility.PlayerRoom is not { Template.DisableDecals: true })
                     Decals.Spawn(GetParent(), 0, new Vector3(pl.X, prey != null ? prey.B.Y - 0.29f : 0.01f, pl.Z), 90, Rand(0, 360), 0, 0.05f, 0.8f)?.Grow(0.001f);
+                Stain(new Vector3(pl.X, 0, -pl.Z) * K + Vector3.Up * ((prey != null ? prey.B.Y - 0.29f : 0.01f) * K), false);
                 PrevY = pl.Y;
                 SetFrame(110);
                 if (room != "coffin" || prey != null) B = new Vector3(pl.X, pl.Y - 15, pl.Z);
@@ -446,7 +469,7 @@ public partial class Npc106 : Node3D
                 }
             }
 
-            MoveForward(CurrSpeed * fps);
+            MoveForward(CurrSpeed * fps * Barrier(dist, room, prey == null));
 
             if (State <= Rand(-3500, -3000) && !InView(GlobalPosition + Vector3.Up) && dist > 5)
             {
@@ -514,12 +537,102 @@ public partial class Npc106 : Node3D
         return true;
     }
 
+    // ---- lead, heavy doors and what he leaves behind (user 2026-12-22)
+
+    readonly PhysicsRayQueryParameters3D _wallQ = new() { CollisionMask = 1 | DoorNode.DoorLayer, HitFromInside = true };
+    float _inWall, _wallScan, _clearT; bool _dragged, _through;
+    /// <summary>The speed he keeps: next to none for a few seconds while he goes through a containment room's lead-lined
+    /// wall or a heavy door; ordinary walls and doors don't hold him at all, as in CB. Where he comes out, a stain.</summary>
+    float Barrier(float dist, string room, bool player)
+    {
+        if (room == "pocketdimension" || room == "gatea" || CurrSpeed < 0.001f || !HuntsPeople) return 1;
+        if ((_wallScan -= 1) <= 0)
+        {
+            _wallScan = 4;
+            float a = Mathf.DegToRad(_yaw + 90f); var fwd = new Vector3(Mathf.Cos(a), 0, -Mathf.Sin(a));
+            var at = GlobalPosition + Vector3.Up * 0.5f;
+            // (its own query: Ray.Q's is shared by the whole game)
+            _wallQ.From = at - fwd * 0.3f; _wallQ.To = at + fwd * 0.35f;
+            var hit = GetWorld3D().DirectSpaceState.IntersectRay(_wallQ);
+            bool was = _through;
+            _through = hit.Count > 0;
+            _dragged = _through && (GodotObject)hit["collider"] is Node n && Heavy(n);
+            if (_through && !was && Trace106) GD.Print($"[106] into {((Node)(GodotObject)hit["collider"]).GetPath()} heavy {_dragged}");
+            if (_through && !was && _clearT <= 0) Sfx.Play3D(this, $"SFX\\SCP\\106\\WallDecay{Rand(1, 3)}.ogg", 10);
+            if (_through) _clearT = 40;
+            else if (was) Stain(GlobalPosition, true);
+        }
+        if (_clearT > 0 && !_through) { _clearT -= 1; if (_clearT <= 0) _inWall = 0; }
+        if (!_dragged) return 1;
+        if (_inWall == 0 && Trace106) GD.Print("[106] held up by lead");
+        return (_inWall += 1) < 70 * 4 ? 0.12f : 1;   // never more than four seconds
+    }
+
+    /// <summary>A big or heavy containment door, or the lead-lined shell of an annex containment room.</summary>
+    static bool Heavy(Node n)
+    {
+        for (Node? p = n; p != null; p = p.GetParent())
+        {
+            if (p is DoorNode d) return d.Data.Kind is 1 or 2 || ScpcbD.Annex.Annex.Current?.Modules.Exists(m => m.Entrance == d) == true;
+            if (p is ScpcbD.Annex.Annex) return true;
+        }
+        return false;
+    }
+
+    static readonly System.Collections.Generic.List<(Vector3 at, ulong until)> _stains = new();
+    public static int Stains => _stains.Count;
+    public static void ClearStains() => _stains.Clear();
+    /// <summary>Corrosion he leaves on the floor for a few minutes: it slows whoever steps in it and tells him where they are.</summary>
+    void Stain(Vector3 g, bool decal)
+    {
+        var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(g + Vector3.Up * 0.6f, g + Vector3.Down * 1.5f, 1));
+        if (hit.Count > 0) g.Y = ((Vector3)hit["position"]).Y;
+        foreach (var s in _stains) if (s.at.DistanceTo(g) < 0.8f) return;
+        if (_stains.Count >= 24) _stains.RemoveAt(0);
+        _stains.Add((g, Time.GetTicksMsec() + 180000));
+        if (decal) Decals.Spawn(GetParent(), 0, new Vector3(g.X, g.Y + 0.02f, -g.Z) / K, 90, Rand(0, 360), 0, 0.05f, 0.8f)?.Grow(0.002f, 0.5f);
+        if (Trace106) GD.Print($"[106] stain at {g:0.0}");
+    }
+
+    public void TestStain(Vector3 g) => Stain(g, true);
+    float _feltT;
+    void TickStains()
+    {
+        if (_stains.Count == 0 || !HuntsPeople) return;
+        _feltT -= 1;
+        ulong now = Time.GetTicksMsec();
+        _stains.RemoveAll(s => now > s.until);
+        foreach (var p in ScpcbD.Player.Players.All)
+        {
+            if (!IsInstanceValid(p) || p.KillTimer < 0) continue;
+            var feet = p.GlobalPosition + Vector3.Down * 0.66f;
+            if (!_stains.Exists(s => Mathf.Abs(s.at.Y - feet.Y) < 0.8f && new Vector2(s.at.X - feet.X, s.at.Z - feet.Z).Length() < 0.75f)) continue;
+            using var _ = ScpcbD.Player.Players.FocusOn(p);
+            ScpcbD.Annex.AnnexEffects.SpeedThisTick(0.55f);
+            if (State > 0) State = Mathf.Max(1, State - 30);           // waiting below: he'll be up that much sooner
+            if (_feltT > 0) continue;
+            _feltT = 70 * 8;
+            Sfx.Play3D(p, $"SFX\\SCP\\106\\Decay{Rand(1, 3)}.ogg", 8, 0.6f);
+            ScpcbD.Core.Messages.Show("The floor is soft here, and holds on to your shoes. Something knows you're standing in it.", 70 * 5);
+            if (State <= 0) { _pl = p; PathTimer = 0; State = Mathf.Max(State, -500); }   // out already: straight here
+            if (Trace106) GD.Print($"[106] felt player {p.Slot}, state {State:0}");
+        }
+        if (Engine.GetPhysicsFrames() % 20 != 0) return;
+        foreach (var h in NpcHuman.All)
+            if (IsInstanceValid(h) && !h.IsDead && _stains.Exists(s => s.at.DistanceTo(h.GlobalPosition + Vector3.Down * 0.64f) < 0.75f))
+            { h.Stamina = 0; if (State > 0) State = Mathf.Max(1, State - 600); else if (_prey.Prey == null && !ChasesPlayer) _prey.Prey = h; }
+    }
+
     readonly ScpPrey _prey = new("106");
     static readonly bool Trace106 = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--trace106") >= 0;
     /// <summary>Goes after NPCs too (false for scripted copies, like SCP-011's vision).</summary>
     public bool HuntsPeople = true;
     /// <summary>On average, minutes between 106 rising under someone away from the player.</summary>
     const int AmbushEvery = 60 * 3;
+    static readonly bool Ambush106 = System.Array.Exists(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--ambush106"));
+    /// <summary>--ambush106=N: the tick he's sent after someone (default 780; the save is at 840, and he's saved with -1).</summary>
+    static readonly int AmbushAt = int.Parse(System.Array.Find(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--ambush106="))?[12..] ?? "780");
+    int _ambT;
     /// <summary>Someone of the population well away from the player, where 106 can rise.</summary>
     NpcHuman? AmbushTarget()
     {

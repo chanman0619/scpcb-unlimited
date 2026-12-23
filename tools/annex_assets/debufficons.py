@@ -289,10 +289,42 @@ def coals():
     return im
 
 
+def lonely():
+    im, d = canvas()
+    # one small figure with an empty ring of space round it
+    d.ellipse([12, 12, 108, 108], outline=W, width=5)
+    d.ellipse([51, 40, 69, 58], fill=W)
+    d.polygon([(48, 86), (52, 60), (68, 60), (72, 86)], fill=W)
+    return im
+
+
+def arm():
+    im, d = canvas()
+    # a figure with one arm
+    d.ellipse([46, 10, 74, 38], fill=W)
+    d.polygon([(38, 44), (82, 44), (76, 108), (44, 108)], fill=W)
+    d.line([(82, 48), (100, 84)], fill=W, width=12)
+    d.line([(24, 40), (36, 58)], fill=W, width=5)
+    d.line([(36, 40), (24, 58)], fill=W, width=5)
+    return im
+
+
+def burnt():
+    im, d = canvas()
+    # an open hand, a mark in the palm
+    d.rounded_rectangle([36, 56, 84, 108], 14, fill=W)
+    for x, t in ((38, 26), (50, 16), (62, 18), (74, 28)):
+        d.rounded_rectangle([x, t, x + 9, 66], 4, fill=W)
+    d.line([(84, 84), (104, 60)], fill=W, width=11)
+    d.ellipse([48, 70, 72, 94], fill=0)
+    return im
+
+
 ICONS = dict(paranoid=paranoid, bleeding=bleeding, injured=injured, weak=weak, sickly=sickly, irritated=irritated, deafened=deafened,
              fatigued=fatigued, blurred=blurred, nauseous=nauseous, disease=disease, unnerved=unnerved, shaken=shaken,
              corroding=corroding, biohazard=biohazard, radiation=radiation,
-             limp=limp, lump=lump, guilt=guilt, drowsy=drowsy, nightmare=nightmare, coals=coals)
+             limp=limp, lump=lump, guilt=guilt, drowsy=drowsy, nightmare=nightmare, coals=coals,
+             lonely=lonely, arm=arm, burnt=burnt)
 
 
 def finish(im, seed):

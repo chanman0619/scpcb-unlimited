@@ -392,10 +392,12 @@ public static partial class AnnexIris105
 
     // ---------------------------------------------------------------- throwing one away
 
-    static void Discard(Annex a, NpcHuman iris, Photo p)
+    static void Discard(Annex a, NpcHuman iris, Photo p, bool keep = false)
     {
         Photos.Remove(p);
         if (p.Room != null) _dropped[p.Room] = 70 * 360;
+        // one in three is gone as it leaves her hand (user 2026-12-22)
+        if (!keep && System.Random.Shared.Next(3) == 0) { if (Log) GD.Print($"[105] discarded the photo of {p.Place}: it disappeared ({Photos.Count} left)"); return; }
         string name = $"Polaroid ({++_seq}: {p.Place})";
         PolaroidPics[name] = (p.Pic, p.Place);
         if (p.Has096) Pics096.Add(name); else Pics096.Remove(name);
@@ -422,7 +424,7 @@ public static partial class AnnexIris105
     {
         if (Iris is not { } iris || Photos.Count == 0) return;
         var p = Photos[0];
-        Discard(a, iris, p);
+        Discard(a, iris, p, true);
         a.Ui.ShowPicture(Framed(p.Pic), p.Place);
     }
 
