@@ -59,12 +59,17 @@ public partial class LightStreamer : Node
         var c = cam.GlobalPosition;
         _next.Clear();
         int r = (int)Mathf.Ceil(Radius / Cell);
-        int cx = (int)Mathf.Floor(c.X / Cell), cz = (int)Mathf.Floor(c.Z / Cell);
-        for (int x = cx - r; x <= cx + r; x++)
-            for (int z = cz - r; z <= cz + r; z++)
-                if (_grid.TryGetValue((x, z), out var list))
-                    foreach (var l in list)
-                        if (IsInstanceValid(l) && l.GlobalPosition.DistanceSquaredTo(c) < Radius * Radius) _next.Add(l);
+        void Around(Vector3 at, float rad)
+        {
+            int cx = (int)Mathf.Floor(at.X / Cell), cz = (int)Mathf.Floor(at.Z / Cell);
+            for (int x = cx - r; x <= cx + r; x++)
+                for (int z = cz - r; z <= cz + r; z++)
+                    if (_grid.TryGetValue((x, z), out var list))
+                        foreach (var l in list)
+                            if (IsInstanceValid(l) && l.GlobalPosition.DistanceSquaredTo(at) < rad * rad) _next.Add(l);
+        }
+        Around(c, Radius);
+        if (VisualStreamer.RemoteEye is { } re) Around(re, 24);
         var keep = new HashSet<Light3D>(_next);
         foreach (var l in _on) if (!keep.Contains(l) && IsInstanceValid(l)) l.Visible = false;
         foreach (var l in _next) if (!_on.Contains(l)) l.Visible = true;

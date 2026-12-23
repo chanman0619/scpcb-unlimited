@@ -245,9 +245,9 @@ public sealed class Scp123 : AnnexModule
         var c = h.GlobalPosition;
         foreach (var it in Inv.WorldItems.ToList())
         {
-            if (!GodotObject.IsInstanceValid(it) || it == h || it.Data.Picked || !it.Visible || it.Flying) continue;
+            if (!GodotObject.IsInstanceValid(it) || it == h || it.Data.Picked) continue;
             var to = c - it.GlobalPosition; float flat = new Vector2(to.X, to.Z).Length();
-            if (flat > 3 || flat < R + 0.12f || Mathf.Abs(to.Y) > 1.2f) continue;
+            if (flat > 3 || flat < R + 0.12f || Mathf.Abs(to.Y) > 1.2f || !it.Visible || it.Flying) continue;
             var next = it.GlobalPosition + (to with { Y = 0 }).Normalized() * t * (0.12f + (3 - flat) * 0.2f);
             if (AnnexWorld.Clear(A, it.GlobalPosition + Vector3.Up * 0.03f, next + Vector3.Up * 0.03f)) it.GlobalPosition = next;
         }

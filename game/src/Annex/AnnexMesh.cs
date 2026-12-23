@@ -454,6 +454,17 @@ public static class AnnexMesh
     /// SurfaceGetArrays fetches them from the GPU (~0.16 ms a mesh; SCP-026 alone has ~29,000).</summary>
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Mesh, Godot.Collections.Array> Cpu = new();
 
+    /// <summary>A mesh from arrays, keeping them (as the SurfaceTool one below does).</summary>
+    public static ArrayMesh Keep(Vector3[] verts, Vector3[] normals, Vector2[] uvs, int[] idx)
+    {
+        var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max);
+        arr[(int)Mesh.ArrayType.Vertex] = verts; arr[(int)Mesh.ArrayType.Normal] = normals; arr[(int)Mesh.ArrayType.TexUV] = uvs; arr[(int)Mesh.ArrayType.Index] = idx;
+        var m = new ArrayMesh();
+        m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
+        Cpu.AddOrUpdate(m, arr);
+        return m;
+    }
+
     /// <summary>SurfaceTool.Commit(), keeping the arrays.</summary>
     public static ArrayMesh Keep(SurfaceTool st)
     {

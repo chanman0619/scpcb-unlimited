@@ -15,7 +15,7 @@ public static class B3D
 {
     public static ModelData Load(string path)
     {
-        using var fs = File.OpenRead(path);
+        using var fs = new MemoryStream(File.ReadAllBytes(path));   // in one go: it is read a number at a time
         var m = Read(fs);
         m.SourcePath = path;
         return m;

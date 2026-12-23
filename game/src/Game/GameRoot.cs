@@ -35,10 +35,14 @@ public partial class GameRoot : Node3D
     }
 
     static bool _routed;
+    static readonly bool BodyLog = System.Environment.GetEnvironmentVariable("BODYLOG") == "1";
+
     public override void _Ready()
     {
         if (!_routed) { _routed = true; GetTree().NodeAdded += ScpcbD.Core.GameSettings.RouteSfx; }
         ScpcbD.Core.Gamepad.Ensure(this);
+        ScpcbD.Core.Tick.Hook(GetTree());
+        ScpcbD.Core.TickAnatomy.Ensure(this);
         ScpcbD.Core.CrashReport.Ensure(this);   // crash reports (src/Core/CrashReport.cs)
         ScpcbD.Core.CrashReport.State = CrashState;
         ScpcbD.Core.Screenshots.Ensure(this);   // the screenshot key (src/Core/Screenshots.cs)   // gamepad -> mouse/keys/actions (src/Core/Gamepad.cs)   // the tree outlives scene reloads
@@ -426,6 +430,7 @@ public partial class GameRoot : Node3D
         if (charge) foreach (var s in _inventory.Slots)
             if (s != null && Radio.IsRadio(s.Data.TempName)) { s.Data.State = s.Data.TempName is "fineradio" or "veryfineradio" ? 101 : 100; s.Data.State2 = _radioChn; } // test: charged radios
         if (_wear == "gas") _player.WearingGasMask = 1;
+        if (_wear == "vest") _player.WearingVest = 1;
         if (_wear == "nv") _player.WearingNightVision = 1;
 
         var layer = new CanvasLayer();
@@ -1211,7 +1216,7 @@ public partial class GameRoot : Node3D
     {
         var item = _facility.AddItemNodePublic(data);
         item.Data.Picked = true; item.Visible = false;
-        int free = System.Array.IndexOf(_inventory.Slots, null);
+        int free = _inventory.FreeSlot();
         if (free >= 0) _inventory.Slots[free] = item;
     }
 
@@ -1247,7 +1252,7 @@ public partial class GameRoot : Node3D
             var b = _player.GlobalPosition / Units.BlitzToMeters;
             var item = _facility.SpawnItem(t.Name, t.TempName, b.X, b.Y, -b.Z);
             item.Data.Picked = true; item.Visible = false;
-            int free = System.Array.IndexOf(_inventory.Slots, null);
+            int free = _inventory.FreeSlot();
             if (free >= 0) _inventory.Slots[free] = item;
             if (_hold == -2 && free >= 0) _hold = free;
         }
@@ -2081,7 +2086,7 @@ public partial class GameRoot : Node3D
             GD.Print($"leaflet: {string.Join(" ", _facility.Items.Where(i => i.Data.Name.Contains("Leaflet")).Select(i => $"{i.Data.Name} at ({i.Data.X:0.00},{i.Data.Y:0.00},{i.Data.Z:0.00}) node {i.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} picked {i.Data.Picked} inWorldList {_inventory.WorldItems.Contains(i)}"))} closest {_inventory.ClosestItem?.Data.Name ?? "-"}");
             GD.Print($"intro fps {Engine.GetFramesPerSecond()} draws {Performance.GetMonitor(Performance.Monitor.RenderTotalDrawCallsInFrame)} prims {Performance.GetMonitor(Performance.Monitor.RenderTotalPrimitivesInFrame)} phys {Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000:0}ms t={_frames}: r ({ein.Room.X},{ein.Room.Z}) ulgrin {_events.IntroGuard?.B} st {_events.IntroGuard?.State} room {_facility.PlayerRoom?.Template.Name} s {ein.State:0} s2 {ein.State2} s3 {ein.State3:0.0} at {_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)} yaw {_player.YawDeg:0} pitch {_player.PitchDeg:0} kill {_player.KillTimer:0} msg '{Messages.Text}'");
         }
-        if (System.Environment.GetEnvironmentVariable("BODYLOG") == "1" && _frames % 140 == 0 && _events.Find("173") is { } ebl) _events.LogIntroBodies($"t{_frames} s{ebl.State:0} s2 {ebl.State2}");
+        if (BodyLog && _frames % 140 == 0 && _events.Find("173") is { } ebl) _events.LogIntroBodies($"t{_frames} s{ebl.State:0} s2 {ebl.State2}");
         // --bandolierauto (test): a full inventory with a bandolier; a P90 magazine and a dart picked up go into its
         // pouches, a gas mask doesn't fit anywhere
         if (_frames == 60 && ScpcbD.Core.CmdArgs.All.Contains("--bandolierauto"))
@@ -2089,7 +2094,7 @@ public partial class GameRoot : Node3D
             var b0 = _player.GlobalPosition / Units.BlitzToMeters;
             ItemNode Make(string n, string tn) => _facility.SpawnItem(n, tn, b0.X, b0.Y, -b0.Z);
             _inventory.PickItem(Make("Bandolier", "bandolier"));
-            while (System.Array.IndexOf(_inventory.Slots, null) >= 0) _inventory.PickItem(Make("Level 1 Key Card", "key1"));
+            while (_inventory.FreeSlot() >= 0) _inventory.PickItem(Make("Level 1 Key Card", "key1"));
             foreach (var (n, tn) in new[] { ("P90 Magazine", "p90mag"), ("Tranquilizer Dart", "dart027"), ("Gas Mask", "gasmask") })
             {
                 var it = Make(n, tn); _inventory.PickItem(it);
@@ -2317,7 +2322,7 @@ public partial class GameRoot : Node3D
                 var b = _player.GlobalPosition / Units.BlitzToMeters;
                 var it = _facility.SpawnItem(dn, dt, b.X, b.Y, -b.Z);
                 it.Data.Picked = true; it.Visible = false;
-                int free = System.Array.IndexOf(_inventory.Slots, null);
+                int free = _inventory.FreeSlot();
                 if (free >= 0) { _inventory.Slots[free] = it; _inventory.DropItem(it); }
                 if (_frames == 60 + n - 1) GD.Print($"dropmany: dropped {n} {dn}; items in the world {_facility.Items.Count}");
             }
@@ -2630,13 +2635,13 @@ public partial class GameRoot : Node3D
         if (ScpcbD.Core.CmdArgs.All.Contains("--shottest") && _frames == 230) GD.Print($"shottest message: '{Messages.Text}'");
         if (ScpcbD.Core.CmdArgs.All.Contains("--invtest2") && _frames == 90)
         {
-            ItemNode Give(string name, string temp) { var b = _player.GlobalPosition / Units.BlitzToMeters; var it = _facility.SpawnItem(name, temp, b.X, b.Y, -b.Z); it.Data.Picked = true; it.Visible = false; int f = System.Array.IndexOf(_inventory.Slots, null); if (f >= 0) _inventory.Slots[f] = it; return it; }
+            ItemNode Give(string name, string temp) { var b = _player.GlobalPosition / Units.BlitzToMeters; var it = _facility.SpawnItem(name, temp, b.X, b.Y, -b.Z); it.Data.Picked = true; it.Visible = false; int f = _inventory.FreeSlot(); if (f >= 0) _inventory.Slots[f] = it; return it; }
             var key = Give("PTFE Box Key", "key068"); var box = Give("PTFE Box", "box068");
             box.Data.State = 0;   // empty: the "lid lifts, empty" answer, no figure woken
             _inventory.Combine(key, box);
             GD.Print($"invtest2 combine: '{Messages.Text}'");
             var clip = Give("Clipboard", "clipboard");
-            while (System.Array.IndexOf(_inventory.Slots, null) >= 0) Give("Level 1 Key Card", "key1");
+            while (_inventory.FreeSlot() >= 0) Give("Level 1 Key Card", "key1");
             var b0 = _player.GlobalPosition / Units.BlitzToMeters;
             var doc = _facility.SpawnItem("Document SCP-079", "paper", b0.X, b0.Y, -b0.Z);
             _inventory.PickItem(doc);
@@ -2660,7 +2665,7 @@ public partial class GameRoot : Node3D
         {
             if (_frames == 60)
             {
-                ItemNode Give(string name, string temp) { var b = _player.GlobalPosition / Units.BlitzToMeters; var it = _facility.SpawnItem(name, temp, b.X, b.Y, -b.Z); it.Data.Picked = true; it.Visible = false; int f = System.Array.IndexOf(_inventory.Slots, null); if (f >= 0) _inventory.Slots[f] = it; return it; }
+                ItemNode Give(string name, string temp) { var b = _player.GlobalPosition / Units.BlitzToMeters; var it = _facility.SpawnItem(name, temp, b.X, b.Y, -b.Z); it.Data.Picked = true; it.Visible = false; int f = _inventory.FreeSlot(); if (f >= 0) _inventory.Slots[f] = it; return it; }
                 var sc = Give(ScpcbD.Player.StorageClip.Name, ScpcbD.Player.StorageClip.Temp);
                 var clip = Give("Clipboard", "clipboard");
                 var adocs = ScpcbD.Sim.Items.ItemTemplates.All.Where(t => t.TempName == "adoc" && t.Name.StartsWith("Document SCP-")).Take(2).ToList();

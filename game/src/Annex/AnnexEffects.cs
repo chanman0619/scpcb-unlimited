@@ -172,6 +172,11 @@ public static class AnnexEffects
             case "scp004key":
                 Messages.Show($"A rusted key stamped \"{item.Data.Name}\".", 70 * 5);
                 return true;
+            case "key095":
+                Messages.Show("A small key for a filing cabinet.", 70 * 4);
+                return true;
+            case "key068" or "key087" or "key115" or "seeds124" or "fuel115" or "premium115":
+                return true;      // their own rooms say what they're for; away from them they're simply held (Inventory.HeldIcons)
             case "scp010collar":
                 Messages.Show("A heavy collar with a locking clasp. Sneak up behind someone to fit it.", 70 * 5);
                 return true;

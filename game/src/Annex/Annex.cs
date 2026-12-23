@@ -57,18 +57,19 @@ public partial class Annex : Node3D
         new Scp087(), new Scp088(), new Scp090(),
         new Scp091(), new Scp092(), new Scp093(), new Scp094(), new Scp095(), new Scp096(), new Scp097(), new Scp098(), new Scp099(),
         new Scp101(), new Scp103(), new Scp104(), new Scp107(), new Scp109(), new Scp111(), new Scp113(), new Scp123(),
+        new Scp114(), new Scp115(), new Scp116(), new Scp117(), new Scp118(), new Scp119(), new Scp120(), new Scp121(), new Scp122(), new Scp124(),
     };
 
     /// <summary>The batch under test: the --annex wing holds these (user 2026-12-09: the same test
     /// corridor as before, its rooms swapped for the SCPs being tested). --annex-set=all, or a list
     /// (002,005,...), picks others; a module named by --annex=NNN, --annex-photo, --annex-test or
     /// --annex-shots is always added.</summary>
-    public static readonly string[] TestBatch = { "101", "103", "104", "107", "109", "111", "113", "123" }; // 2026-12-22: the first round of the 101-200 batch (106 and 173 are CB changes)
+    public static readonly string[] TestBatch = { "114", "115", "116", "117", "118", "119", "120", "121", "122", "124" }; // 2026-12-23: the second round of the 101-200 batch (the first, 101-123, signed off 2026-12-22)   // 2026-12-22: the first round of the 101-200 batch (106 and 173 are CB changes)
 
     /// <summary>Modules kept out of the generated map until the user has fully tested them in the annex test wing
     /// (user 2026-12-14: "until ive tested them fully in the annex do not add them to the map generator"). They are
     /// still built in --annex runs; remove a number here once the user has signed it off.</summary>
-    public static readonly HashSet<string> NotInMap = ScpcbD.Core.CmdArgs.All.Contains("--allannex") ? new() : new() { };   // (--allannex: a test map with them in)   // 101, 103, 104, 107, 109, 111, 113, 123 signed off 2026-12-22 ("add these scps to the map generator")   // 091-099 signed off 2026-12-18 ("load these scps in to the map generator")   // 081-090 batch signed off 2026-12-17 ("load them into the map generator")   // 061-070 signed off 2026-12-15; 072-080 signed off 2026-12-16 ("add all scps to the map generator")
+    public static readonly HashSet<string> NotInMap = ScpcbD.Core.CmdArgs.All.Contains("--allannex") ? new() : new() { };   // (--allannex: a test map with them in)   // 114-122 and 124 signed off 2026-12-23 ("go thru adding these scps into the map generator")   // 101, 103, 104, 107, 109, 111, 113, 123 signed off 2026-12-22 ("add these scps to the map generator")   // 091-099 signed off 2026-12-18 ("load these scps in to the map generator")   // 081-090 batch signed off 2026-12-17 ("load them into the map generator")   // 061-070 signed off 2026-12-15; 072-080 signed off 2026-12-16 ("add all scps to the map generator")
 
     /// <summary>The SCPs a layout version brought into the map: a save made on an older layout is rebuilt from its seed without
     /// them, or its whole facility would come out differently. Every sign-off from here on needs a new
@@ -76,6 +77,7 @@ public partial class Annex : Node3D
     static readonly Dictionary<string, int> SinceLayout = new()
     {
         ["101"] = 8, ["103"] = 8, ["104"] = 8, ["107"] = 8, ["109"] = 8, ["111"] = 8, ["113"] = 8, ["123"] = 8,
+        ["114"] = 9, ["115"] = 9, ["116"] = 9, ["117"] = 9, ["118"] = 9, ["119"] = 9, ["120"] = 9, ["121"] = 9, ["122"] = 9, ["124"] = 9,
     };
 
     /// <summary>Temporary test-wing rooms for SCPs that have no annex room in play (user 2026-12-16): SCP-076 (Able
@@ -596,6 +598,12 @@ public partial class Annex : Node3D
         /// 2026-12-14: "ariel cannot be interacted with after being put down"): checked by its own distance
         /// to the player, whichever rooms are near.</summary>
         public bool Roams;
+        /// <summary>Something that takes items (a pit, an oven, a creature): an item used from the inventory while this is under
+        /// the crosshair is offered to it first, true = taken. For the many items that can't be held in the hand.</summary>
+        public Func<ItemNode, bool>? Take;
+        public Clickable Takes(Func<ItemNode, bool> f) { Take = f; return this; }
+        /// <summary>Asked before anything else an item does when used (SCP-038 copies papers, extinguishers, everything).</summary>
+        public bool TakesFirst;
     }
     readonly List<Clickable> _clicks = new();
 
@@ -630,6 +638,74 @@ public partial class Annex : Node3D
         }
     }
     static readonly bool ClickLog = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--mpclicklog") >= 0;
+
+    /// <summary>Test: stands the player somewhere they fit, looking at a click spot, so that the crosshair really picks it (the same
+    /// pick as in play). False = there is nowhere to click it from.</summary>
+    public bool AimAt(Clickable c, bool stay = true)
+    {
+        var was = Player.GlobalTransform; float wasPitch = Player.PitchDeg; var camWas = Player.Camera.Transform;
+        var at = c.Node.GlobalPosition; var space = GetWorld3D().DirectSpaceState; var ex = new Godot.Collections.Array<Rid> { Player.GetRid() };
+        float eye = Player.Camera.GlobalPosition.Y - Player.GlobalPosition.Y;
+        var body = new PhysicsShapeQueryParameters3D { Shape = new CapsuleShape3D { Radius = 0.22f, Height = 1.1f }, CollisionMask = 1 | DoorNode.DoorLayer, Exclude = ex };
+        for (float r = 0.5f; r < c.Range + 0.6f; r += 0.15f)
+            for (int k = 0; k < 24; k++)
+            {
+                float a = k * Mathf.Tau / 24; var p = new Vector3(at.X + Mathf.Cos(a) * r, 0, at.Z + Mathf.Sin(a) * r);
+                var down = space.IntersectRay(ScpcbD.Core.Ray.Q(p with { Y = at.Y + 0.35f }, p with { Y = at.Y - 3f }, 1, ex)); if (down.Count == 0) continue;
+                p.Y = ((Vector3)down["position"]).Y; body.Transform = new Transform3D(Basis.Identity, p + Vector3.Up * 0.85f);
+                if (space.IntersectShape(body, 1).Count > 0) continue;
+                Player.GlobalPosition = p + Vector3.Up * 0.66f;
+                var from = Player.GlobalPosition + Vector3.Up * eye; var d = at - from; float yaw = Mathf.Atan2(-d.X, -d.Z), pitch = Mathf.Atan2(d.Y, new Vector2(d.X, d.Z).Length());
+                if (Mathf.Abs(pitch) > 1.2f) continue;
+                Player.GlobalRotation = new Vector3(0, yaw, 0); Player.Camera.GlobalTransform = new Transform3D(Basis.FromEuler(new Vector3(pitch, yaw, 0)), from);
+                if (PickClickable() != c) continue;
+                if (!stay) { Player.GlobalTransform = was; Player.Camera.Transform = camWas; }
+                return true;
+            }
+        Player.GlobalTransform = was; Player.Camera.Transform = camWas;
+        return false;
+    }
+    /// <summary>Test: a real press of the use button on the click spot nearest a point (metres, world). What it picked, or why not.</summary>
+    public string PressAt(Vector3 world)
+    {
+        var c = _clicks.Where(q => !q.Removed && IsInstanceValid(q.Node) && q.Node.IsInsideTree() && q.Enabled?.Invoke() != false).OrderBy(q => q.Node.GlobalPosition.DistanceTo(world)).First();
+        if (!AimAt(c)) return "NOWHERE TO CLICK IT FROM";
+        ClickPass(true); return "pressed";
+    }
+    /// <summary>Test: an item used from the inventory while looking at the spot nearest a point.</summary>
+    public string UseAt(ItemNode i, Vector3 world)
+    {
+        var c = _clicks.Where(q => !q.Removed && IsInstanceValid(q.Node) && q.Node.IsInsideTree() && q.Enabled?.Invoke() != false).OrderBy(q => q.Node.GlobalPosition.DistanceTo(world)).First();
+        if (!AimAt(c)) return "NOWHERE TO USE IT FROM";
+        Inventory.SelectedItem = i; Inventory.OnUsed(); return $"used, holding {Inventory.SelectedItem?.Data.TempName ?? "nothing"} view {Inventory.ViewForSelected()}";
+    }
+    /// <summary>--consolepress: every click spot within reach of a console's screen, really pressed, and what the screen then says.</summary>
+    void ConsolePress()
+    {
+        foreach (var m in Modules)
+            foreach (var l in m.ScreenLabels.ToList())
+            {
+                GD.Print($"[console] SCP-{m.Number} before: {l.Text.Replace('\n', '|')}");
+                foreach (var c in _clicks.Where(q => q.Owner == m && !q.Removed && IsInstanceValid(q.Node) && q.Node.GlobalPosition.DistanceTo(l.GlobalPosition) < 1.5f && q.Enabled?.Invoke() != false).ToList())
+                {
+                    if (!AimAt(c)) { GD.Print($"[console]   {m.L(c.Node.GlobalPosition):0.0}: NOT REACHABLE"); continue; }
+                    ClickPass(true); m.TickScreens(0.1f);
+                    GD.Print($"[console]   pressed {m.L(c.Node.GlobalPosition):0.0}: {string.Join("  ##  ", m.ScreenTexts.Select(t => t.Replace('\n', '|')))}");
+                }
+            }
+    }
+    /// <summary>--clickaudit: every click spot of the rooms built, whether there's anywhere to stand and click it.</summary>
+    void ClickAudit()
+    {
+        int n = 0, bad = 0;
+        foreach (var c in _clicks.ToList())
+        {
+            if (c.Removed || !IsInstanceValid(c.Node) || !c.Node.IsInsideTree() || c.Enabled?.Invoke() == false) continue;
+            n++; if (AimAt(c, false)) continue;
+            bad++; GD.Print($"[clickaudit] SCP-{c.Owner.Number}: spot at {c.Owner.L(c.Node.GlobalPosition):0.00} range {c.Range:0.0} {(c.Half is { } h ? $"box {h:0.00}" : "point")} can't be clicked from anywhere");
+        }
+        GD.Print($"[clickaudit] {n} spots, {bad} out of reach");
+    }
 
     readonly HashSet<AnnexModule> _nearMods = new();
     Clickable? PickClickable()
@@ -691,6 +767,8 @@ public partial class Annex : Node3D
     static readonly string[] Args = ScpcbD.Core.CmdArgs.All;
     static readonly float TimeScale = Args.FirstOrDefault(a => a.StartsWith("--annex-ft=")) is { } fa ? float.Parse(fa[11..], System.Globalization.CultureInfo.InvariantCulture) : 1f;
     static readonly bool Log = Args.Contains("--annexlog");
+    /// <summary>--annex-testat=N: the tick the --annex-test ones begin (default 60; later for a joiner to be in the game first).</summary>
+    static readonly int TestAt = int.Parse(Args.FirstOrDefault(a => a.StartsWith("--annex-testat="))?[15..] ?? "60");
     /// <summary>Taking a label photo: SCPs stay as they are under normal containment (no breaches).</summary>
     /// <summary>--annex-photo=NNN --loadshot: CB's loading-screen look (the SCP alone in the dark under one
     /// spotlight): every light off, no ambient, a narrow spot from above the camera onto what the photo looks at.
@@ -810,6 +888,8 @@ public partial class Annex : Node3D
     }
 
     int _physFrames;
+    /// <summary>Built, placed and ticking: the rooms no longer move.</summary>
+    public bool Settled => _frame > 3;
     void AnnexPhysics(double delta)
     {
         if (ScpcbD.Game.GameRoot.NetPuppet) { JoinerAnnex(); return; }   // co-op client: the host runs the annex SCPs
@@ -912,7 +992,7 @@ public partial class Annex : Node3D
         if (_frame == 60 && Args.Contains("--annex-propcheck")) PropCheck();
         if (_frame == 62 && Args.Contains("--annex-doorcheck")) DoorCheck();
         if (_frame == 70 && Args.Contains("--annex-platecheck")) PlateCheck();
-        if (_frame == 60)
+        if (_frame == TestAt)
             foreach (var t in Args.Where(a => a.StartsWith("--annex-test=")))
             {
                 var spec = t[13..]; int c = spec.IndexOf(':');
@@ -920,10 +1000,10 @@ public partial class Annex : Node3D
                 if (mod != null) { GD.Print($"annex test SCP-{mod.Number}: {(c < 0 ? "" : spec[(c + 1)..])}"); mod.Test(c < 0 ? "" : spec[(c + 1)..]); }
             }
         // a test written in steps (AnnexModule.StepTest): called again every second; --annex-testquit ends the run after StepTest steps
-        if (_frame > 60 && (_frame - 60) % 70 == 0)
+        if (_frame > TestAt && (_frame - TestAt) % 70 == 0)
             foreach (var t in Args.Where(x => x.StartsWith("--annex-test=")))
             {
-                var spec = t[13..]; int c = spec.IndexOf(':'); int step = (_frame - 60) / 70;
+                var spec = t[13..]; int c = spec.IndexOf(':'); int step = (_frame - TestAt) / 70;
                 if (Modules.Find(m => m.Number == (c < 0 ? spec : spec[..c])) is not { StepTest: > 0 } mod) continue;
                 if (step < mod.StepTest) mod.Test(c < 0 ? "" : spec[(c + 1)..]);
                 else if (step == mod.StepTest && Args.Contains("--annex-testquit")) { GD.Print($"[cross] end {spec}: {mod.Describe()}"); GetTree().Quit(); }
@@ -946,6 +1026,11 @@ public partial class Annex : Node3D
         bool oddTick = (Engine.GetPhysicsFrames() & 1) == 1;
         var pp = Player.GlobalPosition;
         bool Far(Vector3 at) => ScpcbD.Player.Players.Multi ? ScpcbD.Player.Players.NearestDistance(at) > 45 : at.DistanceSquaredTo(pp) > 45 * 45;
+        if (_frame == 50 && Args.Contains("--clickaudit")) ClickAudit();
+        if (_frame == 90 && Args.Contains("--consolepress")) ConsolePress();
+        if (_chamberWatch != null) ChamberWatch();
+        if (_frame == 90 && Args.Contains("--camaudit")) CamAudit();
+        if (_frame % 8 == 0) foreach (var m in Modules) m.TickScreens(8 / 70f * ft);
         foreach (var m in Modules)
         {
             // think-rate LOD: far modules that opted in tick on even frames with the odd frame's time added
@@ -997,12 +1082,59 @@ public partial class Annex : Node3D
 
     /// <summary>--looselog: every second, where each module's loose creatures are, on this machine (host against joiner).</summary>
     static readonly bool LooseLogOn = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--looselog") >= 0;
+    static readonly bool _netLoose = Args.Contains("--netloose");
     void LooseLog()
     {
+        // --netloose (host and joiner): where the things that wander off from their rooms are, to compare the two machines
+        if (_netLoose && Engine.GetPhysicsFrames() % 140 == 0)
+            foreach (var n in GetChildren().OfType<Node3D>().Concat(GetTree().Root.FindChildren("NetProp*", "Node3D", true, false).OfType<Node3D>()))
+                if (n.GlobalPosition.DistanceTo(GlobalPosition) < 0.3f && n.IsVisibleInTree() && n is not CollisionObject3D && n.GetChildCount() > 0) GD.Print($"[netloose] NEVER PLACED: {n.Name} at the wing's zero point");
+                else if (new[] { "Mantle082", "Truck115", "Boy116", "Beast121", "Angel122", "StarLight122", "Scarf114", "fly124", "snail124", "CandyFigure124" }.Any(k => n.Name.ToString().Contains(k)))
+                    GD.Print($"[netloose] {Time.GetUnixTimeFromSystem() % 1000:0} {n.Name} {n.GlobalPosition:0.0} {(n.IsVisibleInTree() ? "shown" : "hidden")}");
         if (!LooseLogOn || Engine.GetPhysicsFrames() % 60 != 0) return;
         foreach (var m in Modules)
             if (m.Number is "054" or "070" or "075" && m.LooseBodies is { } b) GD.Print($"[loose] {m.Number} {string.Join(" ", b.Select(x => x.ToString("0.0")))}{(m is Scp054 s54 ? " " + s54.RedParts() : "")}");
         GD.Print($"[loose] able {AnnexAble.NetDescribe()}");
+    }
+
+    /// <summary>--chamberwatch[=away|in|flee]: the guards posted in SCPs' rooms, a line every two seconds each: where they are, what
+    /// they're at, and the most any got outside its room. away: the player far off; in: put in the room, behind them; flee: something deadly 1.5 m from
+    /// each for five seconds, on the side of the room's middle.</summary>
+    static readonly string? _chamberWatch = Args.FirstOrDefault(a => a.StartsWith("--chamberwatch"));
+    readonly Dictionary<string, (float over, HashSet<Vector2I> cells, float walked, Vector3 last)> _cw = new();
+    /// <summary>--camaudit: every room's security cameras: the gap up to the ceiling, and how far each sees down the middle of its view
+    /// (and level, the way it's turned) before something's in the way.</summary>
+    void CamAudit()
+    {
+        var space = GetWorld3D().DirectSpaceState;
+        foreach (var c in ScpcbD.World.SecurityCam.All)
+        {
+            if (!IsInstanceValid(c) || Modules.Find(x => x.Root.IsAncestorOf(c)) is not { } m) continue;
+            var at = c.GlobalPosition; var from = at + Vector3.Down * 0.12f;
+            var up = space.IntersectRay(ScpcbD.Core.Ray.Q(from, from + Vector3.Up * 3, 1)); float gap = up.Count > 0 ? ((Vector3)up["position"]).Y - at.Y : 99;
+            float See(Vector3 d) { var h = space.IntersectRay(ScpcbD.Core.Ray.Q(from, from + d * 30, 1 | DoorNode.DoorLayer)); return h.Count > 0 ? ((Vector3)h["position"]).DistanceTo(from) : 30; }
+            var look = c.Looks; float level = See((look with { Y = 0 }).Normalized());
+            GD.Print($"[camaudit] SCP-{m.Number} at {m.L(at):0.00} gap {gap * 100:0.0} cm, sees {See(look):0.0} m, level {level:0.0} m, looks at {m.L(from + look * See(look)):0.0}{(Mathf.Abs(gap) > 0.012f ? " FLOATING" : "")}{(level < 2 ? " FACING A WALL" : "")}");
+        }
+    }
+
+    readonly Dictionary<ScpcbD.World.Npcs.NpcHuman, Vector3> _cwScare = new();
+    void ChamberWatch()
+    {
+        var posted = Humans.Where(h => IsInstanceValid(h) && h.Chamber != null).ToList();
+        string mode = _chamberWatch!.Contains('=') ? _chamberWatch.Split('=')[1] : "away";
+        if (_frame == 60 && mode == "away") Player.Teleport(Player.GlobalPosition + new Vector3(0, 60, 0), 0);
+        if (mode == "away" && _frame > 60) { Player.Velocity = Vector3.Zero; Player.DropSpeed = 0; }
+        if (_frame == 700 && mode == "in" && posted.Count > 0) { var m = posted[0].Chamber!; var at = m.RoomSpots(m.L(posted[0].GlobalPosition)).OrderByDescending(s => m.W(s).DistanceTo(posted[0].GlobalPosition)).First(); Player.Teleport(m.W(at + Vector3.Up * 0.5f), 0); GD.Print($"[chamberwatch] the player at {at:0.0}"); }
+        if (mode == "flee" && _frame is >= 700 and < 1050) foreach (var h in posted) { if (_frame == 700) _cwScare[h] = h.GlobalPosition + ((h.Chamber!.W(new Vector3(0, 0, h.Chamber.Depth / 2)) - h.GlobalPosition) with { Y = 0 }).Normalized() * 1.5f; h.TestScare(_cwScare[h]); if (_frame % 70 == 0) GD.Print($"[chamberwatch] {h.DisplayName} is {h.GlobalPosition.DistanceTo(_cwScare[h]):0.0} m from the threat"); }
+        if (_frame == 1050 && mode == "in" && posted.Count > 0) { Player.Teleport(posted[0].Chamber!.W(new Vector3(0, 0.5f, -14)), 0); GD.Print("[chamberwatch] the player gone, 14 m outside"); }
+        foreach (var h in posted)
+        {
+            var m = h.Chamber!; var l = m.L(h.GlobalPosition); var c = _cw.TryGetValue(h.DisplayName, out var o) ? o : (-9, new HashSet<Vector2I>(), 0, h.GlobalPosition);
+            float over = Mathf.Max(Mathf.Max(Mathf.Abs(l.X) - m.Width / 2, -l.Z), l.Z - m.Depth); c.cells.Add(new Vector2I(Mathf.FloorToInt(l.X), Mathf.FloorToInt(l.Z)));
+            _cw[h.DisplayName] = (Mathf.Max(c.over, over), c.cells, c.walked + h.GlobalPosition.DistanceTo(c.last), h.GlobalPosition);
+            if (_frame % 140 == 0) GD.Print($"[chamberwatch] t{Time.GetUnixTimeFromSystem() % 1000:0.0} {m.Number} {h.ChamberState} | furthest out {Mathf.Max(c.over, over):0.00}, walked {c.walked:0} m over {c.cells.Count} squares, player hp {Player.Injuries:0.0} dead {Player.KillTimer < 0}");
+        }
     }
 
     static readonly bool NoCoast = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--nolod") >= 0;
@@ -1021,7 +1153,11 @@ public partial class Annex : Node3D
         }
         if (_frame == 4) AnnexSeat.Run(this);
         AnnexScp079.JoinerTick(this, 1);
-        LooseLog();
+        if (_frame % 140 == 0 && Args.Contains("--netloose")) foreach (var h in ScpcbD.World.Npcs.NpcHuman.All.Where(h => IsInstanceValid(h) && h.IsInsideTree() && h.DisplayName.Contains("Agent"))) GD.Print($"[netguard] t{Time.GetUnixTimeFromSystem() % 1000:0.0} {h.DisplayName} {h.GlobalPosition:0.0} frame {h.Frame:0} {(h.IsVisibleInTree() ? "shown" : "hidden")}");
+        LooseLog(); if (_frame % 350 == 0 && Args.Contains("--netloose")) GD.Print($"[netloose] own view: carried {AnnexHeldView.JoinerCarried} ticks, on the shoulder {AnnexHeldView.JoinerPerched} ticks");
+        AnnexRoomSync.DropLocal();
+        AnnexHeldView.JoinerViews(this);
+        ShotsTick();   // test hook: a joiner's own view of a room
         if (!Visible && InGrid) Visible = true;
     }
 
@@ -1045,6 +1181,7 @@ public partial class Annex : Node3D
 
     bool UseItem(Inventory inv, ItemNode item)
     {
+        if (PickClickable() is { TakesFirst: true, Take: { } first } && first(item)) return true;
         if (item.Data.TempName == "adoc")
         {
             Ui.ShowDocument(item.Data.Name, AnnexItems.DocText.TryGetValue(item.Data.Name, out var t) ? t : "(blank)");
@@ -1063,6 +1200,7 @@ public partial class Annex : Node3D
         if (item.Data.TempName == "extinguisher") { AnnexExtinguisher.Spray(this, inv, item); return true; }
         if (AnnexScp079.UseItem(this, item)) { inv.SelectedItem = null; return true; }
         if (AnnexIris105.UseItem(this, item)) { inv.SelectedItem = null; return true; }
+        if (PickClickable()?.Take is { } take && take(item)) return true;
         // the room the player is standing in gets first say: otherwise a module earlier in the list that claims its own
         // item anywhere (042's kit, 043's record, 031's flamer...) swallows it before e.g. 044's breech can take it
         foreach (var m in Modules) if (m.PlayerInside && m.UseItem(item)) return true;

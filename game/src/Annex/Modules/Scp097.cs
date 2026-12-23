@@ -228,6 +228,7 @@ public sealed partial class Scp097 : AnnexModule
         if (inMaze && Player.PlayerSoundVolume > 3.3f) Heard("You crash through the dark between the vine walls. Somewhere ahead, the drums stop.");
         else if (inMaze && NoiseNear()) Heard("A noise rings out across the greenhouse. The drumming stops dead.");
 
+        if (!Players.All.Exists(p => GodotObject.IsInstanceValid(p) && L(p.GlobalPosition).Length() < 70) && _figs.All(f => f.Mode == FMode.Dance)) return;   // no one to see the dance
         foreach (var f in _figs) FigureTick(f, ft, dt, pl, pc);
         Creep(ft);
     }

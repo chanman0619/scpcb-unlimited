@@ -72,6 +72,7 @@ public sealed class Scp065 : AnnexModule
         Kit.Box(ScannerAt + new Vector3(0, 0.003f, 0.6f), new Vector3(2.2f, 0.004f, 2.9f), AnnexMesh.Solid(new Color(0.85f, 0.75f, 0.15f), 0.8f), 1f, false);
         Kit.Box(ScannerAt + new Vector3(0, 0.007f, 0.6f), new Vector3(2.1f, 0.003f, 2.8f), AnnexMesh.Solid(new Color(0.55f, 0.56f, 0.58f), 0.9f), 1f, false);
         Model("console", new Vector3(-hw + 0.5f, 0, 1.0f), -90, true);
+        _scr = ConsoleScreen(new Vector3(-hw + 0.5f, 0, 1.0f), -90, "SCREENING", () => _scanning ? $"SCANNING  {Mathf.Clamp(100 - _scanT / 14, 0, 99):0}%\nLIE STILL" : "CRADLE READY\nLIE DOWN TO BEGIN");
         Click(ScannerAt + new Vector3(0, 1.0f, 0.9f), 1.8f, Scan, () => !_scanning);
         WallMount(Kit.Plate("POST-EXPOSURE SCREENING\nLIE STILL - 20 SECONDS", new Vector3(-hw + 0.004f, 1.8f, 2.2f), 90, 0.5f, AnnexPlates.Style.Steel), "065 scan");
         Doc("Document SCP-065", DocText, new Vector3(hw - 0.6f, 0.92f, 1.4f));
@@ -128,6 +129,7 @@ public sealed class Scp065 : AnnexModule
                    : $"Another fragment. With {n} of them on you the warmth is a throb, and it is in your bones now, not your skin.", 6);
     }
 
+    Screen _scr = null!;
     void Scan()
     {
         if (PlayerLocal.DistanceTo(ScannerAt) > 2.2f) return;
@@ -224,7 +226,7 @@ public sealed class Scp065 : AnnexModule
         if (_scanT > 0) return;
         _scanning = false; Player.Playable = true; Player.Lying = false;
         bool had = _mut > 70 * 5;
-        _mut = 0; _warp = 0;
+        _mut = 0; _warp = 0; _scr.Did(had ? "GROWTHS FOUND, TREATED" : "RESULT: CLEAN", had);
         Say(had ? "The scan finds the growths early and the console doses you with something cold. The crawling under your skin stops." : "The scan comes back clean.", 5);
     }
 

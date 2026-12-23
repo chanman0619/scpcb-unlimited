@@ -494,7 +494,7 @@ public partial class NpcMtf : CharacterBody3D, ILootable
             }
 
             if (CurrSpeed > 0.01f && ((prevFrame > 500 && Frame < 495) || (prevFrame < 505 && Frame >= 505)))
-                Sfx.Play3D(this, $"SFX\\Character\\MTF\\Step{Rand(1, 3)}.ogg", 8, Rnd(0.5f, 0.7f));
+                if (Sfx.InEarshot(this, 8)) Sfx.Play3D(this, $"SFX\\Character\\MTF\\Step{Rand(1, 3)}.ogg", 8, Rnd(0.5f, 0.7f));
 
             if (State is not (3 or 5 or 6 or 7))
             {

@@ -88,7 +88,7 @@ public partial class EventSystem
                 if (Interaction != null) Interaction.EventHand = p.Holder;
                 if (ClickedThisTick())
                 {
-                    if (Inventory != null && Inventory.Slots.All(s => s != null)) Messages.Show("You cannot carry any more items.", 70 * 5);
+                    if (Inventory != null && Inventory.FreeSlot() < 0) Messages.Show("You cannot carry any more items.", 70 * 5);
                     else
                     {
                         var item = Facility.SpawnItem("Drawing", "paper", b.X, b.Y, b.Z);

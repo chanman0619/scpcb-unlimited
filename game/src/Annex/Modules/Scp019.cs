@@ -95,6 +95,7 @@ public sealed partial class Scp019 : AnnexModule
 
         // the observation room: incinerator button, cooling panel, readouts
         Model("console", new Vector3(-1.2f, 0, Wall - 0.75f), 0, true);
+        _scr = ConsoleScreen(new Vector3(-1.2f, 0, Wall - 0.75f), 0, "CELL 019", () => $"TEMP     {_temp:0} C\nCOOLING  {(_cooling ? "ON" : "FAULT")}\nBURNERS  {(_fire >= 0 ? "FIRING" : "READY")}");
         var btnAt = new Vector3(-0.7f, 1.02f, Wall - 0.85f);
         Kit.Box(btnAt + new Vector3(0, -0.02f, 0), new Vector3(0.22f, 0.04f, 0.22f), AnnexMesh.Tex("hazard.png", 1f, 0.8f), 1f, false);
         Kit.Cylinder(btnAt + new Vector3(0, 0.02f, 0), 0.07f, 0.05f, AnnexKit.Flat(new Color(0.85f, 0.15f, 0.05f), false, 0.3f), false);
@@ -397,8 +398,10 @@ public sealed partial class Scp019 : AnnexModule
 
     // ---------------------------------------------------------------- the controls
 
+    Screen _scr = null!;
     void Incinerate()
     {
+        _scr.Did("INCINERATOR FIRED", true);
         _fire = 0;
         Sound("SFX\\General\\Hiss.ogg", VaseAt, 14, 1f);
         Sfx.Play2D(Root, "SFX\\Interact\\Button.ogg");
@@ -407,7 +410,7 @@ public sealed partial class Scp019 : AnnexModule
 
     void ToggleCooling()
     {
-        _cooling = !_cooling;
+        _cooling = !_cooling; _scr.Did(_cooling ? "COOLING RESET" : "COOLING CUT", !_cooling);
         Sfx.Play2D(Root, "SFX\\Interact\\LeverFlip.ogg");
         Say(_cooling ? "You reset the cooling breakers. Compressors thud into life somewhere above the cell." : "You cut the cell cooling.", 4);
         UpdateCooling();

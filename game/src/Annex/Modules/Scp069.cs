@@ -101,7 +101,7 @@ public sealed class Scp069 : AnnexModule
         // the suicide-watch camera in the corner, its feed on the observation desk
         // (user 2026-12-16: the monitor stood off the desk's end at z 2.9 and the camera looked into the back wall -
         // SecurityCam looks along (-sin yaw, -cos yaw), so from the back-left corner -45 faces the cell, pitched down)
-        CamFeed(new Vector3(-hw + 0.3f, H - 0.25f, d - 0.3f), -45, 28, 0, new Vector3(-hw + 0.6f, 0.78f, 2.05f), 90);
+        CamFeed(new Vector3(-hw + 0.3f, H + CamFlush, d - 0.3f), -45, 28, 0, new Vector3(-hw + 0.6f, 0.78f, 2.05f), 90);
         // SCP-069: Agent ███ at the table, writing
         _scp = Human(NpcHuman.Kind.Guard, TableAt + new Vector3(0.7f, 0, 0.2f), YawToward(W(TableAt + new Vector3(0.7f, 0, 0.2f)), W(TableAt)) - RootYawDeg, _who);
         Setup(_scp);

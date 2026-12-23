@@ -38,7 +38,8 @@ public partial class LeverNode : Node3D
 
     /// <summary>Redraws the handle after Pitch was set from outside (a loaded save).</summary>
     public void Refresh() { if (_handle != null) ApplyPose(); }
-    void ApplyPose() => _handle.Basis = ModelBuilder.BlitzEuler(Pitch, Yaw, 0).Scaled(Vector3.One * 0.03f * K);
+    float _posed = float.NaN;
+    void ApplyPose() { _posed = Pitch; _handle.Basis = ModelBuilder.BlitzEuler(Pitch, Yaw, 0).Scaled(Vector3.One * 0.03f * K); }
 
     /// <summary>One UpdateLever tick. <paramref name="grabbed"/>: the player holds this lever;
     /// <paramref name="mouseDy"/>: smoothed vertical mouse speed this tick.</summary>
@@ -55,6 +56,6 @@ public partial class LeverNode : Node3D
             }
             if (!mouseDown) Pitch = Units.CurveValue(Pitch > 0 ? 80 : -80, Pitch, 10);
         }
-        ApplyPose();
+        if (Pitch != _posed) ApplyPose();
     }
 }

@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/images/logo.png" alt="SCP - Containment Breach Unlimited" width="620"></p>
 
 <p align="center"><b>SCP - Containment Breach v1.3.11, rebuilt in Godot 4 (C#), with a much bigger facility,
-85 new SCPs, a living population of staff and Class-D, and new ways to play.</b></p>
+103 new SCPs, a living population of staff and Class-D, and new ways to play.</b></p>
 
 <p align="center">
 <img src="docs/images/gallery/main-menu.jpg" alt="Main menu" width="400">
@@ -13,7 +13,7 @@
 
 ### Installer (recommended)
 
-1. **Download** `SCPCB-Unlimited-Setup-0.20.exe` from the [Releases](https://github.com/chanman0619/scpcb-unlimited/releases) page.
+1. **Download** `SCPCB-Unlimited-Setup-0.21.exe` from the [Releases](https://github.com/chanman0619/scpcb-unlimited/releases) page.
 2. **Run it.** It installs everything the game needs:
    - the game
    - its .NET runtime
@@ -59,7 +59,7 @@ New games take about 10 to 15 seconds to load on the test machine. Allow longer 
 
 ## Major features
 
-- **85 new SCPs.** Each has a containment room built from its article's containment procedures. Most come with readable documents, NPC interactions and its own way out of containment.
+- **103 new SCPs.** Each has a containment room built from its article's containment procedures. Most come with readable documents, NPC interactions and its own way out of containment.
 - **A bigger facility.** The map is made of several Light, Heavy and Entrance Zone regions, joined by checkpoints, with tram hubs, signs and zone maps. Several gates lead out.
 - **A living population.**
   - Class-D, scientists, guards and MTF are in groups with leaders who know parts of the map.
@@ -79,7 +79,7 @@ New games take about 10 to 15 seconds to load on the test machine. Allow longer 
 ## New SCPs
 
 <details>
-<summary>All 85 new SCPs (click to expand)</summary>
+<summary>All 103 new SCPs (click to expand)</summary>
 
 | SCP | Title |
 |---|---|
@@ -175,7 +175,17 @@ New games take about 10 to 15 seconds to load on the test machine. Allow longer 
 | SCP-109 | Infinite Canteen |
 | SCP-111 | Dragon-Snails |
 | SCP-113 | The Gender-Switcher |
+| SCP-114 | Bringer of Conflict |
+| SCP-115 | Miniature Dump Truck |
+| SCP-116 | The Broken Boy |
+| SCP-117 | Complete Multitool |
+| SCP-118 | Nuclear Protists |
+| SCP-119 | Timecrowave |
+| SCP-120 | Teleporting Paddling Pool |
+| SCP-121 | Concrete Cradle |
+| SCP-122 | no more monstɘrs. |
 | SCP-123 | Contained Miniature Black Hole |
+| SCP-124 | Fertile Soil |
 
 </details>
 

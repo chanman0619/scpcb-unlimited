@@ -215,6 +215,7 @@ public partial class GameRoot : INetGame
         cmd.Reload |= (b & 4) != 0;
         cmd.Sprint = (b & 8) != 0; cmd.BlinkTap |= (b & 16) != 0; cmd.FwdHeld = (b & 32) != 0;
         cmd.DragX += s[8]; cmd.DragY += s[9];
+        if (s.Length >= 13) cmd.Stick = new Vector2(s[11], s[12]);
         pc.Cmd = cmd;
         pc.Crouch = s[5] > 0.5f;
         if (pc.KillTimer < 0) pc.BlinkTimer = s[6];   // their eyes, for SCP-173 (alive: NetReport)
@@ -352,6 +353,8 @@ public partial class GameRoot : INetGame
     readonly HashSet<string> _puppetNames = new();   // names the host has announced (so a named NPC isn't taken by position)
     readonly Dictionary<int, PlayerController> _ghosts = new();
     bool _netReadySent, _announced;
+    /// <summary>Test (--netstick=x,y): the movement keys a headless joiner holds.</summary>
+    static readonly Vector2? TestStick = CmdArgs.All.FirstOrDefault(a => a.StartsWith("--netstick=")) is { } ns && ns[11..].Split(',') is { Length: 2 } xy ? new Vector2(float.Parse(xy[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(xy[1], System.Globalization.CultureInfo.InvariantCulture)) : null;
     int _sendButtons; float _sendDragX, _sendDragY;
     bool _useWasNet;
     DoorNode? _ndDoor;
@@ -465,7 +468,8 @@ public partial class GameRoot : INetGame
         _sendDragX += _interaction.LastMouseDx; _sendDragY += _interaction.LastMouseDy;
         if (_frames % 2 != 0) return;
         var g = Spectating ? _specCam!.GlobalPosition : _player.GlobalPosition;   // dead and watching: my ears are the camera
-        CoopNet.I!.SendState(new[] { g.X, g.Y, g.Z, _player.Rotation.Y, _player.Camera.Rotation.X, _player.Crouch ? 1f : 0f, _player.BlinkTimer, _sendButtons, _sendDragX, _sendDragY, _player.Stamina });
+        var stick = Menus.Paused(GetTree()) || CoopComms.Typing ? Vector2.Zero : TestStick ?? Input.GetVector("move_left", "move_right", "move_forward", "move_back");
+        CoopNet.I!.SendState(new[] { g.X, g.Y, g.Z, _player.Rotation.Y, _player.Camera.Rotation.X, _player.Crouch ? 1f : 0f, _player.BlinkTimer, _sendButtons, _sendDragX, _sendDragY, _player.Stamina, stick.X, stick.Y });
         _sendButtons = down ? 1 : 0; _sendDragX = _sendDragY = 0;
     }
 

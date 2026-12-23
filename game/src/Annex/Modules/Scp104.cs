@@ -72,6 +72,7 @@ public sealed class Scp104 : AnnexModule
         // the pass-through tray under the window, and the arm's console
         Kit.Box(new Vector3(TrayAt.X, 0.74f, Wall), new Vector3(0.48f, 0.02f, 0.5f), AnnexModels12.Steel, 1f, true);
         Model("console", new Vector3(2.5f, 0, Wall - 0.75f), 0, true);
+        _scr = ConsoleScreen(new Vector3(2.5f, 0, Wall - 0.75f), 0, "MANIPULATOR", () => $"BOX LID  {(_open ? "OPEN" : "SHUT")}\nARM      {(_armT < 0 ? "PARKED" : _armT < 3 ? "AT BOX" : _armT < 5.6f ? "TO HATCH" : "RETURNING")}\nCLAW     {(_armHas && _armT > 2.2f ? "HOLDING" : "EMPTY")}");
         Click(new Vector3(2.5f, 1.0f, Wall - 0.85f), 1.5f, WorkArm);
         Kit.Plate("MANIPULATOR ARM\nDO NOT TOUCH SCP-104 BY HAND", new Vector3(-0.85f, 1.6f, Wall - WallT / 2 - 0.004f), 180, 0.62f, AnnexPlates.Style.Caution);
 
@@ -116,6 +117,7 @@ public sealed class Scp104 : AnnexModule
         Say("The keypad has lost its memory with the power. The lid lifts on its own.", 4);
     }
 
+    Screen _scr = null!;
     void WorkArm()
     {
         Sound("SFX\\Interact\\Button.ogg", new Vector3(2.5f, 1f, Wall - 0.8f), 5);
@@ -124,7 +126,7 @@ public sealed class Scp104 : AnnexModule
         bool inBox = b != null && !b.Data.Picked && L(b.GlobalPosition).DistanceTo(BoxAt + Vector3.Up * 0.93f) < 0.4f;
         if (!inBox) { Say("The arm swings over the box, opens its claw over nothing, and folds itself away again.", 4); }
         else Say("The arm unfolds, lifts the ball out of the box without a sound, and turns toward the hatch.", 4);
-        _open = true; _armT = 0; _armHas = inBox;
+        _open = true; _armT = 0; _armHas = inBox; _scr.Did(inBox ? "PICKING UP 104" : "BOX IS EMPTY", !inBox);
     }
 
     void Arm(float dt)
@@ -149,7 +151,7 @@ public sealed class Scp104 : AnnexModule
                 var hatch = W(new Vector3(TrayAt.X, 0.76f, Wall));
                 b.GlobalPosition = (claw - Vector3.Up * 0.06f).Lerp(hatch, Seg(4.2f, 5.5f));
             }
-            else if (_armT >= 5.6f) { _armHas = false; b.Flying = false; b.GlobalPosition = W(new Vector3(TrayAt.X, 0.77f, Wall)); b.Wake(); }
+            else if (_armT >= 5.6f) { _armHas = false; _scr.Did("104 IN THE HATCH"); b.Flying = false; b.GlobalPosition = W(new Vector3(TrayAt.X, 0.77f, Wall)); b.Wake(); }
         }
         if (_armT > 8.2f) _armT = -1;
     }

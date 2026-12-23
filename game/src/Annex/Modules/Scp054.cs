@@ -141,20 +141,21 @@ public sealed partial class Scp054 : AnnexModule
         Model("locker", new Vector3(-hw + 0.35f, 0, 1.2f), -90, true);
         Item("Hazmat Suit", "hazmatsuit", new Vector3(-hw + 0.9f, 0.05f, 1.2f));
         // the climate panel and the LN2 flush under its guard, by the window
-        var panel = new Vector3(hw - 0.2f, 0, 2.2f);
+        var panel = new Vector3(hw - 0.5f, 0, 2.2f);      // clear of the wall, so its monitor shows
         Model("console", panel, 90, true);
-        _climate = Kit.Readout(new Vector3(hw - 0.012f, 1.75f, 1.2f), -90, 0.7f, 0.3f, new Color(0.4f, 1f, 0.6f), 56);
-        ClickBox(new Vector3(hw - 0.05f, 1.75f, 1.2f), new Vector3(0.05f, 0.2f, 0.4f), 1.6f, ClimateClick);
+        _scr = ConsoleScreen(panel, 90, "ENCLOSURE 054", () => $"CLIMATE  {(_climateOk ? "OK" : "FAULT")}\nLN2      {(_iced ? "SPENT" : "CHARGED")}\nDOOR     {(_inner?.Open == true ? "OPEN" : "SEALED")}");
+        _climate = Kit.Readout(new Vector3(hw - 0.012f, 1.92f, 1.2f), -90, 0.7f, 0.3f, new Color(0.4f, 1f, 0.6f), 56);
+        ClickBox(new Vector3(hw - 0.05f, 1.92f, 1.2f), new Vector3(0.05f, 0.2f, 0.4f), 2f, ClimateClick);
         var ln2 = new Vector3(hw - 0.03f, 1.3f, 2.6f);
         Kit.Box(ln2, new Vector3(0.05f, 0.4f, 0.3f), AnnexMesh.Solid(new Color(0.2f, 0.35f, 0.75f), 0.5f, 0.3f), 1f, false);
         Kit.Cylinder(ln2 + new Vector3(-0.04f, 0, 0), 0.06f, 0.04f, AnnexMesh.Solid(new Color(0.9f, 0.1f, 0.1f), 0.4f), false).RotationDegrees = new Vector3(0, 0, 90);
         Kit.Plate("LN2 FLUSH\nEVACUATE ENCLOSURE FIRST", ln2 + new Vector3(-0.03f, 0.35f, 0), -90, 0.35f, AnnexPlates.Style.Black);
-        Click(ln2, 1.5f, Flush);
+        Click(ln2, 1.7f, Flush);
         // the desiccant packs on a shelf
         var shelf = new Vector3(hw - 0.2f, 1.0f, 0.8f);
-        for (int k = 0; k < 3; k++) Item("Silica Desiccant Pack", "silica054", new Vector3(hw - 0.45f - k * 0.12f, 0.82f, 3.0f));
-        Doc("Document SCP-054", DocText, new Vector3(hw - 0.6f, 0.82f, 2.6f));
-        Doc("Audio Journal 054-A (transcript)", Journal, new Vector3(hw - 0.5f, 0.82f, 2.3f));
+        for (int k = 0; k < 3; k++) Item("Silica Desiccant Pack", "silica054", new Vector3(hw - 0.5f - k * 0.1f, 0.9f, 2.95f));
+        Doc("Document SCP-054", DocText, new Vector3(hw - 0.85f, 0.9f, 2.6f));
+        Doc("Audio Journal 054-A (transcript)", Journal, new Vector3(hw - 0.75f, 0.9f, 2.3f));
         UpdatePanel();
     }
 
@@ -168,10 +169,11 @@ public sealed partial class Scp054 : AnnexModule
 
     // ---------------------------------------------------------------- controls
 
+    Screen _scr = null!;
     void ClimateClick()
     {
-        if (_climateOk) { Say("The climate panel reads normal: cool and damp, the way she likes it.", 4); return; }
-        _climateOk = true;
+        if (_climateOk) { _scr.Did("CLIMATE NORMAL"); Say("The climate panel reads normal: cool and damp, the way she likes it.", 4); return; }
+        _climateOk = true; _scr.Did("CLIMATE RESET");
         Sound("SFX\\Interact\\Button.ogg", new Vector3(Width / 2 - 0.1f, 1.75f, 1.2f), 5);
         Say("You reset the climate control. The compressors kick in somewhere behind the wall. The air starts to cool.", 5);
         if (Log) GD.Print("[054] climate restored");
@@ -191,12 +193,12 @@ public sealed partial class Scp054 : AnnexModule
     void Flush()
     {
         if (_iced) { Say(_state == State.Frozen ? "The flush is spent. She stands frozen in the fountain." : "The flush is spent. The fountain is frozen solid.", 3); return; }
-        if (_inner.Open || PlayerLocal.Z > LockZ) { Say("FLUSH INHIBITED: ENCLOSURE NOT SEALED. Close the inner door and get out first.", 4); return; }
+        if (_inner.Open || PlayerLocal.Z > LockZ) { _scr.Did("FLUSH INHIBITED: NOT SEALED", true); Say("FLUSH INHIBITED: ENCLOSURE NOT SEALED. Close the inner door and get out first.", 4); return; }
         if (FlushRed()) return;
         // she's out in the drains: the flush would only freeze an empty fountain (user 2026-12-13: it has to stop her)
-        if (_state is State.Travelling or State.Waiting or State.Grabbing or State.Climbing or State.Walking or State.Drowning) { Say("FLUSH INHIBITED: SUBJECT NOT IN ENCLOSURE. The panel holds the flush until she's back in the fountain.", 5); return; }
+        if (_state is State.Travelling or State.Waiting or State.Grabbing or State.Climbing or State.Walking or State.Drowning) { _scr.Did("FLUSH INHIBITED: SUBJECT OUT", true); Say("FLUSH INHIBITED: SUBJECT NOT IN ENCLOSURE. The panel holds the flush until she's back in the fountain.", 5); return; }
         Sound("SFX\\General\\Hiss.ogg", FountainAt + Vector3.Up, 14, 1f);
-        AnnexFx.Steam(Root, FountainAt + new Vector3(0, 1, 0), new Vector3(3, 1, 3), 120, 0.35f);
+        AnnexFx.Steam(Root, FountainAt + new Vector3(0, 1, 0), new Vector3(3, 1, 3), 120, 0.35f); _scr.Did("ENCLOSURE FLUSHED");
         FreezeFountain(); PaintIceOver(); _tainted = _fountainRed = _carries = false;
         // she freezes exactly as she is (risen or sunk, and at least half out so you can see her), and never moves again
         _state = State.Frozen;

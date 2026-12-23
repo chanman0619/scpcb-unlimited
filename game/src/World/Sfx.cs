@@ -36,6 +36,16 @@ public static class Sfx
     /// <summary>Test (--sfxlog): every sound played, where.</summary>
     public static readonly bool Log = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--sfxlog") >= 0;
 
+    /// <summary>Whether anyone could hear a short sound of this range from here: this machine's camera (which can be away
+    /// from its player: SCP-115's, a death's) or any player, with a few metres to spare. For the constant small ones.</summary>
+    public static bool InEarshot(Node3D at, float rangeBlitz)
+    {
+        if (!at.IsInsideTree()) return false;
+        float r = rangeBlitz * Units.BlitzToMeters + 4;
+        var p = at.GlobalPosition;
+        return at.GetViewport()?.GetCamera3D() is { } c && c.GlobalPosition.DistanceSquaredTo(p) < r * r || ScpcbD.Player.Players.NearestDistance(p) < r;
+    }
+
     /// <summary>PlaySound2: positional sound that follows <paramref name="at"/>.</summary>
     public static AudioStreamPlayer3D? Play3D(Node3D at, string cbPath, float rangeBlitz = 10f, float volume = 1f)
     {

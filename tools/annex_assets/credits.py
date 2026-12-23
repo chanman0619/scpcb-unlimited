@@ -104,6 +104,16 @@ A = [
 ("111", "Dragon-Snails(TM)", "Adam Henderson", []),
 ("113", "The Gender-Switcher", "kabu", ["Robin Sure", "thedeadlymoose"]),
 ("123", "Contained Miniature Black Hole", "sloppyjoes7", []),
+("114", "Bringer of Conflict", None, ["bleggs"]),
+("115", "Miniature Dump Truck", "SpoonOfEvil", []),
+("116", "The Broken Boy", None, ["Deadcanons"]),
+("117", "Complete Multitool", None, []),
+("118", "Nuclear Protists", "Oksbad", []),
+("119", "Timecrowave", "elrosth", []),
+("120", "Teleporting Paddling Pool", None, []),
+("121", "Concrete Cradle", "Wilt", []),
+("122", "no more monst\u0258rs.", "Dr Kondraki", ["Anonymous", "Ecronak, Luxaiko and AnAnomalousWriter"]),
+("124", "Fertile Soil", None, []),
 ]
 
 def entry(n, title, by, rw):

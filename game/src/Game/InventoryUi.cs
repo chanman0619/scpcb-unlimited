@@ -79,6 +79,12 @@ public partial class InventoryUi : Control
             float y0 = screen.Y / 2 - (H * size / (float)cols + Spacing * (size / (float)cols - 1)) / 2;
             return new Vector2(x0 + (n % cols) * (W + Spacing), y0 + (n / cols) * H * 2);
         }
+        if (n >= Inventory.MaxItemAmount)
+        {
+            // a worn vest's four, in a column left of the rest (user 2026-12-23)
+            int k = n - Inventory.MaxItemAmount; const float gap = Spacing * 0.6f;
+            return new Vector2(x0 - W - Spacing * 2, screen.Y / 2 - (Inventory.VestSlots * H + (Inventory.VestSlots - 1) * gap) / 2 + k * (H + gap));
+        }
         float y = screen.Y / 2 - H + (n >= 5 ? H * 2 : 0);
         return new Vector2(x0 + (n % 5) * (W + Spacing), y);
     }
@@ -92,7 +98,7 @@ public partial class InventoryUi : Control
     bool Trading => Inv.TradeSlots != null;
     System.Collections.Generic.IEnumerable<int> Ids()
     {
-        for (int n = 0; n < Cur.Length; n++) yield return n;
+        for (int n = 0, k = Inv.OtherOpen != null ? Cur.Length : Inv.OpenSlots; n < k; n++) yield return n;
         if (Trading) for (int i = 0; i < Inv.TradeSlots!.Length; i++) yield return TradeBase + i;
     }
     ItemNode? At(int id) => id >= TradeBase ? Inv.TradeSlots![id - TradeBase] : Cur[id];
@@ -349,6 +355,8 @@ public partial class InventoryUi : Control
             else if (Inv.Slots.Any(i => i != null && ScpcbD.Player.Inventory.IsBox(i.Data)))
                 DrawCentredText("Double-click a wallet to trade from it", new Vector2(mid, s0.Y - 18));
         }
+        if (Inv.OtherOpen == null && Inv.OpenSlots > Inventory.MaxItemAmount)
+            DrawCentredText("VEST", SlotPos(Inventory.MaxItemAmount) + new Vector2(W / 2f, -18));
         foreach (int n in Ids())
         {
             var p = PosOf(n);
@@ -529,7 +537,7 @@ public partial class InventoryUi : Control
         {
             _snavGiven = true;
             var t = ScpcbD.Sim.Items.ItemTemplates.All.Find(x => x.Name == "S-NAV Navigator Ultimate");
-            int free = System.Array.IndexOf(Inv.Slots, null);
+            int free = Inv.FreeSlot();
             if (t != null && free >= 0)
             {
                 var b0 = Inv.Player.GlobalPosition / Units.BlitzToMeters;

@@ -115,7 +115,7 @@ public sealed class Scp016 : AnnexModule
         Kit.Plate("CODE SIGMA\nBREACH LOCKDOWN", panelAt + new Vector3(-0.034f, 0.42f, 0), -90, 0.5f, AnnexPlates.Style.Danger);
         Click(panelAt, 1.3f, Sigma, () => _sigma <= 0);
         Model("desk", new Vector3(3.6f, 0, 2.4f), 180, true);
-        CamFeed(new Vector3(hw - 0.4f, H - 0.05f, LockEnd + 0.4f), 135, 25, 25, new Vector3(3.6f, 0.78f, 2.15f), 0);
+        CamFeed(new Vector3(hw - 0.4f, H + CamFlush, LockEnd + 0.4f), 135, 25, 25, new Vector3(3.6f, 0.78f, 2.15f), 0);
         Doc("Document SCP-016", DocText, new Vector3(3.0f, 0.78f, 2.5f));
         Doc("SCP-016 Incident Log", Incident, new Vector3(4.2f, 0.78f, 2.6f));
         Item("Syringe", "syringe", new Vector3(4.5f, 0.78f, 2.3f));
@@ -196,7 +196,7 @@ public sealed class Scp016 : AnnexModule
         foreach (var d in new[] { _outer, _inner }) { d.Open = false; d.Locked = true; }
         // a guard from the corridor, who knows what to look for
         if (_sigmaGuard == null || !GodotObject.IsInstanceValid(_sigmaGuard) || _sigmaGuard.IsDead)
-            { _sigmaGuard = Human(NpcHuman.Kind.Guard, new Vector3(-Width / 2 + 1.5f, 0, 0.9f), 0, "Sigma Guard"); _sigmaGuard.Role = HumanRole.Guard; } // a real guard brain: shoots when PlayerHostile
+            { _sigmaGuard = Human(NpcHuman.Kind.Guard, new Vector3(-Width / 2 + 1.5f, 0, 0.9f), 0, "Sigma Guard"); _sigmaGuard.PostIn(this); }
     }
 
     public override void Tick(float ft)

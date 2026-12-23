@@ -44,6 +44,29 @@ public partial class PlayerAvatar : Node3D
         return a;
     }
 
+    /// <summary>The local player's own body, for a camera that isn't their eyes (SCP-115's): on the layer mirrors draw and the
+    /// player's own view leaves out.</summary>
+    bool _own;
+    public static PlayerAvatar AttachOwn(PlayerController p, string name, CoopLook look)
+    {
+        var a = new PlayerAvatar { Name = "OwnBody", _p = p, _own = true, _tag = name.Trim(), _look = look };
+        p.Camera.CullMask &= ~ScpcbD.Annex.AnnexMirror.ReflectionLayer;
+        p.AddChild(a);
+        return a;
+    }
+    public void ShowOwn(bool on)
+    {
+        if (Visible == on && on == (ProcessMode != ProcessModeEnum.Disabled)) return;
+        Visible = on; ProcessMode = on ? ProcessModeEnum.Inherit : ProcessModeEnum.Disabled;
+        if (on) { _last = _vis = _p.GlobalPosition; _visYaw = _p.GlobalRotation.Y; }
+    }
+    void OwnLayers()
+    {
+        if (!_own || _obj == null) return;
+        void Visit(Node n) { if (n is GeometryInstance3D v) { v.Layers = ScpcbD.Annex.AnnexMirror.ReflectionLayer; v.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; } foreach (var c in n.GetChildren()) Visit(c); }
+        Visit(_obj);
+    }
+
     public static PlayerAvatar Preview(Node parent, string name, CoopLook look)
     {
         var a = new PlayerAvatar { Name = "Preview", _preview = true, _tag = name.Trim(), _look = look };
@@ -80,6 +103,7 @@ public partial class PlayerAvatar : Node3D
         ApplyBody(false);
         _gear = new PlayerGear(_obj);
         _anim?.SetFrame(_frame);
+        OwnLayers();
         if (_preview) return;
         _last = _vis = _p.GlobalPosition;
         _visYaw = _p.GlobalRotation.Y;
@@ -187,13 +211,15 @@ public partial class PlayerAvatar : Node3D
         return vp.GetTexture();
     }
 
+    int NetSlot => _own ? ScpcbD.Net.CoopNet.MySlot : _p.Slot;   // (a joined player's own body has slot 0 on their machine)
+
     /// <summary>Their speed in Blitz units a tick (CB's 70), averaged over the last 20 ticks.</summary>
     public float Speed { get; private set; }
 
     public override void _PhysicsProcess(double delta)
     {
         // SCP-113: their look changed while playing
-        if (!_preview && Engine.GetPhysicsFrames() % 30 == 0 && ScpcbD.Net.CoopNet.I is { } net && ScpcbD.Player.Players.Multi && net.Members.Exists(m => m.Slot == _p.Slot)) SetLook(net.LookOf(_p.Slot));
+        if (!_preview && Engine.GetPhysicsFrames() % 30 == 0 && ScpcbD.Net.CoopNet.I is { } net && ScpcbD.Player.Players.Multi && net.Members.Exists(m => m.Slot == NetSlot)) SetLook(net.LookOf(NetSlot));
         if (_anim == null || _obj == null) return;
         float ticks = Mathf.Clamp((float)delta * 70f, 0.25f, 4f);
         if (_preview)
@@ -232,11 +258,12 @@ public partial class PlayerAvatar : Node3D
         _visYaw = Mathf.LerpAngle(_visYaw, _p.GlobalRotation.Y, Mathf.Min(1f, 0.3f * ticks));
         GlobalTransform = new Transform3D(new Basis(Vector3.Up, _visYaw + (TestTurn ? Mathf.Pi : 0)), _vis);
         // what they wear and carry (PlayerGear): a hazmat suit repaints the body as well
-        var gear = _p.KillTimer < 0 ? _p.Gear & ~GearBits.Gun : _p.Gear;
+        if (_own) _p.Gear = PlayerGear.Of(_p, ScpcbD.Annex.Annex.Current?.Inventory ?? _p.Inv);   // (nobody else works it out for us)
+        var gear = _p.KillTimer < 0 ? _p.Gear & ~(GearBits.Gun | GearBits.Remote) : _p.Gear;
         if (gear.HasFlag(GearBits.Hazmat) != _hazmatShown) ApplyBody(gear.HasFlag(GearBits.Hazmat));
         if (_gear != null)
         {
-            if (gear != _gear.Shown) { _gear.Set(gear, GlobalBasis * Vector3.Forward); GD.Print($"[avatar] {_p.Name}: gear {gear}"); }
+            if (gear != _gear.Shown) { _gear.Set(gear, GlobalBasis * Vector3.Forward); OwnLayers(); GD.Print($"[avatar] {_p.Name}: gear {gear}"); }
             _gear.Follow(_visYaw + (TestTurn ? Mathf.Pi : 0));
         }
         if (GaitLog && Engine.GetPhysicsFrames() % 35 == 0)

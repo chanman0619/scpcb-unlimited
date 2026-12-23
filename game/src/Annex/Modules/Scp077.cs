@@ -131,7 +131,7 @@ public sealed class Scp077 : AnnexModule
         Kit.Cylinder(new Vector3(0.32f, 1.62f, SkullAt.Z), 0.035f, 0.32f, AnnexMesh.Solid(new Color(0.2f, 0.2f, 0.22f), 0.6f), false);
         // the camera in the back corner looking at the skull (SecurityCam yaw looks along (-sin, -cos): 67 points it back
         // toward the pedestal; it faced the corner at -140, user 2026-12-16); the monitor stands on the cabinet, not over its edge
-        CamFeed(new Vector3(hw - 0.3f, H - 0.08f, Depth - 0.4f), 67, 22, 0, new Vector3(hw - 0.4f, 0.9f, 1.95f), -90);
+        CamFeed(new Vector3(hw - 0.3f, H + CamFlush, Depth - 0.4f), 67, 22, 0, new Vector3(hw - 0.4f, 0.9f, 1.95f), -90);
         DressCell(hw);
         DressOffice(hw);
         // the gas: a cell-filling haze and a beam of rot along the skull's line of sight

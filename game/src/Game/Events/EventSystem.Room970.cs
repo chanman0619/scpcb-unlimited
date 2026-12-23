@@ -217,7 +217,7 @@ public partial class EventSystem
             case 30:
             {
                 if (inv == null) break;
-                int i = Rand(0, inv.Slots.Length - 1);
+                int i = Rand(0, inv.OpenSlots - 1);
                 if (inv.Slots[i] is { } old) inv.RemoveItem(old);
                 var note = Facility.SpawnItem("Strange Note", "paper", 1, 1, 1);
                 inv.PutInSlot(note, i);

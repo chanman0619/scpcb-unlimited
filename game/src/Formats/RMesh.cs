@@ -32,7 +32,7 @@ public sealed class RMesh
 
     public static RMesh Load(string path)
     {
-        using var fs = File.OpenRead(path);
+        using var fs = new MemoryStream(File.ReadAllBytes(path));
         return Read(fs);
     }
 

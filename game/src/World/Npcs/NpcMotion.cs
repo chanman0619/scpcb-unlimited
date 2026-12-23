@@ -61,7 +61,7 @@ public static class NpcMotion
     {
         moved = false;
         var ms = _state.GetOrCreateValue(body);
-        if ((Engine.GetPhysicsFrames() + body.GetInstanceId() / 7) % 20 != 0) return ms.Air > 0 || ms.Lifted;
+        if ((ScpcbD.Core.Tick.Frame + body.GetInstanceId() / 7) % 20 != 0) return ms.Air > 0 || ms.Lifted;
         var at = body.GlobalPosition;
         // on a floor at the last look and not moved since: still on it. One walking about on a floor gets one ray most times
         // and all five every third (perf 2026-12-22: 150 people at five rays each cost a tenth of the frame rate)

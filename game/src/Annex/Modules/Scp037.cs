@@ -99,6 +99,7 @@ public sealed class Scp037 : AnnexModule
         // the control desk: coil console, readouts, calibration, steering
         Model("console", new Vector3(-0.9f, 0, Wall - 0.75f), 0, true);
         _readout = Kit.Readout(new Vector3(2.6f, 1.9f, Wall - WallT / 2 - 0.02f), 180, 1.6f, 0.5f, new Color(1f, 0.75f, 0.3f), 36);
+        _scr = ConsoleScreen(new Vector3(-0.9f, 0, Wall - 0.75f), 0, "COIL CONTROL", () => _burst ? "######\nOVERLOAD" : !_breaker ? "NO POWER\nCOIL BREAKER OFF" : $"FIELD   {Mathf.Max(0, _coil - _fluct):0}%\nPHASE   {(_aligned ? "LOCKED" : "DRIFTING")}\nSTEER   {_steer:+0.0;-0.0;0.0} M");
         _calib = Kit.Readout(new Vector3(-0.9f, 1.45f, Wall - 0.4f), 180, 0.9f, 0.18f, new Color(0.5f, 1f, 0.5f), 28);
         Kit.Plate("COIL CALIBRATION", new Vector3(-0.9f, 2.05f, Wall - WallT / 2 - 0.004f), 180, 0.5f, AnnexPlates.Style.Steel);
         ClickBox(new Vector3(-0.9f, 1.12f, Wall - 0.5f), new Vector3(0.4f, 0.1f, 0.2f), 1.4f, Calibrate);
@@ -168,6 +169,7 @@ public sealed class Scp037 : AnnexModule
     /// <summary>The calibration needle swings; click with it in the green band to put the coils back in phase.</summary>
     float Needle => Mathf.Sin(Time.GetTicksMsec() / 700f) * Mathf.Sin(Time.GetTicksMsec() / 1900f);
 
+    Screen _scr = null!;
     void Calibrate()
     {
         if (_burst) { Say("The console is dead. Every screen shows the same white glare.", 4); return; }
@@ -179,12 +181,12 @@ public sealed class Scp037 : AnnexModule
         if (Mathf.Abs(Needle) < 0.18f)
         {
             // one good alignment is enough (user 2026-12-12): the coils lock in phase and stay there
-            _coil = 100; _aligned = true; _fluct = 0;
+            _coil = 100; _aligned = true; _fluct = 0; _scr.Did("PHASE LOCKED");
             Say("The needle locks in the green. The coils thrum in phase and the star steadies. The lock light comes on and stays on.", 5);
         }
         else
         {
-            _coil = Mathf.Max(0, _coil - 6);
+            _coil = Mathf.Max(0, _coil - 6); _scr.Did("OFF PHASE: -6%", true);
             Say("The needle's off the band. The coils lurch out of phase and the star flares.", 4);
         }
         UpdateReadout();
@@ -192,8 +194,8 @@ public sealed class Scp037 : AnnexModule
 
     void Steer(int dir)
     {
-        if (_coil < 60 || _burst || !_breaker) { Say("The coils won't answer the steering. Not enough field.", 3); return; }
-        _steer = Mathf.Clamp(_steer + dir * 0.8f, -3.5f, 3.5f);
+        if (_coil < 60 || _burst || !_breaker) { if (!_burst && _breaker) _scr.Did("STEERING REFUSED: FIELD UNDER 60%", true); Say("The coils won't answer the steering. Not enough field.", 3); return; }
+        _steer = Mathf.Clamp(_steer + dir * 0.8f, -3.5f, 3.5f); _scr.Did(dir < 0 ? "STEERED LEFT" : "STEERED RIGHT");
         Sound("SFX\\Interact\\Button.ogg", new Vector3(-1.95f, 1.13f, Wall - 0.55f), 4);
     }
 

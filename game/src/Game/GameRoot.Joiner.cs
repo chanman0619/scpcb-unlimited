@@ -371,7 +371,7 @@ public partial class GameRoot
 
     /// <summary>Screens the annex asks for every frame while they last (they fade when it stops): sent a few times a
     /// second, and kept up on the joined player's machine between.</summary>
-    static readonly HashSet<string> Continuous = new() { "Progress", "Tint", "Vines", "Vignette", "NpcMeter", "RemoteScreen", "BigText", "SetFade" };
+    static readonly HashSet<string> Continuous = new() { "Progress", "Tint", "Vines", "Vignette", "NpcMeter", "RemoteScreen", "BigText", "SetFade", "TruckCam" };
     readonly Dictionary<string, (ulong frame, string sig)> _uiSent = new();
 
     void RelayAnnexUi(PlayerController p, string what, object?[] args)

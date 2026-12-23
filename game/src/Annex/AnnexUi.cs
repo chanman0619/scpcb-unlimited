@@ -512,6 +512,59 @@ void fragment(){
         return m;
     }
 
+    // SCP-115-2's little screen: the truck's own camera, above the bottom edge
+    PanelContainer? _truck; SubViewport? _truckVp; Camera3D? _truckEye; SpotLight3D? _truckLamp; Label? _truckText; float _truckSeen; PlayerAvatar? _driverBody;
+    /// <summary>The view from the truck for this frame: when (the host's clock), where it is, its heading and slope, speed (km/h),
+    /// diesel and the controller's charge.</summary>
+    public void TruckCam(float t, float x, float y, float z, float yaw, float pitch, float kmh, float fuel, float charge)
+    {
+        if (ForOther("TruckCam", t, x, y, z, yaw, pitch, kmh, fuel, charge)) return;
+        bool joined = ScpcbD.Game.GameRoot.NetPuppet;
+        if (joined) Scp115.Told(t, new Vector3(x, y, z), yaw, pitch);
+        // hands and eyes on the controller: their feet stay where they are (user 2026-12-23)
+        Player.HoldFeet = joined ? 24 : 3;
+        if (_truck == null)
+        {
+            _truck = Panel(new Color(0.03f, 0.03f, 0.03f, 0.96f));
+            _truck.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterBottom);
+            _truck.OffsetLeft = -330; _truck.OffsetRight = 330; _truck.OffsetTop = -470; _truck.OffsetBottom = -70;
+            var col = new VBoxContainer(); _truck.AddChild(col);
+            _truckVp = new SubViewport { Size = new Vector2I(640, 344), OwnWorld3D = false, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+            _truckEye = new Camera3D { Fov = 78, Near = 0.03f, Far = 24, Current = true, CullMask = 0xFFFFF & ~AnnexHeldView.ViewLayer }; _truckVp.AddChild(_truckEye);
+            _truckLamp = new SpotLight3D { SpotRange = 9, SpotAngle = 42, LightEnergy = 1.6f, LightColor = new Color(1, 0.95f, 0.82f) }; _truckEye.AddChild(_truckLamp);
+            AddChild(_truckVp);
+            col.AddChild(new TextureRect { Texture = _truckVp.GetTexture(), CustomMinimumSize = new Vector2(640, 344), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale, MouseFilter = Control.MouseFilterEnum.Ignore });
+            _truckText = new Label(); Style(_truckText, _font, 14, new Color(1f, 0.72f, 0.35f)); col.AddChild(_truckText);
+            AddChild(_truck); _truckSeen = 0;
+        }
+        if (_truckSeen <= 0)
+        {
+            _truckVp!.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
+            // the driver, for the truck to see: their own body, the controller in its hands (user 2026-12-23). Not once SCP-013 has
+            // put somebody else in every reflection and on every camera: then she is what stands there
+            if (!Scp013.Smoked)
+            {
+                bool net = ScpcbD.Net.CoopNet.I != null && Players.Multi | joined; int slot = ScpcbD.Net.CoopNet.MySlot;
+                if (_driverBody == null || !IsInstanceValid(_driverBody)) _driverBody = PlayerAvatar.AttachOwn(Player, net ? ScpcbD.Net.CoopNet.I!.NameOf(slot) : "", net ? ScpcbD.Net.CoopNet.I!.LookOf(slot) : CoopLook.Default);
+                _driverBody.ShowOwn(true); Reflection.StoodIn = true;
+            }
+        }
+        _truckSeen = 0.4f;
+        _truckText!.Text = $"SCP-115-2     {kmh,3:0} KM/H     DIESEL {Bar(fuel)}     BATTERY {Bar(charge / 2)}";
+        static string Bar(float v) { int n = Mathf.Clamp(Mathf.CeilToInt(v / 10), 0, 10); return new string('|', n) + new string('.', 10 - n); }
+    }
+    void TruckTick(float dt)
+    {
+        if (_truck == null) return;
+        bool on = (_truckSeen -= dt) > 0; _truck.Visible = on;
+        if (!on) { if (_truckVp!.RenderTargetUpdateMode != SubViewport.UpdateMode.Disabled) { _truckVp.RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled; ScpcbD.World.VisualStreamer.RemoteEye = null; if (_driverBody != null && IsInstanceValid(_driverBody)) _driverBody.ShowOwn(false); Reflection.StoodIn = false; } return; }
+        // just behind and over the cab, the bonnet in the bottom of the picture: on the truck as it's drawn this frame
+        if (Scp115.Eye is not { } eye) return;
+        _truckEye!.GlobalTransform = eye;
+        _truckEye.Environment = GetViewport()?.GetCamera3D()?.Environment;
+        ScpcbD.World.VisualStreamer.RemoteEye = eye.Origin;
+    }
+
     /// <summary>The held remote's screen for this frame (bottom right).</summary>
     public void RemoteScreen(string text, Color color)
     { if (ForOther("RemoteScreen", text, color)) return;
@@ -577,6 +630,7 @@ void fragment(){
             m.Seen -= (float)delta; m.Root.Visible = m.Seen > 0;
             m.Root.Position = new Vector2(28, ScpcbD.Game.GameHud.StatusTop - 50 - i * 52);
         }
+        TruckTick((float)delta);
         _remoteSeen -= (float)delta;
         _remote.Visible = _remoteSeen > 0;
         _caption.Modulate = new Color(1, 1, 1, Mathf.Clamp(_captionTimer, 0, 1));

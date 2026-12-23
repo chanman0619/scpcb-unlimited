@@ -9,7 +9,7 @@ namespace ScpcbD.Player;
 [System.Flags]
 public enum GearBits : ushort
 {
-    None = 0, GasMask = 1, Hazmat = 2, Vest = 4, HeavyVest = 8, NightVision = 16, Bandolier = 32, MedBag = 64, Gun = 128, Mask1499 = 256,
+    None = 0, GasMask = 1, Hazmat = 2, Vest = 4, HeavyVest = 8, NightVision = 16, Bandolier = 32, MedBag = 64, Gun = 128, Mask1499 = 256, Remote = 512,
 }
 
 /// <summary>
@@ -38,6 +38,7 @@ public sealed class PlayerGear
                 else if (s.Data.TempName == "medbag") g |= GearBits.MedBag;
             }
             if (ScpcbD.World.Guns.IsGun(inv.SelectedItem?.Data.TempName)) g |= GearBits.Gun;
+            if (inv.SelectedItem?.Data.TempName == ScpcbD.Annex.Scp115.RcTemp) g |= GearBits.Remote;   // SCP-115-2, in both hands
         }
         return g;
     }
@@ -45,6 +46,7 @@ public sealed class PlayerGear
     readonly Node3D _model;
     readonly List<Node> _made = new();
     MeshInstance3D? _gun;
+    Node3D? _remote; ArmPose? _arms;
     Skeleton3D? _sk; int _hand = -2;
     public GearBits Shown { get; private set; } = GearBits.None;
 
@@ -132,7 +134,7 @@ public sealed class PlayerGear
         foreach (var n in _made) if (GodotObject.IsInstanceValid(n)) n.QueueFree();
         _made.Clear();
         if (_gun != null && GodotObject.IsInstanceValid(_gun)) _gun.QueueFree();
-        _gun = null;
+        _gun = null; _remote = null;
         Shown = g;
         void Add(Node? n) { if (n != null) _made.Add(n); }
         if (g.HasFlag(GearBits.Hazmat))
@@ -158,11 +160,18 @@ public sealed class PlayerGear
             _model.AddChild(gun);
             _gun = gun;
         }
+        if (g.HasFlag(GearBits.Remote) && ScpcbD.Annex.AnnexModels.Make("rc115") is { } rc)
+        {
+            _remote = new Node3D { Name = "Remote115", TopLevel = true }; _remote.AddChild(rc); rc.Scale = Vector3.One * 1.25f;
+            _model.AddChild(_remote); _made.Add(_remote);
+            _arms ??= ArmPose.For(_model);
+        }
     }
 
     /// <summary>Each tick after the pose: the gun in the right hand, barrel along the way the body faces, tipped down.</summary>
     public void Follow(float yaw)
     {
+        if (_remote != null && GodotObject.IsInstanceValid(_remote)) { if (_arms != null) _remote.GlobalTransform = _arms.Hold(yaw, 0.27f); else _remote.Visible = false; }
         if (_gun == null || !GodotObject.IsInstanceValid(_gun)) return;
         if (_hand == -2)
         {

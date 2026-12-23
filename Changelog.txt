@@ -3,6 +3,47 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.21 (2026-12-23)
+Save files from v0.20 are compatible with this version: they keep the facility layout they were made with, so the new SCPs only appear in a new game. In multiplayer, every player needs v0.21.
+
+- Added SCP-114 ("Bringer of Conflict").
+- Added SCP-115 ("Miniature Dump Truck").
+- Added SCP-116 ("The Broken Boy").
+- Added SCP-117 ("Complete Multitool").
+- Added SCP-118 ("Nuclear Protists").
+- Added SCP-119 ("Timecrowave").
+- Added SCP-120 ("Teleporting Paddling Pool").
+- Added SCP-121 ("Concrete Cradle").
+- Added SCP-122 ("no more monstɘrs.").
+- Added SCP-124 ("Fertile Soil").
+- SCP-114, SCP-115, SCP-116, SCP-117, SCP-118, SCP-119, SCP-120, SCP-121, SCP-122 and SCP-124 are now part of the facility map.
+- Added Premium Diesel, which fills SCP-115's whole tank. SCP-914 makes it from a Diesel Can on Fine or Very Fine, and SCP-030 makes it from two.
+- Wearing a ballistic vest gives four more inventory slots. A vest that is taken off keeps what was in them.
+- SCP-038 can copy every item that can be carried, with its charge or ammunition. Any item can be used on the trunk from the inventory.
+- Added an achievement for SCP-116.
+- Added a spare egg to SCP-111's enclosure.
+- Keys are now used like keycards: using one takes it in your hand and shows its icon, and clicking the lock with it opens it. Locked desks and cabinets have a visible keyhole.
+- Consoles that can be used now show their state and the last thing done on their screen.
+- SCP-111's hatchling now sits on your shoulder in first person.
+- Guards posted inside an SCP's chamber now walk rounds, look into noises, give chase and run from danger like other guards, but never leave the chamber.
+- Your own body can now be seen holding the controller while you drive SCP-115, and other players see it in your hands. You can't walk while driving.
+- Players who joined a multiplayer game can now drive SCP-115.
+- SCP-115 now moves smoothly, slides along walls and climbs stairs.
+- SCP-010's guard and the security team in SCP-030's cell now come after you instead of shooting from where they stand.
+- The game runs smoother with the whole facility populated, and loads faster.
+
+BugFixes:
+- Fixed some people, and the keycards and weapons they carried, disappearing when a saved game was loaded.
+- Fixed a keycard picked up by someone in an SCP's chamber disappearing when a saved game was loaded.
+- Fixed SCP-038 failing to copy filled cups and other renamed items.
+- Fixed the security cameras in SCP-006's and SCP-093's rooms facing a wall, and SCP-067's facing the ceiling.
+- Fixed security cameras hanging below the ceiling in several SCP chambers.
+- Fixed SCP-082's cape and epaulettes not being drawn on him for players who joined a multiplayer game.
+- Fixed some maps having no office in front of SCP-106's chamber.
+- Fixed an item staying on screen after it had been given away or used up.
+- Fixed the console in SCP-054's room having its monitor inside the wall.
+- Fixed SCP-106 appearing far too often. Other people walking through the stains he leaves made him come back for the player sooner, and going after someone else cut short his wait for the player.
+
 v0.20 (2026-12-23)
 Save files from v0.19.2 are compatible with this version: they keep the facility layout they were made with, so the new SCPs only appear in a new game. In multiplayer, every player needs v0.20.
 

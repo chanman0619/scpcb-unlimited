@@ -93,10 +93,10 @@ public sealed class Scp023 : AnnexModule
         Door(new Vector3(-ex, 0, Cz), 90, locked: true);
 
         // a camera over every door, on the ceiling, looking at the unit
-        Cam(new Vector3(0, H - 0.05f, WallT + 0.55f), 180);
-        Cam(new Vector3(0, H - 0.05f, nz - 0.55f), 0);
-        Cam(new Vector3(ex - 0.55f, H - 0.05f, Cz), 90);
-        Cam(new Vector3(-ex + 0.55f, H - 0.05f, Cz), 270);
+        Cam(new Vector3(0, H + CamFlush, WallT + 0.55f), 180);
+        Cam(new Vector3(0, H + CamFlush, nz - 0.55f), 0);
+        Cam(new Vector3(ex - 0.55f, H + CamFlush, Cz), 90);
+        Cam(new Vector3(-ex + 0.55f, H + CamFlush, Cz), 270);
 
         Kit.Light(new Vector3(0, H - 0.15f, Cz), new Color(1f, 0.95f, 0.88f), 0.9f, 8);
         Kit.Light(new Vector3(0, H - 0.15f, 1.6f), new Color(1f, 0.95f, 0.88f), 0.6f, 5, false);

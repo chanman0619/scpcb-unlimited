@@ -33,9 +33,9 @@ public sealed class Scp006 : AnnexModule
         // under extreme surveillance (the procedures): CB's cameras in the front corners, following you
         foreach (float x in new[] { -1f, 1f })
         {
-            var cam = ScpcbD.World.SecurityCam.Create(Vector3.Zero, CamYaw + x * CamSpread, 20, 50);
+            var cam = ScpcbD.World.SecurityCam.Create(Vector3.Zero, CamYaw - x * CamSpread, 20, 50);
             Root.AddChild(cam);
-            cam.Position = new Vector3(x * (Width / 2 - 0.35f), H - 0.02f, WallT + 0.35f);
+            cam.Position = new Vector3(x * (Width / 2 - 0.35f), H + CamFlush, WallT + 0.35f);
             cam.Player = Player;
             cam.Close = () => PlayerInside;
         }

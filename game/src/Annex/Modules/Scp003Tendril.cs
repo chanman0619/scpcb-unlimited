@@ -43,7 +43,8 @@ public partial class Scp003Tendril : NpcBasic
         AddCollisionExceptionWith(_solid);
     }
 
-    public override void _Process(double delta) => _solid.CollisionLayer = Out ? 1u : 0u;
+    bool _solidOn;
+    public override void _Process(double delta) { if (Out != _solidOn) { _solidOn = Out; _solid.CollisionLayer = Out ? 1u : 0u; } }
 
     static void Skin(Node n)
     {

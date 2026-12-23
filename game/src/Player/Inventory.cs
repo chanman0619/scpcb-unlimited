@@ -19,7 +19,7 @@ public partial class Inventory : Node
     public PlayerController Player = null!;
     public List<ItemNode> WorldItems = null!;
 
-    public readonly ItemNode?[] Slots = new ItemNode?[MaxItemAmount];
+    public readonly ItemNode?[] Slots = new ItemNode?[MaxItemAmount + VestSlots];   // the last four only with a vest on: OpenSlots, FreeSlot()
 
     /// <summary>
     /// The inventory screen's SORT button (user 2026-12-12: "puts items of the same type next to each
@@ -89,6 +89,7 @@ public partial class Inventory : Node
         long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         if (Engine.GetPhysicsFrames() % 35 == 0) CheckTrifoldCards();
         if (Player.EarsCovered && SelectedItem != null) SelectedItem = null;   // both hands over the ears
+        VestCheck();
         PhysicsBody(delta);
         if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("Inventory", __t);
     }
@@ -123,7 +124,7 @@ public partial class Inventory : Node
                 DropItem(it);
                 break;
             case PlayerActKind.Move:
-                if (it == null || a.Slot2 < 0 || a.Slot2 >= Slots.Length || Slots[a.Slot2] != null) break;
+                if (it == null || a.Slot2 < 0 || a.Slot2 >= OpenSlots || Slots[a.Slot2] != null) break;
                 Slots[a.Slot] = null; Slots[a.Slot2] = it;
                 break;
             case PlayerActKind.Combine:
@@ -258,7 +259,7 @@ public partial class Inventory : Node
         foreach (var it in h.LootPack.ToArray())
         {
             h.LootPack.Remove(it);
-            if (System.Array.IndexOf(Slots, null) < 0) { left.Add(it); continue; }
+            if (FreeSlot() < 0) { left.Add(it); continue; }
             it.GlobalPosition = h.Body.GlobalPosition;
             it.Data.Picked = false;
             PickItem(it);
@@ -405,7 +406,7 @@ public partial class Inventory : Node
     public static bool IsCard(ItemInstance d) => d.TempName.Length == 4 && d.TempName.StartsWith("key") && char.IsDigit(d.TempName[3]);
     public static int CardLevel(ItemInstance d) => d.TempName[3] - '0';
     /// <summary>Holds items the player can open (the Smart Wallet holds its one card shut: user 2026-12-14).</summary>
-    public static bool IsBox(ItemInstance d) => d.InvSlots > 0 && d.TempName is not ("smartwallet" or StorageClip.Temp);   // the storage clipboard reads as a binder (StorageClip)
+    public static bool IsBox(ItemInstance d) => d.InvSlots > 0 && d.TempName is not ("smartwallet" or StorageClip.Temp) && !IsVest(d.TempName);   // the storage clipboard reads as a binder (StorageClip)
     /// <summary>The card a Smart Wallet reads, if any.</summary>
     public static ItemInstance? SmartCard(ItemInstance w) => w.TempName == "smartwallet" && w.SecondInv[0] is { } c && IsCard(c) ? c : null;
     /// <summary>How an item's name reads in the inventory (a Smart Wallet shows its clearance).</summary>
@@ -591,7 +592,7 @@ public partial class Inventory : Node
     public void PickItem(ItemNode item)
     {
         if (item.TiedDown) return;   // strapped down (a joined player's own screen does not know it)
-        int free = System.Array.IndexOf(Slots, null);
+        int free = FreeSlot();
         if (free < 0 && IntoWallet(item)) return;
         if (free < 0 && IntoStorageClip(item)) return;
         if (free < 0 && IntoClipboard(item)) return;
@@ -801,7 +802,7 @@ public partial class Inventory : Node
         {
             case "gasmask": case "supergasmask": case "gasmask3": Player.WearingGasMask = 0; break;
             case "hazmatsuit": case "hazmatsuit2": case "hazmatsuit3": Player.WearingHazmat = 0; break;
-            case "vest": case "finevest": Player.WearingVest = 0; break;
+            case "vest": case "finevest": StowVest(item); Player.WearingVest = 0; break;
             case "nvgoggles": if (Player.WearingNightVision == 1) Player.WearingNightVision = 0; break;
             case "supernv": if (Player.WearingNightVision == 2) Player.WearingNightVision = 0; break;
             case "finenvgoggles": if (Player.WearingNightVision == 3) Player.WearingNightVision = 0; break;
@@ -843,10 +844,17 @@ public partial class Inventory : Node
             case "radio": case "18vradio": case "fineradio": case "veryfineradio":
                 return SelectedView.Radio;
             default:
-                return SelectedView.None;
+                return HeldIcons.Contains(SelectedItem.Data.TempName) && SelectedItem.Data.Template.InvImgPath != "" ? SelectedView.CenterInvImage : SelectedView.None;
         }
     }
 
+    /// <summary>Annex items used the way a keycard is: using one takes it in hand and shows its picture, a click on the lock (or
+    /// the soil, or the filler) uses it (user 2026-12-23: "all key items should be usable in the format as keycards").</summary>
+    static readonly System.Collections.Generic.HashSet<string> HeldIcons = new()
+    { "key068", "key087", "key095", "key115", "scp005", "scp004key", "seeds124", "fuel115", "premium115" };
+
+    /// <summary>Whether CB's own code does something when this item is used (SCP-119 only ages usable things).</summary>
+    public static bool CanUse(string temp) => Usable.Contains(temp);
     static readonly System.Collections.Generic.HashSet<string> Usable = new()
     {
         "key0", "key1", "key2", "key3", "key4", "key5", "key6", "smartwallet", "keyomni", "scp860", "hand", "hand2", "25ct",
@@ -966,7 +974,7 @@ public partial class Inventory : Node
         {
             _stored.Remove(old);
             if (slot >= 0) PutInSlot(on, slot);
-            else { int f = System.Array.IndexOf(Slots, null); if (f >= 0) PutInSlot(on, f); else DropItem(on); }
+            else { int f = FreeSlot(); if (f >= 0) PutInSlot(on, f); else DropItem(on); }
         }
         PlayPickSound(sel);
         int lv = CardLevel(sel.Data);
@@ -984,6 +992,7 @@ public partial class Inventory : Node
 
     public void RemoveItem(ItemNode item)
     {
+        if (IsVest(item.Data.TempName)) SpillVest(item);
         for (int i = 0; i < Slots.Length; i++) if (Slots[i] == item) Slots[i] = null;
         // used up out of a container (a first aid kit taken from the medical bag): gone from its pocket too
         foreach (var c in Slots)
@@ -1066,11 +1075,12 @@ public partial class Inventory : Node
                 it.Data.State = Mathf.Min(it.Data.State + 1f / (2f + (tn == "finevest" ? 0.5f : 0f)), 100);
                 if (it.Data.State >= 100)
                 {
-                    if (p.WearingVest > 0) { Messages.Show("You removed the vest.", 70 * 5); p.WearingVest = 0; DropItem(it); }
+                    if (p.WearingVest > 0) { Messages.Show("You removed the vest.", 70 * 5); DropItem(it); }
                     else
                     {
                         Messages.Show(tn == "vest" ? "You put on the vest and feel slightly encumbered." : "You put on the vest and feel heavily encumbered.", 70 * 5);
                         p.WearingVest = tn == "vest" ? 1 : 2;
+                        UnstowVest(it);
                         PlayPickSound(it);
                     }
                     it.Data.State = 0;

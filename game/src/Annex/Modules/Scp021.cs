@@ -64,7 +64,7 @@ public sealed class Scp021 : AnnexModule
         Kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(2.9f, 0, 2.2f), 0, 1f, false);
         Doc("Document SCP-021", DocText, new Vector3(2.4f, 0.78f, 1.2f));
         Doc("Medical Note 217-A", MedNote, new Vector3(3.5f, 0.78f, 1.15f));
-        CamFeed(new Vector3(hw - 0.35f, H - 0.05f, Depth - 0.35f), 45, // SecurityCam yaw looks along (-sin, -cos): 45 faces the cell
+        CamFeed(new Vector3(hw - 0.35f, H + CamFlush, Depth - 0.35f), 45, // SecurityCam yaw looks along (-sin, -cos): 45 faces the cell
             30, 12, new Vector3(3.3f, 0.78f, 1.55f), 0);
         Kit.Prop("GFX\\map\\Props\\cabinet_a.x", new Vector3(-hw + 0.4f, 0, 1.6f), -90, 1f, true);
         Item("First Aid Kit", "firstaid", new Vector3(-hw + 0.6f, 0.05f, 2.6f));

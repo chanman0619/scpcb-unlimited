@@ -170,6 +170,8 @@ public struct PlayerInput
 {
     /// <summary>Move_left/right (X) and forward/back (Y), as Input.GetVector gives them.</summary>
     public Vector2 Move;
+    /// <summary>Co-op: a joined player's movement keys as they hold them, for something they steer (SCP-115); their body is moved by their own machine.</summary>
+    public Vector2 Stick;
     public bool Sprint, CrouchHeld, BlinkHeld, CoverEars;
     /// <summary>Pressed this tick (one-shot).</summary>
     public bool CrouchToggle, BlinkPress;

@@ -56,7 +56,7 @@ public abstract class AnnexModule
 
     /// <summary>Biohazard SCPs (their label's hazard sign, tools/annex_assets/labels.py). 016 and 020, the Keter ones,
     /// always keep an SCP-500 pill of their own.</summary>
-    static readonly System.Collections.Generic.HashSet<string> Biohazard = new() { "003", "006", "009", "015", "021", "027", "038", "040", "046", "047", "059", "065", "074", "081", "088" };
+    static readonly System.Collections.Generic.HashSet<string> Biohazard = new() { "003", "006", "009", "015", "021", "027", "038", "040", "046", "047", "059", "065", "074", "081", "088", "124" };
     /// <summary>A biohazard lab has a 1 in 10 chance of an SCP-500 pill left in it (user 2026-12-17), on the floor just
     /// inside the entrance, to the right. --biopill: always.</summary>
     public void MaybeBioPill()
@@ -153,7 +153,14 @@ public abstract class AnnexModule
         float side = Mathf.Sign(a.Z - b.z);
         return W(Mathf.Abs(a.X - b.x) > 0.35f ? new Vector3(b.x, 0, b.z + side * 1.1f) : new Vector3(b.x, 0, b.z - side * 1.3f));
     }
-    public Vector3 L(Vector3 world) => Root.ToLocal(world);
+    public Vector3 L(Vector3 world)
+    {
+        if (!A.Settled) return Root.ToLocal(world);
+        ulong f = ScpcbD.Core.Tick.Frame;
+        if (f != _invAt) { _invAt = f; _inv = Root.GlobalTransform.AffineInverse(); }   // a room stands still: asked once a tick, not at every use
+        return _inv * world;
+    }
+    ulong _invAt = ulong.MaxValue; Transform3D _inv;
     public Vector3 PlayerLocal => L(Player.GlobalPosition);
     public Vector3 CamLocal => L(Player.Camera.GlobalPosition);
     public bool PlayerInside => InsideLocal(PlayerLocal);
@@ -313,6 +320,76 @@ public abstract class AnnexModule
         return path;
     }
 
+    // ---- the same grid for a guard posted in the room (NpcHuman.Chamber.cs): from anywhere in it to anywhere in it
+    /// <summary>Where a posted guard doesn't set foot (a pool, a pit), local.</summary>
+    protected virtual bool GuardKeepsOff(Vector3 local) => false;
+    List<ScpcbD.World.DoorNode>? _within;
+    /// <summary>Between two neighbouring cells stands one of the room's doors, shut, that a guard on duty here leaves shut
+    /// (locked, or on a card or a code: what's behind it is what they guard).</summary>
+    bool ShutBetween(Vector3 a, Vector3 b)
+    {
+        foreach (var d in _within ??= Facility.Doors.Where(x => GodotObject.IsInstanceValid(x) && InsideLocal(L(x.GlobalPosition), -0.3f)).ToList())
+        {
+            if (!GodotObject.IsInstanceValid(d) || d.Open || !d.Locked && d.Data.KeyCard == 0 && d.Data.Code == "" && d.Data.Kind != 3) continue;
+            var at = L(d.GlobalPosition); var n = (Root.GlobalBasis.Orthonormalized().Inverse() * d.GlobalBasis.Z) with { Y = 0 }; n = n.Normalized();
+            float sa = (a - at).Dot(n), sb = (b - at).Dot(n); if (sa * sb > 0) continue;
+            var x = a.Lerp(b, Mathf.Abs(sa - sb) < 1e-4f ? 0 : sa / (sa - sb)) - at; x.Y = 0; if (x.Length() < 1.1f) return true;
+        }
+        return false;
+    }
+
+    /// <summary>The cells joined to the one at <paramref name="start0"/>, and the way back to it from each.</summary>
+    Dictionary<(int, int), (int, int)>? Flood(Vector3 start0, (int, int)? until, out (int, int) start)
+    {
+        start = default;
+        if (Mathf.Abs(start0.Y) > 1.6f) return null;
+        if (_walk == null) BuildGrid();
+        if (NearestCell(start0, 3) is not { } s) return null;
+        start = s; var prev = new Dictionary<(int, int), (int, int)> { [s] = s }; var q = new Queue<(int, int)>(); q.Enqueue(s);
+        while (q.Count > 0)
+        {
+            var c = q.Dequeue(); if (c == until) break; var a = CellLocal(c.Item1, c.Item2);
+            for (int d = 0; d < 4; d++)
+            {
+                if ((_links![c.Item1, c.Item2] & (1 << d)) == 0) continue;
+                var n = (c.Item1 + GridDirs[d].dx, c.Item2 + GridDirs[d].dz); if (prev.ContainsKey(n)) continue;
+                var b = CellLocal(n.Item1, n.Item2);
+                if (GuardKeepsOff(b) && !GuardKeepsOff(a) || ShutBetween(a, b)) continue;
+                prev[n] = c; q.Enqueue(n);
+            }
+        }
+        return prev;
+    }
+
+    /// <summary>World points from one local spot to another over the room's floor, round its furniture; null when there's no way.
+    /// A spot nobody can stand on is taken as the nearest one that can be reached.</summary>
+    public List<Vector3>? RoomPath(Vector3 start0, Vector3 to)
+    {
+        if (_walk == null) BuildGrid();
+        var goal = NearestCell(to, 1);
+        if (Flood(start0, goal, out var s) is not { } prev) return null;
+        if (goal is not { } g || !prev.ContainsKey(g)) g = prev.Keys.MinBy(c => new Vector2(CellLocal(c.Item1, c.Item2).X - to.X, CellLocal(c.Item1, c.Item2).Z - to.Z).LengthSquared());
+        var cells = new List<Vector3>(); for (var c = g; ; c = prev[c]) { cells.Add(CellLocal(c.Item1, c.Item2)); if (c == s) break; }
+        cells.Add(start0 with { Y = 0 }); cells.Reverse();
+        var space = Root.GetWorld3D().DirectSpaceState; var path = new List<Vector3>(); int at = 0;
+        bool Straight(Vector3 a, Vector3 b)
+        {
+            if (!Clear(space, W(a), W(b), 0.34f) || ShutBetween(a, b)) return false;
+            for (float t = 0; t <= 1; t += 0.4f / Mathf.Max(a.DistanceTo(b), 0.4f)) if (GuardKeepsOff(a.Lerp(b, t)) && !GuardKeepsOff(a)) return false;
+            return true;
+        }
+        while (at < cells.Count - 1)
+        {
+            int far = at + 1; for (int j = cells.Count - 1; j > at + 1; j--) if (Straight(cells[at], cells[j])) { far = j; break; }
+            path.Add(W(cells[far])); at = far;
+        }
+        return path;
+    }
+
+    /// <summary>Everywhere in the room somebody at <paramref name="start0"/> can walk to and stand with space round them, local.</summary>
+    public List<Vector3> RoomSpots(Vector3 start0) =>
+        Flood(start0, null, out _) is { } all ? all.Keys.Where(c => _links![c.Item1, c.Item2] == 15).Select(c => CellLocal(c.Item1, c.Item2)).Where(p => p.Z > 0.9f && !GuardKeepsOff(p)).ToList() : new();
+
     public bool InsideLocal(Vector3 p, float margin = 0) =>
         p.X > -Width / 2 - margin && p.X < Width / 2 + margin && p.Z > 0.1f - margin && p.Z < Depth + margin && p.Y > -3 && p.Y < 12;
     public float DistTo(Vector3 local) => PlayerLocal.DistanceTo(local);
@@ -459,6 +536,11 @@ public abstract class AnnexModule
         return dn;
     }
 
+    /// <summary>Added to the ceiling's height for a SecurityCam: CB's camera base has its top at the camera's own height, so this seats
+    /// it on the ceiling (user 2026-12-23: "scp-122's was floating and facing the wrong direction"). Yaw looks along (-sin, -cos): into
+    /// the room (+z) is 180, to +x 270, to -x 90. --camaudit checks them all.</summary>
+    public const float CamFlush = 0.002f;
+
     /// <summary>
     /// A ceiling security camera (local position, yaw/pitch/sweep in degrees as SecurityCam takes
     /// them) whose live feed shows on a CB monitor standing at monitorAt, turned monitorYaw. The
@@ -572,6 +654,52 @@ public abstract class AnnexModule
         c.Half = half;
         return c;
     }
+
+    // ---------------------------------------------------------------- console screens
+
+    /// <summary>A console's own monitor, live (user 2026-12-23: "make any console that are interactable have something on the
+    /// screen so the player is able to see visually what has happened"): the state of what it works, then the last thing done.</summary>
+    public sealed class Screen
+    {
+        internal Label3D L = null!; internal string Title = ""; internal Func<string> State = null!; internal string Last = ""; internal float LastT; internal bool Bad;
+        /// <summary>Something was just done here: shown at the foot of the screen for a while.</summary>
+        public void Did(string what, bool bad = false) { Last = what; LastT = 12; Bad = bad; Refresh(); }
+        internal void Refresh()
+        {
+            string t = Title + "\n------------------\n" + State() + (LastT > 0 ? "\n\n> " + Last : "");
+            if (L.Text != t) L.Text = t;
+            var c = LastT > 0 && Bad ? new Color(1f, 0.45f, 0.35f) : LastT > 9 ? new Color(0.85f, 1f, 0.85f) : new Color(0.45f, 0.95f, 0.55f);
+            if (L.Modulate != c) L.Modulate = c;
+        }
+    }
+    readonly List<Screen> _screens = new();
+    internal void TickScreens(float dt)
+    {
+        if (_screens.Count == 0 || Players.NearestDistance(Root.GlobalPosition) > 45) return;
+        foreach (var s in _screens) { s.LastT = Mathf.Max(0, s.LastT - dt); s.Refresh(); }
+    }
+    public IEnumerable<Label3D> ScreenLabels => _screens.Select(s => s.L);
+    public IEnumerable<string> ScreenTexts => _screens.Select(s => s.L.Text);
+
+    /// <summary>The screen of the monitor on a "console" model standing at a local position and yaw: 19 characters by 8 lines.</summary>
+    protected Screen ConsoleScreen(Vector3 console, float yawDeg, string title, Func<string> state)
+    {
+        // CB's monitor.x: its glass is 0.475 x 0.395 m, 0.328 above the foot and 0.075 in front; on the console it stands at (0.55, 1.1, 0.3), turned round
+        var at = console + new Vector3(0.546f + 0.212f, 1.428f, 0.2205f).Rotated(Vector3.Up, Mathf.DegToRad(yawDeg));
+        const float px = 0.0007f;
+        var l = new Label3D
+        {
+            Name = "ConsoleScreen", Position = at, RotationDegrees = new Vector3(0, yawDeg + 180, 0), PixelSize = px, FontSize = 54, OutlineSize = 0, Shaded = false, DoubleSided = false,
+            Width = 0.44f / px, AutowrapMode = TextServer.AutowrapMode.WordSmart, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, AlphaCut = Label3D.AlphaCutMode.Discard,
+        };
+        if (AnnexPlates.Courier is { } f) l.Font = f;
+        Root.AddChild(l);
+        var s = new Screen { L = l, Title = title, State = state, Last = "" }; _screens.Add(s);
+        return s;
+    }
+
+    /// <summary>What a lock says to somebody carrying its key but not holding it.</summary>
+    protected bool KeyInPocket(string temp) => Inv.Slots.Any(i => i?.Data.TempName == temp);
 
     public Annex.Clickable Click(Node3D node, float range, Action act, Func<bool>? enabled = null) => A.AddClickable(this, node, range, act, enabled);
 

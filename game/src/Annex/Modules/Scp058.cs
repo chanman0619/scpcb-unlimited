@@ -98,6 +98,7 @@ public sealed class Scp058 : AnnexModule
         Kit.Light(new Vector3(0, 3.2f, 2.6f), new Color(1f, 0.95f, 0.85f), 0.8f, 7);
         // the maintenance panel: a console and its countdown, SERVICE button
         Model("console", new Vector3(-2.2f, 0, 4.7f), 0, true);
+        _scr = ConsoleScreen(new Vector3(-2.2f, 0, 4.7f), 0, "CUBE 058", () => _state != State.Contained ? "CUBE OPEN\nNO CONTROL" : $"PUMPS    RUNNING\nSERVICE  {(_timer > 0 ? $"{(int)(_timer / 4200):00}:{(int)(_timer / 70) % 60:00}" : "OVERDUE")}");
         _panel = Kit.Readout(new Vector3(-2.2f, 2.0f, OpsZ - WallT / 2 - 0.01f), 180, 1.2f, 0.4f, new Color(1f, 0.6f, 0.2f), 72);
         Click(new Vector3(-2.2f, 1.0f, 4.5f), 1.6f, ServicePanel);
         // the audio station: a desk, a reel-to-reel and a pair of headphones
@@ -133,10 +134,11 @@ public sealed class Scp058 : AnnexModule
 
     // ---------------------------------------------------------------- controls
 
+    Screen _scr = null!;
     void ServicePanel()
     {
         if (_state != State.Contained) { Say("The panel's dead. The cube's open.", 3); return; }
-        _timer = Service;
+        _timer = Service; _scr.Did("SERVICE CYCLE RUN");
         Sound("SFX\\Interact\\Button.ogg", new Vector3(-2.2f, 1, 4.5f), 5);
         Say("You run the maintenance cycle. Pumps thump inside the cube. The countdown resets.", 4);
     }

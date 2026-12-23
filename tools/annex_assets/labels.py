@@ -23,7 +23,7 @@ def load(name):
     return Image.open(MAP / name).convert("RGB").resize((512, 512), Image.LANCZOS)
 
 # where each class's header comes from, and which label has each hazard icon
-HEADER = {"SAFE": "label914.jpg", "EUCLID": "label173.jpg", "KETER": "label106.jpg"}
+HEADER = {"SAFE": "label914.jpg", "EUCLID": "label173.jpg", "KETER": "label106.jpg", "THAUMIEL": "label914.jpg"}   # Thaumiel (SCP-122): Safe's header turned violet
 ICON = {
     "biohazard": "label008.jpg", "cognitohazard": "label012.jpg", "sentient": "label079.jpg",
     "violent": "label173.jpg", "memetic": "label1123.png", "spacetime": "label914.jpg",
@@ -55,7 +55,7 @@ def explosive(ic):
     d.text(((w - tw) / 2, h * 0.845), t, font=f, fill=(15, 15, 15))
     return out
 
-CLASS_HUE = {"SAFE": 120, "EUCLID": 55, "KETER": 0}
+CLASS_HUE = {"SAFE": 120, "EUCLID": 55, "KETER": 0, "THAUMIEL": 272}
 
 # (number, class, icon)
 SCPS = [
@@ -153,6 +153,16 @@ SCPS = [
     ("111", "SAFE", "sentient"),
     ("113", "SAFE", "biohazard"),
     ("123", "EUCLID", "spacetime"),
+    ("114", "EUCLID", "sentient"),
+    ("115", "SAFE", "spacetime"),
+    ("116", "EUCLID", "sentient"),
+    ("117", "SAFE", "spacetime"),
+    ("118", "EUCLID", "violent"),
+    ("119", "EUCLID", "spacetime"),
+    ("120", "SAFE", "spacetime"),
+    ("121", "EUCLID", "violent"),
+    ("122", "THAUMIEL", "cognitohazard"),
+    ("124", "EUCLID", "biohazard"),
 ]
 
 HEADER_BOX = (0, 0, 512, 124)
@@ -174,7 +184,7 @@ def recolor(img, target_hue):
 
 def hue_of(name):
     for cls, f in HEADER.items():
-        if f == name: return CLASS_HUE[cls]
+        if f == name and cls != "THAUMIEL": return CLASS_HUE[cls]
     return {"label008.jpg": 55, "label012.jpg": 55, "label079.jpg": 55, "label1123.png": 120}.get(name, 55)
 
 
@@ -212,6 +222,7 @@ def photo(num):
 
 def make(num, cls, icon):
     base = load(HEADER[cls])
+    if cls == "THAUMIEL": base = recolor(base, CLASS_HUE[cls])
     out = base.copy()
     # text area: the class label's own background with the old text removed
     ta = clean_text_area(base.crop(TEXT_BOX))
@@ -219,7 +230,10 @@ def make(num, cls, icon):
     d = ImageDraw.Draw(out)
     f1 = ImageFont.truetype(FONT, 56)
     d.text((22, 130), f"SCP-{num}", font=f1, fill=(18, 18, 18))
-    d.text((22, 190), f"OBJECT CLASS: {cls}", font=f1, fill=(18, 18, 18))
+    line = f"OBJECT CLASS: {cls}"; size = 56
+    while size > 30 and d.textlength(line, font=ImageFont.truetype(FONT, size)) > 474: size -= 1   # THAUMIEL is longer than CB's line
+    size = 56 if cls in ("SAFE", "EUCLID", "KETER") else size
+    d.text((22, 190 + (56 - size) // 2), line, font=ImageFont.truetype(FONT, size), fill=(18, 18, 18))
     # hazard icon, recoloured to the class
     src = ICON["violent" if icon == "explosive" else icon]
     ic = load(src).crop(ICON_BOX)

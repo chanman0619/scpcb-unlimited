@@ -106,7 +106,7 @@ public sealed partial class Scp093 : AnnexModule
         Model("tripod093", MirrorAt + new Vector3(-2.4f, 0, -1.6f), AimAt(MirrorAt + new Vector3(-2.4f, 0, -1.6f), MirrorAt));   // lens on the glass
         foreach (var x in new[] { -4f, 4f }) Model("cage093", new Vector3(x, H - 0.02f, 12.5f), 0);
         // the observation room's live feed of the chamber, and its filing
-        CamFeed(new Vector3(hw - 0.5f, 3.4f, 7.0f), 210, 25, 0, new Vector3(-3.0f, 1.25f, ObsZ - WallT / 2 - 0.03f), 180);
+        CamFeed(new Vector3(hw - 0.5f, H + CamFlush, 7.0f), 125, 25, 0, new Vector3(-3.0f, 1.25f, ObsZ - WallT / 2 - 0.03f), 180);
         Kit.Prop("GFX\\map\\Props\\cabinet_a.x", new Vector3(-hw + 0.3f, 0, 2.0f), 270);
         Model("lamp093", new Vector3(2.8f, 2.6f, ObsZ - WallT / 2 - 0.004f), 180);
         Dress(hw);

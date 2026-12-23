@@ -104,7 +104,7 @@ public sealed class Scp067 : AnnexModule
         for (int i = 0; i < 9; i++)
             Kit.Box(new Vector3(-2.6f + (float)rng.NextDouble() * 3.2f, 0.003f + i * 0.0006f, 7.4f + (float)rng.NextDouble() * 3.0f), new Vector3(0.21f, 0.001f, 0.29f), paper, 1f, false, null, rng.Next(360));
         Model("chair048", new Vector3(0.6f, 0, 9.6f), 140, true);
-        CamFeed(new Vector3(hw - 0.3f, H - 0.25f, MirrorZ + 0.4f), 135, -25, 0, new Vector3(hw - 0.5f, 1.08f, 1.6f), -90);   // screen into the room
+        CamFeed(new Vector3(hw - 0.3f, H + CamFlush, MirrorZ + 0.4f), 135, 25, 0, new Vector3(hw - 0.5f, 1.08f, 1.6f), -90);   // screen into the room
         Doc("Test Log 067-12", TestLog, new Vector3(1.6f, 0.02f, 10.2f));
         var prev = Inventory.ExtraCombine;   // chained: SCP-010's remote battery uses the same hook
         Inventory.ExtraCombine = (inv, sel, target) => Combine(sel, target) || prev?.Invoke(inv, sel, target) == true;

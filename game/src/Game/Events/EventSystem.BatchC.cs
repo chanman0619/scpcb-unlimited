@@ -53,7 +53,7 @@ public partial class EventSystem
         else ClickedThisTick();
         if (Force1162Grab) { grabbed = true; Force1162Grab = false; }
         var inv = Inventory.Slots;
-        int max = Inventory.Slots.Length;
+        int max = Inventory.OpenSlots;
         if (grabbed)
         {
             e.State2 = Rand(0, max - 1);

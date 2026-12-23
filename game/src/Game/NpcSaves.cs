@@ -132,7 +132,7 @@ public static class NpcSaves
     public static string PackedIds(Node root) => string.Join(",", root.FindChildren("*", "", true, false).OfType<ScpcbD.World.Npcs.ILootable>()
         .Where(l => l is Node nn && !nn.IsQueuedForDeletion()).SelectMany(l => l.LootPack).Where(i => GodotObject.IsInstanceValid(i)).Select(i => i.Data.Id).Distinct());
 
-    public static void Load(Node root, object events, List<NpcSave> saved, IReadOnlyDictionary<int, ItemNode> items, Action<ItemNode> removeItem)
+    public static void Load(Node root, object events, List<NpcSave> saved, int layout, IReadOnlyDictionary<int, ItemNode> items, Action<ItemNode> removeItem)
     {
         // the fresh map's NPCs go, and every event's hold on them
         foreach (var n in All(root).ToList()) { n.GetParent()?.RemoveChild(n); n.QueueFree(); }
@@ -158,7 +158,9 @@ public static class NpcSaves
             // copies beside the fresh ones the rebuilt annex made
             // (matched by name: the in-map annex rooms aren't inside InAnnex's bounds, so Agent ███, SCP-027-02 and the
             // rest came back twice; user 2026-12-16)
-            if (t == typeof(ScpcbD.World.Npcs.NpcHuman) && s.Owners.Count == 0 && (annexNames.Contains(s.Name) || s.Name.StartsWith("SCP-"))) continue;   // SCP-056, -076-2, -105 come later
+            // (saves of layout 5 and later never hold annex people: there the name rule only lost facility people with the same name,
+            // a "Dr. Lindqvist" and an event's "Guard", with all they carried)
+            if (t == typeof(ScpcbD.World.Npcs.NpcHuman) && s.Owners.Count == 0 && (layout < 5 && annexNames.Contains(s.Name) || s.Name.StartsWith("SCP-"))) continue;   // SCP-056, -076-2, -105 come later
             if (t == null || Activator.CreateInstance(t) is not Node3D n) continue;
             // the links SpawnHuman/SpawnNpc give them, by name
             foreach (var name in new[] { "Player", "Facility", "Scp173", "Scp106", "Scp096" })

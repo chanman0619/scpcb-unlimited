@@ -35,7 +35,7 @@ public sealed class Scp030 : AnnexModule
     int _dimmer = 2;           // 0 off, 1 low, 2 full
     bool _carried, _frozenSaid, _askedForbidden;
     float _awakeT;
-    ItemNode? _held;
+    ItemNode? _held; bool _copy;
 
     public override (Vector3 eye, Vector3 at) Photo => (new Vector3(0.6f, 0, 2.0f), new Vector3(-1.0f, 0.6f, DeskAt.Z));
     public override float? PhotoFov => 55;
@@ -81,7 +81,7 @@ public sealed class Scp030 : AnnexModule
         // clicked by looking anywhere on its body: the node is at its feet once it stands on the floor, and a
         // point there could hardly be aimed at (user 2026-12-11: "cannot be picked up or interacted with after
         // being put down")
-        var talk = Click(_ariel, 2.2f, Talk, () => !_carried);
+        var talk = Click(_ariel, 2.2f, () => { _copy = false; Talk(); }, () => !_carried);
         talk.Half = new Vector3(0.4f, 1.0f, 0.4f);
         talk.Roams = true;   // set down out in the halls, the room's click list is no longer checked (2026-12-14)
 
@@ -213,7 +213,7 @@ public sealed class Scp030 : AnnexModule
         if (!Awake()) { Say(_dimmer == 0 ? "Ariel sits frozen at its little desk, eyes open, not breathing. The room is dark." : "Ariel doesn't move.", 4); return; }
         A.Ui.ShowDialog("",
             _carried ? "Ariel: \"Yes, friend? I am at thy service, though I confess I prefer my desk.\"" : "Ariel sets down its quill and rises a little on its stool. \"Good morrow. Thou art not of the usual staff, I think. Hast thou come for counsel, or for craft?\"",
-            new[] { "Who are you?", "What canst thou make?", "Exchange items", "Make something that burns brighter than the sun.", _carried ? "Put Ariel back at its desk" : "Pick Ariel up and take it along", "Leave" },
+            new[] { "Who are you?", "What canst thou make?", "Exchange items", "Make something that burns brighter than the sun.", _copy ? "Put the copy away" : _carried ? "Put Ariel back at its desk" : "Pick Ariel up and take it along", "Leave" },
             Pick);
     }
 
@@ -237,6 +237,7 @@ public sealed class Scp030 : AnnexModule
                 else Forbidden();
                 break;
             case 4:
+                if (_copy) break;
                 if (_carried) PutBack(); else PickUp();
                 break;
         }
@@ -267,8 +268,8 @@ public sealed class Scp030 : AnnexModule
         if (t == "scp030")
         {
             Inv.SelectedItem = null;
-            if (_held == item) { Talk(); return true; }
-            return false;
+            _copy = _held != item;   // (a copy off SCP-038 talks and works too)
+            Talk(); return true;
         }
         if (t == "tincture030")
         {
@@ -345,7 +346,7 @@ public sealed class Scp030 : AnnexModule
         foreach (var (name, temp) in r.Out)
         {
             var it = Item(name, temp, _ariel.Position + Vector3.Up * 0.5f);
-            int free = System.Array.IndexOf(Inv.Slots, null);
+            int free = Inv.FreeSlot();
             if (free >= 0) Inv.PickItem(it);
             else
             {
@@ -494,14 +495,18 @@ public sealed class Scp030 : AnnexModule
             int i = System.Array.FindIndex(_box, b => b != null && !used.Contains(b) && need(b));
             if (i >= 0) used.Add(_box[i]!);
         }
+        var had = used.SelectMany(u => ScpcbD.Player.Inventory.Contents(u.Data)).ToList(); ItemNode? holds = null;   // (a vest's pockets)
         foreach (var u in used) { for (int i = 0; i < 3; i++) if (_box[i] == u) _box[i] = null; Inv.WorldItems.Remove(u); u.QueueFree(); }
         var made = new System.Collections.Generic.List<string>();
         foreach (var (name, temp) in r.Out)
         {
             var it = Item(name, temp, _ariel.Position + new Vector3(0, 0.5f, -0.4f));
+            if (it.Data.InvSlots > 0) holds = it;
             if (here) n!.TakeIntoPack(it);
             made.Add(temp);
         }
+        var spill = ScpcbD.Core.Units.BlitzToMeters; var sp = (_ariel.GlobalPosition + Vector3.Up * 0.6f) / spill;
+        if (had.Count > 0) ScpcbD.Player.Inventory.MergeContents(holds?.Data ?? new ScpcbD.Sim.Items.ItemInstance(), had, Inv.WorldItems, new Vector3(sp.X, sp.Y, -sp.Z));
         for (int i = 0; i < 3; i++)
             if (_box[i] is { } b)
             {
@@ -558,6 +563,7 @@ public sealed class Scp030 : AnnexModule
             R(new[] { T("nvgoggles"), anyBat }, "Ariel gives the goggles a better cell and a cleaner eyepiece.", ("Night Vision Goggles", "finenvgoggles")),
             R(new[] { N("Electronical components"), T("wire030"), bat }, "Ariel solders the parts into a box with a little speaker. \"A talking box. They are everywhere here.\"", ("Radio Transceiver", "radio")),
             R(new[] { N("Electronical components"), bat }, "Ariel solders the parts onto a little screen. \"A map that draws itself.\"", ("S-NAV 300 Navigator", "nav")),
+            R(new[] { T("fuel115"), T("fuel115") }, "Ariel boils the two cans down over a blue flame until one is left, clear as water. \"Thy little engine will drink of this but once.\"", ("Premium Diesel", "premium115")),
             // metal: plates stiffen armour and masks
             R(new[] { T("scp148"), T("scp148") }, "Ariel beats the two plates into one heavy ingot. It hums faintly.", ("SCP-148 Ingot", "scp148ingot")),
             R(new[] { T("vest"), T("scp148"), T("scp148") }, "Ariel sews both plates into the vest. It's enormously heavy.", ("Bulky Ballistic Vest", "veryfinevest")),
@@ -615,7 +621,7 @@ public sealed class Scp030 : AnnexModule
         // the room's sensors flag it: two guards come to check the cell, shooting
         var g1 = Human(NpcHuman.Kind.Guard, new Vector3(-0.5f, 0, 0.8f), 0, "Security");
         var g2 = Human(NpcHuman.Kind.Guard, new Vector3(0.5f, 0, 0.8f), 0, "Security");
-        g1.State = 1; g2.State = 1;
+        foreach (var g in new[] { g1, g2 }) { g.PostIn(this, RootYawDeg + 180); g.AttackPlayer(); }   // into the cell after whoever ordered it
         Say("Intercom: \"Unauthorised synthesis in SCP-030's cell. Security to the cell - armed response.\"", 6);
     }
 
@@ -629,6 +635,7 @@ public sealed class Scp030 : AnnexModule
 
     public override void Test(string arg)
     {
+        if (arg == "synth") { Player.Teleport(W(new Vector3(0, 0.5f, Depth - 2.5f)), Mathf.DegToRad(RootYawDeg)); Forbidden(false); return; }   // security comes in (--chamberwatch=none)
         if (arg is "npcsci" or "npcd" or "npcdark")
         {
             if (arg == "npcdark") { _dimmer = 0; ApplyDimmer(); arg = "npcsci"; }
@@ -658,6 +665,13 @@ public sealed class Scp030 : AnnexModule
                 _box[0] = Item("Copper Wire", "wire030", DeskAt); _box[1] = Item("Violet Crystal", "crystal030", DeskAt); _box[2] = Item("9V Battery", "bat", DeskAt);
                 foreach (var b in _box) { b!.Data.Picked = true; b.Visible = false; }
                 ExchangeClosed(); break;
+            case "diesel":
+                _dimmer = 2; ApplyDimmer();
+                _box[0] = Item("Diesel Can", "fuel115", DeskAt); _box[1] = Item("Diesel Can", "fuel115", DeskAt);
+                foreach (var b in _box.Where(b => b != null)) { b!.Data.Picked = true; b.Visible = false; }
+                ExchangeClosed();
+                Root.GetTree().CreateTimer(20).Timeout += () => GD.Print($"[cross] 030 diesel: made [{string.Join("; ", Inv.Slots.Concat(_box).Where(n => n != null).Select(n => n!.Data.Name).Distinct())}]");
+                break;
             case "keys":
                 _dimmer = 2; ApplyDimmer();
                 _box[0] = Item("Level 2 Key Card", "key2", DeskAt); _box[1] = Item("Level 2 Key Card", "key2", DeskAt);

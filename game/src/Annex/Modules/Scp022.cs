@@ -163,7 +163,7 @@ public sealed class Scp022 : AnnexModule
         Kit.Box(new Vector3(0.4f, 0.85f, 11.6f), new Vector3(0.9f, 0.06f, 2.1f), steel, 1f, true);
         Kit.Box(new Vector3(0.4f, 0.42f, 11.6f), new Vector3(0.25f, 0.8f, 0.25f), steel, 1f, false);
         Kit.Box(new Vector3(0.4f, 0.98f, 11.6f), new Vector3(0.62f, 0.2f, 1.75f), AnnexMesh.Solid(new Color(0.85f, 0.86f, 0.84f), 0.95f), 1f, false);
-        CamFeed(new Vector3(-hw + 0.9f, MorgueH - 0.05f, Vz + 0.45f), 210, 25, 18, new Vector3(2.6f, 0.78f, 1.45f), 0);
+        CamFeed(new Vector3(-hw + 0.9f, MorgueH + CamFlush, Vz + 0.45f), 210, 25, 18, new Vector3(2.6f, 0.78f, 1.45f), 0);
     }
 
     void Antechamber(float hw, Material steel, Material dark)

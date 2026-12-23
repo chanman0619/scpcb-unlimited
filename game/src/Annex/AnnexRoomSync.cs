@@ -19,7 +19,8 @@ public static class AnnexRoomSync
 {
     sealed class Room
     {
-        public AnnexModule M = null!;
+        public AnnexModule? M;                                 // (none: something built with the annex that leaves its room)
+        public string Key = "";
         public readonly List<Node> Nodes = new();
         public readonly List<Node3D?> Under = new();          // each one's parent when it was built
         public int Sig;
@@ -32,6 +33,8 @@ public static class AnnexRoomSync
     static readonly Dictionary<int, Dictionary<string, ulong[]>> _sent = new();
     public static bool Log = System.Array.Exists(ScpcbD.Core.CmdArgs.All, a => a == "--netlog" || a.StartsWith("--netroomsync"));
     public static int Applied, Mismatched;
+    /// <summary>Joined player: nodes that take the host's place for them as a step to glide to (SCP-115's truck).</summary>
+    public static readonly Dictionary<Node, System.Action<Transform3D>> Glide = new();
 
     static bool Skip(Node n) => n is ScpcbD.World.DoorNode or ScpcbD.World.ItemNode or ScpcbD.World.LeverNode or CharacterBody3D
         || n.GetType().Namespace == "ScpcbD.World.Npcs";
@@ -43,7 +46,7 @@ public static class AnnexRoomSync
         foreach (var m in a.Modules)
         {
             if (m.Root == null || !GodotObject.IsInstanceValid(m.Root)) continue;
-            var r = new Room { M = m };
+            var r = new Room { M = m, Key = m.Number };
             int sig = 17;
             void Walk(Node n)
             {
@@ -64,12 +67,38 @@ public static class AnnexRoomSync
             for (int i = 0; i < r.Nodes.Count; i++) r.Built[i] = Hash(r.Nodes[i], false, r.Under[i]);
             _rooms[m.Number] = r;
         }
+        // what a room built outside itself, on the annex, because it goes about the facility (SCP-115's truck, SCP-116, SCP-121's
+        // beast, SCP-122's light and figure): the joined player's machine has built the same, so each is mirrored like a room,
+        // wherever anyone is. (They were dropped by the Clear below: a joiner never saw them move; 2026-12-23)
+        int k = 0;
+        foreach (var root in Spawned)
+        {
+            if (!GodotObject.IsInstanceValid(root) || root.GetParent() != a) continue;
+            var r = new Room { Key = $"+{k++}{root.Name}" };
+            int sig = 17;
+            void Add(Node n, Node3D? under) { if (n is Node3D) { r.Nodes.Add(n); r.Under.Add(under); sig = unchecked(sig * 31 + Stable(n.GetClass())); } foreach (var c in n.GetChildren()) if (!Skip(c)) Add(c, n as Node3D); }
+            Add(root, a);
+            r.Sig = sig ^ r.Nodes.Count;
+            r.Built = new ulong[r.Nodes.Count];
+            for (int i = 0; i < r.Nodes.Count; i++) r.Built[i] = Hash(r.Nodes[i], false, r.Under[i]);
+            _rooms[r.Key] = r;
+        }
         if (Log) GD.Print($"[roomsync] {_rooms.Count} rooms, {Count()} nodes");
         // what the SCPs light up later (a fire, steam, a puff: user 2026-12-21, cover the gaps) isn't in those lists:
         // the host sends it as a prop of its own (EventPropSync)
         Spawned.Clear();
         _annex = a;
         if (!_hooked && a.GetTree() is { } tree) { _hooked = true; tree.NodeAdded += OnAdded; }
+    }
+
+    /// <summary>Joined player: what this machine made while loading the host's game (SCP-124's creatures and plants, a heap, a puddle)
+    /// is hidden, as the host sends its own of each: these would stand there twice, and never move or go.</summary>
+    public static void DropLocal()
+    {
+        if (Spawned.Count == 0) return;
+        foreach (var n in Spawned)
+            if (GodotObject.IsInstanceValid(n)) { n.Visible = false; n.ProcessMode = Node.ProcessModeEnum.Disabled; if (Log) GD.Print($"[roomsync] {n.Name} made here: the host's is shown instead"); }
+        Spawned.Clear();
     }
 
     /// <summary>Particle effects and lights made in the annex after it was built (the host's), in the order they came.</summary>
@@ -144,9 +173,9 @@ public static class AnnexRoomSync
             foreach (var r in _rooms.Values)
             {
                 var m = r.M;
-                if (!GodotObject.IsInstanceValid(m.Root)) continue;
-                var lp = m.L(pc.GlobalPosition);   // within 14 m of its footprint, at any height (024's studio, 087's shaft)
-                if (Mathf.Abs(lp.X) > m.Width / 2 + 14 || lp.Z < -14 || lp.Z > m.Depth + 14)
+                if (m == null) { if (!GodotObject.IsInstanceValid(r.Nodes[0])) continue; }   // (it goes about: always sent, only what's changed)
+                else if (!GodotObject.IsInstanceValid(m.Root)) continue;
+                else if (m.L(pc.GlobalPosition) is var lp && (Mathf.Abs(lp.X) > m.Width / 2 + 14 || lp.Z < -14 || lp.Z > m.Depth + 14))   // within 14 m of its footprint, at any height (024's studio, 087's shaft)
                 {
                     // out of its room and near them (user 2026-12-22: SCP-054's red form, SCP-075 on her trail)
                     bool near = false;
@@ -159,14 +188,14 @@ public static class AnnexRoomSync
                     for (int i = 0; i < r.Nodes.Count; i++) r.Now[i] = Hash(r.Nodes[i], false, r.Under[i]);
                     r.NowFrame = frame;
                 }
-                if (!sent.TryGetValue(m.Number, out var had)) sent[m.Number] = had = (ulong[])r.Built.Clone();
+                if (!sent.TryGetValue(r.Key, out var had)) sent[r.Key] = had = (ulong[])r.Built.Clone();
                 using var ms = new MemoryStream(); using var w = new BinaryWriter(ms);
                 int n = 0; long countAt = -1;
                 for (int i = 0; i < r.Nodes.Count; i++)
                 {
                     ulong now = r.Now[i];
                     if (now == 0 || now == had[i]) continue;   // (freed here: left as it was there)
-                    if (n == 0) { w.Write(evId()); w.Write(m.Number); w.Write(r.Sig); countAt = ms.Position; w.Write((ushort)0); }
+                    if (n == 0) { w.Write(evId()); w.Write(r.Key); w.Write(r.Sig); countAt = ms.Position; w.Write((ushort)0); }
                     Write(w, i, r.Nodes[i], false, r.Under[i]);
                     had[i] = now;
                     if (++n >= 600) break;   // (the rest next time)
@@ -175,7 +204,7 @@ public static class AnnexRoomSync
                 w.Flush();
                 ms.Position = countAt; w.Write((ushort)n); w.Flush();
                 send(peer, ms.ToArray());
-                if (Log) GD.Print($"[roomsync] SCP-{m.Number}: {n} changes to peer {peer} ({ms.Length} bytes)");
+                if (Log) GD.Print($"[roomsync] SCP-{r.Key}: {n} changes to peer {peer} ({ms.Length} bytes)");
             }
         }
     }
@@ -226,7 +255,8 @@ public static class AnnexRoomSync
             if ((f & FMat) != 0) { alb = C(r); em = C(r); ee = r.ReadSingle(); emOn = r.ReadBoolean(); unshaded = r.ReadBoolean(); }
             bool? emit = (f & FEmit) != 0 ? r.ReadBoolean() : null;
             if (!ok || i < 0 || i >= nodes!.Count || !GodotObject.IsInstanceValid(nodes[i]) || nodes[i] is not Node3D d) continue;
-            d.Transform = new Transform3D(new Basis(q).Scaled(sc), pos);
+            var place = new Transform3D(new Basis(q).Scaled(sc), pos);
+            if (Glide.TryGetValue(d, out var glide)) glide(place); else d.Transform = place;   // (one that draws itself smoothly between updates)
             if (!ScpcbD.World.VisualStreamer.StreamHidden.Contains(d)) d.Visible = vis;
             if (text != null && d is Label3D l) { if (Log && l.Text != text) GD.Print($"[roomsync] board '{l.Text.Replace('\n', ' ')}' -> '{text.Replace('\n', ' ')}'"); l.Text = text; l.Modulate = mod; }
             if ((f & FLight) != 0 && d is Light3D li) { li.LightEnergy = le; li.LightColor = lc; }

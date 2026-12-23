@@ -119,6 +119,7 @@ public sealed class Scp111 : AnnexModule
         // the nest
         for (int i = 0; i < 14; i++) { float a = i * Mathf.Tau / 14; AnnexMesh.Tube(Root, new[] { EggAt + new Vector3(Mathf.Cos(a) * 0.13f, 0.01f + i % 3 * 0.012f, Mathf.Sin(a) * 0.13f), EggAt + new Vector3(Mathf.Cos(a + 0.9f) * 0.12f, 0.035f + i % 2 * 0.012f, Mathf.Sin(a + 0.9f) * 0.12f) }, _ => 0.006f, bark, 4, 5); }
         _egg = Model("egg111", EggAt, 0);
+        Item("Dragon-Snail Egg", "egg111", EggAt + new Vector3(0.05f, 0.04f, -0.24f));   // one that needs help: SCP-119's oven or SCP-124's soil (user-approved cards 2026-12-22)
 
         // ---- the near end
         Model("crate111", new Vector3(-2.6f, 0, 5.2f), 8, true);
@@ -293,10 +294,21 @@ public sealed class Scp111 : AnnexModule
         if (Log) GD.Print($"[111] hatched: player {who.Slot}");
     }
 
+    float _petSize = 0.45f;
+    /// <summary>An egg hatched somewhere else (SCP-119's oven, SCP-124's soil): it takes to whoever is nearest.</summary>
+    public void HatchFor(PlayerController who, int kind, float size)
+    {
+        _petOwner = who.Slot; _petKind = kind; _petFlame = true; _petSize = size; MakePet();
+        Sfx.Play3D(who, AnnexMesh.AssetPath("whistle111.wav"), 8, 0.7f);
+        if (Log) GD.Print($"[111] an egg hatched elsewhere: player {who.Slot} kind {kind} size {size}");
+    }
+
+    bool? _petOwn;
     void MakePet()
     {
+        _petOwn = null;
         if (_pet != null && GodotObject.IsInstanceValid(_pet)) { AnnexRoomSync.Spawned.Remove(_pet); _pet.QueueFree(); }
-        _pet = new Node3D { Name = "Hatchling111", Scale = Vector3.One * 0.45f }; A.AddChild(_pet);
+        _pet = new Node3D { Name = $"Hatchling111_{_petOwner}_{_petKind}", Scale = Vector3.One * _petSize }; A.AddChild(_pet);
         if (AnnexModels.Make($"snail111_{_petKind}") is { } body) _pet.AddChild(body);
         _petHead = _pet.FindChild("Head", true, false) as Node3D;
         if (_petKind == 4) _pet.AddChild(new OmniLight3D { Position = new Vector3(0, 0.3f, 0), LightColor = new Color(0.45f, 0.78f, 1f), LightEnergy = 0.5f, OmniRange = 3.2f });
@@ -312,8 +324,10 @@ public sealed class Scp111 : AnnexModule
         if (o == null || o.KillTimer < 0) { if (_pet != null && GodotObject.IsInstanceValid(_pet)) _pet.Visible = false; return; }
         if (_pet == null || !GodotObject.IsInstanceValid(_pet)) MakePet();
         _pet!.Visible = true;
+        if (o.IsLocal) AnnexHeldView.OnShoulder(_petKind, _petSize, _petWhistle > 4.6f, _petFlame);
+        if (_petOwn != o.IsLocal) { _petOwn = o.IsLocal; if (o.IsLocal) o.Camera.CullMask &= ~AnnexMirror.ReflectionLayer; foreach (var v in _pet.FindChildren("*", "VisualInstance3D", true, false).OfType<VisualInstance3D>()) if (v is not Light3D) v.Layers = _petOwn == true ? AnnexMirror.ReflectionLayer : 1u; }
         var b = o.GlobalBasis; float bob = Mathf.Sin(Time.GetTicksMsec() * 0.003f) * 0.004f;
-        _pet.GlobalPosition = o.Camera.GlobalPosition + b.X * 0.2f - b.Y * 0.21f + b.Z * 0.02f + Vector3.Up * bob;
+        _pet.GlobalPosition = o.Camera.GlobalPosition - b.X * 0.2f - b.Y * 0.21f + b.Z * 0.02f + Vector3.Up * bob;
         _pet.GlobalRotation = o.GlobalRotation;
         _petWhistle -= dt; _petFlameT -= dt;
         if (Engine.GetPhysicsFrames() % 12 != 0) return;
@@ -378,11 +392,11 @@ public sealed class Scp111 : AnnexModule
         return true;
     }
 
-    public override void SaveLive(Dictionary<string, string> into) => into["Annex111.pet"] = $"{(_hatched ? 1 : 0)};{_petOwner};{_petKind};{(_petFlame ? 1 : 0)}";
+    public override void SaveLive(Dictionary<string, string> into) => into["Annex111.pet"] = $"{(_hatched ? 1 : 0)};{_petOwner};{_petKind};{(_petFlame ? 1 : 0)};{_petSize.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
     public override void LoadLive(Dictionary<string, string> from)
     {
         if (!from.TryGetValue("Annex111.pet", out var s)) return;
-        var p = s.Split(';'); _hatched = p[0] == "1"; _petOwner = int.Parse(p[1]); _petKind = int.Parse(p[2]); _petFlame = p[3] == "1"; _egg.Visible = !_hatched;
+        var p = s.Split(';'); _hatched = p[0] == "1"; _petOwner = int.Parse(p[1]); _petKind = int.Parse(p[2]); _petFlame = p[3] == "1"; if (p.Length > 4) _petSize = float.Parse(p[4], System.Globalization.CultureInfo.InvariantCulture); _egg.Visible = !_hatched;
     }
     public override string Describe() => $"pet {(_petOwner < 0 ? "-" : Kinds[_petKind])} flame {_petFlame} calm {_snails.Count(s => s.Calm > 0)} out {_snails.Count(s => s.P.Z < Z0)}";
 
@@ -403,6 +417,7 @@ public sealed class Scp111 : AnnexModule
             case "egg":
                 if (_tst == 1) { Player.Teleport(W(EggAt + new Vector3(-0.8f, 0.8f, 0)), 0); }
                 if (_tst is 5 or 10) P(Describe()); break;
+            case "joinpet": if (_tst == 2 && Players.All.FirstOrDefault(p => !p.IsLocal) is { } jp) { Hatch(jp, 4); P($"pet of slot {_petOwner}"); } break;
             case "pet":
                 if (_tst == 1) Hatch(Player, 4);
                 if (_tst == 3) { var z = new NpcZombie { Player = Player, Facility = Facility }; A.Facility.AddChild(z); z.GlobalPosition = Player.GlobalPosition + new Vector3(1.4f, 0.1f, 0); }

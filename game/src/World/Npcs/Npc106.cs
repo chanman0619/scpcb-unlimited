@@ -39,6 +39,8 @@ public partial class Npc106 : Node3D
     public bool ChasesPlayer;
     /// <summary>He came up for an NPC far from the player (saved with the game).</summary>
     public bool OutForNpc;
+    /// <summary>What was left of his wait for the player when he came up for an NPC instead (0: none; saved with the game).</summary>
+    public float Wait;
     public float PlayerDistance = 9999;
     public float State, State3, Speed = 0.012f, CurrSpeed, Frame = 110, PrevY, Reload, PathTimer;
     public int PathStatus, PathLocation;
@@ -243,6 +245,16 @@ public partial class Npc106 : Node3D
         B += new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * d;
     }
 
+    /// <summary>Back under the map to wait, CB's 5-6 minutes. A trip after an NPC never shortens the wait for the player:
+    /// it cut the first 12-17 minutes down to that (user report 2026-12-23: "106 is spawning in far too often").</summary>
+    void GoUnder()
+    {
+        float left = Wait;
+        State = Mathf.Max(Wait, Rand(22000, 27000)); Wait = 0;
+        if (Trace106) GD.Print($"[106] back under: {left:0} was left of the wait, now {State:0}");
+        B = new Vector3(0, 500, 0);
+    }
+
     string RoomName => Facility.PlayerRoom?.Template.Name ?? "";
 
     public override void _PhysicsProcess(double delta)
@@ -274,7 +286,7 @@ public partial class Npc106 : Node3D
             // and wait there until someone is in reach (user report 2026-12-21: it walked up to the player in 1499's
             // dimension). With Gate A going it only holds still where it is, as CB's Idle did.
             if (State <= 0 && EventSystem.Current?.Find("gatea") is not { State: not 0 })
-            { State = Rand(22000, 27000); B = new Vector3(0, 500, 0); _prey.Prey = null; CurrSpeed = 0; }
+            { GoUnder(); _prey.Prey = null; CurrSpeed = 0; }
             if (Trace106 && Engine.GetPhysicsFrames() % 70 == 0) GD.Print($"[106] out of reach ({Player.Room?.Template.Name}): st={State:0} me={B.ToString("0.0")}");
             ChasesPlayer = false; PlayerDistance = 9999;
             _eyes.Visible = false; if (_glow != null) _glow.Visible = false; if (_breath.Playing) _breath.Stop();
@@ -291,11 +303,11 @@ public partial class Npc106 : Node3D
         float playerDist = dist;
         NpcHuman? prey = null;
         if (!attacking && HuntsPeople && !ScpcbD.Core.WorldState.Contained106 && !ScpPrey.Off && room != "pocketdimension" && Rand(70 * AmbushEvery) == 1 && AmbushTarget() is { } amb)
-        { _prey.Prey = amb; OutForNpc = true; State = 0; attacking = true; B = amb.B + new Vector3(0, -25, 0); me = B; }
+        { _prey.Prey = amb; OutForNpc = true; Wait = State; if (Trace106) GD.Print($"[106] up for an NPC with {Wait:0} of the wait left"); State = 0; attacking = true; B = amb.B + new Vector3(0, -25, 0); me = B; }
         if (Ambush106 && HuntsPeople)
         {
             _ambT++;
-            if (!attacking && _ambT == AmbushAt && EventSystem.Current is not null && AmbushTarget() is { } tst) { _prey.Prey = tst; OutForNpc = true; State = 0; attacking = true; B = tst.B + new Vector3(0, -25, 0); me = B; GD.Print($"[cross] 106 ambush: after {tst.Name}, {tst.GlobalPosition.DistanceTo(Player.GlobalPosition):0} m from the player"); }
+            if (!attacking && _ambT == AmbushAt && EventSystem.Current is not null && AmbushTarget() is { } tst) { _prey.Prey = tst; OutForNpc = true; Wait = State; if (Trace106) GD.Print($"[106] up for an NPC with {Wait:0} of the wait left"); State = 0; attacking = true; B = tst.B + new Vector3(0, -25, 0); me = B; GD.Print($"[cross] 106 ambush: after {tst.Name}, {tst.GlobalPosition.DistanceTo(Player.GlobalPosition):0} m from the player"); }
             if (_ambT % 70 == 0) GD.Print($"[cross] 106 t {_ambT / 70}: state {State:0.0} player {playerDist * K:0.0} m, chases player {ChasesPlayer}, prey {_prey.Prey?.Name ?? "-"}");
         }
         if (attacking && HuntsPeople && room != "pocketdimension" && room != "gatea")
@@ -315,11 +327,12 @@ public partial class Npc106 : Node3D
                 // player if they're close by, else he goes back under to wait, as after taking someone - never across the
                 // map to the player (user report 2026-12-22: "106 would spawn in randomly on load in")
                 OutForNpc = false;
-                if (under || playerDist > 28) { State = Rand(22000, 27000); B = new Vector3(0, 500, 0); attacking = false; }
+                if (under || playerDist > 28) { GoUnder(); attacking = false; }
+                else Wait = 0;
             }
         }
 
-        if (!attacking) OutForNpc = false;
+        if (!attacking) { OutForNpc = false; Wait = 0; }
 
         // for the music: CB played 106's theme whenever it was out, but it hunts NPCs too now (user 2026-12-11:
         // "106's theme plays at all times ... even if he isnt near him")
@@ -435,7 +448,7 @@ public partial class Npc106 : Node3D
                         ScpPrey.Kill(prey, this, $"SFX\\SCP\\106\\Corrosion{Rand(0, 2) + 1}.ogg", "taken by 106");
                         _prey.Prey = null;
                         // back down to wait, as after taking the player
-                        State = Rand(22000, 27000); B = new Vector3(0, 500, 0);
+                        GoUnder();
                     }
                 }
                 else if (room != "gatea")
@@ -473,8 +486,7 @@ public partial class Npc106 : Node3D
 
             if (State <= Rand(-3500, -3000) && !InView(GlobalPosition + Vector3.Up) && dist > 5)
             {
-                State = Rand(22000, 27000);
-                B = new Vector3(0, 500, 0);
+                GoUnder();
             }
             if (Player.FallTimer < -250f)
             {
@@ -620,7 +632,12 @@ public partial class Npc106 : Node3D
         if (Engine.GetPhysicsFrames() % 20 != 0) return;
         foreach (var h in NpcHuman.All)
             if (IsInstanceValid(h) && !h.IsDead && _stains.Exists(s => s.at.DistanceTo(h.GlobalPosition + Vector3.Down * 0.64f) < 0.75f))
-            { h.Stamina = 0; if (State > 0) State = Mathf.Max(1, State - 600); else if (_prey.Prey == null && !ChasesPlayer) _prey.Prey = h; }
+            {
+                // (only when he's out already: it ran his wait down too, and with the wait over he comes up under the
+                // player, so people walking through his stains kept bringing him back; user report 2026-12-23)
+                h.Stamina = 0;
+                if (State <= 0 && _prey.Prey == null && !ChasesPlayer) _prey.Prey = h;
+            }
     }
 
     readonly ScpPrey _prey = new("106");

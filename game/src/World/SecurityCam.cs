@@ -112,6 +112,8 @@ public partial class SecurityCam : Node3D
     public static readonly System.Collections.Generic.List<SecurityCam> All = new();
     public override void _EnterTree() => All.Add(this);
     public override void _ExitTree() => All.Remove(this);
+    /// <summary>The way the head looks, world.</summary>
+    public Vector3 Looks => GlobalBasis.Orthonormalized() * (ModelBuilder.BlitzEuler(Pitch, Yaw, 0) * Vector3.Forward);
     /// <summary>The feed's camera position (null: no live feed).</summary>
     public Vector3? FeedEye => _cam?.GlobalPosition;
     /// <summary>A point in view of this camera's live feed (screen on, in its frustum, nothing between).</summary>
@@ -132,7 +134,8 @@ public partial class SecurityCam : Node3D
             if (_dir == 0) { _currAngle += 0.2f; if (_currAngle > Turn * 1.3f) _dir = 1; }
             else { _currAngle -= 0.2f; if (_currAngle < -Turn * 1.3f) _dir = 0; }
         }
-        Pose();
+        // far from any eye and with no one at its screen, a look now and then does
+        if ((ScpcbD.Core.Tick.Frame + GetInstanceId() / 7) % 20 == 0 || Sfx.InEarshot(this, 60f / K) || (_screen != null && Close())) Pose();
         if (_vp == null || _screen == null || !Close()) return;
         _state += 1;
         if (_state < RenderInterval) return;

@@ -58,7 +58,7 @@ public static class GamePaths
     public static string Resolve(string baseDir, string cbPath)
     {
         var p = Path.Combine(baseDir, cbPath.Replace('\\', Path.DirectorySeparatorChar));
-        if (File.Exists(p) || Directory.Exists(p) || OperatingSystem.IsWindows()) return p;
+        if (OperatingSystem.IsWindows() || File.Exists(p) || Directory.Exists(p)) return p;   // (Windows takes any case: no look at the disk)
         return ResolveCaseInsensitive(baseDir, cbPath) ?? p;
     }
 

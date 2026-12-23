@@ -308,6 +308,9 @@ public static class EventPropSync
         ScpcbD.Annex.AnnexRoomSync.ApplyStates(r, n, list);
     }
 
+    /// <summary>Joined player: the props the host has sent.</summary>
+    public static IEnumerable<Node3D> Roots { get { foreach (var v in _mine.Values) if (GodotObject.IsInstanceValid(v.root)) yield return v.root; } }
+
     /// <summary>Test: how many props this machine has from the host.</summary>
     public static string Census() => $"{_mine.Count} props from the host" + (_mine.Count > 0 ? ": " + string.Join(", ", System.Linq.Enumerable.Select(_mine.Values, v => v.root.Name.ToString())) : "");
     public static int HostProps => _props.Count;

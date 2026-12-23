@@ -273,10 +273,12 @@ public partial class NpcHuman
 
     // ---------------------------------------------------------------- tick
 
+    bool _coasted;   // this tick only coasted: far away and unseen
     void BrainTick(ref float move, float prev)
     {
+        _coasted = false;
         long __g = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-        GroupTick();
+        GroupTick(); ChamberTick();
         if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("(group tick)", __g);
         if (_attackCd > 0) _attackCd--;
         if (OpenCheckpointsAt > 0 && Engine.GetPhysicsFrames() == (ulong)OpenCheckpointsAt) TestOpenCheckpoints();
@@ -304,7 +306,7 @@ public partial class NpcHuman
         // think-rate LOD (stress test 2026-12-18, user-approved): out of view and over 45 m from the player, two ticks in
         // three only coast - timers count, the route is walked at the current pace - and the third thinks and acts in full.
         // Never for SCPs or Omega-7 (SCP-105 thinks over long distances: user 2026-12-18), nor mid-fight or at a tesla gate
-        if (Coasting()) { CoastTick(ref move); return; }
+        if (Coasting()) { CoastTick(ref move); _coasted = true; return; }
         bool __p = ScpcbD.Core.Prof.On; long __t0 = __p ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         MapTick();
         if (--_thinkTimer <= 0) { _thinkTimer = 10; Perceive(); if (__p) { ScpcbD.Core.Prof.Add("(npc perceive)", __t0); __t0 = System.Diagnostics.Stopwatch.GetTimestamp(); } Decide(); if (__p) { ScpcbD.Core.Prof.Add("(npc decide)", __t0); __t0 = System.Diagnostics.Stopwatch.GetTimestamp(); } }
@@ -492,7 +494,7 @@ public partial class NpcHuman
         if (Surrendered && Health >= 40) Surrendered = false;
 
         if (_goal == Goal.Counter && _goalTimer > 0) return; // working a counter (or frozen at a sight)
-        if (Role == HumanRole.Guard && InParty)
+        if (Role == HumanRole.Guard && InParty && Chamber == null)
         {
             _targetPlayer = false;
             if (_goal is Goal.Shoot or Goal.Fight && TargetValid()) return;
@@ -632,6 +634,7 @@ public partial class NpcHuman
             if (lethal != null) { _targetNpc = lethal; _targetPlayer = false; SetGoal(Goal.Shoot); return; }
         }
         if (_goal == Goal.Shoot) { if (!TargetValid() || (_targetPlayer && !PlayerIsHostile() && PlayerHostile <= 0 && !ShootsPlayerOnSight)) { SetGoal(Goal.Return); _targetPlayer = false; _targetNpc = null; } return; }
+        if (Chamber is { } room) { ChamberRound(room); return; }   // posted in an SCP's room (NpcHuman.Chamber.cs)
         if (_goal is Goal.Order or Goal.Escort) return;
         if (_needControl != null && _goal is Goal.Idle or Goal.Hold or Goal.Return && GuardGoToControls()) return;
         // on the way to the controls that lift a lockdown, or to a keycard they know is lying somewhere
@@ -815,17 +818,22 @@ public partial class NpcHuman
     // ---------------------------------------------------------------- acting
 
     static readonly bool NoLod = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--nolod") >= 0;
+    ulong _farTill; bool _veryFar;
     bool Coasting()
     {
         if (NoLod || CamSeen || ScpTag != "" || ScpcbD.Annex.AnnexOmega7.IsMember(this)) return false;
         if (_goal is Goal.Fight or Goal.Shoot or Goal.Counter || _tesla != null || _lunge > 0) return false;
+        // (well past the line at the last look: the same for the next ten ticks, no one closes ten metres in that)
+        if (ScpcbD.Core.Tick.Frame < _farTill) return (ScpcbD.Core.Tick.Frame + GetInstanceId()) % (_veryFar ? 6ul : 3ul) != 0;
         // (co-op: from whichever player is nearest - the one it's about can be a far-off leader it follows)
         float d2 = ScpcbD.Player.Players.Multi ? ScpcbD.Player.Players.NearestDistance(GlobalPosition) is var nd ? nd * nd : 0 : P.DistanceSquaredTo(PlayerPos);
         if (d2 < NearPlayer * NearPlayer) return false;
         // very far from everyone (over 120 m: 4-player stress test, user 2026-12-21: four players spread out keep far more of
         // the population near someone): one tick in six thinks, the rest coast
-        ulong k = Engine.GetPhysicsFrames() + GetInstanceId();
-        return d2 > VeryFar * VeryFar ? k % 6 != 0 : k % 3 != 0;
+        ulong k = ScpcbD.Core.Tick.Frame + GetInstanceId();
+        _veryFar = d2 > VeryFar * VeryFar;
+        if (d2 > (NearPlayer + 10) * (NearPlayer + 10)) _farTill = ScpcbD.Core.Tick.Frame + 10;
+        return _veryFar ? k % 6 != 0 : k % 3 != 0;
     }
     void CoastTick(ref float move)
     {
@@ -912,6 +920,7 @@ public partial class NpcHuman
             case Goal.Shoot: want = ActShoot(); break;
         }
         if (_goal is Goal.Escape or Goal.Wander or Goal.Explore or Goal.Return) want = LeaderPace(want);
+        want = Leash(want); if (want <= 0 && Chamber != null && _route.Count > 0 && Leash(1) <= 0) _route.Clear();   // (its room ends here)
         if (Health < 50) want *= 0.75f;
         CurrSpeed = Units.CurveValue(want, CurrSpeed, 8);
         move = Mathf.Max(0, CurrSpeed);
@@ -1057,6 +1066,7 @@ public partial class NpcHuman
 
     List<Vector3>? FleeTarget(float? pass = null)
     {
+        if (Chamber is { } room) return ChamberFlee(room);
         if (Population.GraphFor(this) is not { } g) return null;
         float here = new Vector2(P.X - _threat.X, P.Z - _threat.Z).Length();
         var cands = new List<(float score, Vector3 at)>();
@@ -2186,6 +2196,7 @@ public partial class NpcHuman
         // rather than being handed a wall-ignoring straight line (that collided with a door within a
         // couple of frames and dropped the NPC straight back to Idle, so most Class-D never escaped).
         if (++_plansThisTick > 12) return false;
+        if (Chamber is { } room) return PlanInside(room, goal);
         // the same goal came back as a route that ends where it stands (a shut door, a lockdown) a moment ago: don't
         // ask again every think (2026-12-16 playtest: ~290 route searches/s from NPCs re-planning dead ends)
         ulong nowTick = Engine.GetPhysicsFrames();

@@ -71,7 +71,7 @@ public sealed class Scp013 : AnnexModule
         // the camera in the front-left corner sweeping the office, its feed on the desk monitor
         var cam = SecurityCam.Create(Vector3.Zero, 225, 15, 25); // module terms: diagonally into the office
         Root.AddChild(cam);
-        cam.Position = new Vector3(-hw + 0.35f, H - 0.02f, WallT + 0.35f);
+        cam.Position = new Vector3(-hw + 0.35f, H + CamFlush, WallT + 0.35f);
         cam.Player = Player;
         cam.Close = () => PlayerInside;
         cam.RenderInterval = 6;
@@ -140,7 +140,7 @@ public sealed class Scp013 : AnnexModule
 
     void TakeCigarette()
     {
-        if (Inv.Slots.All(s => s != null)) { Say("You can't carry any more."); return; }
+        if (Inv.FreeSlot() < 0) { Say("You can't carry any more."); return; }
         CartonLeft--;
         var it = Item("Blue Lady Cigarette", "scp013", new Vector3(-1.7f, 1.0f, 9.4f));
         Inv.PickItem(it);

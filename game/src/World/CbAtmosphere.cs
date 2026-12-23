@@ -34,9 +34,10 @@ public partial class CbAtmosphere : WorldEnvironment
     {
         if (Instance is not { } a) return -1f;
         if (a._lights.Count == 0) a.RefreshLights();
-        float sum = 0;
+        float sum = 0, near = radius * Units.BlitzToMeters;
         foreach (var (pos, i) in a._lights)
         {
+            float dx = pos.X - at.X; if (dx > near || dx < -near) continue;
             float d = pos.DistanceTo(at) / Units.BlitzToMeters;
             if (d >= radius) continue;
             float f = 1 - d / radius;
@@ -94,8 +95,10 @@ public partial class CbAtmosphere : WorldEnvironment
         var p = Camera.GlobalPosition;
         float temp = 0;
         if (--_lightsAge <= 0) RefreshLights();
+        float hide = HideDistance * Units.BlitzToMeters;
         foreach (var (pos, i) in _lights)
         {
+            float dx = pos.X - p.X; if (dx > hide || dx < -hide) continue;   // thousands of lights, a few near
             float d = pos.DistanceTo(p) / Units.BlitzToMeters;
             if (d >= HideDistance) continue;
             temp += i * i * ((HideDistance - d) / HideDistance);

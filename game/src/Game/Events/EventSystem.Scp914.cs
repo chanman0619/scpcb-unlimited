@@ -220,6 +220,7 @@ public partial class EventSystem
 
     void Destroy914(ItemNode item, Vector3 at, int decal, float size, float alpha = 1)
     {
+        VestInto(item, null, at);
         Decals.Spawn(this, decal, new Vector3(at.X, 8 * RS + 0.005f, at.Z), 90, Rand(360), 0, size, alpha);
         RemoveWorldItem(item);
     }
@@ -239,10 +240,20 @@ public partial class EventSystem
         item.Wake();
     }
 
+    /// <summary>What was in a vest's pockets goes into the vest it became, or comes out beside it (one too heavy to lift, no vest at all).</summary>
+    void VestInto(ItemNode was, ItemNode? now, Vector3 at)
+    {
+        if (!ScpcbD.Player.Inventory.IsVest(was.Data.TempName)) return;
+        var had = ScpcbD.Player.Inventory.Contents(was.Data).ToList(); if (had.Count == 0) return;
+        System.Array.Clear(was.Data.SecondInv);
+        ScpcbD.Player.Inventory.MergeContents(now != null && now.Data.TempName is "vest" or "finevest" ? now!.Data : new ScpcbD.Sim.Items.ItemInstance(), had, Facility.Items, at);
+    }
+
     /// <summary>Replace the item with a new one in the output booth.</summary>
     void Swap914(ItemNode item, string name, string temp, Vector3 at, float? state = null)
     {
         var n = Make914(name, temp, at);
+        VestInto(item, n, at);
         if (state is { } s) n.Data.State = s;
         RemoveWorldItem(item);
     }
@@ -339,8 +350,8 @@ public partial class EventSystem
                     };
                     if (result != null)
                     {
+                        var p = result.Split('|'); VestInto(other!, Make914(p[0], p[1], at), at);
                         RemoveWorldItem(other!); RemoveWorldItem(item);
-                        var p = result.Split('|'); Make914(p[0], p[1], at);
                     }
                     else if (d.Template.Name == "SCP-148 Ingot") Swap914(item, "Metal Panel", "scp148", at);
                     else MoveItem(item, at);
@@ -490,6 +501,17 @@ public partial class EventSystem
                             }
                             RemoveWorldItem(item);
                         }
+                        break;
+                    // SCP-115's diesel (user 2026-12-23): fine or very fine makes the premium that fills its whole tank
+                    case "fuel115":
+                        if (destroy) Destroy914(item, at, 0, 0.2f, 0.8f);
+                        else if (setting == "1:1") MoveItem(item, at);
+                        else Swap914(item, "Premium Diesel", "premium115", at);
+                        break;
+                    case "premium115":
+                        if (setting == "rough") Destroy914(item, at, 0, 0.2f, 0.8f);
+                        else if (setting == "coarse") Swap914(item, "Diesel Can", "fuel115", at);
+                        else MoveItem(item, at);
                         break;
                     case "paper":
                         if (destroy) Destroy914(item, at, 7, 0.12f);

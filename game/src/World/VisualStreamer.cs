@@ -33,6 +33,8 @@ public partial class VisualStreamer : Node
             else if (p is CanvasItem c && !c.Visible) return false;
         return true;
     }
+    /// <summary>A second camera the player is looking through (SCP-115's controller): what is round it is drawn and lit too.</summary>
+    public static Vector3? RemoteEye;
     readonly Dictionary<(int, int), List<Entry>> _grid = new();
     readonly List<Entry> _all = new();
     readonly HashSet<Entry> _shown = new();
@@ -58,6 +60,7 @@ public partial class VisualStreamer : Node
 
     static (int, int) Key(Vector3 p) => ((int)Mathf.Floor(p.X / Cell), (int)Mathf.Floor(p.Z / Cell));
 
+    readonly List<Vector3> _was = new(); float _farWas; int _lookIn;
     public override void _Process(double delta)
     {
         if (_all.Count == 0) return;
@@ -68,8 +71,15 @@ public partial class VisualStreamer : Node
         float maxIn = far + _maxR;
         _foci.Clear();
         _foci.Add(cam.GlobalPosition);
+        if (RemoteEye is { } re) _foci.Add(re);
         foreach (var sc in SecurityCam.All)
             if (IsInstanceValid(sc) && sc.ScreenGlobal is { } s && sc.FeedEye is { } eye && s.DistanceSquaredTo(cam.GlobalPosition) < far * far) _foci.Add(eye);
+
+        // the eyes all but where they were at the last look: nothing has changed (things added since wait a few frames at most)
+        bool same = _foci.Count == _was.Count && Mathf.Abs(far - _farWas) < 0.1f && --_lookIn > 0;
+        for (int i = 0; same && i < _foci.Count; i++) same = _foci[i].DistanceSquaredTo(_was[i]) < 0.04f;
+        if (same) return;
+        _was.Clear(); _was.AddRange(_foci); _farWas = far; _lookIn = 12;
 
         // off: shown ones now out of every focus's reach (with hysteresis)
         List<Entry>? off = null;
@@ -91,7 +101,7 @@ public partial class VisualStreamer : Node
                 for (int z = cz - r; z <= cz + r; z++)
                     if (_grid.TryGetValue((x, z), out var l))
                         foreach (var e in l)
-                            if (!e.On && e.P.DistanceSquaredTo(f) < (far + e.R) * (far + e.R) && IsInstanceValid(e.N))
+                            if (!e.On && e.P.DistanceSquaredTo(f) < (far + e.R + 0.3f) * (far + e.R + 0.3f) && IsInstanceValid(e.N))
                             { e.On = true; StreamHidden.Remove(e.N); e.N.Visible = true; _shown.Add(e); }
         }
     }

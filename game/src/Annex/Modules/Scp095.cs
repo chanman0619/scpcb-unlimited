@@ -78,6 +78,7 @@ public sealed partial class Scp095 : AnnexModule
 
         // ---- the locked filing cabinet with the three sleeved originals
         _cab = Model("filing046", CabinetAt, 90, true);   // front toward the room (-x)
+        if (_cab.FindChild("Drawer0", true, false) is Node3D top && AnnexModels.Make("keyhole") is { } kh) { kh.Position = new Vector3(0.165f, 0.095f, -0.01f); top.AddChild(kh); }
         WallMount(Kit.Plate("SCP-095\nORIGINALS - DO NOT REMOVE\nFROM SLEEVES", new Vector3(hw - 0.004f, 1.75f, CabinetAt.Z), 270, 0.45f, AnnexPlates.Style.White), "095 cab");
         ClickBox(CabinetAt + new Vector3(-0.33f, 1.15f, 0), new Vector3(0.05f, 0.3f, 0.4f), 1.5f, OpenCabinet, () => !_cabinetOpen);   // the top drawer
         if (Annex.PhotoMode) Model("comic095", CabinetAt + new Vector3(-0.05f, 1.32f, 0), 80);
@@ -107,7 +108,8 @@ public sealed partial class Scp095 : AnnexModule
 
     void OpenCabinet()
     {
-        if (!Inv.Slots.Any(s => s?.Data.TempName == "key095")) { Say("Locked. A small brass lock in the top drawer.", 3); return; }
+        if (Inv.SelectedItem?.Data.TempName is not ("key095" or "scp005")) { Say(KeyInPocket("key095") ? "Locked. You have the key: take it in your hand first." : "Locked. A small brass lock in the top drawer.", 3); return; }
+        Inv.SelectedItem = null;
         _cabinetOpen = true;
         Sound("SFX\\Interact\\PickItem2.ogg", CabinetAt + new Vector3(-0.3f, 1.2f, 0), 4, 0.7f);
         // the top drawer slides out 35 cm; its floor is made solid so the three sleeved comics lie in it
@@ -201,6 +203,7 @@ public sealed partial class Scp095 : AnnexModule
                 Inv.PickItem(Item(Originals[0].name, "adoc", PlayerLocal + Vector3.Up));
                 if (!Inv.InvOpen) Inv.ToggleInventory();
                 break;
+            case "play": { var w = W(CabinetAt + new Vector3(-0.3f, 1.1f, 0)); GD.Print("[cross] 095 play: " + A.PressAt(w) + ": " + ScpcbD.Core.Messages.Text); var k = Item("Filing Cabinet Key", "key095", PlayerLocal + new Vector3(0, 0.3f, 0)); Inv.PickItem(k); Inv.SelectedItem = k; Inv.OnUsed(); GD.Print($"[cross] 095 play: held {Inv.SelectedItem?.Data.TempName}, " + A.PressAt(w) + ": " + ScpcbD.Core.Messages.Text); break; }
             case "key": Item("Filing Cabinet Key", "key095", PlayerLocal + new Vector3(0, 0.3f, 0)); break;
             case "office": Player.Teleport(W(new Vector3(0, 0, 2.2f)), Mathf.DegToRad(RootYawDeg + 180)); break;
         }

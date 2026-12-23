@@ -230,6 +230,7 @@ public static class AnnexVoid
             {
                 a.Inventory.WorldItems.Remove(it);
                 for (int i = 0; i < a.Inventory.Slots.Length; i++) if (a.Inventory.Slots[i] == it) a.Inventory.Slots[i] = null;
+                if (a.Inventory.SelectedItem == it) a.Inventory.SelectedItem = null;   // out of the hand too (user 2026-12-23: a P90 given to 121 stayed on screen)
             }
         a.Facility.Items.Remove(it);
         if (GodotObject.IsInstanceValid(it)) it.QueueFree();

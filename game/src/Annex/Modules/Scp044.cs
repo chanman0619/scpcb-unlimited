@@ -141,6 +141,7 @@ public sealed class Scp044 : AnnexModule
         Model("console", new Vector3(Booth.X + 1.1f, 0, 1.6f), 90, true);
         Kit.Box(new Vector3(Booth.X + 1.47f, 1.25f, 1.6f), new Vector3(0.05f, 0.5f, 0.6f), AnnexMesh.Solid(new Color(0.2f, 0.21f, 0.22f), 0.5f, 0.4f), 1f, false);   // the readout's housing on the console's back edge
         _readout = Kit.Readout(new Vector3(Booth.X + 1.44f, 1.3f, 1.6f), -90, 0.5f, 0.36f, new Color(1f, 0.75f, 0.3f), 22);
+        _scr = ConsoleScreen(new Vector3(Booth.X + 1.1f, 0, 1.6f), 90, "FIRE CONTROL 044", () => _wrecked ? "NO SIGNAL" : $"BREECH  {(_breechOpen ? "OPEN" : "SHUT")}\nLOAD    {_loadedKg:0} KG\n{(_breechOpen ? "NOT ARMED" : _loadedKg > 0 ? "READY TO FIRE" : "EMPTY")}");
         Click(new Vector3(Booth.X + 1.0f, 1.0f, 1.6f), 1.4f, Fire);
         // the paperwork on one table against the booth's back wall (user 2026-12-13: not two separate stands)
         var tableAt = new Vector3(Booth.X - 0.75f, 0, Booth.Z + 1.6f - 0.06f - 0.33f);
@@ -246,12 +247,13 @@ public sealed class Scp044 : AnnexModule
 
     float Yield => _loadedKg * (1f + Mathf.Min(1.5f, _soak / (70 * 60)));   // a minute in the chamber and it's half as strong again
 
+    Screen _scr = null!;
     void Fire()
     {
         if (_wrecked) { Say("The console is dead.", 3); return; }
-        if (_breechOpen) { Say("BREECH OPEN - the console won't arm until it's shut.", 4); return; }
-        if (_loadedKg <= 0) { Say("The firing key turns. A hollow clunk from the breech: nothing loaded.", 4); return; }
-        bool inBay = PlayerInside && !InBooth;
+        if (_breechOpen) { _scr.Did("REFUSED: BREECH OPEN", true); Say("BREECH OPEN - the console won't arm until it's shut.", 4); return; }
+        if (_loadedKg <= 0) { _scr.Did("DRY FIRE", true); Say("The firing key turns. A hollow clunk from the breech: nothing loaded.", 4); return; }
+        bool inBay = PlayerInside && !InBooth; _scr.Did($"FIRED {_loadedKg:0} KG");
         // the shot: no words on screen (user 2026-12-13), only the noise and the shake
         Sound("SFX\\Alarm\\Alarm2_1.ogg", Booth, 14, 0.6f);
         Sound(AnnexMesh.AssetPath("cannon044.wav"), new Vector3(0, 2.25f, GunZ + 8f), 80, 1f);

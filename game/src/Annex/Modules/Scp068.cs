@@ -1381,7 +1381,7 @@ public sealed partial class Scp068 : AnnexModule
         switch (item.Data.TempName)
         {
             case "scp068": Say("A little stick figure of bent wire, perfectly still. The document says not to let it near live current.", 5); Inv.SelectedItem = null; return true;
-            case "key068": Say("A small brass key on a tag: \"068 / L26 BOX\".", 3); Inv.SelectedItem = null; return true;
+            case "key068": Say(Inv.Slots.Any(s => s?.Data.TempName == "box068") ? "A small brass key on a tag: \"068 / L26 BOX\". (Combine it with the box.)" : "A small brass key on a tag: \"068 / L26 BOX\".", 4); return true;
             // selecting it keeps it in hand (user 2026-12-15: "does not work against the merged entity" - with SCP-031's
             // room not loaded nothing claimed it, the inventory put it away, and the click became a bare-handed punch)
             case "flame031": Say($"A flame projector. Hold it, aim, and click to throw a jet of fire a few metres ahead. The gauge reads {AnnexFlame.Left(item)} of {AnnexFlame.Uses} bursts.", 4); return true;

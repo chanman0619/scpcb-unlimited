@@ -147,6 +147,8 @@ public partial class PlayerController : CharacterBody3D
     public int WearingGasMask, WearingVest, WearingHazmat, WearingNightVision;
     /// <summary>Co-op: what this player visibly wears and carries (PlayerGear; the host works it out, joiners are told).</summary>
     public GearBits Gear;
+    /// <summary>Ticks left standing still whatever keys are down (their hands and eyes are on something else: SCP-115's controller). Looking round still works.</summary>
+    public int HoldFeet;
     /// <summary>Wearing1499: 0 off, 1 SCP-1499, 2 the refined one (stamina recovers).</summary>
     public int Wearing1499;
     /// <summary>Wearing714: 0 off, 1 SCP-714, 2 the plain ring.</summary>
@@ -398,7 +400,7 @@ public partial class PlayerController : CharacterBody3D
             Noclip = !Noclip;
             _collider.Disabled = Noclip;
         }
-        else if (e.IsActionPressed("crouch") && Playable) Crouch = !Crouch; // KeyHit(KEY_CROUCH)
+        else if (e.IsActionPressed("crouch") && Playable && HoldFeet <= 0) Crouch = !Crouch; // KeyHit(KEY_CROUCH)
         else if (e.IsActionPressed("blink") && Playable) BlinkTimer = 0;   // KeyHit(KEY_BLINK)
     }
 
@@ -456,7 +458,7 @@ public partial class PlayerController : CharacterBody3D
         else
         {
             if (Cmd.HasLook && !Lying) { _yaw = Cmd.Yaw; _pitch = Mathf.Clamp(Cmd.Pitch, Mathf.DegToRad(-70), Mathf.DegToRad(70)); }
-            if (Cmd.CrouchToggle && Playable) Crouch = !Crouch;
+            if (Cmd.CrouchToggle && Playable && HoldFeet <= 0) Crouch = !Crouch;
             if (Cmd.BlinkPress && Playable) BlinkTimer = 0;
         }
         if (_testEars && Engine.GetPhysicsFrames() % 70 == 0) GD.Print($"ears: covered {EarsCovered} muffle {ScpcbD.Core.GameSettings.EarMuffle:0.00} speakers {AudioServer.GetBusVolumeDb(0):0} dB, sfx muted {AudioServer.IsBusMute(1)}");
@@ -468,6 +470,7 @@ public partial class PlayerController : CharacterBody3D
         bool sprintKey = IsLocal ? ScpcbD.Core.KeyBinds.Held(ActSprint) : Cmd.Sprint;
         var input = !Playable || (IsLocal && ScpcbD.Core.Menus.Paused(GetTree())) ? Vector2.Zero : IsLocal ? Input.GetVector("move_left", "move_right", "move_forward", "move_back") : Cmd.Move.LimitLength(1);
         if (ForceMove > 0) input = new Vector2(0, -1);
+        if (HoldFeet > 0) { HoldFeet--; input = Vector2.Zero; sprintKey = false; }
         if (IsZombie) { Crouch = false; sprintKey = false; }
         if (SprintBlocks.Count > 0 && SprintBlocks.Exists(f => f())) sprintKey = false;   // SCP-098's cut tendon
         if (IsLocal && ScpcbD.Game.GameRoot.NetPuppet && ScpcbD.Annex.AnnexEffects.NetNoSprint) sprintKey = false;   // co-op: the host's say

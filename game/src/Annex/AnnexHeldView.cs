@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using ScpcbD.Player;
 
@@ -109,6 +110,35 @@ public partial class AnnexHeldView : Node
             ThumbDir = new Vector3(-s * 0.25f, 0.85f, -0.45f), ThumbCurl = 34, Elbow = new Vector3(s * 0.55f, -0.3f, 0.62f), Left = s < 0,
         };
         Specs["hole123"] = new Spec { Model = "hole123", Pos = new Vector3(0, -0.6f, -0.8f), Scale = 0.8f, Hand = Side(1), Hand2 = Side(-1) };
+        // the 2026-12-23 batch: small things lying forward over the right palm, fingers up round them
+        ViewHands.Grip Lay(float y, float z, float curl = 1, float x = 0) => new()
+        {
+            Palm = new Vector3(0.004f + x, y, z), Dir = new Vector3(-0.3f, 0, -0.95f).Normalized(), Across = new Vector3(0.95f, 0, -0.3f).Normalized(), Normal = Vector3.Up,
+            Curl = new[] { new[] { 34f * curl, 50f * curl, 30f }, new[] { 36f * curl, 52f * curl, 32f }, new[] { 40f * curl, 54f * curl, 32f }, new[] { 46f * curl, 56f * curl, 32f } },
+            ThumbDir = new Vector3(0.1f, 0.55f, -0.83f), ThumbCurl = 26, Elbow = new Vector3(0.2f, -0.2f, 0.4f),
+        };
+        Specs["tool117"] = new Spec { Model = "tool117", Pos = new Vector3(0.15f, -0.22f, -0.38f), Rot = new Vector3(16, 16, 0), Scale = 1.25f, Hand = Lay(-0.002f, 0.04f) };
+        Specs["hack117"] = new Spec { Model = "hack117", Pos = new Vector3(0.15f, -0.23f, -0.4f), Rot = new Vector3(34, 10, 0), Scale = 1.15f, Hand = Lay(-0.002f, 0.04f, 0.8f) };
+        Specs["star122"] = new Spec { Model = "star122", Pos = new Vector3(0.16f, -0.23f, -0.42f), Rot = new Vector3(-8, 172, 0), Scale = 1.3f, Hand = new ViewHands.Grip
+        {
+            Palm = new Vector3(0, -0.004f, -0.018f), Dir = Vector3.Back, Across = Vector3.Left, Normal = Vector3.Up, Curl = new[] { new[] { 30f, 40f, 24f }, new[] { 28f, 40f, 24f }, new[] { 30f, 42f, 26f }, new[] { 36f, 44f, 26f } },
+            ThumbDir = new Vector3(-0.7f, 0.68f, 0.2f), ThumbCurl = 20, Elbow = new Vector3(-0.12f, -0.2f, -0.42f),
+        } };
+        // SCP-116: lying across both forearms, his head at the left elbow; the hands come up round his far side, one at the shoulder, one under the knees
+        ViewHands.Grip Arm(int s) => new()
+        {
+            Palm = new Vector3(s > 0 ? 0.2f : -0.115f, s > 0 ? -0.015f : 0.045f, -0.115f), Dir = new Vector3(-s * 0.22f, 0.95f, 0.2f).Normalized(), Across = new Vector3(s * 0.95f, 0.22f, 0).Normalized(), Normal = new Vector3(0, -0.2f, 0.98f).Normalized(),
+            Curl = new[] { new[] { 26f, 34f, 20f }, new[] { 24f, 34f, 20f }, new[] { 26f, 36f, 22f }, new[] { 30f, 38f, 22f } },
+            ThumbDir = new Vector3(s * 0.75f, 0.6f, 0.2f).Normalized(), ThumbCurl = 14, Elbow = new Vector3(s * 0.46f, -0.1f, 0.34f), Left = s < 0,
+        };
+        Specs["boy116"] = new Spec { Model = "boycarried116", Pos = new Vector3(-0.03f, -0.37f, -0.56f), Rot = new Vector3(12, 6, 0), Scale = 0.92f, Hand = Arm(1), Hand2 = Arm(-1) };
+        // SCP-115-2: the controller in both hands, thumbs on its sticks
+        ViewHands.Grip Rc(int s) => new()
+        {
+            Palm = new Vector3(s * 0.084f, 0.012f, 0.05f), Dir = new Vector3(-s * 0.35f, -0.3f, -0.89f).Normalized(), Across = new Vector3(0, 1, -0.3f).Normalized(), Normal = new Vector3(-s, 0, -0.3f).Normalized(),
+            Curl = new[] { new[] { 40f, 50f, 30f }, new[] { 52f, 60f, 36f }, new[] { 58f, 62f, 38f }, new[] { 62f, 62f, 38f } }, ThumbDir = new Vector3(-s * 0.55f, 0.45f, -0.7f), ThumbCurl = 24, Elbow = new Vector3(s * 0.34f, -0.24f, 0.45f), Left = s < 0,
+        };
+        Specs["rc115"] = new Spec { Model = "rc115", Pos = new Vector3(0, -0.27f, -0.42f), Rot = new Vector3(26, 0, 0), Scale = 1.15f, Hand = Rc(1), Hand2 = Rc(-1) };
         // SCP-109: the canteen by its shoulder in the right hand; the left comes for the cork
         Specs["canteen109"] = new Spec
         {
@@ -127,6 +157,82 @@ public partial class AnnexHeldView : Node
             },
         };
         }
+    // ---------------------------------------------------------------- carried in both arms, sitting on the shoulder (user 2026-12-23)
+
+    string? _carried; int _carryFor;
+    /// <summary>Called every tick while the player carries something in both arms: it is what their hands show.</summary>
+    public static void Carry(PlayerController p, string spec) { if (_live != null && p.IsLocal) { _live._carried = spec; _live._carryFor = 3; } }
+
+    Node3D? _perch, _perchHead; int _perchKind = -1, _perchFor; float _perchSize, _perchT, _alert; bool _perchFed; float _lastYaw, _lean;
+    /// <summary>Called every tick while a dragon-snail (SCP-111) rides on the player's left shoulder.</summary>
+    public static void OnShoulder(int kind, float size, bool alert, bool fed)
+    {
+        if (_live is not { } l) return;
+        l._perchFor = 3; l._perchFed = fed; if (alert) l._alert = 1;
+        if (l._perch != null && l._perchKind == kind && Mathf.Abs(l._perchSize - size) < 0.01f) return;
+        l._perch?.QueueFree(); l._perchKind = kind; l._perchSize = size;
+        l._perch = new Node3D { Name = "ShoulderView" }; l.Player.Camera.AddChild(l._perch);
+        // the player's own shoulder and collar at the bottom left, and the snail along it with its face to the front
+        var cloth = AnnexMesh.Solid(new Color(0.5f, 0.235f, 0.065f), 1f); var seam = AnnexMesh.Solid(new Color(0.36f, 0.165f, 0.045f), 1f);
+        var sh = new Node3D(); l._perch.AddChild(sh);
+        AnnexMesh.Inst(new SphereMesh { Radius = 0.13f, Height = 0.26f, RadialSegments = 40, Rings = 20 }, cloth, sh, new Vector3(-0.05f, -0.082f, 0.06f), new Vector3(0, 0, 9)).Scale = new Vector3(2.1f, 0.6f, 1.75f);
+        // the sleeve's seam over the point of the shoulder, and folds running down from the collar
+        Vector3 On(float x, float z) { float u = (x) / 0.273f, w = z / 0.2275f; return new Vector3(-0.05f, -0.082f, 0.06f) + new Basis(Vector3.Back, Mathf.DegToRad(9)) * new Vector3(x, 0.078f * Mathf.Sqrt(Mathf.Max(0, 1 - u * u - w * w)), z); }
+        void Line(float x0, float z0, float x1, float z1, float r, Material m) { var pts = new Vector3[9]; for (int i = 0; i < 9; i++) { float t = i / 8f; pts[i] = On(Mathf.Lerp(x0, x1, t) + 0.012f * Mathf.Sin(t * 3.1f), Mathf.Lerp(z0, z1, t)); } AnnexMesh.Tube(sh, pts, t => r * Mathf.Sin(Mathf.Pi * Mathf.Clamp(t, 0.06f, 0.94f)), m, 24, 8); }
+        Line(-0.13f, -0.17f, -0.13f, 0.17f, 0.0035f, seam); foreach (var (a, b2) in new[] { (-0.09f, -0.15f), (-0.03f, -0.18f), (0.12f, 0.16f) }) Line(a, -0.03f, b2, -0.15f, 0.007f, cloth);
+        if (AnnexModels.Make($"snail111_{kind}") is { } m)
+        {
+            // life size is a hand's length: a hatchling fills about 17 cm, one grown in SCP-124 a good deal more
+            float len = Mathf.Max(0.01f, AnnexModule.MeshBounds(m).Z), want = Mathf.Lerp(0.2f, 0.28f, Mathf.Clamp((size - 0.45f) / 0.45f, 0, 1));
+            var s = new Node3D { Name = "Snail", Scale = Vector3.One * (want / len), Position = new Vector3(0, -0.012f, 0) }; l._perch.AddChild(s); s.AddChild(m);
+            l._perchHead = m.FindChild("Head", true, false) as Node3D;
+            if (kind == 4) s.AddChild(new OmniLight3D { Position = new Vector3(0, 0.3f, 0), LightColor = new Color(0.45f, 0.78f, 1f), LightEnergy = 0.3f, OmniRange = 1.2f });
+        }
+        ToViewModel(l._perch); OwnLayer(l._perch);
+    }
+
+    static readonly System.Collections.Generic.Dictionary<ulong, bool> _mineNow = new();
+    public static int JoinerCarried, JoinerPerched;      // test: ticks each was shown on this joined player's machine
+    /// <summary>Joined player: the boy and the hatchling arrive as the host's props; the one this player has is shown in their own
+    /// arms or on their own shoulder, and everybody else's where it stands.</summary>
+    public static void JoinerViews(Annex a)
+    {
+        if (_live == null || Players.Local is not { } me) return;
+        int my = ScpcbD.Net.CoopNet.MySlot;
+        // (the boy is one this machine built too, mirrored like a room; the hatchling comes as a prop)
+        foreach (var n in ScpcbD.Game.Events.EventPropSync.Roots.Concat(a.GetChildren().OfType<Node3D>().Where(x => x.Name.ToString() == "Boy116")))
+        {
+            string nm = n.Name.ToString(); bool mine; int at;
+            if (nm.Contains("Boy116")) { mine = n.GetNodeOrNull<Node3D>("By") is { } by && Mathf.RoundToInt(by.Position.X / 0.05f) == my + 1; if (mine) { Carry(me, "boy116"); JoinerCarried++; } }
+            else if ((at = nm.IndexOf("Hatchling111_")) >= 0 && nm[(at + 13)..].Split('_') is { Length: >= 2 } p && int.TryParse(p[0], out int slot) && int.TryParse(p[1], out int kind)) { mine = slot == my; if (mine) { OnShoulder(kind, n.Scale.X, false, true); JoinerPerched++; } }
+            else continue;
+            if (_mineNow.TryGetValue(n.GetInstanceId(), out bool was) && was == mine) continue;
+            _mineNow[n.GetInstanceId()] = mine; if (mine) me.Camera.CullMask &= ~AnnexMirror.ReflectionLayer;
+            foreach (var v in n.FindChildren("*", "VisualInstance3D", true, false)) if (v is VisualInstance3D vi and not Light3D) vi.Layers = mine ? AnnexMirror.ReflectionLayer : 1u;
+        }
+    }
+
+    void PerchTick(float dt)
+    {
+        if (_perch == null) return;
+        bool on = --_perchFor > 0 && Player.KillTimer >= 0 && !Inventory.InvOpen && !_detached;
+        if (_perch.Visible != on) _perch.Visible = on;
+        if (!on) return;
+        _perchT += dt; _alert = Mathf.MoveToward(_alert, 0, dt * 0.6f);
+        // it sways with the steps, leans against a turn and breathes
+        float yaw = Player.GlobalRotation.Y, turn = Mathf.Clamp(Mathf.AngleDifference(_lastYaw, yaw) * 6, -0.35f, 0.35f); _lastYaw = yaw; _lean = Mathf.Lerp(_lean, turn, 0.12f);
+        float step = Mathf.Sin(Time.GetTicksMsec() / 160f) * Player.CurrSpeed * 0.35f, pitch = Player.Camera.Rotation.X;
+        // on the body, not on the eyes: looking down brings it further into view, looking up leaves it below
+        _perch.Position = new Vector3(-0.33f, -0.2f + step - Mathf.Clamp(pitch, -0.6f, 0.6f) * 0.16f, -0.4f);
+        _perch.Rotation = new Vector3(0.05f - pitch * 0.25f, -0.42f, _lean * 0.4f);
+        if (_perch.FindChild("Snail", false, false) is Node3D sn) sn.Rotation = new Vector3(-0.08f * _alert, _lean * 0.5f, Mathf.Sin(_perchT * 1.9f) * 0.012f);
+        if (_perchHead != null)
+        {
+            float look = Mathf.Sin(_perchT * 0.55f) * 0.32f + Mathf.Sin(_perchT * 1.31f) * 0.12f;
+            _perchHead.Rotation = new Vector3(Mathf.Sin(_perchT * 0.8f) * 0.07f - 0.22f * _alert + (_perchFed ? 0 : 0.14f), look * (1 - _alert), Mathf.Sin(_perchT * 0.43f) * 0.08f);
+        }
+    }
+
     /// <summary>Test hook: --heldmove=drink|pour|windup plays that move round and round at quarter speed (screenshots).</summary>
     static readonly string? SlowMove = System.Array.Find(ScpcbD.Core.CmdArgs.All, x => x.StartsWith("--heldmove="))?[11..];
     float _slowT;
@@ -289,6 +395,8 @@ public partial class AnnexHeldView : Node
         using var __pp = ScpcbD.Core.LoadProf.T("PP.AnnexHeldView");
         var sel = Inventory.SelectedItem;
         string? want = sel != null && !Inventory.InvOpen && Player.KillTimer >= 0 && Specs.ContainsKey(sel.Data.TempName) ? sel.Data.TempName : null;
+        PerchTick((float)delta);
+        if (--_carryFor > 0 && _carried != null && Player.KillTimer >= 0 && !Inventory.InvOpen) want = _carried;
         if (_detached) return;
         if (ScpcbD.Game.GameRoot.NetPuppet)
         {
@@ -360,7 +468,13 @@ public partial class AnnexHeldView : Node
         if (s.Hand2 != null) ViewHands.Build(holder, s.Hand2);
         if (s.Aux != null) { _aux = new Node3D { Visible = false }; holder.AddChild(_aux); ViewHands.Build(_aux, s.Aux); }
         _raise = 1;
+        OwnLayer(_view);
     }
+
+    /// <summary>View models are drawn in front of everything, so only the player's own eyes may draw them: another camera's
+    /// picture (SCP-115's) showed them through the walls (user 2026-12-23). Cameras of that kind leave this layer out.</summary>
+    public const uint ViewLayer = 1u << 19;
+    static void OwnLayer(Node n) { if (n is GeometryInstance3D g) g.Layers = ViewLayer; foreach (var c in n.GetChildren()) OwnLayer(c); }
 
     /// <summary>Test hook: --heldgrip=px,py,pz,dx,dy,dz,nx,ny,nz overrides the hand's palm, wrist-to-knuckle and palm-normal.</summary>
     static ViewHands.Grip TestGrip(ViewHands.Grip g)

@@ -333,7 +333,7 @@ public partial class GameRoot
         }
         RestoreLevers(s.Levers);
         _events.ImportEvents(s.Events);
-        NpcSaves.Load(this, _events, s.Npcs, byId, _facility.RemoveItem);
+        NpcSaves.Load(this, _events, s.Npcs, s.Layout, byId, _facility.RemoveItem);
         DropOrphanedPackItems(s, byId);
         // decals: the saved ones in place of the freshly made map's (older saves have none: keep the map's)
         if (s.Decals.Count > 0)
@@ -393,6 +393,13 @@ public partial class GameRoot
         else   // older save: hidden guns and magazines nobody holds (only NPC loadouts make picked-up guns)
             gone = _facility.Items.Where(i => i.Data.Picked && !owned.Contains(i) && (ScpcbD.World.Guns.IsGun(i.Data.TempName) || ScpcbD.World.Guns.IsMag(i.Data.TempName)));
         var list = gone.Distinct().ToList();
+        // the annex's people get their guns afresh; anything else they had picked up (a room's keycard) goes back where it lay
+        foreach (var it in list.Where(i => !ScpcbD.World.Guns.IsGun(i.Data.TempName) && !ScpcbD.World.Guns.IsMag(i.Data.TempName)).ToList())
+        {
+            list.Remove(it);
+            it.Data.Picked = false; it.Data.Dropped = 0; it.Visible = !it.Data.Hidden;
+            GD.Print($"load: {it.Data.Name} put back where it was picked up");
+        }
         foreach (var it in list) _facility.RemoveItem(it);
         if (list.Count > 0) GD.Print($"load: dropped {list.Count} pack items no one holds ({string.Join(", ", list.GroupBy(i => i.Data.TempName).Select(g => $"{g.Key} x{g.Count()}"))})");
     }

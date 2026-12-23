@@ -630,6 +630,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     void Step(int set, float vol0, float vol1)
     {
         if (BodyHidden) return;   // a body of its own (SCP-076-2): its model makes its own footfalls
+        if (!Sfx.InEarshot(this, 8f)) return;   // 150 people walking about: a sound player each step for nobody
         string f = set == 2 ? $"SFX\\Character\\MTF\\Step{Rand(0, 2) + 1}.ogg" : set == 1 ? $"SFX\\Step\\Run{Rand(0, 2) + 1}.ogg" : $"SFX\\Step\\Step{Rand(0, 2) + 1}.ogg";
         Sfx.Play3D(this, f, 8f, Rnd(vol0, vol1));
     }
@@ -659,7 +660,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
         if (IsDead && WearsScp) DropCollar();
         long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         PhysicsBody(delta);
-        PoseIfSeen();
+        if (!_coasted) PoseIfSeen();
         if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add(ScpcbD.Core.Prof.Detail ? $"NpcHuman {Name} {Type} s{State} path{PathStatus} dead{IsDead}" : "NpcHuman", __t);
     }
 
@@ -680,6 +681,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
 
     void PhysicsBody(double delta)
 {
+        _coasted = false;
         BloodPool();
         const float fps = 1f;
         UpdateBlink();
@@ -702,9 +704,16 @@ public partial class NpcHuman : CharacterBody3D, ILootable
         // a driven body (an annex host, a collared guard) that dies still falls down (user 2026-12-11: SCP-027's
         // host stayed standing)
         else if (State == 99 && IsDead && !Autonomous) { Gravity = true; if (Type == Kind.Guard) { if (Frame < 288) { Animate(249, 287, 0.3f, false); if (Frame >= 286.9f) SetFrame(288); } } else Animate(1, 19, 0.25f, false); }
-        else if (Autonomous) { BrainTick(ref move, prev); if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("(npc brain)", __b); if (!IsDead) { CollisionLayer = KnockedOut > 0 ? 0u : 8u; CollisionMask = KnockedOut > 0 ? 1u : 1u | DoorNode.DoorLayer | 4; } }
+        else if (Autonomous) { BrainTick(ref move, prev); if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("(npc brain)", __b); if (!IsDead) { uint cl = KnockedOut > 0 ? 0u : 8u, cm = KnockedOut > 0 ? 1u : 1u | DoorNode.DoorLayer | 4; if (CollisionLayer != cl) CollisionLayer = cl; if (CollisionMask != cm) CollisionMask = cm; } }
         else if (Type == Kind.Guard) UpdateGuard(ref move, prev);
         else UpdateD(ref move, prev);
+        // coasting (CoastTick has walked it on): on its feet, nothing pushing it, it has nothing more to do till its next full tick
+        if (Autonomous && _coasted && DropSpeed == 0 && ExtraMove == 0 && _sink < 0 && PdState <= 0 && !IsDead && KnockedOut <= 0)
+        {
+            if (_sinkAge < 70 * 4) _sinkAge++;
+            return;
+        }
+        _coasted = false;
         move += ExtraMove; ExtraMove = 0;
         if (Sinkhole(ref move)) return;
 
@@ -738,7 +747,9 @@ public partial class NpcHuman : CharacterBody3D, ILootable
         }
         if (IsOnFloor()) DropSpeed = 0;
 
-        Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0);
+        // (written only when it changes: a write moves the whole skeleton under it, and most people are standing about)
+        var face = new Vector3(0, Mathf.DegToRad(_yaw), 0);
+        if (Rotation != face) Rotation = face;
         PlaceModel();
     }
 
@@ -748,21 +759,27 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     {
         if (_obj == null) return;
         // D: obj at y-0.32 turned yaw-180; guard: y-0.2 turned yaw+180.
-        _obj.Position = new Vector3(0, (Type == Kind.Guard ? -0.2f : -0.32f) * K, 0);
-        _obj.Rotation = new Vector3(0, Mathf.Pi, 0);
-        if (ModelScale != 1 || ModelBulk != 1) { _objScale0 ??= _obj.Scale; _obj.Scale = _objScale0.Value * ModelScale * new Vector3(ModelBulk, 1, ModelBulk); }
+        Vector3 at = new(0, (Type == Kind.Guard ? -0.2f : -0.32f) * K, 0), turn = new(0, Mathf.Pi, 0);
         if (BodyHidden && _obj.Visible) _obj.Visible = false;
         // CB's guard death ends slumped sitting: a driven body topples on over onto its back from there
         if (DeadTip > 0)
         {
             float t = Mathf.SmoothStep(0, 1, DeadTip);
-            _obj.Rotation = new Vector3(TipAngle * t, Mathf.Pi, 0);
-            _obj.Position += new Vector3(0, TipDrop * t, TipBack * t) * K;
+            turn = new Vector3(TipAngle * t, Mathf.Pi, 0);
+            at += new Vector3(0, TipDrop * t, TipBack * t) * K;
         }
         // a module posing the whole body (SCP-074's host curled on his side): the model turned and shifted as a piece
-        if (ModelTilt is { } mt) { _obj.Rotation = mt; _obj.Position += ModelShift; }
+        if (ModelTilt is { } mt) { turn = mt; at += ModelShift; }
         // knocked out: still breathing, the body rising and falling a little (user 2026-12-13)
-        if (KnockedOut > 60 && !IsDead) _obj.Position += Vector3.Up * 0.008f * (0.5f + 0.5f * Mathf.Sin(Time.GetTicksMsec() / 640f + GetInstanceId() % 7));
+        if (KnockedOut > 60 && !IsDead) at += Vector3.Up * 0.008f * (0.5f + 0.5f * Mathf.Sin(Time.GetTicksMsec() / 640f + GetInstanceId() % 7));
+        if (_obj.Position != at) _obj.Position = at;
+        if (_obj.Rotation != turn) _obj.Rotation = turn;
+        if (ModelScale != 1 || ModelBulk != 1)
+        {
+            _objScale0 ??= _obj.Scale;
+            var size = _objScale0.Value * ModelScale * new Vector3(ModelBulk, 1, ModelBulk);
+            if (!_obj.Scale.IsEqualApprox(size)) _obj.Scale = size;
+        }
     }
     public float DeadTip;
     /// <summary>The body drawn this much bigger or smaller, about the feet (SCP-105 is 1.54 m tall).</summary>
@@ -822,10 +839,11 @@ public partial class NpcHuman : CharacterBody3D, ILootable
         }
         if (_sinkAge < 70 * 4) _sinkAge++;
         if (IsDead || ScpcbD.Game.Events.EventSystem.Sinkholes.Count == 0) return false;
+        var g = GlobalPosition;   // one engine call, not three per hole
         foreach (var h in ScpcbD.Game.Events.EventSystem.Sinkholes)
         {
-            if (Mathf.Abs(GlobalPosition.Y - h.Y) > 2.5f) continue;
-            float d = new Vector2(GlobalPosition.X - h.X, GlobalPosition.Z - h.Z).Length() / K; // Blitz units, as the event measures
+            if (Mathf.Abs(g.Y - h.Y) > 2.5f) continue;
+            float d = new Vector2(g.X - h.X, g.Z - h.Z).Length() / K; // Blitz units, as the event measures
             if (d >= 2.0f) continue;
             move *= Mathf.Clamp(d / 2f, 0.35f, 1f);
             if (d < 0.5f && _sinkAge < 70 * 4)

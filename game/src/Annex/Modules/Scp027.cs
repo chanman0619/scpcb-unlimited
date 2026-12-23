@@ -576,6 +576,7 @@ public sealed partial class Scp027 : AnnexModule
 
         public override void _Process(double delta)
         {
+            if (GetViewport()?.GetCamera3D() is { } eye && (eye.GlobalPosition.DistanceSquaredTo(GlobalPosition) > 60 * 60 || !IsVisibleInTree())) return;   // no one to see them
             // the floor vermin: dart, stop, turn; kept round his feet (the swarm hangs off the host, so they follow him)
             for (int i = 0; i < _crawl.Count; i++)
             {
@@ -594,13 +595,14 @@ public sealed partial class Scp027 : AnnexModule
                 _crawl[i] = (n, sp, pause);
             }
             int shown = (int)(N * Mathf.Clamp(Density, 0.05f, 1));
-            _mm.Multimesh.VisibleInstanceCount = shown;
+            var flies = _mm.Multimesh;
+            flies.VisibleInstanceCount = shown;
             for (int i = 0; i < shown; i++)
             {
                 _v[i] += new Vector3(F(-1, 1), F(-1, 1), F(-1, 1)) * 0.02f - _p[i] * new Vector3(0.006f, 0, 0.006f) - new Vector3(0, (_p[i].Y - 1.1f) * 0.004f, 0);
                 _v[i] *= 0.92f;
                 _p[i] += _v[i];
-                _mm.Multimesh.SetInstanceTransform(i, new Transform3D(Basis.Identity, _p[i]));
+                flies.SetInstanceTransform(i, new Transform3D(Basis.Identity, _p[i]));
             }
         }
     }

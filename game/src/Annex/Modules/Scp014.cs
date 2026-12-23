@@ -83,7 +83,7 @@ public sealed class Scp014 : AnnexModule
         // the observation desk by the door: the camera's feed, the file
         Model("desk", new Vector3(-3.3f, 0, 2.2f), 180, true);
         Kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(-3.3f, 0, 3.1f), 0, 1f, false);
-        CamFeed(new Vector3(-hw + 0.35f, H - 0.02f, Depth - 0.35f), 296, 22, 0, new Vector3(-2.8f, 0.78f, 2.3f), 0);
+        CamFeed(new Vector3(-hw + 0.35f, H + CamFlush, Depth - 0.35f), 296, 22, 0, new Vector3(-2.8f, 0.78f, 2.3f), 0);
         Doc("Document SCP-014", DocText, new Vector3(-3.9f, 0.85f, 2.15f));
         Kit.Prop("GFX\\map\\Props\\cabinet_a.x", new Vector3(-hw + 0.4f, 0, 5.2f), -90, 1f, true); // drawers to the room
     }

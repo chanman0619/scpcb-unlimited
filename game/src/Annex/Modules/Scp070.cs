@@ -919,6 +919,22 @@ public sealed partial class Scp070 : AnnexModule
                     { var bb = vi.GlobalTransform * vi.GetAabb(); var a0 = L(bb.Position); var a1 = L(bb.End); GD.Print($"leaf door@{L(dn.GlobalPosition):0.00} {vi.Name}: x {Mathf.Min(a0.X, a1.X):0.00}..{Mathf.Max(a0.X, a1.X):0.00} z {Mathf.Min(a0.Z, a1.Z):0.00}..{Mathf.Max(a0.Z, a1.Z):0.00}"); }
                 }
                 break;
+            case "vest":
+            {
+                // the vest's four slots, on whoever joined (else the local player): put on with something in it, filled, taken off, put on again, destroyed
+                var who = Players.All.FirstOrDefault(p => !p.IsLocal && p.Inv != null) ?? Player; var inv = who.Inv ?? Inv; ItemNode vest = null!;
+                ItemNode New(string n, string t) { var b = ToBlitz(who.GlobalPosition); return Facility.SpawnItem(n, t, b.X, b.Y, b.Z); }
+                void At(float s, System.Action a) => Root.GetTree().CreateTimer(s).Timeout += () => { using (Players.FocusOn(who)) a(); };
+                void P(string s) => GD.Print($"[cross] vest {s}: worn {who.WearingVest} open {inv.OpenSlots} free {inv.FreeSlot()} [{string.Join(",", inv.Slots.Select(x => x?.Data.TempName ?? "_"))}] in the vest [{string.Join(",", Inventory.Contents(vest.Data).Select(d => d.TempName))}] on the floor {(GodotObject.IsInstanceValid(vest) && !vest.Data.Picked)}");
+                bool stay = ScpcbD.Core.CmdArgs.All.Contains("--veststay");
+                At(0.2f, () => { foreach (var s in inv.Slots.ToArray()) if (s != null) inv.RemoveItem(s); vest = New("Heavy Ballistic Vest", "finevest"); var c = New("Quarter", "25ct"); c.Data.Picked = true; c.Visible = false; vest.Data.SecondInv[1] = c.Data; inv.PickItem(vest); P("picked up"); });
+                At(6, () => { P("on"); for (int i = 0; i < (stay ? 11 : 14); i++) inv.PickItem(New("9V Battery", "bat")); P("filled"); });
+                if (stay) break;
+                At(7, () => { inv.SelectedItem = vest; });
+                At(13, () => { P("off"); inv.Apply(new PlayerAct(PlayerActKind.Move, 1, 11)); P("moved to a shut slot"); inv.PickItem(vest); });
+                At(19, () => { P("on again"); inv.RemoveItem(vest); P("destroyed"); GD.Print($"[cross] vest: loose now {Facility.Items.Count(i => !i.Data.Picked && i.GlobalPosition.DistanceTo(who.GlobalPosition) < 3)}"); });
+                break;
+            }
             case "strike": Wake("test"); _t = 70 * 3; Root.GetTree().CreateTimer(6.0).Timeout += () => { _lashCd = 0; Lash("test"); }; break;
             case "doors": foreach (var dn in Facility.Doors) if (InsideLocal(L(dn.GlobalPosition), 1)) dn.Open = true; break;
             case "rack": Wake("test"); Player.Teleport(W(new Vector3(-2.5f, 1.4f, FrontZ + 1.5f)), Mathf.DegToRad(RootYawDeg + 150)); break;

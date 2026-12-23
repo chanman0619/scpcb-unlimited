@@ -63,7 +63,7 @@ public static class AnnexDocs
         s.Body = body.ToString().Trim('\n');
         var m = Regex.Match(s.Item, @"SCP-(\d+)");
         if (m.Success) s.Photo = m.Groups[1].Value;
-        s.Clearance = s.Class switch { "Safe" => "2", "Euclid" => "3", "Keter" => "4", _ => "2" };
+        s.Clearance = s.Class switch { "Safe" => "2", "Euclid" => "3", "Keter" or "Thaumiel" => "4", _ => "2" };
         return s;
     }
 

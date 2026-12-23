@@ -194,6 +194,7 @@ public sealed class Scp082 : AnnexModule
             return e;
         }
         _epL = Epaulette("EpauletteL082"); _epR = Epaulette("EpauletteR082");
+        foreach (var piece in new[] { _mantle, _epL, _epR }) if (piece != null) AnnexRoomSync.Spawned.Add(piece);   // (joined players: they lay at the map's zero point there)
     }
 
     void PlaceRegalia()

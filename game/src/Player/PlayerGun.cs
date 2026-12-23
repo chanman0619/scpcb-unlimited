@@ -264,6 +264,8 @@ public partial class PlayerGun : Node
             if (t > 0 && t < best) { best = t; who = body; }
         }
         foreach (var h in NpcHuman.All) if (IsInstanceValid(h) && h.Visible && !h.IsDead) Test(h, h.KnockedOut > 0, h.Type == NpcHuman.Kind.Guard ? 0.2f * Units.BlitzToMeters : 0.32f * Units.BlitzToMeters);
+        // SCP-114's anger, in co-op: this player's bullets find their friends (user-approved card 2026-12-22)
+        if (Players.Multi && ScpcbD.Annex.Scp114.Enraged(Player)) foreach (var p in Players.All) if (p != Player && IsInstanceValid(p) && p.KillTimer >= 0) Test(p, false, 0.32f * Units.BlitzToMeters);
         foreach (var m in NpcMtf.All) if (IsInstanceValid(m) && m.Visible && !m.IsDead) Test(m, false, 0.2f * Units.BlitzToMeters);
         // anything else solid on the NPC layer (SCPs, SCP-049-2)
         var npcHit = space.IntersectRay(Ray.Q(from, from + dir * best, 8));
@@ -277,6 +279,14 @@ public partial class PlayerGun : Node
             case NpcHuman h when ScpAttack.Immune(h): Sfx.Play3D(h, "SFX\\General\\BulletHit.ogg", 10); LastHit = h.Name; ScpAttack.Attempt(ScpAttack.NumberOf(h) ?? ""); break;
             case NpcHuman h: h.TakeBullet(dmg, byPlayer: true); LastHit = h.Name; break;
             case NpcMtf m: m.TakeBullet(dmg); LastHit = m.Name; break;
+            case PlayerController mate:
+                LastHit = "player " + mate.Slot;
+                using (Players.FocusOn(mate))
+                {
+                    mate.Injuries += dmg / 60f * (mate.WearingVest > 0 ? 0.5f : 1f); mate.HurtBy(DeathKind.Default, from); mate.CameraShake = Mathf.Max(mate.CameraShake, 2);
+                    if (mate.Injuries > 4) mate.KillAs(DeathKind.Default, from, "Subject was shot by another member of the group. Every survivor within fifteen metres of SCP-114 described the argument as perfectly reasonable.");
+                }
+                break;
             case NpcZombie z when ScpAttack.Allows("049-2"): z.TakeBullet(dmg); LastHit = z.Name; break;
             case Npc966 s966 when !s966.SeenByPlayer: break;   // unseen (no night vision): the round goes through nothing
             case IShootable sh when ScpAttack.Allows(sh.ScpNumber): sh.Shot(dmg); LastHit = ((Node3D)who).Name; break;

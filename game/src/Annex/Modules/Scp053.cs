@@ -39,6 +39,8 @@ public sealed class Scp053 : AnnexModule
     Vector3 _goal;
     /// <summary>The player's SCP-053 paranoia, 0..100, for the HUD's debuff row.</summary>
     public static float Level;
+    /// <summary>SCP-122's light calms the player being ticked: added there, used up here.</summary>
+    public static float Soothe;
     float _paranoia, _inside, _idle, _gait, _breachT = 70 * Rnd(420, 900), _crowdT, _guardCheck;
     bool _loose, _lunging, _dead;
     float _lungeT;
@@ -241,6 +243,7 @@ public sealed class Scp053 : AnnexModule
         float shield = (Player.WearingHazmat > 0 ? 0.5f : 1f) * (Player.WearingGasMask > 0 ? 0.5f : 1f);
         if (rise > 0) _paranoia = Mathf.Min(100, _paranoia + rise * shield * ft / 70 * 6);
         else _paranoia = Mathf.Max(0, _paranoia - ft / 70 * 1.5f);
+        if (Soothe > 0) { _paranoia = Mathf.Max(0, _paranoia - Soothe); Soothe = 0; }
         if (_paranoia > 0.5f)
         {
             A.Ui.Vignette(new Color(0.6f, 0, 0), _paranoia / 100 * 0.8f);

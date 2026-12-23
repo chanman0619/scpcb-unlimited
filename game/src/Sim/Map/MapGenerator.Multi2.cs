@@ -17,7 +17,8 @@ public sealed partial class MapGenerator
 {
     /// <summary>The layout the generator builds: 2 for new games, a save's own for a load.</summary>
     public static int LayoutVersion = CurrentLayout;
-    public const int CurrentLayout = 8;   // 8 (2026-12-22): SCP-101, 103, 104, 107, 109, 111, 113 and 123 have rooms (Annex.SinceLayout)
+    public const int CurrentLayout = 9;   // 9 (2026-12-23): SCP-114 to 122 and 124 have rooms (Annex.SinceLayout)
+    // 8 (2026-12-22): SCP-101, 103, 104, 107, 109, 111, 113 and 123 have rooms (Annex.SinceLayout)
     // 7 (2026-12-22): SHCZ and living quarters checkpoints (Checkpoints.cs), sideways checkpoints face the right way
     // 6 (2026-12-20): no checkpoint seal door on top of the next room's door
     // 5 (2026-12-19): the office in front of SCP-106, SHZ storerooms (pinned in place)

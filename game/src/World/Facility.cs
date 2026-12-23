@@ -392,7 +392,8 @@ public partial class Facility : Node3D
             if (System.Environment.GetEnvironmentVariable("OVERLAPLOG") == "1") GD.Print($"annex attempt {attempt}: templates {tLoad} ms, setup {tPre - tLoad} ms, generate {swA.ElapsedMilliseconds - tPre} ms");
             if (gen.AnnexSpecs.Count == 0) return Fit((gen, filler, layout));
             // layout 4+: room clashes the third check (MapGenerator.Audit.cs) could not swap away count too
-            int score = gen.AnnexUnplaced.Count * 10 + gen.AnnexProblemCount() + (MapGenerator.LayoutVersion >= 4 ? gen.AuditLeft * 5 : 0);
+            int score = gen.AnnexUnplaced.Count * 10 + gen.AnnexProblemCount() + (MapGenerator.LayoutVersion >= 4 ? gen.AuditLeft * 5 : 0)
+                + (MapGenerator.LayoutVersion >= 9 && gen.OfficeUnplaced != null && attempt < 6 ? 1 : 0);   // layout 9: no room for the office in front of SCP-106: a few more tries
             if (score < bestScore) { bestScore = score; best = (gen, filler, layout, templates); }
             if (System.Environment.GetEnvironmentVariable("OVERLAPLOG") == "1") GD.Print($"annex attempt {attempt}: score {score} unplaced {gen.AnnexUnplaced.Count} audit left {gen.AuditLeft} [{string.Join("; ", gen.MapOverlaps().Where(o => o.Kind != "room/room").Select(o => $"{o.Kind} {o.A} x {o.B}"))}] audit [{string.Join("; ", gen.AuditHits)}]");
             if (score == 0) break;

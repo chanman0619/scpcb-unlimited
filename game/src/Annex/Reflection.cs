@@ -17,6 +17,8 @@ public partial class Reflection : Node3D
     const float K = Units.BlitzToMeters;
     public ScpcbD.Player.PlayerController Player = null!;
     public bool BlueLady { get; private set; }
+    /// <summary>The player's own body stands there itself for now (driving SCP-115: PlayerAvatar.AttachOwn).</summary>
+    public static bool StoodIn;
 
     Node3D? _obj;
     ModelAnimator? _anim;
@@ -105,7 +107,7 @@ public partial class Reflection : Node3D
         float moved = new Vector2(p.X - _last.X, p.Z - _last.Z).Length() / K; // Blitz units this tick
         _last = p;
         _speed = Mathf.Lerp(_speed, moved, 0.2f);
-        Visible = Player.KillTimer >= 0;
+        Visible = Player.KillTimer >= 0 && !StoodIn;
         if (_speed < 0.004f) Step(210, 235, 0.1f);
         else if (_speed > 0.03f) Step(301, 319, _speed * 18);
         else Step(236, 260, _speed * 18);

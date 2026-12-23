@@ -354,7 +354,7 @@ public sealed class Scp010 : AnnexModule
         {
             if (pick < 0 || pick >= shown.Count) return;
             var it = shown[pick];
-            if (System.Array.IndexOf(Inv.Slots, null) < 0) { Say("You cannot carry any more items."); return; }
+            if (Inv.FreeSlot() < 0) { Say("You cannot carry any more items."); return; }
             w.Items.Remove(it);
             it.Data.Picked = false;
             Inv.PickItem(it);
@@ -648,7 +648,7 @@ public sealed class Scp010 : AnnexModule
     {
         if (_guardAlert) return;
         _guardAlert = true;
-        g.State = 1; // CB guard: turn and shoot while it can see you
+        g.PostIn(this); g.AttackPlayer(); // up from his desk and after you, all over the room
         Sfx.Play3D(g, "SFX\\Character\\MTF\\Stop" + Rand(1, 6) + ".ogg", 12);
         SayNear(g, "\"Hey! Freeze!\"", 3);
     }
@@ -710,7 +710,7 @@ public sealed class Scp010 : AnnexModule
         if (!GodotObject.IsInstanceValid(_guard) || _guard.IsDead || !GodotObject.IsInstanceValid(t) || t.IsDead)
         {
             _guardTarget = null; _guardAlert = false;
-            if (GodotObject.IsInstanceValid(_guard) && !_guard.IsDead) _guard.State = 99;
+            if (GodotObject.IsInstanceValid(_guard) && !_guard.IsDead) _guard.State = _guard.Chamber != null ? 0 : 99;
             return;
         }
         _guard.State = 99;
@@ -765,7 +765,7 @@ public sealed class Scp010 : AnnexModule
         if (AnnexAble.Body is { } ab && ab.Pack.Find(i => i.Data.TempName == "scp010remote") is { } took)
         {
             ab.Pack.Remove(took); took.Data.Picked = false;
-            if (System.Array.IndexOf(Inv.Slots, null) >= 0) Inv.PickItem(took);
+            if (Inv.FreeSlot() >= 0) Inv.PickItem(took);
             else { took.GlobalPosition = Player.GlobalPosition + Vector3.Up * 0.3f; took.Visible = true; took.Wake(); }
             remote = Remote();
         }
@@ -919,6 +919,7 @@ public sealed class Scp010 : AnnexModule
 
     public override void Test(string arg)
     {
+        if (arg == "alert") { Player.Teleport(W(new Vector3(6, 0.5f, 17)), Mathf.DegToRad(RootYawDeg)); return; }   // in front of the guard's desk (--chamberwatch=none)
         var r = Item("SCP-010-1 Remote", "scp010remote", PlayerLocal + Vector3.Up); r.Data.State = 100; Inv.PickItem(r);
         _remoteCollar = _wearers[0].Collar; Retune();
         if (_tuned != null && arg == "follow") _tuned.Mode = Puppet.Cmd.Follow;

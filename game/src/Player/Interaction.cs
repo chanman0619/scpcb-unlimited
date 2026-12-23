@@ -217,7 +217,7 @@ public partial class Interaction : Node
         {
             // co-op client: the click goes to the host, which presses for us; a keypad's screen is ours, its code goes there
             if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: false } && _wasCaptured && ClosestDoor is { } kd && kd.Data.Code != ""
-                && kd.Buttons[ClosestButtonIndex] is { } kb && !(Inventory?.SelectedItem?.Data.TempName == "scp005")) OpenKeypad?.Invoke(kd, kb);
+                && kd.Buttons[ClosestButtonIndex] is { } kb && !(Inventory?.SelectedItem?.Data.TempName is "scp005" or "hack117")) OpenKeypad?.Invoke(kd, kb);
             return;
         }
         if (Player.EarsCovered && e is InputEventMouseButton) return;   // no hands free
@@ -242,6 +242,7 @@ public partial class Interaction : Node
             Messages.Show(door.Data.Code != "" ? "The keypad's display is full of a symbol you can't read. None of the keys respond." : "The reader's light flickers through colours it shouldn't have and it won't take the card. Something you're near is scrambling it.", 70 * 4);
             return;
         }
+        if (door.Data.Code != "" && ScpcbD.Annex.Scp117.Hack(Player, door)) return;
         if (door.Data.Code != "" && Inventory?.SelectedItem?.Data.TempName == "scp005")
         {
             // SCP-005 on a keypad lock: the key finds a hidden keyhole half the time

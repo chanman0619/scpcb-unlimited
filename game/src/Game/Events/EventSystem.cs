@@ -1521,17 +1521,21 @@ public partial class EventSystem : Node3D
     // (each gate read every NPC's position each frame: ~3 ms a frame with many gates; fps log 2026-12-16)
     readonly List<(NpcHuman h, Vector3 g, Vector3 b)> _teslaNpcs = new();
     ulong _teslaNpcsFrame = ulong.MaxValue;
+    readonly HashSet<(int, int)> _teslaCells = new();   // the 6 m squares within 6 m of someone: a gate in none of them has no one near
+    Vector3 _teslaPb;   // and the player's, for ruling out the far gates (alone: in co-op each gate has its own player)
     List<(NpcHuman h, Vector3 g, Vector3 b)> TeslaNpcs()
     {
-        ulong f = Engine.GetPhysicsFrames();
+        ulong f = ScpcbD.Core.Tick.Frame;
         if (f == _teslaNpcsFrame) return _teslaNpcs;
-        _teslaNpcsFrame = f;
-        _teslaNpcs.Clear();
+        _teslaNpcsFrame = f; _teslaPb = PB;
+        _teslaNpcs.Clear(); _teslaCells.Clear();
         foreach (var h in NpcHuman.All)
         {
             if (!h.Autonomous || h.IsDead || h.KnockedOut > 0) continue;
             var g = h.GlobalPosition;
             _teslaNpcs.Add((h, g, new Vector3(g.X / K, g.Y / K, -g.Z / K)));   // = h.B
+            int cx = Mathf.FloorToInt(g.X / 6), cz = Mathf.FloorToInt(g.Z / 6);
+            for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) _teslaCells.Add((cx + x, cz + z));
         }
         return _teslaNpcs;
     }
@@ -1544,10 +1548,11 @@ public partial class EventSystem : Node3D
         // people near the gate (it runs for them even with the player far away)
         bool npcNear = false;
         var npcs = TeslaNpcs();
-        foreach (var n in npcs)
+        if (_teslaCells.Contains((Mathf.FloorToInt(gate.Centre.X / 6), Mathf.FloorToInt(gate.Centre.Z / 6)))) foreach (var n in npcs)
             if (n.g.DistanceSquaredTo(gate.Centre) < 36) { npcNear = true; break; }
         // and for SCP-106 coming through after someone (an NPC leading it there: user design 2026-12-10)
         if (Scp106 is { } n106 && n106.State <= -10 && n106.GlobalPosition.DistanceTo(gate.Centre) < 8) npcNear = true;
+        if (!npcNear && !Players.Multi && Mathf.Max(Mathf.Abs(_teslaPb.X - r.X), Mathf.Abs(_teslaPb.Z - r.Z)) > 16 && !_visuals.ContainsKey(e)) return false;
         float dist = Dist(r);
         if (dist > 12 && !npcNear && !_visuals.ContainsKey(e)) return false; // nothing to show or hear yet
         var t = Tesla(e);

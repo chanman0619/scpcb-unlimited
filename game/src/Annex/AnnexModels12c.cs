@@ -46,7 +46,7 @@ public static partial class AnnexModels12b
             case "clock093": Clock093(r); return true;
             case "watertank093": WaterTank093(r); return true;
         }
-        return AnnexModels13.Make(name, r);
+        return AnnexModels13.Make(name, r) || AnnexModels14.Make(name, r);
     }
 
     static StandardMaterial3D? _timber, _rust, _bark, _dryStalk, _stone, _iron;

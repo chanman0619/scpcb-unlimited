@@ -30,7 +30,7 @@ public sealed class Scp038 : AnnexModule
         MeGrowTicks = 70 * 5, CloneLife = 70 * 240;
     static readonly Vector3 Trunk = new(0, 0, 7.4f);
 
-    sealed class Bud { public Node3D Node = null!; public string Name = "", Temp = ""; public float T; public Vector3 At, Hang; }
+    sealed class Bud { public Node3D Node = null!; public string Name = "", Temp = "", Called = ""; public float State, State2, A; public int R, G, B; public float T; public Vector3 At, Hang; }
     readonly List<Vector3> _budSpots = new();   // twig points buds can hang from (BuildTree)
     readonly List<Bud> _buds = new();
     readonly Dictionary<ItemNode, float> _clones = new();   // cloned SCP items and when they were made (msec)
@@ -120,7 +120,13 @@ public sealed class Scp038 : AnnexModule
         Kit.Plate("SCP-038-173\nHARMLESS (PARTIAL)", new Vector3(crateAt.X - 0.9f, 1.6f, Depth - 0.004f), 180, 0.45f, AnnexPlates.Style.Steel);
 
         // the whole trunk, roots to crown (user 2026-12-12: pressing only worked from the bottom)
-        ClickBox(Trunk + new Vector3(0, 1.0f, 0), new Vector3(0.36f, 0.95f, 0.36f), 2.0f, TouchBark);
+        ClickBox(Trunk + new Vector3(0, 1.0f, 0), new Vector3(0.36f, 0.95f, 0.36f), 2.0f, TouchBark).Takes(i =>
+        {
+            // anything used from the inventory while looking at the trunk is pressed to it (user 2026-12-23: every item can be
+            // copied; many can't be held in the hand). Not what is being worn, nor the suit that has to go on first.
+            if (i.Data.TempName.StartsWith("hazmatsuit") || Inv.IsWorn(i)) return false;
+            Inv.SelectedItem = null; Press(i, false); return true;
+        }).TakesFirst = true;
     }
 
     /// <summary>SCP-038 (user 2026-12-12: "model scp-038 into more of a tree"): a gnarled trunk with flared roots
@@ -228,7 +234,8 @@ public sealed class Scp038 : AnnexModule
         var free = _budSpots.Where(p => !_buds.Any(b => b.Hang.DistanceTo(p) < 0.3f)).ToList();
         var hang = free.Count > 0 ? free[Rand(0, free.Count - 1)] : Trunk + new Vector3(0.3f, 1.9f, 0);
         var at = hang - Vector3.Up * 0.26f;   // the full-grown bud's centre
-        var bud = new Bud { Name = held.Data.Name, Temp = held.Data.TempName, At = at, Hang = hang, Node = new Node3D { Position = hang, Scale = Vector3.One * 0.1f } };
+        var d = held.Data;
+        var bud = new Bud { Name = d.Template.Name, Temp = d.TempName, Called = d.Name, State = Charge(d), State2 = d.State2, R = d.R, G = d.G, B = d.B, A = d.A, At = at, Hang = hang, Node = new Node3D { Position = hang, Scale = Vector3.One * 0.1f } };
         Root.AddChild(bud.Node);
         var budMat = AnnexMesh.Solid(new Color(0.5f, 0.55f, 0.25f), 0.8f);
         AnnexMesh.Tube(bud.Node, new[] { new Vector3(0, 0.02f, 0), new Vector3(0.01f, -0.06f, 0), new Vector3(0, -0.12f, 0) }, t => 0.018f - t * 0.006f, budMat, 6, 6);
@@ -239,6 +246,17 @@ public sealed class Scp038 : AnnexModule
         Say(dropped ? $"The {held.Data.Name.ToLowerInvariant()} lands among the roots, and the bark under it flexes like a tongue. Something stirs up in the branches. A bud is swelling."
                     : $"You press the {held.Data.Name.ToLowerInvariant()} to the bark. Something stirs up in the branches. A bud is swelling.", 5);
         GD.Print($"[038] budding a {held.Data.Name}{(dropped ? " (dropped on the roots)" : "")}");
+    }
+
+    /// <summary>What a copy starts with: the same charge, rounds or wear. Only the object itself is copied, not what is inside it:
+    /// bags and wallets come out empty, and the PTFE box without SCP-068.</summary>
+    static float Charge(ScpcbD.Sim.Items.ItemInstance d) => d.InvSlots > 0 || d.TempName == "box068" ? 0 : d.State;
+
+    ItemNode Copy(Bud b, Vector3 at)
+    {
+        var it = Item(b.Name, b.Temp, at); var d = it.Data;
+        d.Name = b.Called; d.State = b.State; d.State2 = b.State2; d.R = b.R; d.G = b.G; d.B = b.B; d.A = b.A;
+        return it;
     }
 
     // who the next clone copies: the player (null) or an NPC that brushed the bark
@@ -300,11 +318,11 @@ public sealed class Scp038 : AnnexModule
             _buds.Remove(b);
             b.Node.QueueFree();
             var drop = new Vector3(b.At.X * 0.8f + Trunk.X * 0.2f, 0.27f, b.At.Z * 0.8f + Trunk.Z * 0.2f);
-            var it = Item(b.Name, b.Temp, drop + Vector3.Up * 0.3f);
+            var it = Copy(b, drop + Vector3.Up * 0.3f);
             if (b.Temp.StartsWith("scp")) _clones[it] = Time.GetTicksMsec();
             Sound("SFX\\Interact\\PickItem2.ogg", drop, 6);
-            if (DistTo(drop) < 12) Say($"The bud splits and drops: a {b.Name.ToLowerInvariant()}, still wet with sap.", 4);
-            GD.Print($"[038] clone dropped: {b.Name}");
+            if (DistTo(drop) < 12) Say($"The bud splits and drops: a {b.Called.ToLowerInvariant()}, still wet with sap.", 4);
+            GD.Print($"[038] clone dropped: {b.Called}");
         }
         MeTick(ft);
         TouchTick();
@@ -403,6 +421,7 @@ public sealed class Scp038 : AnnexModule
 
     public override string Describe() => $"buds {_buds.Count} cool {_cool / 70:0}s clones {_clones.Count} me {(_me != null ? $"{_meT / 70:0}s" : _meGrow >= 0 ? "growing" : "-")}";
 
+    int _tst;
     public override void Test(string arg)
     {
         switch (arg)
@@ -413,6 +432,28 @@ public sealed class Scp038 : AnnexModule
                 GrowMe(null); _meGrow = MeGrowTicks * 0.45f;
                 { var eye = W(Trunk + new Vector3(1.2f, 0, -2.4f)); var d = W(Trunk + new Vector3(0.25f, 0, -0.4f)) - eye;
                   Player.Teleport(eye, Mathf.Atan2(-d.X, -d.Z)); Player.PitchDeg = 5; } break;
+            case "all":
+                // every item in the game, present and future: used on the trunk from the inventory, its copy compared with it
+                if (_tst++ == 0)
+                {
+                    Player.Teleport(W(Trunk + new Vector3(0, 0.7f, -1.2f)), Mathf.DegToRad(RootYawDeg + 180));
+                    int ok = 0, bad = 0;
+                    foreach (var t in ScpcbD.Sim.Items.ItemTemplates.All.ToArray())
+                        try
+                        {
+                            var a = Item(t.Name, t.TempName, Trunk + new Vector3(3, 0.5f, -3)); a.Data.State = 37; a.Data.State2 = 12; a.Data.R = 90; a.Data.Name = t.Name + " *";
+                            Inv.PickItem(a); _cool = 0; int n = _buds.Count;
+                            if (t.TempName.StartsWith("hazmatsuit")) Press(a, true); else { var u = A.UseAt(a, W(Trunk + new Vector3(0, 1, 0))); if (_buds.Count == n) throw new System.Exception("not taken: " + u); }
+                            var b = _buds[^1]; _buds.Remove(b); b.Node.QueueFree();
+                            var c = Copy(b, Trunk + new Vector3(3, 0.5f, -3)); bool box = a.Data.InvSlots > 0 || t.TempName == "box068";
+                            if (c.Data.Template != a.Data.Template || c.Data.Name != a.Data.Name || c.Data.State != (box ? 0 : a.Data.State) || c.Data.State2 != 12 || c.Data.R != 90 || c.Data.InvSlots != a.Data.InvSlots || c.Model == null) throw new System.Exception($"differs: {c.Data.Name} {c.Data.TempName} {c.Data.State}");
+                            Inv.PickItem(c); if (!Inv.Slots.Contains(c) && !t.TempName.Contains("vest") && !t.TempName.StartsWith("hazmat")) throw new System.Exception("can't be picked up");
+                            ok++; Inv.RemoveItem(a); Inv.RemoveItem(c); Facility.RemoveItem(a); Facility.RemoveItem(c);
+                        }
+                        catch (System.Exception e) { bad++; GD.Print($"[cross] 038 all: {t.Name} ({t.TempName}) FAILED {e.Message}"); foreach (var s in Inv.Slots.ToArray()) if (s != null) Inv.RemoveItem(s); }
+                    GD.Print($"[cross] 038 all: {ok} items copied, {bad} failed");
+                }
+                break;
             case "bud": foreach (var b in _buds) b.T = BudTicks; break;
             case "drop":
                 // stand beside the trunk and drop the first thing held: it should bud as if pressed

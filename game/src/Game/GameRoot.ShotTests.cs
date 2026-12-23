@@ -54,6 +54,15 @@ public partial class GameRoot
             if (_frames is 199 or 230 or 300) GD.Print($"[cross] stain106: state {s6.State:0} stains {ScpcbD.World.Npcs.Npc106.Stains} speed x{_player.SpeedWantOwn:0.00}");
             if (_frames == 330) FastExit.Quit(GetTree());
         }
+        // --stain106npc: someone of the population stands in his stains for 10 s: his wait for the player mustn't run down any faster
+        if (CmdArgs.All.Contains("--stain106npc") && Scp106 is { } sn)
+        {
+            if (_frames == 200) { ScpcbD.Player.PlayerController.GodMode = true; sn.State = 9000; }
+            if (_frames is >= 200 and < 900 && _frames % 20 == 0 && ScpcbD.World.Npcs.NpcHuman.All.FirstOrDefault(h => IsInstanceValid(h) && !h.IsDead && h.Autonomous) is { } sh)
+                sn.TestStain(sh.GlobalPosition + Vector3.Down * 0.6f);
+            if (_frames >= 200 && _frames % 100 == 0) GD.Print($"[cross] stain106npc {(_frames - 200) / 70f:0.0} s: state {sn.State:0} stains {ScpcbD.World.Npcs.Npc106.Stains} chases player {sn.ChasesPlayer}");
+            if (_frames == 910) FastExit.Quit(GetTree());
+        }
         if (CmdArgs.All.Contains("--stain173") && Scp173 is { } s7)
         {
             if (_frames == 150) { ScpcbD.World.Npcs.Npc173.StainAfter = 100; s7.ModelVisible = true; s7.Idle = 1; GD.Print($"[cross] stain173: decals near {CbDecal.Live.Count(d => d.GlobalPosition.DistanceTo(s7.GlobalPosition) < 1.6f)}, visible {s7.ModelVisible} idle {s7.Idle}"); }

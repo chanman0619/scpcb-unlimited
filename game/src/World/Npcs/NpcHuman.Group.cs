@@ -56,9 +56,10 @@ public partial class NpcHuman
     static bool Fits(HumanRole role, NpcHuman h) => h.Role == role || (role == HumanRole.Guard && h.Role == HumanRole.Scientist);
 
     /// <summary>Once every half second (from whichever NPC ticks first): keeps the groups up to date.</summary>
+    static readonly List<NpcHuman> _meetWho = new(); static readonly List<Vector3> _meetAt = new();
     static void GroupTick()
     {
-        ulong f = Engine.GetPhysicsFrames();
+        ulong f = ScpcbD.Core.Tick.Frame;
         if (f == _groupFrame || f % 30 != 0) return;
         _groupFrame = f;
         MarkMtfLeaders();
@@ -76,12 +77,19 @@ public partial class NpcHuman
             if (!g.Members.Contains(g.Leader)) PickLeader(g);
         }
         // meeting up: someone on their own near another it can go with (seen, and close)
-        foreach (var h in All)
+        // (each one's place read once: everyone against everyone is 20,000 pairs, and it all falls in one tick)
+        _meetWho.Clear(); _meetAt.Clear();
+        foreach (var h in All) if (h.CanJoin) { _meetWho.Add(h); _meetAt.Add(h.P); }
+        for (int hi = 0; hi < _meetWho.Count; hi++)
         {
+            var h = _meetWho[hi]; var hp = _meetAt[hi];
             if (h.Group != null || !h.CanJoin) continue;
-            foreach (var o in All)
+            for (int oi = 0; oi < _meetWho.Count; oi++)
             {
-                if (o == h || !o.CanJoin || o.P.DistanceTo(h.P) > JoinRange || Mathf.Abs(o.P.Y - h.P.Y) > 2) continue;
+                var op = _meetAt[oi];
+                if (oi == hi || op.DistanceSquaredTo(hp) > JoinRange * JoinRange || Mathf.Abs(op.Y - hp.Y) > 2) continue;
+                var o = _meetWho[oi];
+                if (!o.CanJoin) continue;
                 var role = o.Group?.Role ?? (o.Seen == HumanRole.Guard || h.Seen == HumanRole.Guard ? HumanRole.Guard : h.Seen);
                 if (!Fits(role, h) || !Fits(role, o)) continue;
                 if (o.Group is { } og && og.Members.Count >= (og.Leader.Is035 ? NpcGroup.MergeMax : NpcGroup.Max)) continue;

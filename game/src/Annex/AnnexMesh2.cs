@@ -12,8 +12,9 @@ public static partial class AnnexMeshX
         var h = size / 2;
         r = Mathf.Min(r, Mathf.Min(h.X, Mathf.Min(h.Y, h.Z)) * 0.95f);
         var inner = h - new Vector3(r, r, r);
-        var st = new SurfaceTool();
-        st.Begin(Mesh.PrimitiveType.Triangles);
+        int side = (seg * 2 + 3) * (seg * 2 + 3), quads = (seg * 2 + 2) * (seg * 2 + 2);
+        var verts = new Vector3[side * 6]; var uv = new Vector2[side * 6]; var idx = new int[quads * 36];
+        int vn = 0, ix = 0;
         // six faces, each an (n+1)^2 grid on the cube surface, pushed out to the rounded shape
         int n = seg * 2 + 2;
         (Vector3 nrm, Vector3 u, Vector3 v)[] faces =
@@ -24,8 +25,7 @@ public static partial class AnnexMeshX
         };
         foreach (var (nrm, u, v) in faces)
         {
-            var grid = new Vector3[n + 1, n + 1];
-            var uvs = new Vector2[n + 1, n + 1];
+            int from = vn;
             for (int i = 0; i <= n; i++)
                 for (int j = 0; j <= n; j++)
                 {
@@ -33,20 +33,36 @@ public static partial class AnnexMeshX
                     var p = (nrm + u * a + v * b) * h;          // point on the box surface
                     var c = new Vector3(Mathf.Clamp(p.X, -inner.X, inner.X), Mathf.Clamp(p.Y, -inner.Y, inner.Y), Mathf.Clamp(p.Z, -inner.Z, inner.Z));
                     var d = p - c;
-                    grid[i, j] = d.LengthSquared() > 1e-10f ? c + d.Normalized() * r : p;
-                    uvs[i, j] = new Vector2(grid[i, j].Dot(u), grid[i, j].Dot(v)) * uvScale;
+                    var g = d.LengthSquared() > 1e-10f ? c + d.Normalized() * r : p;
+                    verts[vn] = g; uv[vn++] = new Vector2(g.Dot(u), g.Dot(v)) * uvScale;
                 }
             for (int i = 0; i < n; i++)
                 for (int j = 0; j < n; j++)
                 {
-                    void V(int a, int b) { st.SetUV(uvs[a, b]); st.AddVertex(grid[a, b]); }
-                    V(i, j); V(i + 1, j); V(i + 1, j + 1);
-                    V(i, j); V(i + 1, j + 1); V(i, j + 1);
+                    int a = from + i * (n + 1) + j, b = a + n + 1;
+                    idx[ix++] = a; idx[ix++] = b; idx[ix++] = b + 1;
+                    idx[ix++] = a; idx[ix++] = b + 1; idx[ix++] = a + 1;
                 }
         }
-        st.Index();
-        st.GenerateNormals();
-        return AnnexMesh.Keep(st);
+        return AnnexMesh.Keep(verts, SmoothNormals(verts, idx), uv, idx);
+    }
+
+    /// <summary>SurfaceTool.GenerateNormals' normals (every face's, summed over the corners at the same place), worked out here:
+    /// the engine's own takes a call per corner to fill, and the annex makes hundreds of thousands of them on a load.</summary>
+    static Vector3[] SmoothNormals(Vector3[] verts, int[] idx)
+    {
+        var sum = new System.Collections.Generic.Dictionary<Vector3, Vector3>(verts.Length);
+        for (int i = 0; i < idx.Length; i += 3)
+        {
+            Vector3 a = verts[idx[i]], b = verts[idx[i + 1]], c = verts[idx[i + 2]];
+            var nrm = (a - c).Cross(a - b).Normalized();
+            System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(sum, a, out _) += nrm;
+            System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(sum, b, out _) += nrm;
+            System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(sum, c, out _) += nrm;
+        }
+        var res = new Vector3[verts.Length];
+        for (int i = 0; i < res.Length; i++) res[i] = sum[verts[i]].Normalized();
+        return res;
     }
 
     /// <summary>A hexagonal crystal: a prism with a pointed tip, base at the origin, growing along +y.</summary>

@@ -27,6 +27,7 @@ ICONS = [
     ("achv091", "photo091.png", (0.30, 0.25, 0.70, 0.80), "\u21BA", (200, 160, 110)),  # a turning-back arrow, sepia: the good old times
     ("achv087", "photo087.png", (0.25, 0.15, 0.75, 0.85), "\u2193", (150, 40, 35)),   # down: landing 89, as far as the hole
     ("achv087b", "photo087.png", (0.25, 0.15, 0.75, 0.85), "\u2913", (60, 60, 64)),   # down to a bar: the bottom of SCP-087
+    ("achv116", "photo116.png", (0.28, 0.2, 0.72, 0.8), "\u2600", (240, 200, 90)),   # the sun: lights on
     ("achv090", "photo090.png", (0.30, 0.38, 0.56, 0.70), "\u26A0", (225, 160, 40)),   # warning sign: you were warned
     ("achv090b", "photo090.png", (0.30, 0.38, 0.56, 0.70), "\u2731", (245, 245, 255)),   # a burst: the universe imploding (solved)
     # SCP-079 has no annex photo: CB's own face texture

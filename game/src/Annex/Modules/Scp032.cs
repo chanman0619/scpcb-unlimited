@@ -63,6 +63,7 @@ public sealed class Scp032 : AnnexModule
 
         // the intercom array: a console under the window, a speaker grille, the TALK button
         Model("console", new Vector3(-2.1f, 0, Wall - 0.7f), 0, true);
+        _scr = ConsoleScreen(new Vector3(-2.1f, 0, Wall - 0.7f), 0, "UNIT 535/15", () => $"CELL DOOR  {(_cell?.Open == true ? "OPEN" : "SHUT")}\nSUBJECT    {(_following ? "OUT" : "IN CELL")}\nINTERCOM   READY");
         var grille = AnnexMesh.Solid(new Color(0.12f, 0.12f, 0.13f), 0.6f);
         Kit.Box(new Vector3(-0.6f, 1.6f, Wall - WallT / 2 - 0.03f), new Vector3(0.35f, 0.35f, 0.04f), grille, 1f, false);
         for (int i = 0; i < 6; i++) Kit.Box(new Vector3(-0.6f, 1.47f + i * 0.05f, Wall - WallT / 2 - 0.052f), new Vector3(0.3f, 0.015f, 0.005f), AnnexMesh.Solid(new Color(0.35f, 0.35f, 0.36f), 0.5f), 1f, false);
@@ -94,8 +95,10 @@ public sealed class Scp032 : AnnexModule
 
     // ---------------------------------------------------------------- talking
 
+    Screen _scr = null!;
     void Talk()
     {
+        _scr.Did("LINE OPENED");
         if (_following) { FollowTalk(); return; }
         bool face = !_cell.Open && !PlayerInsideCell();
         Sound("SFX\\Interact\\Button.ogg", new Vector3(-1.6f, 1.12f, Wall - 0.55f), 4);

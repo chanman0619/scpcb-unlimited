@@ -78,7 +78,7 @@ public sealed class Scp047 : AnnexModule
         Model("box047", BoxAt + new Vector3(0, 0.5f, 0.2f), 0, false);
         Kit.Plate("LOCKER 047a", new Vector3(BoxAt.X, 2.0f, BoxAt.Z + 0.7f), 180, 0.45f, AnnexPlates.Style.Steel);
         // the lab camera, on the ceiling in the corner by the shutter, watching the locker; its feed on the wall desk in the airlock
-        CamFeed(new Vector3(hw - 0.35f, H - 0.05f, AirlockZ + WallT / 2 + 0.35f), 130, 25, 25, MonitorDesk + new Vector3(0, 0.785f, 0.05f), 180);   // screen toward the airlock, not the wall
+        CamFeed(new Vector3(hw - 0.35f, H + CamFlush, AirlockZ + WallT / 2 + 0.35f), 130, 25, 25, MonitorDesk + new Vector3(0, 0.785f, 0.05f), 180);   // screen toward the airlock, not the wall
         // the incinerator
         Kit.Box(Furnace + new Vector3(0, 1.0f, 0), new Vector3(1.0f, 2.0f, 1.6f), AnnexMesh.Solid(new Color(0.25f, 0.24f, 0.22f), 0.6f, 0.6f), 1f, true);
         Kit.Box(Furnace + new Vector3(0.51f, 0.9f, 0), new Vector3(0.02f, 0.7f, 0.9f), AnnexMesh.Solid(new Color(0.1f, 0.08f, 0.07f), 0.5f, 0.6f), 1f, false);
