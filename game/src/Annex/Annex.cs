@@ -402,7 +402,7 @@ public partial class Annex : Node3D
     {
         var st = Facility?.Streamer;
         if (st == null || !IsInstanceValid(st)) { st = new ScpcbD.World.VisualStreamer { Name = "VisualStreamer" }; AddChild(st); }
-        foreach (var m in Modules) if (m.Root != null && IsInstanceValid(m.Root)) st.AddBounded(m.Root);
+        foreach (var m in Modules) if (m.Root != null && IsInstanceValid(m.Root)) st.AddBounded(m.Root, m.Realm);
         foreach (var h in Halls) if (h.Root != null && IsInstanceValid(h.Root)) st.AddBounded(h.Root);
     }
 

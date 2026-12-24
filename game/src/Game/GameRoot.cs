@@ -1825,6 +1825,8 @@ public partial class GameRoot : Node3D
         if (_frames == 9 && ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--012open")) is { } o12t && _events.Find("room012") is { } e12t)
         {
             e12t.State = 89; if (o12t.EndsWith("=dark")) e12t.Str = "dark";
+            // --012wrote=S: S seconds of the 86 written already (the ending without the wait)
+            if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--012wrote=")) is { } o12w) e12t.State3 = int.Parse(o12w[11..]) * 70;
             if (ScpcbD.Core.CmdArgs.All.Contains("--012npc") && ScpcbD.World.Npcs.NpcHuman.All.FirstOrDefault(h => h.Autonomous && h.Role == ScpcbD.World.Npcs.HumanRole.ClassD && !h.IsDead) is { } dz)
             {
                 const float RSc = ScpcbD.Formats.RMesh.RoomScale;

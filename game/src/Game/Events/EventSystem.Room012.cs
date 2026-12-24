@@ -13,7 +13,7 @@ namespace ScpcbD.Game.Events;
 /// writes on it in their own blood until they die. Looking away lets the player get back to the door.
 /// Agreed changes (docs/scp-registry.md, 2026-11-27): light is the trigger (no pull while the room
 /// is dark: its light switch, or a flicker), night vision is infrared viewing and so immune, the
-/// iron-shielded box hung from the ceiling replaces CB's platform (the article's procedures), and
+/// iron box on its chains is CB's own (room012_2.b3d, the scroll of room012_3.b3d lying on its cushion), and
 /// NPCs who see it lit are pulled in too and die writing.
 /// </summary>
 public partial class EventSystem
@@ -26,15 +26,18 @@ public partial class EventSystem
     float _012Base;
     Node3D? _012Door, _012Switch, _012Lever;
     MeshInstance3D? _012SwitchLamp;
-    readonly System.Collections.Generic.List<MeshInstance3D> _012ChainL = new(), _012RoomMeshes = new();
-    float _012ChainTop, _012Flicker, _012FlickerIn = 70 * 30, _012Mul = 1;
+    readonly System.Collections.Generic.List<MeshInstance3D> _012RoomMeshes = new();
+    float _012Flicker, _012FlickerIn = 70 * 30, _012Mul = 1;
     RoomInstance? _012Room;
     /// <summary>The room's lights (e.Str "dark" = switched off).</summary>
     bool _012SwitchedOff;
-    /// <summary>Box size (m): the composition hangs inside, on its back wall.</summary>
-    const float Box012W = 0.95f, Box012H = 1.05f, Box012D = 0.5f;
-    /// <summary>How far the chains let it down (CB units of RoomScale below its start; CB's platform went 448).</summary>
-    const float Drop012 = 312; // the box bottom about 1.3 m up, just clear of the stand: low enough to reach in over its edge
+    /// <summary>From the middle of the box to its open front (m).</summary>
+    const float Front012 = 0.6f;
+    /// <summary>How far the chains let it down (CB units): CB's own, down to the stand.</summary>
+    const float Drop012 = 448;
+
+    /// <summary>How near the middle of the box (Blitz units) the writing starts: CB's 0.6 and a little for the stand's corners.</summary>
+    const float Reach012 = 0.7f;
 
     void Build012(RoomInstance r)
     {
@@ -48,7 +51,9 @@ public partial class EventSystem
         if (dd != null)
         {
             var to = Units.FromBlitz(dd.X, o2.Y, dd.Z) - _012Platform.Position;
-            _012Platform.Rotation = new Vector3(0, Mathf.Atan2(to.X, to.Z), 0);
+            // square to the room, as in CB
+            float ra = Mathf.DegToRad(r.Angle), q = Mathf.Pi / 2;
+            _012Platform.Rotation = new Vector3(0, ra + Mathf.Round((Mathf.Atan2(to.X, to.Z) - ra) / q) * q, 0);
         }
         BuildBox012(_012Platform);
         // the light switch, beside the chamber door on the corridor side: lights off before going in
@@ -77,93 +82,71 @@ public partial class EventSystem
         }
     }
 
-    /// <summary>
-    /// The iron-shielded box (the article: "encased in an iron-shielded box, suspended from the
-    /// ceiling"): five riveted plates and a front door hinged at the bottom, hung on two chains. The
-    /// breach jolts it: the door drops open and the winch lets it down; the composition is pinned
-    /// to its back wall.
-    /// </summary>
-    StandardMaterial3D? _012Iron, _012Dark;
+    /// <summary>The plain (not lightmapped) materials of the box, each with its own colour, to dim with the lights.</summary>
+    readonly System.Collections.Generic.List<(StandardMaterial3D m, Color c)> _012Plain = new();
+    StandardMaterial3D? _012Paper;
+    const float PaperGlow = 0.3f;
     static readonly bool Log012Fit = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--log012") >= 0;
     static Transform3D RelTo(Node3D root, Node3D n) { var t = Transform3D.Identity; for (Node? c = n; c != null && c != root; c = c.GetParent()) if (c is Node3D c3) t = c3.Transform * t; return t; }
-    static readonly Color IronCol = new(0.58f, 0.56f, 0.54f), DarkCol = new(0.1f, 0.09f, 0.085f);
 
+    /// <summary>
+    /// CB's own models (user 2026-12-24: "make scp-012 look how it should"): the iron box open at the front on its four
+    /// chains (which is also the article's: "encased in an iron-shielded box, suspended from the ceiling"), and the
+    /// scroll lying on the cushion in it. Its front flap is hung on a hinge of its own, so the breach can jolt it open.
+    /// </summary>
     void BuildBox012(Node3D box)
     {
-        // fullbright like CB's props in a lightmapped room; dimmed with the room's lights
-        var iron = _012Iron = new StandardMaterial3D { AlbedoTexture = TextureCache.Load(GamePaths.Resolve("GFX\\map\\dirtymetal.jpg")), AlbedoColor = IronCol, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Uv1Scale = new Vector3(1.5f, 1.5f, 1) };
-        var dark = _012Dark = new StandardMaterial3D { AlbedoColor = DarkCol, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
-        void Plate(Vector3 c, Vector3 size, Node3D? parent = null) => (parent ?? box).AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size }, Position = c, MaterialOverride = iron });
-        const float t = 0.025f, w = Box012W, h = Box012H, d = Box012D;
-        // the box hangs below its node: top at y = -0.15 (the shackles above it)
-        float top = -0.15f, mid = top - h / 2;
-        Plate(new Vector3(0, top - t / 2, 0), new Vector3(w, t, d));
-        Plate(new Vector3(0, top - h + t / 2, 0), new Vector3(w, t, d));
-        Plate(new Vector3(-w / 2 + t / 2, mid, 0), new Vector3(t, h - 2 * t, d));
-        Plate(new Vector3(w / 2 - t / 2, mid, 0), new Vector3(t, h - 2 * t, d));
-        Plate(new Vector3(0, mid, -d / 2 + t / 2), new Vector3(w - 2 * t, h - 2 * t, t));
-        // edge bands and rivets
-        foreach (float y in new[] { top - 0.02f, top - h + 0.02f })
-            foreach (float z in new[] { -d / 2, d / 2 })
-                box.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(w + 0.012f, 0.04f, 0.012f) }, Position = new Vector3(0, y, z), MaterialOverride = dark });
-        // the door: a flap hinged along the top front edge (it swings up and out, clear of anyone
-        // reaching in underneath; user report 2026-12-09: a bottom-hinged door was in the way of the arm)
-        _012Door = new Node3D { Position = new Vector3(0, top, d / 2) };
-        box.AddChild(_012Door);
-        Plate(new Vector3(0, -h / 2, -t / 2), new Vector3(w, h, t), _012Door);
-        _012Door.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.18f, 0.05f, 0.03f) }, Position = new Vector3(0, -h + 0.12f, 0.01f), MaterialOverride = dark }); // latch
-        for (int i = 0; i < 3; i++)
-            _012Door.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(w * 0.9f, 0.03f, 0.008f) }, Position = new Vector3(0, -0.2f - i * 0.33f, 0.004f), MaterialOverride = dark });
-        // the composition on the back wall, facing out
-        // CB's own composition model (its texture is an atlas mapped onto the model's pages), stood
-        // up on the back wall and scaled to fit
-        var sheet = new Node3D { Name = "Sheet", Position = new Vector3(0, mid, -d / 2 + t + 0.01f) };
-        box.AddChild(sheet);
-        if (ModelBuilder.Instantiate(GamePaths.Resolve("GFX\\map\\room012_3.b3d")) is { } cb)
+        const float scale = RS * K;
+        _012Plain.Clear();
+        if (ModelBuilder.Instantiate(GamePaths.Resolve("GFX\\map\\room012_2.b3d")) is { } cb)
         {
-            var bb = new Aabb(); bool first = true;
+            cb.Scale = Vector3.One * scale;
+            box.AddChild(cb);
+            MeshInstance3D? flap = null;
             foreach (var n in cb.FindChildren("*", "MeshInstance3D", true, false))
             {
                 var mi = (MeshInstance3D)n;
-                var tb = RelTo(cb, mi) * mi.GetAabb();
-                bb = first ? tb : bb.Merge(tb); first = false;
+                var bb = RelTo(cb, mi) * mi.GetAabb();
+                if (bb.End.Z > 120 && bb.End.Y is > 100 and < 200) flap = mi;
+                bool lit = false;
+                for (int i = 0; i < mi.Mesh.GetSurfaceCount(); i++)
+                    if (mi.Mesh.SurfaceGetMaterial(i) is ShaderMaterial) lit = true;
+                    else if (mi.Mesh.SurfaceGetMaterial(i) is StandardMaterial3D sm)
+                    {
+                        var own = (StandardMaterial3D)sm.Duplicate();
+                        mi.SetSurfaceOverrideMaterial(i, own);
+                        _012Plain.Add((own, own.AlbedoColor));
+                    }
+                if (lit) _012RoomMeshes.Add(mi);
             }
-            var holder = new Node3D();
-            sheet.AddChild(holder);
-            holder.AddChild(cb);
-            // the thinnest axis is its face normal: lying flat (Y) it is turned up to face out (+Z)
-            var sz = bb.Size;
-            if (sz.Y <= sz.X && sz.Y <= sz.Z) holder.Rotation = new Vector3(-Mathf.Pi / 2, 0, 0);
-            else if (sz.X <= sz.Y && sz.X <= sz.Z) holder.Rotation = new Vector3(0, Mathf.Pi / 2, 0);
-            var faceSize = holder.Basis * sz; faceSize = faceSize.Abs();
-            float k = Mathf.Min(0.82f / Mathf.Max(faceSize.Y, 0.001f), 0.86f / Mathf.Max(faceSize.X, 0.001f));
-            holder.Scale = Vector3.One * k;
-            cb.Position = -bb.GetCenter();
-            if (Log012Fit) GD.Print($"012 sheet model aabb {bb} -> rot {holder.RotationDegrees} scale {k:0.000}");
+            if (flap != null)
+            {
+                var at = RelTo(cb, flap);
+                _012Door = new Node3D { Name = "Flap012", Position = new Vector3(0, 57, 52) };
+                cb.AddChild(_012Door);
+                flap.GetParent().RemoveChild(flap);
+                flap.Owner = null;
+                _012Door.AddChild(flap);
+                flap.Transform = new Transform3D(Basis.Identity, -_012Door.Position) * at;
+            }
+            if (Log012Fit) GD.Print($"012 box: flap {(flap != null ? "hinged" : "MISSING")}, {_012Plain.Count} plain materials");
         }
-        _012Sheet = sheet;
-        // shackles and two chains up into the ceiling
-        _012ChainTop = 1.6f;
-        foreach (float x in new[] { -w / 2 + 0.12f, w / 2 - 0.12f })
+        if (ModelBuilder.Instantiate(GamePaths.Resolve("GFX\\map\\room012_3.b3d")) is not { } page) return;
+        _012Paper = new StandardMaterial3D { SpecularMode = BaseMaterial3D.SpecularModeEnum.Disabled, EmissionEnabled = true, EmissionEnergyMultiplier = PaperGlow, EmissionOperator = BaseMaterial3D.EmissionOperatorEnum.Multiply, Emission = Colors.White, TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic };
+        var all = new Aabb(); bool first = true;
+        foreach (var n in page.FindChildren("*", "MeshInstance3D", true, false))
         {
-            box.AddChild(new MeshInstance3D { Mesh = new TorusMesh { InnerRadius = 0.03f, OuterRadius = 0.045f }, Position = new Vector3(x, top + 0.04f, 0), Rotation = new Vector3(Mathf.Pi / 2, 0, 0), MaterialOverride = dark });
-            var chain = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.012f, BottomRadius = 0.012f, Height = 1 }, MaterialOverride = dark };
-            box.AddChild(chain);
-            chain.SetMeta("x", x);
-            _012ChainL.Add(chain);
+            var mi = (MeshInstance3D)n;
+            var bb = RelTo(page, mi) * mi.GetAabb();
+            all = first ? bb : all.Merge(bb); first = false;
+            mi.MaterialOverride = _012Paper;
         }
-        Chains012(0);
-    }
-
-    /// <summary>The chains run from the shackles up to the ceiling (they pay out as the box comes down).</summary>
-    void Chains012(float dropped)
-    {
-        foreach (var c in _012ChainL)
-        {
-            float len = _012ChainTop + dropped;
-            c.Scale = new Vector3(1, len, 1);
-            c.Position = new Vector3((float)c.GetMeta("x"), -0.11f + len / 2, 0);
-        }
+        // the sheet's node is at the scroll's middle: what the eyes and hands go to
+        _012Sheet = new Node3D { Name = "Sheet", Position = all.GetCenter() * scale };
+        box.AddChild(_012Sheet);
+        page.Scale = Vector3.One * scale;
+        page.Position = -_012Sheet.Position;
+        _012Sheet.AddChild(page);
     }
 
     /// <summary>The room's lights: lit, switched off, or mid-flicker (CB lightmaps dimmed in the shader).</summary>
@@ -173,30 +156,15 @@ public partial class EventSystem
         _012Mul = mul;
         foreach (var mi in _012RoomMeshes) if (IsInstanceValid(mi)) mi.SetInstanceShaderParameter("light_mul", mul);
         float km = Mathf.Max(mul, 0.04f);
-        if (_012Iron != null) _012Iron.AlbedoColor = new Color(IronCol.R * km, IronCol.G * km, IronCol.B * km);
-        if (_012Dark != null) _012Dark.AlbedoColor = new Color(DarkCol.R * km, DarkCol.G * km, DarkCol.B * km);
-        if (_012Sheet != null) foreach (var n in _012Sheet.FindChildren("*", "MeshInstance3D", true, false)) ((MeshInstance3D)n).Transparency = 0;
-        if (_012Sheet is MeshInstance3D sm && sm.MaterialOverride is StandardMaterial3D pm) { float k = Mathf.Max(mul, 0.04f); pm.AlbedoColor = new Color(0.8f * k, 0.78f * k, 0.74f * k); }
+        foreach (var (m, c) in _012Plain) m.AlbedoColor = new Color(c.R * km, c.G * km, c.B * km, c.A);
+        if (_012Paper != null) { float pk = mul * mul; _012Paper.AlbedoColor = new Color(pk, pk, pk); _012Paper.EmissionEnergyMultiplier = PaperGlow * pk; }
     }
 
     /// <summary>EntityTexture(Objects[4], scp-012_N.jpg, 0, 1): the composition, more of it in blood each time.</summary>
     void Paint012(int n)
     {
-        if (_012Sheet == null) return;
-        var tex = TextureCache.Load(GamePaths.Resolve($"GFX\\map\\scp-012_{n}.jpg"));
-        if (_012Sheet is MeshInstance3D own && own.MaterialOverride is StandardMaterial3D om) { om.AlbedoTexture = tex; return; }
-        void Visit(Node node)
-        {
-            if (node is MeshInstance3D mi && mi.Mesh != null)
-                for (int s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
-                {
-                    var m = mi.Mesh.SurfaceGetMaterial(s);
-                    if (m is ShaderMaterial sm) { var c = (ShaderMaterial)sm.Duplicate(); c.SetShaderParameter("diffuse_tex", tex); mi.SetSurfaceOverrideMaterial(s, c); }
-                    else if (m is StandardMaterial3D st) { var c = (StandardMaterial3D)st.Duplicate(); c.AlbedoTexture = tex; mi.SetSurfaceOverrideMaterial(s, c); }
-                }
-            foreach (var c in node.GetChildren()) Visit(c);
-        }
-        Visit(_012Sheet);
+        if (_012Paper == null) return;
+        _012Paper.AlbedoTexture = _012Paper.EmissionTexture = TextureCache.Load(GamePaths.Resolve($"GFX\\map\\scp-012_{n}.jpg"));
     }
 
     /// <summary>Is the composition lit right now (switch on, no flicker)?</summary>
@@ -255,9 +223,19 @@ public partial class EventSystem
         var target = Target012(e);
         var cam = B(Player.Camera.GlobalPosition);
         var pl = PB;
+        // how near they've come is measured to the middle of the box, over the stand, as CB does: the page hangs on the back
+        // wall, and from the front the stand stopped the player a hair outside 0.6 of it (drawn in, but never writing)
+        var mid = Obj(e, 2);
+        float dist = new Vector2(pl.X - mid.X, pl.Z - mid.Z).Length();
         // in the dark it can't be read; through night vision (infrared) it's harmless
         bool sees = Lit012 && Player.WearingNightVision == 0 && Visible(target + (cam - target).Normalized() * 0.3f, cam);
-        if (!sees && e.State3 > 0 && Player.ForceMove == 0 && new Vector2(pl.X - target.X, pl.Z - target.Z).Length() < 0.6f && !Lit012 && _012Flicker <= 0 && e.State3 < 86 * 70 && ((int)e.State3 % 700) == 0)
+        if (Log012Fit && Engine.GetPhysicsFrames() % 140 == 0)
+        {
+            var to = target + (cam - target).Normalized() * 0.3f;
+            var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(new Vector3(to.X, to.Y, -to.Z) * K, Player.Camera.GlobalPosition, 1 | DoorNode.DoorLayer, new Godot.Collections.Array<Rid> { Player.GetRid() }));
+            GD.Print($"[012] sees {sees} lit {Lit012} target {target} cam {cam} blocked by {(hit.Count > 0 ? ((Node)hit["collider"]).GetPath() + " at " + hit["position"] : "nothing")} force {Player.ForceMove:0.00} dist {dist:0.00} s3 {e.State3:0} yaw {Player.YawDeg:0}");
+        }
+        if (!sees && e.State3 > 0 && Player.ForceMove == 0 && dist < Reach012 && !Lit012 && _012Flicker <= 0 && e.State3 < 86 * 70 && ((int)e.State3 % 700) == 0)
             Messages.Show("In the dark the notes are gone. Your hands are shaking.", 70 * 4);
         if (sees)
         {
@@ -268,8 +246,7 @@ public partial class EventSystem
             Player.YawDeg = CurveAngle(YawTo(pl, target), Player.YawDeg, smooth);
             float pitch = -Mathf.RadToDeg(Mathf.Atan2(target.Y - cam.Y, new Vector2(target.X - cam.X, target.Z - cam.Z).Length()));
             Player.PitchDeg = CurveAngle(pitch, Player.PitchDeg, smooth);
-            float dist = new Vector2(pl.X - target.X, pl.Z - target.Z).Length();
-            if (dist < 0.6f)
+            if (dist < Reach012)
             {
                 Player.ForceMove = 0;
                 float before = e.State3;
@@ -330,13 +307,13 @@ public partial class EventSystem
         float drop = Drop012 * Mathf.Sin(Mathf.DegToRad(e.State));
         var pb = B(_012Platform.GlobalPosition);
         _012Platform.GlobalPosition = Units.FromBlitz(pb.X, (_012Base / RS - drop) * RS, pb.Z);
-        Chains012(drop * RS * K);
         // the door: jolted open at once, swinging a little as it settles
         if (_012Door != null)
         {
             float t = Mathf.Min(e.State / 25f, 1);
-            float swing = 115 * t + Mathf.Sin(e.State * 0.5f) * 10 * (1 - Mathf.Min(e.State / 90f, 1));
-            _012Door.RotationDegrees = new Vector3(-swing, 0, 0);
+            // the model has it standing open; shut is 125 degrees down from there
+            float swing = 125 * t + Mathf.Sin(e.State * 0.5f) * 10 * (1 - Mathf.Min(e.State / 90f, 1));
+            _012Door.RotationDegrees = new Vector3(125 - swing, 0, 0);
         }
     }
 
@@ -364,7 +341,7 @@ public partial class EventSystem
                 float want = Mathf.Atan2(to.X, to.Z);
                 float cur = _012Platform!.Rotation.Y;
                 _012Platform.Rotation = new Vector3(0, cur + Mathf.Wrap(want - cur, -Mathf.Pi, Mathf.Pi) / 60f, 0);
-                swingTo = to.Normalized() * Mathf.Clamp(to.Length() - 0.62f - Box012D / 2, 0, 0.55f);
+                swingTo = to.Normalized() * Mathf.Clamp(to.Length() - 0.42f - Front012, 0, 0.55f);
                 break;
             }
         _012Swing = _012Swing.Lerp(swingTo, 0.012f);
@@ -429,8 +406,9 @@ public partial class EventSystem
             h.ReachL = chest - right * 0.02f - Vector3.Up * 0.12f;
             float line = Mathf.Floor(k / 90f) % 4;
             float u = (k % 90f) / 90f;
-            var page = sheet + right * (-0.18f + u * 0.36f) + Vector3.Up * (0.26f - line * 0.1f + Mathf.Sin(k * 0.6f) * 0.015f);
-            h.ReachR = page + (h.GlobalPosition - sheet with { Y = h.GlobalPosition.Y }).Normalized() * 0.04f;
+            // the scroll lies on the cushion: the lines run across it, each nearer than the last, on the half toward them
+            var near = (h.GlobalPosition - sheet with { Y = h.GlobalPosition.Y }).Normalized();
+            h.ReachR = sheet + right * (-0.15f + u * 0.3f) + near * (0.12f + line * 0.06f) + Vector3.Up * (0.02f + Mathf.Sin(k * 0.6f) * 0.015f);
         }
         // blood off the wrist
         if ((int)k % (tearing ? 25 : 60) == 0 && t > 5 && h.Wrist(false) is { } w)

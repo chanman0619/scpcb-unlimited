@@ -1189,7 +1189,7 @@ End of audio. The remains of D-10022 were sighted on landing 89 by Exploration I
     public override string Describe() =>
         $"door {(_door.Locked ? "locked" : _door.Open ? "open" : "shut")} volt {_volt:0} box {(_boxOpen ? "open" : "shut")} shaft {_inShaft} " +
         $"feet {PlayerLocal.Y - Feet:0.0} landing {(-(PlayerLocal.Y - Feet)) / Drop:0.0} deepest {_deepest / Drop:0.0} chunks [{string.Join(",", _chunks.Keys.OrderBy(k => k))}] " +
-        $"dead {Player.KillTimer < 0} face {(_faceUp ? $"{_faceD - Mathf.Max(0, Feet - PlayerLocal.Y):0.0}m" : "-")} stamina {Player.Stamina:0} fatigue {_fatigue:0} fog {CbAtmosphere.Instance?.Outdoor?.Item2:0.0} visited {_visited} hole {_holeLit}";
+        $"dead {Player.KillTimer < 0} face {(_faceUp ? $"{_faceD - Mathf.Max(0, Feet - PlayerLocal.Y):0.0}m" : "-")} stamina {Player.Stamina:0} fatigue {_fatigue:0} fog {CbAtmosphere.Instance?.Outdoor?.Item2:0.0} visited {_visited} hole {_holeLit} drawn {Root.Visible}";
 
     void ToLanding(int n, Vector3 look)
     {

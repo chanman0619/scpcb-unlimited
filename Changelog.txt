@@ -3,6 +3,14 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.21.1 (2026-12-24)
+Save files from v0.21 are compatible with this version. In multiplayer, every player needs v0.21.1.
+
+BugFixes:
+- SCP-012 has its original look again: the scroll lying in the open iron box on its chains.
+- Fixed SCP-012 not making the player write on it when they came at it from the front.
+- Fixed the screen going black far down in SCP-087.
+
 v0.21 (2026-12-23)
 Save files from v0.20 are compatible with this version: they keep the facility layout they were made with, so the new SCPs only appear in a new game. In multiplayer, every player needs v0.21.
 

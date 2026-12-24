@@ -18,7 +18,11 @@ public partial class VisualStreamer : Node
     /// <summary>Added to the far plane: the farthest a room's geometry reaches from its origin (2x2 tram hall ~ 32 m).</summary>
     const float Margin = 34f, Hyst = 8f, Cell = 32f;
 
-    sealed class Entry { public Node3D N = null!; public Vector3 P; public float R = Margin; public bool On; }
+    sealed class Entry { public Node3D N = null!; public Vector3 P; public float R = Margin; public bool On; public Aabb? Realm; public Transform3D ToLocal; }
+
+    /// <summary>The eye is in (or by) the place this one builds as you go: SCP-087's flights far under its door.</summary>
+    static bool InRealm(Entry e, Vector3 eye) => e.Realm is { } r && r.HasPoint(e.ToLocal * eye);
+    readonly List<Entry> _realms = new();
 
     /// <summary>Nodes hidden only by a streamer: still "out" for game logic.</summary>
     internal static readonly HashSet<Node> StreamHidden = new();
@@ -87,12 +91,16 @@ public partial class VisualStreamer : Node
         {
             bool near = false;
             float rOut = far + e.R + Hyst;
-            foreach (var f in _foci) if (e.P.DistanceSquaredTo(f) < rOut * rOut) { near = true; break; }
+            foreach (var f in _foci) if (e.P.DistanceSquaredTo(f) < rOut * rOut || InRealm(e, f)) { near = true; break; }
             if (!near) (off ??= new List<Entry>()).Add(e);
         }
         if (off != null) foreach (var e in off) { _shown.Remove(e); e.On = false; if (IsInstanceValid(e.N)) { e.N.Visible = false; StreamHidden.Add(e.N); } }
 
         // on: hidden ones within reach of a focus
+        foreach (var e in _realms)
+            if (!e.On && IsInstanceValid(e.N))
+                foreach (var f in _foci)
+                    if (InRealm(e, f)) { e.On = true; StreamHidden.Remove(e.N); e.N.Visible = true; _shown.Add(e); break; }
         int r = (int)Mathf.Ceil(maxIn / Cell);
         foreach (var f in _foci)
         {
@@ -116,7 +124,9 @@ public partial class VisualStreamer : Node
 
     /// <summary>Streams a subtree with its own centre and reach, from the bounds of the meshes in it (annex modules, halls:
     /// their origins can be anywhere in them).</summary>
-    public void AddBounded(Node3D n)
+    /// <param name="realm">The space the node uses beyond what is built now, in its own frame: with the eye in there it is
+    /// always shown (SCP-087 is built flight by flight, and past its first flights the whole stairwell went black).</param>
+    public void AddBounded(Node3D n, Aabb? realm = null)
     {
         if (Off) return;
         Aabb? box = null;
@@ -135,6 +145,7 @@ public partial class VisualStreamer : Node
         float reach = a.Size.Length() / 2f + 4f;
         _maxR = Mathf.Max(_maxR, reach);
         Add(n, a.GetCenter(), reach);
+        if (realm is { } rl) { var e = _all[^1]; e.Realm = rl.Grow(4); e.ToLocal = root.AffineInverse(); _realms.Add(e); }
     }
 
     public override void _Notification(int what) { if (what == NotificationPredelete) Clear(); }
@@ -143,6 +154,6 @@ public partial class VisualStreamer : Node
     public void Clear()
     {
         foreach (var e in _all) StreamHidden.Remove(e.N);
-        _all.Clear(); _grid.Clear(); _shown.Clear();
+        _all.Clear(); _realms.Clear(); _grid.Clear(); _shown.Clear();
     }
 }
