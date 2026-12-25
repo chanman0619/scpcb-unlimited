@@ -325,6 +325,7 @@ public sealed class Scp114 : AnnexModule
         float dt = ft / 70f;
         StairTick(dt);
         if (Annex.PhotoMode || Player.KillTimer < 0) { _rage &= ~(1 << Player.Slot); return; }
+        if (!GodotObject.IsInstanceValid(_she)) return;   // (a joined player's machine: the host's is there instead)
         bool near = Player.GlobalPosition.DistanceTo(_she.GlobalPosition) < Range;
         _ire = Mathf.Clamp(_ire + (near ? dt * 1.15f : -dt * 2.5f) - Soothe, 0, 100); Soothe = 0;
         if (_ire > 60) _rage |= 1 << Player.Slot; else _rage &= ~(1 << Player.Slot);

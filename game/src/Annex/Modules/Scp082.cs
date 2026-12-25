@@ -23,6 +23,7 @@ namespace ScpcbD.Annex;
 public sealed class Scp082 : AnnexModule
 {
     public override string Number => "082";
+    public override Node3D? Prowler => _f;
     public override string Title => "\"Fernand\" the Cannibal";
     public override string Zone => "EZ";
     public override string ObjectClass => "Euclid";
@@ -145,17 +146,17 @@ public sealed class Scp082 : AnnexModule
             _f = f;
             var costumes = new[] { ("crown082", "Emperor of the French"), ("bicorne082", "Admiral of all the Seas"), ("plumed082", "King of Navarre") };
             (_hatName, _title) = costumes[Rand(0, costumes.Length - 1)];
-            Wear(_hatName);
+            // all three hats, on every machine, with none showing: which one he wears is the host's say (each machine picked its own, and a
+            // joined player saw it hang where he stood when the map was made; 2026-12-24)
+            _hat = new Node3D { Name = "Hat082" }; A.AddChild(_hat); AnnexRoomSync.Spawned.Add(_hat);
+            foreach (var (n, _) in costumes) { var h = AnnexModels.Make(n)!; h.Name = n; h.Visible = false; _hat.AddChild(h); }
             BuildRegalia();
         }
     }
 
     void Wear(string hat)
     {
-        _hat?.QueueFree();
         _hatName = hat;
-        _hat = AnnexModels.Make(hat)!;
-        A.AddChild(_hat);
         PlaceHat();
     }
 
@@ -227,6 +228,7 @@ public sealed class Scp082 : AnnexModule
         PlaceRegalia();
         if (_f == null || _hat == null || !GodotObject.IsInstanceValid(_f)) return;
         _hat.Visible = !_f.IsDead && _f.Visible;
+        foreach (var c in _hat.GetChildren()) if (c is Node3D h1) h1.Visible = h1.Name == _hatName;
         var head = _f.BonePos("Bip01_Head") ?? _f.BonePos("Head");
         float k = _f.ModelScale, b = _f.ModelBulk;
         var at = head is { } h ? h + Vector3.Up * (0.13f * k + 0.09f) : _f.GlobalPosition + Vector3.Up * 1.3f;

@@ -260,6 +260,11 @@ public partial class NpcHuman
 
     Vector3 Home => new(HomeX, HomeY, HomeZ);
     Vector3 P => GlobalPosition;
+    // perf 2026-12-24: where they were when this tick first asked, for everyone else's "who is near" (140 people asking after 140
+    // others: one engine call each a tick, not thousands), and the engine's id for them (it never changes)
+    ulong _atF = ulong.MaxValue; Vector3 _atV;
+    Vector3 At { get { ulong f = ScpcbD.Core.Tick.Frame; if (f != _atF) { _atF = f; _atV = GlobalPosition; } return _atV; } }
+    ulong _iid; ulong Iid => _iid != 0 ? _iid : _iid = GetInstanceId();
     Vector3 PlayerPos => Player.GlobalPosition;
 
     /// <summary>Called by the population when it places this one.</summary>
@@ -353,12 +358,12 @@ public partial class NpcHuman
         _seen.Clear();
         _hasThreat = false;
         float bestScare = 0;
-        var eye = P + Vector3.Up * 1.5f;
+        var P = this.P; var eye = P + Vector3.Up * 1.5f;
         // other humans
         foreach (var h in All)
         {
             if (h == this || !IsInstanceValid(h)) continue;
-            float d = P.DistanceTo(h.P);
+            float d = P.DistanceTo(h.At);
             if (d > 22 || !LineOfSight(eye, h.P + Vector3.Up * 1.3f)) continue;
             _seen.Add(h);
             if (h.IsDead && d < 10) Fear = Mathf.Min(100, Fear + (Role == HumanRole.Guard ? 0.3f : 1.2f));
@@ -824,13 +829,13 @@ public partial class NpcHuman
         if (NoLod || CamSeen || ScpTag != "" || ScpcbD.Annex.AnnexOmega7.IsMember(this)) return false;
         if (_goal is Goal.Fight or Goal.Shoot or Goal.Counter || _tesla != null || _lunge > 0) return false;
         // (well past the line at the last look: the same for the next ten ticks, no one closes ten metres in that)
-        if (ScpcbD.Core.Tick.Frame < _farTill) return (ScpcbD.Core.Tick.Frame + GetInstanceId()) % (_veryFar ? 6ul : 3ul) != 0;
+        if (ScpcbD.Core.Tick.Frame < _farTill) return (ScpcbD.Core.Tick.Frame + Iid) % (_veryFar ? 6ul : 3ul) != 0;
         // (co-op: from whichever player is nearest - the one it's about can be a far-off leader it follows)
         float d2 = ScpcbD.Player.Players.Multi ? ScpcbD.Player.Players.NearestDistance(GlobalPosition) is var nd ? nd * nd : 0 : P.DistanceSquaredTo(PlayerPos);
         if (d2 < NearPlayer * NearPlayer) return false;
         // very far from everyone (over 120 m: 4-player stress test, user 2026-12-21: four players spread out keep far more of
         // the population near someone): one tick in six thinks, the rest coast
-        ulong k = ScpcbD.Core.Tick.Frame + GetInstanceId();
+        ulong k = ScpcbD.Core.Tick.Frame + Iid;
         _veryFar = d2 > VeryFar * VeryFar;
         if (d2 > (NearPlayer + 10) * (NearPlayer + 10)) _farTill = ScpcbD.Core.Tick.Frame + 10;
         return _veryFar ? k % 6 != 0 : k % 3 != 0;
@@ -1020,7 +1025,7 @@ public partial class NpcHuman
         var a = P; var b = _route[0];
         foreach (var h in holes)
         {
-            if (Mathf.Abs(h.Y - P.Y) > 2.5f) continue;
+            if (Mathf.Abs(h.Y - a.Y) > 2.5f) continue;
             var ab = new Vector2(b.X - a.X, b.Z - a.Z); var ah = new Vector2(h.X - a.X, h.Z - a.Z);
             float len2 = ab.LengthSquared(); if (len2 < 1e-4f) continue;
             float t = Mathf.Clamp(ah.Dot(ab) / len2, 0, 1);
@@ -1630,8 +1635,8 @@ public partial class NpcHuman
         foreach (var it in Facility.Items)
         {
             if (!IsInstanceValid(it) || it.Data.Picked || !ScpcbD.World.Guns.IsGun(it.Data.TempName) || it.Data.State + it.Data.State2 <= 0) continue;
-            float d = it.GlobalPosition.DistanceTo(P);
-            if (d < bd && Mathf.Abs(it.GlobalPosition.Y - P.Y) < 3 && !FetchClaimed(it) && !FetchGaveUp(it) && LineOfSight(P + Vector3.Up * 1.5f, it.GlobalPosition + Vector3.Up * 0.2f)) { bd = d; best = it; }
+            var ip = it.At; float d = ip.DistanceTo(P);
+            if (d < bd && Mathf.Abs(ip.Y - P.Y) < 3 && !FetchClaimed(it) && !FetchGaveUp(it) && LineOfSight(P + Vector3.Up * 1.5f, it.GlobalPosition + Vector3.Up * 0.2f)) { bd = d; best = it; }
         }
         return best;
     }

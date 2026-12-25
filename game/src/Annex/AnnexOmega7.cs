@@ -147,7 +147,7 @@ public static class AnnexOmega7
         if (_announced) return;
         _announced = true;
         Announcements.Play(AnnexMesh.AssetPath("omega7_announc.ogg"));
-        AnnexModule.Say("[Intercom] \"Mobile Task Force Unit Omega-7, designated Pandora's Box, has entered the facility.\"", 6);
+        AnnexModule.SayAll("[Intercom] \"Mobile Task Force Unit Omega-7, designated Pandora's Box, has entered the facility.\"", 6);
     }
 
     /// <summary>Able's collar is gone: the PA orders everyone out.</summary>

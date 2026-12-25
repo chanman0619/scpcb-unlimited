@@ -113,7 +113,7 @@ public sealed class Scp010 : AnnexModule
         _wearers.Add(new Puppet { Npc = d, Collar = subjectCollar, Mode = Puppet.Cmd.Hold, HoldYaw = d.Yaw, Name = "D-4471" });
         FitCollar(d);
 
-        ScpcbD.World.Npcs.Npc173.WatchedByOthers = PuppetsWatch;
+        var prevWatch = ScpcbD.World.Npcs.Npc173.WatchedByOthers; ScpcbD.World.Npcs.Npc173.WatchedByOthers = s => prevWatch?.Invoke(s) == true || PuppetsWatch(s);
         // chained: replacing the hook dropped every module's built before this one (user 2026-12-19: "the ptfe box and key
         // do not combine anymore" - SCP-068's key, once 010 came after it in the map)
         var prevCombine = ScpcbD.Player.Inventory.ExtraCombine;

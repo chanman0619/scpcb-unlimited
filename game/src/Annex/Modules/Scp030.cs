@@ -101,7 +101,8 @@ public sealed class Scp030 : AnnexModule
     void Pose(bool seated)
     {
         foreach (var c in _ariel.GetChildren()) c.QueueFree();
-        AnnexModels5.Ariel(_ariel, 3.2f, seated);
+        var body = new Node3D(); _ariel.AddChild(body);
+        AnnexModels5.Ariel(body, 3.2f, seated); Sent(body);
     }
 
     void AtDesk()

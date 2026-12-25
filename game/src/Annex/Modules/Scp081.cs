@@ -25,6 +25,7 @@ namespace ScpcbD.Annex;
 public sealed class Scp081 : AnnexModule
 {
     public override string Number => "081";
+    public override Node3D? Prowler => _bloated;
     public override string Title => "Spontaneous Combustion Virus";
     public override string Zone => "HCZ";
     public override string ObjectClass => "Euclid";
@@ -342,6 +343,7 @@ public sealed class Scp081 : AnnexModule
         parent.AddChild(n);
         n.GlobalPosition = new Vector3(global.X, AnnexWorld.Floor(A, global + Vector3.Up * 0.3f), global.Z);
         n.RotationDegrees = new Vector3(0, Rnd(0, 360), 0);
+        if (parent == A) AnnexRoomSync.Spawned.Add(n);
         _ash.Add((n, n.GlobalPosition));
         _ = local;
     }
@@ -467,6 +469,7 @@ public sealed class Scp081 : AnnexModule
         A.AddChild(n);
         n.GlobalPosition = global;
         _rats.Add(new Rat { N = n, Life = lab ? float.MaxValue : 70 * 45, Speed = Rnd(1.6f, 2.3f), Goal = global, Lab = lab, SqueakT = 70 * Rnd(2, 8) });
+        AnnexRoomSync.Spawned.Add(n);   // (joined players: theirs sat still where they were made, and later ones weren't there at all; 2026-12-24)
     }
 
     /// <summary>After the breach, Heavy Containment has the colony's escapees in its corridors: now and then a few

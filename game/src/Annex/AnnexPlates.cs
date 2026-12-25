@@ -44,7 +44,14 @@ public static class AnnexPlates
         // the biggest size at which the longest line fits
         int size = 120;
         foreach (var l in lines)
-            while (size > 14 && font.GetStringSize(l, HorizontalAlignment.Left, -1, size).X > W - pad * 2) size -= 2;
+        {
+            // (halving the range, not two points at a time: up to 53 measurings a line, for every plate in the facility; load time 2026-12-24)
+            bool Fits(int s) => font.GetStringSize(l, HorizontalAlignment.Left, -1, s).X <= W - pad * 2;
+            if (size <= 14 || Fits(size)) continue;
+            int lo = 14, hi = size;   // hi doesn't fit; lo does, or is as small as it goes
+            while (hi - lo > 2) { int mid = lo + (hi - lo) / 4 * 2; if (Fits(mid)) lo = mid; else hi = mid; }
+            size = lo;
+        }
         int lineH = (int)(size * 1.08f);
         int H = Mathf.Max(lineH * lines.Length + pad * 2 - 10, 90);
         var (bg, fg, border) = Colors(style);

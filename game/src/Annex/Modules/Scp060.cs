@@ -21,6 +21,7 @@ namespace ScpcbD.Annex;
 public sealed class Scp060 : AnnexModule
 {
     public override string Number => "060";
+    public override Node3D? Prowler => _skel;
     public override string Title => "Infernal Occult Skeleton";
     public override string Zone => "HCZ";
     public override string ObjectClass => "Keter";
@@ -624,7 +625,7 @@ public sealed class Scp060 : AnnexModule
         if (_playerHelped) Achievements.Give(Achievements.Defeat060);
         _flames.Emitting = false; _skel.Visible = false; _body.CollisionLayer = 0;
         var at = _skel.GlobalPosition;
-        AnnexMesh.Ball(A, at with { Y = AnnexWorld.Floor(A, at) + 0.02f }, 0.3f, AnnexMesh.Solid(new Color(0.35f, 0.34f, 0.33f), 1f), new Vector3(1, 0.15f, 1));
+        Sent(AnnexMesh.Ball(A, at with { Y = AnnexWorld.Floor(A, at) + 0.02f }, 0.3f, AnnexMesh.Solid(new Color(0.35f, 0.34f, 0.33f), 1f), new Vector3(1, 0.15f, 1)));
         Say(msg, 5);
         if (Log) GD.Print("[060] dust");
     }

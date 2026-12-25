@@ -59,7 +59,15 @@ public static class AnnexWorld
     {
         if (_litFor == a) return;
         _litFor = a; _lamps.Clear();
-        void Walk(Node n, bool annex)
+        // (the engine looks for them: walking 97,000 nodes one by one from here held the first frame up 0.35 s; 2026-12-24)
+        void Walk(Node from, bool annex)
+        {
+            foreach (var n in from.FindChildren("*", "Light3D", true, false)) if (!annex || !InModule(n)) Add(n);
+        }
+        // module interiors light themselves (017's lamps): skip them
+        var roots = new HashSet<Node>(); foreach (var m in a.Modules) if (m.Root != null) roots.Add(m.Root);
+        bool InModule(Node n) { for (Node? u = n; u != null && u != a; u = u.GetParent()) if (roots.Contains(u)) return true; return false; }
+        void Add(Node n)
         {
             if (n is Light3D l && n is not DirectionalLight3D)
             {
@@ -78,15 +86,10 @@ public static class AnnexWorld
                     }
                 }
             }
-            foreach (var ch in n.GetChildren())
-            {
-                // module interiors light themselves (017's lamps): skip them
-                if (annex && ch is Node3D n3 && a.Modules.Exists(m => m.Root == n3)) continue;
-                Walk(ch, annex);
-            }
         }
         Walk(a.Facility, false);
         Walk(a, true);
+        if (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--lightlog") < 0) return;
         int n = 0; foreach (var v in _lamps.Values) n += v.Count;
         // how lit the walkable facility is (waypoints, at chest height): tells what "dark" means here
         var lv = new List<float>();

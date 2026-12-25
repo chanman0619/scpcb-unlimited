@@ -708,13 +708,30 @@ public partial class Facility : Node3D
     {
         var b = new Vector3(godotPos.X, godotPos.Y, -godotPos.Z) / Units.BlitzToMeters;
         RoomInstance? best = null; float bestDy = float.MaxValue;
-        foreach (var r in Layout.Rooms)
+        foreach (var r in RoomsBy(b.X, b.Z))
         {
             if (Mathf.Abs(r.X - b.X) > 4f || Mathf.Abs(r.Z - b.Z) > 4f) continue;
             float dy = Mathf.Abs(r.Y - b.Y);
             if (dy < bestDy) { bestDy = dy; best = r; }
         }
         return best;
+    }
+
+    // the rooms whose middle is within 12 units each way of a point's 8-unit square, in the layout's order (perf 2026-12-24)
+    readonly Dictionary<(int, int), List<RoomInstance>> _cells = new(); FacilityLayout? _cellsOf; int _cellsN;
+    static readonly List<RoomInstance> NoRooms = new();
+    internal List<RoomInstance> RoomsBy(float bx, float bz)
+    {
+        if (_cellsOf != Layout || _cellsN != Layout.Rooms.Count)
+        {
+            _cells.Clear(); _cellsOf = Layout; _cellsN = Layout.Rooms.Count;
+            foreach (var r in Layout.Rooms)
+            {
+                int x0 = Mathf.FloorToInt((r.X - 12.01f) / 8), x1 = Mathf.FloorToInt((r.X + 12.01f) / 8), z0 = Mathf.FloorToInt((r.Z - 12.01f) / 8), z1 = Mathf.FloorToInt((r.Z + 12.01f) / 8);
+                for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) { if (!_cells.TryGetValue((x, z), out var l)) _cells[(x, z)] = l = new(); l.Add(r); }
+            }
+        }
+        return _cells.TryGetValue((Mathf.FloorToInt(bx / 8), Mathf.FloorToInt(bz / 8)), out var c) ? c : NoRooms;
     }
 
     readonly Dictionary<DoorInstance, DoorNode> _doorByData = new();
@@ -871,5 +888,12 @@ public partial class Facility : Node3D
         return _entities[room] = list;
     }
 
-    public RoomInstance? FindRoom(string name) => Layout.Rooms.Find(r => r.Template.Name == name);
+    // by name, the first of each (perf 2026-12-24: asked every tick by everyone in the pocket dimension, over 500 rooms)
+    readonly Dictionary<string, RoomInstance?> _byName = new(); FacilityLayout? _byNameOf; int _byNameN;
+    public RoomInstance? FindRoom(string name)
+    {
+        if (_byNameOf != Layout || _byNameN != Layout.Rooms.Count) { _byName.Clear(); _byNameOf = Layout; _byNameN = Layout.Rooms.Count; }
+        if (!_byName.TryGetValue(name, out var r)) _byName[name] = r = Layout.Rooms.Find(x => x.Template.Name == name);
+        return r;
+    }
 }

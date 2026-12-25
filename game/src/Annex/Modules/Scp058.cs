@@ -20,6 +20,7 @@ namespace ScpcbD.Annex;
 public sealed class Scp058 : AnnexModule
 {
     public override string Number => "058";
+    public override Node3D? Prowler => _beast;
     public override string Title => "Heart of Darkness";
     public override string Zone => "HCZ";
     public override string ObjectClass => "Keter";

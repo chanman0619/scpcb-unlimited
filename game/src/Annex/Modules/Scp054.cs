@@ -22,6 +22,7 @@ namespace ScpcbD.Annex;
 public sealed partial class Scp054 : AnnexModule
 {
     public override string Number => "054";
+    public override Node3D? Prowler => _nymph;
     public override string Title => "Water Nymph";
     public override string ObjectClass => "Safe";
     public override float Width => 10f;
@@ -353,6 +354,7 @@ public sealed partial class Scp054 : AnnexModule
     /// (and every few hops, home to the fountain).</summary>
     void Wait(float ft)
     {
+        if (_pool < 0 || _pool >= _pools.Count) { _state = State.Home; _grabT = 70 * Rnd(40, 80); _openT = -70 * 30; return; }   // the puddle she was in has gone (dried up, mopped): back in the fountain
         var at = _pools[_pool].at;
         var p = Player.GlobalPosition;
         float d = new Vector2(p.X - at.X, p.Z - at.Z).Length();
@@ -567,7 +569,9 @@ public sealed partial class Scp054 : AnnexModule
         A.AddChild(n);
         Printed(at);
         var tw = n.CreateTween();
-        tw.TweenProperty(n.MaterialOverride, "albedo_color:a", 0f, 30);
+        // (in ten steps, not every frame: each change is sent to the joined players)
+        AnnexRoomSync.Spawned.Add(n); var wet = (StandardMaterial3D)n.MaterialOverride; float a0 = wet.AlbedoColor.A;
+        for (int i = 9; i >= 0; i--) { float a = a0 * i / 10; tw.TweenInterval(3); tw.TweenCallback(Callable.From(() => wet.AlbedoColor = wet.AlbedoColor with { A = a })); }
         tw.TweenCallback(Callable.From(n.QueueFree));
     }
 
@@ -640,13 +644,14 @@ public sealed partial class Scp054 : AnnexModule
     public override void Test(string arg)
     {
         if (TestRed(arg)) return;
-        if (arg == "door075") { _pool = DoorPool(); _state = State.Waiting; _grabT = 70 * 60; _nymph.GlobalPosition = _pools[_pool].at; return; }
+        if (arg == "door075") { if ((_pool = DoorPool()) < 0) { GD.Print("[054] test: SCP-075 isn't there (or awake)"); return; } _state = State.Waiting; _grabT = 70 * 60; _nymph.GlobalPosition = _pools[_pool].at; return; }
         if (arg == "leave075") { _pool = -1; _state = State.Travelling; _grabT = 70 * 200; return; }
         switch (arg)
         {
             case "breach": _breachT = 1; break;
             case "hunt":
                 _breachT = 1; Tick(1);
+                if (_pools.Count == 0) { GD.Print("[054] test: no puddles in the test wing, use the real map"); break; }
                 _pool = 0; _state = State.Waiting; _grabT = 70 * 60; _nymph.GlobalPosition = _pools[0].at;
                 Player.Teleport(_pools[0].at + new Vector3(2.5f, 0.2f, 0), 0);
                 break;

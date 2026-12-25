@@ -21,6 +21,7 @@ namespace ScpcbD.Annex;
 public sealed partial class Scp070 : AnnexModule
 {
     public override string Number => "070";
+    public override Node3D? Prowler => _body;
     public override string Title => "Iron Wings";
     public override string Zone => "HCZ";
     public override string ObjectClass => "Safe";
@@ -609,7 +610,7 @@ public sealed partial class Scp070 : AnnexModule
         var body = new StaticBody3D { CollisionLayer = 1, CollisionMask = 0 };
         body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(3.6f, 3.2f, 0.12f) }, Position = new Vector3(0, 1.6f, 0) });
         n.AddChild(body);
-        _curtains.Add((n, _clock + 70 * 30)); _ex = null;
+        _curtains.Add((n, _clock + 70 * 30)); _ex = null; AnnexRoomSync.Spawned.Add(n);
         Sfx.Play3D(n, "SFX\\Room\\106Chamber\\MagnetDown.ogg", 10, 0.6f);
         if (Log) GD.Print($"[070] chain curtain at {L(at)}");
     }
@@ -668,7 +669,7 @@ public sealed partial class Scp070 : AnnexModule
     {
         ClearWhips();
         _whipRoot = new Node3D { Name = "Whips070", TopLevel = true };
-        _body.AddChild(_whipRoot);
+        _body.AddChild(_whipRoot); Sent(_whipRoot);   // (joined players: they were never told of it; 2026-12-24)
         var chainM = AnnexMesh.Solid(new Color(0.2f, 0.17f, 0.15f), 0.55f, 0.75f);
         var dark = AnnexMesh.Solid(new Color(0.12f, 0.1f, 0.09f), 0.5f, 0.75f);
         var link = new CylinderMesh { TopRadius = 0.007f, BottomRadius = 0.007f, Height = 1, RadialSegments = 5, Rings = 1, Material = chainM };

@@ -67,6 +67,7 @@ public sealed class Scp121 : AnnexModule
             foreach (var l in new[] { "LegFL", "LegFR", "LegBL", "LegBR" }) _legs.Add((Node3D)m.FindChild(l, true, false)!);
             foreach (var b in m.FindChildren("Bit*", "Node3D", true, false)) _bits.Add((Node3D)b);
         }
+        Grow(0);   // (its small self is how it's built, on every machine)
         AnnexRoomSync.Spawned.Add(_beast);
         _body = ScpBody.Make(_beast, "121", 1.7f, 0.6f); _body.IsAlive = () => _awake && !_dead; _body.CollisionLayer = 0; _body.OnShot = d => Hurt(d); _body.OnPunched = (_, _) => Hurt(6);
         // something solid to stand behind (layer 1 stops bullets and sight, like a wall)

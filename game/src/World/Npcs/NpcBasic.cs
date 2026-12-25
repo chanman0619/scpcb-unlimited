@@ -37,7 +37,7 @@ public abstract partial class NpcBasic : CharacterBody3D
     protected static int Rand(int a, int b) => Rng.Next(System.Math.Min(a, b), System.Math.Max(a, b) + 1);
     protected static float Rnd(float a, float b) => a + (float)Rng.NextDouble() * (b - a);
 
-    public Vector3 B => new(GlobalPosition.X / K, GlobalPosition.Y / K, -GlobalPosition.Z / K);
+    public Vector3 B { get { var g = GlobalPosition; return new(g.X / K, g.Y / K, -g.Z / K); } }
     protected Vector3 PB => new(Player.GlobalPosition.X / K, Player.GlobalPosition.Y / K + 0.3f, -Player.GlobalPosition.Z / K);
     public void PlaceAt(Vector3 b) { GlobalPosition = new Vector3(b.X, b.Y, -b.Z) * K; Velocity = Vector3.Zero; DropSpeed = 0; }
 

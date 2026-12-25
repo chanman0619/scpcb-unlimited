@@ -636,7 +636,7 @@ public partial class GameRoot : Node3D
         if (pd == null) return;
         Sfx.Play2D(this, "SFX\\SCP\\914\\PlayerUse.ogg");
         Sfx.Play2D(this, "SFX\\Room\\PocketDimension\\Enter.ogg");
-        _player.EndFall(Units.FromBlitz(pd.X, 0.8f - 0.3f, pd.Z));
+        (ScpcbD.Player.Players.Focus ?? _player).EndFall(Units.FromBlitz(pd.X, 0.8f - 0.3f, pd.Z));   // whoever he caught (it was always the host; 2026-12-24)
         _facility.PlayerRoom = pd;
 
     }

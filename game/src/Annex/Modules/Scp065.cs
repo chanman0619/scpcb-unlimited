@@ -20,6 +20,7 @@ namespace ScpcbD.Annex;
 public sealed class Scp065 : AnnexModule
 {
     public override string Number => "065";
+    public override Node3D? Prowler => _crawler;
     public override string Title => "Destroyed Organic Catalyst";
     public override string Zone => "HCZ";
     public override string ObjectClass => "Euclid";
@@ -250,9 +251,9 @@ public sealed class Scp065 : AnnexModule
     void MakeCrawler(Vector3 at)
     {
         _crawler = new Node3D { Name = "Crawler065", Position = at };
-        Root.AddChild(_crawler);
+        Root.AddChild(_crawler); Sent(_crawler);
         _limbs = new Node3D { Name = "Crawler065Limbs" };
-        Root.AddChild(_limbs);
+        Root.AddChild(_limbs); Sent(_limbs);
         var flesh = AnnexMesh.Tex("flesh031.png", 1f, 0.55f, 0, new Color(0.85f, 0.6f, 0.55f));
         var raw = AnnexMesh.Tex("flesh031.png", 1.6f, 0.35f, 0, new Color(0.7f, 0.25f, 0.24f));
         var skin = AnnexMesh.Tex("flesh031.png", 0.7f, 0.6f, 0, new Color(1.0f, 0.8f, 0.72f));

@@ -29,6 +29,7 @@ namespace ScpcbD.Annex;
 public sealed class Scp023 : AnnexModule
 {
     public override string Number => "023";
+    public override Node3D? Prowler => _dog;
     public override string Title => "Black Shuck";
     public override string Zone => "HCZ";
     public override float Width => 13f;
@@ -335,7 +336,7 @@ public sealed class Scp023 : AnnexModule
     void Loose()
     {
         _loose = true; _insertsOut = 2; _inserts[0].Visible = false;
-        Kit.Sphere(L(_dog.GlobalPosition) + new Vector3(-0.7f, 0.06f, 0.5f), 0.06f, AnnexMesh.Solid(new Color(0.16f, 0.15f, 0.15f), 0.95f));
+        if ((Node)Kit.Sphere(L(_dog.GlobalPosition) + new Vector3(-0.7f, 0.06f, 0.5f), 0.06f, AnnexMesh.Solid(new Color(0.16f, 0.15f, 0.15f), 0.95f)) is Node3D ins) Sent(ins);
         // out of the module's node: it walks the whole map
         var g = _dog.GlobalTransform; var world = Root.GetParent();
         Root.RemoveChild(_dog); world.AddChild(_dog); _dog.GlobalTransform = g;

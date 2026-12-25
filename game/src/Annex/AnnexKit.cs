@@ -422,7 +422,7 @@ public sealed class AnnexKit
         Texture2D tex; float aspect;
         using (ScpcbD.Core.LoadProf.T("Plates.Get")) (tex, aspect) = ScpcbD.Annex.AnnexPlates.Get(text, style);
         float h = width / aspect;
-        var n = new Node3D { Position = pos, Rotation = new Vector3(0, Mathf.DegToRad(yawDeg), 0), Name = "Plate" };
+        var n = new Node3D { Position = pos, Rotation = new Vector3(0, Mathf.DegToRad(yawDeg), 0), Name = "Plate" }; n.SetMeta("plate", true);   // (Godot renames the second one: found by this)
         (parent ?? Root).AddChild(n);
         n.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(width + 0.02f, h + 0.02f, 0.012f) }, Position = new Vector3(0, 0, -0.006f), MaterialOverride = Flat(new Color(0.12f, 0.12f, 0.13f)) });
         var face = new StandardMaterial3D { AlbedoTexture = tex, TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic };
@@ -434,7 +434,7 @@ public sealed class AnnexKit
     /// <summary>An LCD readout in a bezel (CB's DS-Digital font): returns the label to update.</summary>
     public Label3D Readout(Vector3 pos, float yawDeg, float width, float height, Color color, int fontSize = 64)
     {
-        var n = new Node3D { Position = pos, Rotation = new Vector3(0, Mathf.DegToRad(yawDeg), 0), Name = "Readout" };
+        var n = new Node3D { Position = pos, Rotation = new Vector3(0, Mathf.DegToRad(yawDeg), 0), Name = "Readout" }; n.SetMeta("readout", true);
         Root.AddChild(n);
         n.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(width + 0.08f, height + 0.08f, 0.05f) }, Position = new Vector3(0, 0, -0.025f), MaterialOverride = Flat(new Color(0.16f, 0.16f, 0.17f)) });
         n.AddChild(new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(width, height) }, Position = new Vector3(0, 0, 0.006f), MaterialOverride = Flat(new Color(0.02f, 0.035f, 0.025f), true) });

@@ -48,7 +48,7 @@ public static class NpcMotion
     public struct SlideStat { public double Ms, MaxMs; public int Calls, MaxHits, Steps; public Node? Hit; }
     public static readonly System.Collections.Generic.Dictionary<CharacterBody3D, SlideStat> Stats = new();
 
-    sealed class MoveState { public int Blocked, Skip, Idle, Stalled, Air, Perched, Looks; public bool Lifted; public Vector3 PushDir; public Vector3? Good; }
+    sealed class MoveState { public int Blocked, Skip, Idle, Stalled, Air, Perched, Looks; public bool Lifted; public ulong Id; public Vector3 PushDir; public Vector3? Good; }
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<CharacterBody3D, MoveState> _state = new();
 
     /// <summary>What's under a person's feet, looked at every 20 ticks each. CB drops people only near the player (gravity is
@@ -61,7 +61,7 @@ public static class NpcMotion
     {
         moved = false;
         var ms = _state.GetOrCreateValue(body);
-        if ((ScpcbD.Core.Tick.Frame + body.GetInstanceId() / 7) % 20 != 0) return ms.Air > 0 || ms.Lifted;
+        if ((ScpcbD.Core.Tick.Frame + (ms.Id != 0 ? ms.Id : ms.Id = body.GetInstanceId()) / 7) % 20 != 0) return ms.Air > 0 || ms.Lifted;
         var at = body.GlobalPosition;
         // on a floor at the last look and not moved since: still on it. One walking about on a floor gets one ray most times
         // and all five every third (perf 2026-12-22: 150 people at five rays each cost a tenth of the frame rate)

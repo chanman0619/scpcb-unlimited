@@ -57,22 +57,35 @@ public partial class PlayerController : CharacterBody3D
     /// <summary>Joined player: the host holds these eyes shut (a blackout) until then - its word comes ~10 times a second
     /// and the blink here would open them again in between.</summary>
     public float HoldEyes; public ulong HoldEyesUntil;
-    public Vector3 NudgePos;
+    /// <summary>Every push since they were last moved whole (PushEpoch counts those moves). Their report says how much of it is in
+    /// their position; the rest is on its way to them and added here. (Without that, code that puts someone at a set place saw
+    /// them back at the old one until their answer came, and pushed again each tick. Pushes never go through a wall or a floor:
+    /// a joined player going into SCP-860's forest was pressed through its floor; 2026-12-24)</summary>
+    public Vector3 NudgePos; public int PushEpoch;
     bool _hasBase; float _bSt, _bYaw, _bPitch, _bBlink; Vector3 _bPos;
     void NudgeBefore()
     {
         if (!NetTracked || !_hasBase) return;
-        NudgeStamina += Stamina - _bSt; NudgeYaw += Mathf.Wrap(_yaw - _bYaw, -Mathf.Pi, Mathf.Pi); NudgePitch += _pitch - _bPitch;
+        NudgeStamina += Stamina - _bSt;
+        // (the view the same way as the pushes: a running total, and held here till their report has it. It overshot when it was set each tick,
+        // or together with a move; 2026-12-24)
+        float dy = Mathf.Wrap(_yaw - _bYaw, -Mathf.Pi, Mathf.Pi), dp = _pitch - _bPitch;
+        if (dy != 0 || dp != 0) { NudgeYaw += dy; NudgePitch += dp; Cmd.Yaw = _yaw; Cmd.Pitch = _pitch; }
         if (BlinkTimer < 0 && BlinkTimer != _bBlink) NudgeEyes = Mathf.Min(NudgeEyes, BlinkTimer);   // shut: as it is
         else NudgeBlink += BlinkTimer - _bBlink;
-        NudgePos += GlobalPosition - _bPos;
+        var push = GlobalPosition - _bPos;
+        if (push.LengthSquared() > 4 && Moved != null) { NudgePos = Vector3.Zero; NudgeYaw = NudgePitch = 0; PushEpoch++; Moved(this, _yaw); }   // put somewhere else: told whole
+        else NudgePos += push;
     }
     void NudgeAfter() { if (!NetTracked) return; _hasBase = true; _bSt = Stamina; _bYaw = _yaw; _bPitch = _pitch; _bBlink = BlinkTimer; _bPos = GlobalPosition; }
     /// <summary>Co-op host: the joined player's own report of their body, taken in without counting as the host's doing.</summary>
-    public void NetReport(Vector3 pos, float blink, float? stamina)
+    public void NetReport(Vector3 pos, float blink, float? stamina, Vector3 push = default)
     {
-        if (_hasBase) { _bPos += pos - GlobalPosition; _bBlink += blink - BlinkTimer; if (stamina is { } s) _bSt += s - Stamina; }
-        GlobalPosition = pos; BlinkTimer = blink;
+        var was = GlobalPosition;
+        GlobalPosition = pos;
+        if (push.LengthSquared() > 1e-8f && !Noclip) MoveAndCollide(push);   // what's still on its way to them
+        if (_hasBase) { _bPos += GlobalPosition - was; _bBlink += blink - BlinkTimer; if (stamina is { } s) _bSt += s - Stamina; }
+        BlinkTimer = blink;
         if (stamina is { } s2) Stamina = s2;
     }
     /// <summary>This player's keys, wherever they sit (co-op: a joined player's come with their body's report).</summary>
@@ -80,7 +93,7 @@ public partial class PlayerController : CharacterBody3D
     public bool ForwardHeld => IsLocal ? Input.IsActionPressed("move_forward") : Cmd.FwdHeld;
     /// <summary>Blink pressed just now (one reader: it's taken).</summary>
     public bool TakeBlinkPress() { if (IsLocal) return Input.IsActionJustPressed("blink"); bool b = Cmd.BlinkTap; Cmd.BlinkTap = false; return b; }
-    public void ClearNudges() { NudgeStamina = NudgeYaw = NudgePitch = NudgeBlink = NudgeEyes = 0; NudgePos = Vector3.Zero; }
+    public void ClearNudges() { NudgeStamina = NudgeBlink = NudgeEyes = 0; }
     /// <summary>CB Sanity: recovers toward 0; below -200 the screen darkens (up to 0.6).</summary>
     public float Sanity;
     public bool RestoreSanity = true;
@@ -169,6 +182,17 @@ public partial class PlayerController : CharacterBody3D
     public float BlinkEffectTimer, StaminaEffectTimer;
     /// <summary>Stamina cap from carried items (finevest in the inventory: 60).</summary>
     public System.Func<float>? StaminaCap;
+    /// <summary>The annex SCPs' caps (a lost foot, the stairs' tiredness), about whichever player is in focus. (They hung on the host's
+    /// player alone: a joined player ran on with one foot; 2026-12-24)</summary>
+    public static readonly System.Collections.Generic.List<System.Func<float>> StaminaCaps = new();
+    /// <summary>Joined player: the host's word on it.</summary>
+    public float NetStaminaCap = float.MaxValue;
+    public float CapNow()
+    {
+        float c = Mathf.Min(NetStaminaCap, StaminaCap?.Invoke() ?? float.MaxValue);
+        if (StaminaCaps.Count > 0) { using var __f = Players.FocusOn(this); foreach (var f in StaminaCaps) c = Mathf.Min(c, f()); }
+        return c;
+    }
     /// <summary>A hostile NPC or SCP is after the player (GameRoot.UnderThreat).</summary>
     public System.Func<bool>? Threatened;
     bool _threat; int _threatEval; float _hurtSum; ulong _hurtMs;
@@ -365,7 +389,7 @@ public partial class PlayerController : CharacterBody3D
         GlobalPosition = to;
         _yaw = yaw; _pitch = 0; Velocity = Vector3.Zero; DropSpeed = 0;
         ApplyLook(0);
-        if (jump) { Moved!(this, yaw); if (_hasBase) { _bPos = GlobalPosition; _bYaw = _yaw; _bPitch = _pitch; } }   // (sent whole: not a nudge)
+        if (jump) { NudgePos = Vector3.Zero; NudgeYaw = NudgePitch = 0; Cmd.Yaw = _yaw; Cmd.Pitch = _pitch; PushEpoch++; Moved!(this, yaw); if (_hasBase) { _bPos = GlobalPosition; _bYaw = _yaw; _bPitch = _pitch; } }   // (sent whole: not a nudge)
     }
 
     /// <summary>Scripted moves (SCP-044's climb into the breech): no collision, position set from outside.</summary>
@@ -490,7 +514,7 @@ public partial class PlayerController : CharacterBody3D
         Stamina = Mathf.Min(Stamina + 0.15f * fps * regen * (CurrSpeed > 0 ? 1f / 1.25f : 1.25f), Mathf.Max(Stamina, MaxStamina));
         if (Stamina > MaxStamina) Stamina = Mathf.Max(MaxStamina, Stamina - 1.5f * fps);   // something's after you: the extra drains away in a second
         if (StaminaEffectTimer > 0) StaminaEffectTimer -= fps / 70f; else StaminaEffect = 1f;
-        if (StaminaCap != null) Stamina = Mathf.Min(Stamina, StaminaCap());
+        Stamina = Mathf.Min(Stamina, CapNow());
         if (WearingHazmat == 2 && Stamina < MaxStamina) Stamina = Mathf.Min(MaxStamina, Stamina + (MaxStamina - Stamina) * 0.01f * fps);
         if (WearingHazmat == 1) Stamina = Mathf.Min(60, Stamina);
         if (sprintKey) UpdateBreath();

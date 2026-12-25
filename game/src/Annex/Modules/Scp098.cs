@@ -130,6 +130,7 @@ public sealed partial class Scp098 : AnnexModule
         c.Body.OnShot = _ => Kill(c, "The crab bursts apart in a spray of shell and mucus.");
         c.Body.OnPunched = (_, _) => Kill(c, "You bring your heel down on it. It crunches.");
         p.Crabs.Add(c);
+        AnnexRoomSync.Spawned.Add(n);   // (joined players: theirs never moved, and the packs weren't there at all; 2026-12-24)
         return c;
     }
 

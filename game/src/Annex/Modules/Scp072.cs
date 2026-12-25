@@ -116,8 +116,7 @@ public sealed class Scp072 : AnnexModule
         AnnexEffects.CuredAll += () => { if (FootLost) { FootLost = false; Say("You feel something move inside your shoe. Toes. Your foot is whole again.", 6); } };
         RestBody.Missing = side => side == 0 && FootLost;   // lying down again, the left foot isn't there
         AnnexEffects.Debuffs.Add(() => FootLost ? ("limp", "Lost foot", true, -1) : null);
-        var prevCap = Player.StaminaCap;
-        Player.StaminaCap = () => Mathf.Min(prevCap?.Invoke() ?? float.MaxValue, FootLost ? 0f : float.MaxValue);
+        PlayerController.StaminaCaps.Add(() => FootLost ? 0f : float.MaxValue);
     }
 
     /// <summary>The four-poster: dark wood posts, a canopy frame with heavy curtains tied back, a deep mattress.</summary>

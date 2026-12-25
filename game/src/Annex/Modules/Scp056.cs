@@ -20,6 +20,7 @@ namespace ScpcbD.Annex;
 public sealed class Scp056 : AnnexModule
 {
     public override string Number => "056";
+    public override Node3D? Prowler => _walker;
     public override string Title => "A Beautiful Person";
     public override string Zone => "EZ";
     public override float Width => 10f;
@@ -132,7 +133,7 @@ public sealed class Scp056 : AnnexModule
         _fig = AnnexFigure.Make(model, model.EndsWith("guard.b3d") ? 100 : 210, null, tex);   // guard.b3d idles at 77-201
         _fig.Position = StandAt;
         _fig.Rotation = new Vector3(0, Mathf.Pi, 0);
-        Root.AddChild(_fig);
+        Root.AddChild(_fig); Sent(_fig);
         _form = form;
     }
 

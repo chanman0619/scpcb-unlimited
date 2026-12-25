@@ -104,7 +104,9 @@ public partial class EventSystem : Node3D
     static Vector3 G(System.Numerics.Vector3 b) => new(b.X * K, b.Y * K, -b.Z * K);
 
     /// <summary>r\dist: the larger of the x and z distances from the player to the room centre.</summary>
-    float Dist(RoomInstance r) { var p = PB; return Mathf.Max(Mathf.Abs(p.X - r.X), Mathf.Abs(p.Z - r.Z)); }
+    // asked by a hundred events a tick: the player's place once a tick (perf 2026-12-24)
+    ulong _distF = ulong.MaxValue; PlayerController? _distP; Vector3 _distB;
+    float Dist(RoomInstance r) { ulong f = ScpcbD.Core.Tick.Frame; if (f != _distF || _distP != Player) { _distF = f; _distP = Player; _distB = PB; } var p = _distB; return Mathf.Max(Mathf.Abs(p.X - r.X), Mathf.Abs(p.Z - r.Z)); }
 
     float Dist2D(Vector3 b, System.Numerics.Vector3 o) => new Vector2(b.X - o.X, b.Z - o.Z).Length();
 

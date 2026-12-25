@@ -16,6 +16,10 @@ public partial class ItemNode : Node3D
     public ItemInstance Data = null!;
     public Node3D Model = null!;
 
+    /// <summary>Where it was when this tick first asked (perf 2026-12-24: dozens of people look over every item for gear, guns, cards).</summary>
+    public Vector3 At { get { ulong f = ScpcbD.Core.Tick.Frame; if (f != _atF) { _atF = f; _atV = GlobalPosition; } return _atV; } }
+    ulong _atF = ulong.MaxValue; Vector3 _atV;
+
     /// <summary>In flight (AnnexThrow moves it): its own fall waits.</summary>
     public bool Flying;
     /// <summary>Strapped or locked in place: it can't be picked up (SCP-123 on its table).</summary>

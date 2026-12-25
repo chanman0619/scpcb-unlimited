@@ -371,6 +371,7 @@ public static partial class AnnexAble
         _cry = true;   // the victim's cry, when the blow lands in the animation (AbleModel's slash, 30% through)
         if (tg is PlayerController pl)
         {
+            using var __f = Players.FocusOn(pl);   // (what it says is theirs)
             pl.Injuries += 1.1f * hand; pl.Bloodloss += 18 * hand * hand; pl.CameraShake = 3;
             if (pl.Injuries >= 3.5f) pl.KillAs(DeathKind.Default, n.GlobalPosition, "Subject D-9341 found in pieces. The cuts match the blade carried by SCP-076-2 during the Omega-7 deployment. Omega-7's after-action report lists the subject only as \"cleared\".");
             else if (hand < 1) AnnexModule.Say("His empty fist takes you under the ribs like a hammer.", 3);
@@ -430,6 +431,7 @@ public static partial class AnnexAble
         pile.GlobalPosition = at + Vector3.Down * 0.62f;
         AnnexMesh.Ball(pile, Vector3.Zero, 0.4f, mat, new Vector3(1.4f, 0.18f, 1f));
         AnnexMesh.Ball(pile, new Vector3(0.3f, 0, 0.2f), 0.25f, mat, new Vector3(1.2f, 0.2f, 1f));
+        AnnexRoomSync.Spawned.Add(pile);
         n.Vanish();
         n.QueueFree();
         if (_talk >= 0) EndTalk("he's dead");

@@ -22,6 +22,7 @@ namespace ScpcbD.Annex;
 public sealed partial class Scp075 : AnnexModule
 {
     public override string Number => "075";
+    public override Node3D? Prowler => _snail;
     public override string Title => "Corrosive Snail";
     public override string Zone => "HCZ";
     public override string ObjectClass => "Euclid";

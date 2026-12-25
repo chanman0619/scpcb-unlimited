@@ -38,7 +38,7 @@ public partial class Npc939 : CharacterBody3D
     static float Rnd(float a, float b) => a + (float)Rng.NextDouble() * (b - a);
 
     public float Yaw { get => _yaw; set => _yaw = value; }
-    public Vector3 B => new(GlobalPosition.X / K, GlobalPosition.Y / K, -GlobalPosition.Z / K);
+    public Vector3 B { get { var g = GlobalPosition; return new(g.X / K, g.Y / K, -g.Z / K); } }
     NpcHuman? _tgt;
     int _stuckT;
     Vector3 _lastPos;

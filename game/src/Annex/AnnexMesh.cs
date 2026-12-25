@@ -109,6 +109,7 @@ public static class AnnexMesh
         float ph = (float)rng.NextDouble() * 10;
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
+        bool plain = NoBumps(mat); if (plain) st.SetTangent(AnyTangent);
         var sc = scale ?? Vector3.One;
         var verts = new Vector3[(rings + 1) * (seg + 1)];
         for (int i = 0; i <= rings; i++)
@@ -129,13 +130,18 @@ public static class AnnexMesh
                 V(b, i, j + 1); V(d2, i + 1, j + 1); V(c, i + 1, j);
             }
         st.GenerateNormals();
-        st.GenerateTangents();
+        if (!plain) st.GenerateTangents();
         return Inst(AnnexMesh.Keep(st), mat, parent, center);
     }
 
     /// <summary>A tube along a smooth path through the given points (Catmull-Rom), radius varying
     /// along it (radius(t), t 0..1). For tendrils, roots, hoses. UV v runs along the tube.</summary>
     /// <param name="smooth">share the ring vertices so the normals are averaged: a smooth round surface instead of facets</param>
+    /// <summary>A material with nothing that reads tangents (no bump map): any will do, so long as the mesh has them like the others it's
+    /// merged with. Working real ones out was a third of the time a tube takes (load time 2026-12-24).</summary>
+    static bool NoBumps(Material mat) => mat is StandardMaterial3D { NormalEnabled: false, HeightmapEnabled: false, AnisotropyEnabled: false, DetailEnabled: false, NextPass: null };
+    static readonly Plane AnyTangent = new(1, 0, 0, 1);
+
     public static MeshInstance3D Tube(Node3D parent, System.Collections.Generic.IList<Vector3> pts, System.Func<float, float> radius, Material mat, int steps = 24, int seg = 10, bool smooth = false)
     {
         Vector3 P(float t)
@@ -148,6 +154,7 @@ public static class AnnexMesh
         }
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
+        bool plain = NoBumps(mat); if (plain) st.SetTangent(AnyTangent);
         var rings = new Vector3[steps + 1, seg + 1];
         var prevN = Vector3.Zero;
         float len = 0; var last = P(0);
@@ -177,7 +184,7 @@ public static class AnnexMesh
             }
         if (smooth) st.Index();
         st.GenerateNormals();
-        st.GenerateTangents();
+        if (!plain) st.GenerateTangents();
         return Inst(AnnexMesh.Keep(st), mat, parent);
     }
 
@@ -543,7 +550,7 @@ public static class AnnexMesh
         var sw = System.Diagnostics.Stopwatch.StartNew();
         Walk(root);
         long tWalk = sw.ElapsedMilliseconds;
-        for (int k = done.Count - 1; k >= 0; k--) { var mi = done[k]; mi.GetParent()?.RemoveChild(mi); mi.QueueFree(); }   // last first: cheaper removals
+        for (int k = done.Count - 1; k >= 0; k--) { var mi = done[k]; AnnexRoomSync.Merged.Add(mi.GetInstanceId()); mi.GetParent()?.RemoveChild(mi); mi.QueueFree(); }   // last first: cheaper removals
         long tFree = sw.ElapsedMilliseconds;
         var holder = new Node3D { Name = "Baked" };
         root.AddChild(holder);
@@ -641,7 +648,7 @@ public static class AnnexMesh
                     am.SurfaceSetMaterial(si, mat);
                 }
             }
-            foreach (var mi in used) { parent.RemoveChild(mi); mi.QueueFree(); }
+            foreach (var mi in used) { AnnexRoomSync.Merged.Add(mi.GetInstanceId()); parent.RemoveChild(mi); mi.QueueFree(); }
             removed += used.Count;
         }
         return removed;
@@ -685,7 +692,7 @@ public static class AnnexMesh
                 if (!groups.TryGetValue(key, out var bg)) groups[key] = bg = new BakeGroup(sd.Fmt);
                 bg.Append(am, k, sd, t);
             }
-        foreach (var (mi, _, _) in take) { mi.GetParent().RemoveChild(mi); mi.Free(); }
+        foreach (var (mi, _, _) in take) { AnnexRoomSync.Merged.Add(mi.GetInstanceId()); mi.GetParent().RemoveChild(mi); mi.Free(); }
         foreach (var ((mat, _), bg) in groups)
         {
             var mesh = new ArrayMesh();

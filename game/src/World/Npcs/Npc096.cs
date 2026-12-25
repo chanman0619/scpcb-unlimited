@@ -123,7 +123,7 @@ public partial class Npc096 : CharacterBody3D
     public void SetFrameExt(float f) => SetFrame(f);
     public void Turn(float deg) => _yaw += deg;
     public void MoveForward(float d) { float a = Mathf.DegToRad(_yaw + 90); var b = B + new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * d; GlobalPosition = new Vector3(b.X, b.Y, -b.Z) * K; }
-    Vector3 B => new(GlobalPosition.X / K, GlobalPosition.Y / K, -GlobalPosition.Z / K);
+    Vector3 B { get { var g = GlobalPosition; return new(g.X / K, g.Y / K, -g.Z / K); } }
     Vector3 PB => new(Player.GlobalPosition.X / K, Player.GlobalPosition.Y / K, -Player.GlobalPosition.Z / K);
     public void PlaceAt(Vector3 b) { GlobalPosition = new Vector3(b.X, b.Y, -b.Z) * K; Velocity = Vector3.Zero; DropSpeed = 0; }
 

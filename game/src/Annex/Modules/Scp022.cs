@@ -417,7 +417,7 @@ public sealed class Scp022 : AnnexModule
         Sound("SFX\\Door\\Door2Open1.ogg", d.Position, 12, 0.9f);
         // the tray behind the front, stretched to however far it's out (so nothing pokes through the wall)
         _tray = new Node3D { Position = new Vector3(0, -0.3f, 0) };
-        d.AddChild(_tray);
+        d.AddChild(_tray); Sent(_tray);   // (joined players: they were never told of it; 2026-12-24)
         var steel = AnnexMesh.Solid(new Color(0.62f, 0.64f, 0.67f), 0.35f, 0.7f);
         AnnexMesh.Box(_tray, new Vector3(0, 0, 0.5f), new Vector3(0.64f, 0.03f, 1f), steel);
         foreach (float x in new[] { -0.31f, 0.31f }) AnnexMesh.Box(_tray, new Vector3(x, 0.035f, 0.5f), new Vector3(0.02f, 0.05f, 1f), steel);

@@ -124,6 +124,7 @@ public partial class SecurityCam : Node3D
         return hit.Count == 0 || ((Vector3)hit["position"]).DistanceTo(p) < 0.3f;
     }
 
+    ulong _iid;
     public override void _PhysicsProcess(double delta)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.SecurityCam");
@@ -135,7 +136,8 @@ public partial class SecurityCam : Node3D
             else { _currAngle -= 0.2f; if (_currAngle < -Turn * 1.3f) _dir = 0; }
         }
         // far from any eye and with no one at its screen, a look now and then does
-        if ((ScpcbD.Core.Tick.Frame + GetInstanceId() / 7) % 20 == 0 || Sfx.InEarshot(this, 60f / K) || (_screen != null && Close())) Pose();
+        if (_iid == 0) _iid = GetInstanceId();
+        if ((ScpcbD.Core.Tick.Frame + _iid / 7) % 20 == 0 || Sfx.InEarshot(this, 60f / K) || (_screen != null && Close())) Pose();
         if (_vp == null || _screen == null || !Close()) return;
         _state += 1;
         if (_state < RenderInterval) return;

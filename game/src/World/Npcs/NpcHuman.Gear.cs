@@ -48,8 +48,8 @@ public partial class NpcHuman
         foreach (var it in Facility.Items)
         {
             if (!IsInstanceValid(it) || it.Data.Picked || !WantsKit(it)) continue;
-            float d = it.GlobalPosition.DistanceTo(P);
-            if (d < bd && it.Visible && Mathf.Abs(it.GlobalPosition.Y - P.Y) < 3 && !FetchClaimed(it) && !FetchGaveUp(it) && LineOfSight(P + Vector3.Up * 1.5f, it.GlobalPosition + Vector3.Up * 0.2f)) { bd = d; best = it; }
+            var ip = it.At; float d = ip.DistanceTo(P);
+            if (d < bd && it.Visible && Mathf.Abs(ip.Y - P.Y) < 3 && !FetchClaimed(it) && !FetchGaveUp(it) && LineOfSight(P + Vector3.Up * 1.5f, it.GlobalPosition + Vector3.Up * 0.2f)) { bd = d; best = it; }
         }
         return best;
     }

@@ -68,6 +68,18 @@ public static class Sfx
         return p;
     }
 
+    /// <summary>What Play2D gives back for a sound that is another player's: the same one, unheard here, so "is it still playing?" is
+    /// true for as long as it lasts there. (It gave back nothing, so a loop kept up that way - SCP-427's locket, the trench's voices, a
+    /// siren - was started for a joined player again every tick, seventy times a second; 2026-12-24)</summary>
+    static AudioStreamPlayer? StandIn(Node who, string cbPath)
+    {
+        if (!who.IsInsideTree() || Get(cbPath) is not { } s) return null;
+        if (AudioServer.GetBusIndex("Unheard") < 0) { AudioServer.AddBus(); int i = AudioServer.BusCount - 1; AudioServer.SetBusName(i, "Unheard"); AudioServer.SetBusMute(i, true); }
+        var p = new AudioStreamPlayer { Stream = s, Bus = "Unheard" };
+        who.AddChild(p); p.Finished += p.QueueFree; p.Play();
+        return p;
+    }
+
     /// <summary>PlaySound_Strict: non-positional sound.</summary>
     /// <summary>Test (--netscp): 2D sounds this machine played that weren't a player's own (cleared by the test).</summary>
     public static readonly System.Collections.Generic.List<string> Local2D = new();
@@ -78,7 +90,7 @@ public static class Sfx
         if (parent is ScpcbD.Player.PlayerController { IsLocal: false } other)
         {
             Play3D(other, cbPath, 8f, volume);   // (network co-op: the host sends it on - to them as their own sound)
-            return null;
+            return StandIn(other, cbPath);
         }
         // co-op: a sound "in the head" while the code is about another player (an NPC on its target, an event on its
         // owner, an annex SCP on whoever it has: their cough, 173's neck snap, a horror sting) is theirs - from where they
@@ -88,7 +100,7 @@ public static class Sfx
             && cbPath.IndexOf("Ambient", System.StringComparison.OrdinalIgnoreCase) < 0 && cbPath.IndexOf("Alarm", System.StringComparison.OrdinalIgnoreCase) < 0)
         {
             Play3D(fo, cbPath, 8f, volume);
-            return null;
+            return StandIn(fo, cbPath);
         }
         var s = Get(cbPath);
         if (s == null || !parent.IsInsideTree()) return null;

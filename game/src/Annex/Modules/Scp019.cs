@@ -150,7 +150,7 @@ public sealed partial class Scp019 : AnnexModule
         c.Bone = new StandardMaterial3D { AlbedoColor = new Color(0.86f, 0.8f, 0.66f, c.Mat.AlbedoColor.A), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = 0.5f };
         BuildBody(c);
         c.Position = c.P;
-        Root.AddChild(c);
+        Root.AddChild(c); Sent(c);   // (joined players: they were never told of it; 2026-12-24)
         _critters.Add(c);
         NpcHuman.AddThreat(c, true, c, () => !c.Dead).Label = "019-2";
     }

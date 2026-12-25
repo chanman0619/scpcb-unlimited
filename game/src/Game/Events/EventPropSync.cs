@@ -121,7 +121,8 @@ public static class EventPropSync
         {
             if (Skip(c)) continue;
             into.Add(c);
-            shape = unchecked(shape * 31 + c.GetClass().GetHashCode() + c.GetChildCount());
+            int kids = 0; foreach (var k in c.GetChildren()) if (!Skip(k)) kids++;   // (not a sound starting or ending on it: the whole prop went again each time)
+            shape = unchecked(shape * 31 + c.GetClass().GetHashCode() + kids);
             List(c, into, ref shape);
         }
     }
@@ -222,15 +223,16 @@ public static class EventPropSync
         try
         {
             copy = p.Root.Duplicate((int)(Node.DuplicateFlags.Groups | Node.DuplicateFlags.UseInstantiation));
-            if (p.Global && copy is Node3D c3) c3.Transform = p.Root.GlobalTransform;   // (it goes under the joined player's EventSystem)
+            if (p.Global && copy is Node3D c3) { c3.Transform = p.Root.GlobalTransform; c3.Visible = ScpcbD.Annex.AnnexRoomSync.Shown(p.Root, true); }   // (it goes under the joined player's EventSystem)
+            StripAs(p.Root, copy);
             Strip(copy);
             ScpcbD.World.NetAssets.Strip(copy);   // the game's own meshes and textures go as names
             Own(copy, copy);
             var ps = new PackedScene();
             if (ps.Pack(copy) != Error.Ok) return null;
-            const string tmp = "user://netprop_tx.scn";
+            string tmp = $"user://netprop_tx{System.Environment.ProcessId}.scn";   // (two games on one computer: not each other's)
             if (ResourceSaver.Save(ps, tmp, ResourceSaver.SaverFlags.Compress) != Error.Ok) return null;
-            var bytes = Godot.FileAccess.GetFileAsBytes(tmp);
+            var bytes = Godot.FileAccess.GetFileAsBytes(tmp); DirAccess.RemoveAbsolute(tmp);
             if (Log && bytes.Length > 100 * 1024) GD.Print($"[eventprops] {p.Root.Name} is big: {Describe(copy)}");
             return bytes;
         }
@@ -249,6 +251,17 @@ public static class EventPropSync
         static string Tex(Material? m) => m is BaseMaterial3D b && b.AlbedoTexture is { } t ? $"{t.GetType().Name} {t.GetWidth()}x{t.GetHeight()} {(t.HasMeta("cbsrc") ? "tag" : "untagged " + t.ResourceName)} " : "";
         W(n);
         return string.Join("; ", parts);
+    }
+    /// <summary>What <see cref="List"/> leaves out of the host's list goes from the copy too: the copy has no scripts, so a node kept out for
+    /// its script went along, and every state after it was put on the wrong node there.</summary>
+    static void StripAs(Node from, Node copy)
+    {
+        if (from.GetChildCount() != copy.GetChildCount()) return;
+        for (int i = from.GetChildCount() - 1; i >= 0; i--)
+        {
+            Node f = from.GetChild(i), c = copy.GetChild(i);
+            if (Skip(f)) { copy.RemoveChild(c); c.Free(); } else StripAs(f, c);
+        }
     }
     static void Strip(Node n)
     {
@@ -287,10 +300,11 @@ public static class EventPropSync
         {
             string name = r.ReadString(); int count = r.ReadInt32(); var bytes = r.ReadBytes(r.ReadInt32());
             if (_mine.Remove(id, out var old) && GodotObject.IsInstanceValid(old.root)) old.root.QueueFree();
-            const string tmp = "user://netprop_rx.scn";
+            string tmp = $"user://netprop_rx{System.Environment.ProcessId}.scn";
             using (var f = Godot.FileAccess.Open(tmp, Godot.FileAccess.ModeFlags.Write)) f.StoreBuffer(bytes);
             if (ResourceLoader.Load(tmp, "PackedScene", ResourceLoader.CacheMode.Ignore) is not PackedScene ps || ps.Instantiate() is not Node3D root)
             { GD.PushWarning($"[eventprops] #{id} {name}: couldn't unpack"); return; }
+            DirAccess.RemoveAbsolute(tmp);
             int missing = ScpcbD.World.NetAssets.Restore(root);
             if (missing > 0) GD.PushWarning($"[eventprops] #{id} {name}: {missing} meshes/textures not found here");
             root.Name = $"NetProp{id}_{name}";

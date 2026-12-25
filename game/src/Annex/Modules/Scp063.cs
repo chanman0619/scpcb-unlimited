@@ -419,7 +419,7 @@ public sealed class Scp063 : AnnexModule
             if (_ring == null)
             {
                 _ring = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 1, BottomRadius = 1, Height = 0.004f }, MaterialOverride = AnnexMesh.Solid(new Color(0.55f, 0.54f, 0.52f), 1f) };
-                A.AddChild(_ring);
+                A.AddChild(_ring); AnnexRoomSync.Spawned.Add(_ring);
             }
             _ring.GlobalPosition = brush.GlobalPosition with { Y = AnnexWorld.Floor(A, brush.GlobalPosition) + 0.003f };
             _ring.Scale = new Vector3(_ringR, 1, _ringR);

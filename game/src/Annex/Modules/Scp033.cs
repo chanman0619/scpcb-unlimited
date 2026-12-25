@@ -109,7 +109,7 @@ public sealed class Scp033 : AnnexModule
         };
         float s = Rnd(0.18f, 0.45f);
         var q = new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(s, s) }, MaterialOverride = mat, Position = at, RotationDegrees = new Vector3(0, yaw, Rnd(-30, 30)) };
-        Root.AddChild(q);
+        Root.AddChild(q); Sent(q);   // (joined players: they were never told of it; 2026-12-24)
         _marks.Add(q);
     }
 

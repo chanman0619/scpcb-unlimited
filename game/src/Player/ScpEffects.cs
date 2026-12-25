@@ -13,7 +13,9 @@ public static class ScpEffects
 {
     static readonly System.Random Rng = new();
     static float Rnd(float a, float b) => a + (float)Rng.NextDouble() * (b - a);
-    static AudioStreamPlayer? _427a, _427b, _cough;
+    // each player's own (one set for all: a joined player without the locket stopped the host's every tick; 2026-12-24)
+    sealed class Chn { public AudioStreamPlayer? A427, B427, Cough; }
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PlayerController, Chn> _chn = new();
 
     /// <summary>I_427\Using Or I_427\Timer &gt;= 6 minutes: no bleeding, no disease progression.</summary>
     public static bool Protected427(PlayerController p) => p.Scp427Using || p.Scp427Timer >= 70 * 360;
@@ -22,7 +24,7 @@ public static class ScpEffects
 
     static void Cough(PlayerController p)
     {
-        if (!Playing(_cough)) _cough = Sfx.Play2D(p, $"SFX\\Character\\D9341\\Cough{Rng.Next(1, 4)}.ogg");
+        var ch = _chn.GetOrCreateValue(p); if (!Playing(ch.Cough)) ch.Cough = Sfx.Play2D(p, $"SFX\\Character\\D9341\\Cough{Rng.Next(1, 4)}.ogg");
     }
 
     public static void Tick(PlayerController p)
@@ -44,7 +46,7 @@ public static class ScpEffects
 
     static void Use427(PlayerController p)
     {
-        float prev = p.Scp427Timer;
+        float prev = p.Scp427Timer; var ch = _chn.GetOrCreateValue(p);
         if (p.Scp427Timer < 70 * 360)
         {
             if (p.Scp427Using)
@@ -54,20 +56,20 @@ public static class ScpEffects
                 if (p.Bloodloss > 0 && p.Injuries <= 1) p.Bloodloss = Mathf.Max(p.Bloodloss - 0.001f, 0);
                 if (p.Infect > 0) p.Infect = Mathf.Max(p.Infect - 0.001f, 0);
                 for (int i = 0; i < 6; i++) if (p.Scp1025State[i] > 0) p.Scp1025State[i] = Mathf.Max(p.Scp1025State[i] - 0.001f, 0);
-                if (!Playing(_427a)) _427a = Sfx.Play2D(p, @"SFX\SCP\427\Effect.ogg");
-                if (p.Scp427Timer >= 70 * 180 && !Playing(_427b)) _427b = Sfx.Play2D(p, @"SFX\SCP\427\Transform.ogg");
+                if (!Playing(ch.A427)) ch.A427 = Sfx.Play2D(p, @"SFX\SCP\427\Effect.ogg");
+                if (p.Scp427Timer >= 70 * 180 && !Playing(ch.B427)) ch.B427 = Sfx.Play2D(p, @"SFX\SCP\427\Transform.ogg");
                 if (prev < 70 * 60 && p.Scp427Timer >= 70 * 60) Messages.Show("You feel refreshed and energetic.", 70 * 5);
                 else if (prev < 70 * 180 && p.Scp427Timer >= 70 * 180) Messages.Show("You feel gentle muscle spasms all over your body.", 70 * 5);
             }
-            else { if (Playing(_427a)) _427a!.Stop(); if (Playing(_427b)) _427b!.Stop(); }
+            else { if (Playing(ch.A427)) ch.A427!.Stop(); if (Playing(ch.B427)) ch.B427!.Stop(); }
             return;
         }
         // past six minutes there's no stopping it
         if (prev - 1 < 70 * 360 && p.Scp427Timer >= 70 * 360) Messages.Show("Your muscles are swelling. You feel more powerful than ever.", 70 * 5);
         else if (prev - 1 < 70 * 390 && p.Scp427Timer >= 70 * 390) Messages.Show("You can't feel your legs. But you don't need legs anymore.", 70 * 5);
         p.Scp427Timer += 1;
-        if (!Playing(_427a)) _427a = Sfx.Play2D(p, @"SFX\SCP\427\Effect.ogg");
-        if (!Playing(_427b)) _427b = Sfx.Play2D(p, @"SFX\SCP\427\Transform.ogg");
+        if (!Playing(ch.A427)) ch.A427 = Sfx.Play2D(p, @"SFX\SCP\427\Effect.ogg");
+        if (!Playing(ch.B427)) ch.B427 = Sfx.Play2D(p, @"SFX\SCP\427\Transform.ogg");
         if (Rnd(0, 200) < 2)
         {
             Decals.SpawnOnFloor(p, 20, p.GlobalPosition + new Vector3(Rnd(-0.1f, 0.1f), 0, Rnd(-0.1f, 0.1f)), Rnd(0.03f, 0.08f) * 2);

@@ -78,7 +78,6 @@ public static class AnnexFires
         if (All.Count == 0) return;
         bool hurtTick = (_hurtT -= ft) <= 0;
         if (hurtTick) _hurtT = 35;
-        var p = a.Player;
         for (int i = All.Count - 1; i >= 0; i--)
         {
             var f = All[i];
@@ -86,14 +85,19 @@ public static class AnnexFires
             if ((f.Life -= ft) <= 0) { Kill(f); All.RemoveAt(i); continue; }
             if (GodotObject.IsInstanceValid(f.Light)) f.Light.LightEnergy = 0.9f + Mathf.Sin(Time.GetTicksMsec() * 0.02f + i) * 0.25f;
             if (!hurtTick) continue;
-            // the player standing in it: burns, and dies if they stay
+            // a player standing in it: burns, and dies if they stay (each of them: a joined player could stand in fire; 2026-12-24)
+            foreach (var p in ScpcbD.Player.Players.All.ToArray())
+            {
+            if (!ScpcbD.Player.Players.Usable(p, true)) continue;
+            using var __f = ScpcbD.Player.Players.FocusOn(p);
             var pp = p.GlobalPosition;
-            if (p.KillTimer >= 0 && new Vector2(pp.X - f.At.X, pp.Z - f.At.Z).Length() < f.R + 0.2f && Mathf.Abs(pp.Y - f.At.Y) < 2f)
+            if ( new Vector2(pp.X - f.At.X, pp.Z - f.At.Z).Length() < f.R + 0.2f && Mathf.Abs(pp.Y - f.At.Y) < 2f)
             {
                 p.Injuries += 0.35f;
                 p.HurtBy(DeathKind.Burn, f.At);
                 AnnexModule.Say("You're standing in fire!", 1.5f);
                 if (p.Injuries > 4.5f) p.Kill("You burned to death.", DeathKind.Burn, f.At);
+            }
             }
             foreach (var h in NpcHuman.All)
                 if (GodotObject.IsInstanceValid(h) && !h.IsDead && h.GlobalPosition.DistanceTo(f.At) < f.R + 0.4f) h.Hurt(14);

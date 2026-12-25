@@ -191,7 +191,7 @@ public sealed class Scp059 : AnnexModule
         n.AddChild(new MeshInstance3D { Mesh = AnnexMeshX.Puddle(Rnd(0.5f, 0.9f), 590 + _patches.Count, 24, 0.02f), MaterialOverride = _fungus });
         for (int k = 0; k < 5; k++)
             AnnexMesh.Ball(n, new Vector3(Rnd(-0.4f, 0.4f), 0.015f, Rnd(-0.4f, 0.4f)), Rnd(0.03f, 0.07f), _fungus, new Vector3(1, 0.5f, 1));
-        _patches.Add((at, n));
+        _patches.Add((at, n)); AnnexRoomSync.Spawned.Add(n);
     }
 
     void RemovePatch(int i) { if (GodotObject.IsInstanceValid(_patches[i].node)) _patches[i].node.QueueFree(); _patches.RemoveAt(i); }

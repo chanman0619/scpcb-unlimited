@@ -79,6 +79,7 @@ public partial class GameRoot : INetGame
         CoopSaveTick();
         if (!CoopNet.Active) return;   // left this tick (quit to the menu)
         if (CoopNet.IsHost) { HostHooks(); HostTick(); NetGiveTick(); NetGearTick(); CoopRoundHost(); NetPuzzleTick(); NetDebuffTick(); NetAfflTick(); NetPropShotTick(); NetFxTick(); NetGapsTick(); NetScpTick();
+            SendDecals();
             if (_frames % 6 == 3) ScpcbD.Annex.AnnexRoomSync.Tick(_remotes.Values.Where(x => x.Pc != null && CoopNet.I?.Members.FirstOrDefault(m => m.Peer == x.Peer)?.InGame == true).Select(x => (x.Peer, x.Pc!)), (peer, b) => CoopNet.I?.SendEvent(b, peer), () => EvMirror);
             if (_frames % 10 == 5) ScpcbD.Game.Events.EventPropSync.Tick(_events, _remotes.Values.Where(x => x.Pc != null && CoopNet.I?.Members.FirstOrDefault(m => m.Peer == x.Peer)?.InGame == true).Select(x => x.Peer).ToList(), (peer, b) => CoopNet.I?.SendEvent(b, peer), EvEventProp); } else { ClientHooks(); ClientTick(); ClientJoinerTick(); SmoothPuppets((float)GetProcessDeltaTime()); ScpcbD.Annex.AnnexAble.NetTick(_puppets.Values, (float)GetProcessDeltaTime() * 70); NetInvCycleTick(); NetWalletCardTick(); NetAnnexShotTick(); NetTeslaTick(); NetBodyTick(); NetPuzzleTick(); NetDebuffTick(); NetAfflTick(); NetPropShotTick(); NetFxTick(); NetGapsTick(); if (!_wakeChecked) { _wakeChecked = true; _events.JoinerWakeAtStart(CoopNet.MySlot); } }
         SpectateTick();
@@ -106,7 +107,7 @@ public partial class GameRoot : INetGame
         foreach (var n in NetNpcs())
             if (n.Name.ToString().StartsWith("@") || n.Name.ToString().Contains('@')) { n.Name = $"{n.GetType().Name}_{n.GetInstanceId() % 1000000}"; named++; }
         if (named > 0 && CoopNet.Log) GD.Print($"[net] named {named} NPCs for the joiner");
-        var s = BuildSnapshot();
+        var s = BuildSnapshot(); ScpcbD.Annex.AnnexRoomSync.Packed();
         // theirs, not the host's: a fresh body beside the host and empty pockets (the host's items stay picked up)
         s.Player = new();
         s.Slots = s.Slots.Select(_ => -1).ToArray();
@@ -202,14 +203,17 @@ public partial class GameRoot : INetGame
         }
         if (pc.KillTimer >= 0)
         {
-            pc.NetReport(said, s[6], s.Length >= 11 ? s[10] : null);
+            var push = r.MovedTo == null && s.Length >= 17 && (int)s[16] == pc.PushEpoch ? pc.NudgePos - new Vector3(s[13], s[14], s[15]) : Vector3.Zero;
+            pc.NetReport(said, s[6], s.Length >= 11 ? s[10] : null, push);
             pc.Velocity = Vector3.Zero;
             r.Ears = null;
         }
         else r.Ears = new Vector3(s[0], s[1], s[2]);   // dead, watching someone: where they hear from
         int b = (int)s[7];
         var cmd = pc.Cmd;
-        cmd.HasLook = true; cmd.Yaw = s[3]; cmd.Pitch = s[4];
+        cmd.HasLook = true;
+        bool same = s.Length >= 19 && (int)s[16] == pc.PushEpoch;   // (else: a move's still on its way to them, with the view it gave them)
+        if (same || s.Length < 19 || pc.KillTimer < 0) { cmd.Yaw = s[3] + (same ? pc.NudgeYaw - s[17] : 0); cmd.Pitch = s[4] + (same ? pc.NudgePitch - s[18] : 0); }
         cmd.UseHeld = (b & 1) != 0;
         cmd.UsePress |= (b & 2) != 0;   // kept until the body's next tick takes it
         cmd.Reload |= (b & 4) != 0;
@@ -469,7 +473,7 @@ public partial class GameRoot : INetGame
         if (_frames % 2 != 0) return;
         var g = Spectating ? _specCam!.GlobalPosition : _player.GlobalPosition;   // dead and watching: my ears are the camera
         var stick = Menus.Paused(GetTree()) || CoopComms.Typing ? Vector2.Zero : TestStick ?? Input.GetVector("move_left", "move_right", "move_forward", "move_back");
-        CoopNet.I!.SendState(new[] { g.X, g.Y, g.Z, _player.Rotation.Y, _player.Camera.Rotation.X, _player.Crouch ? 1f : 0f, _player.BlinkTimer, _sendButtons, _sendDragX, _sendDragY, _player.Stamina, stick.X, stick.Y });
+        CoopNet.I!.SendState(new[] { g.X, g.Y, g.Z, _player.Rotation.Y, _player.Camera.Rotation.X, _player.Crouch ? 1f : 0f, _player.BlinkTimer, _sendButtons, _sendDragX, _sendDragY, _player.Stamina, stick.X, stick.Y, _pushDone.X, _pushDone.Y, _pushDone.Z, _pushEpoch, _yawDone, _pitchDone });
         _sendButtons = down ? 1 : 0; _sendDragX = _sendDragY = 0;
     }
 

@@ -65,7 +65,7 @@ public partial class GameRoot
             if (RemoteOf(pc) is not { } r) return;
             r.MovedTo = pc.GlobalPosition; r.MovedUntil = Time.GetTicksMsec() + 3000;
             using var ms = new MemoryStream(); using var w = new BinaryWriter(ms);
-            w.Write(EvMoved); w.Write(pc.GlobalPosition.X); w.Write(pc.GlobalPosition.Y); w.Write(pc.GlobalPosition.Z); w.Write(yaw); w.Flush();
+            w.Write(EvMoved); w.Write(pc.GlobalPosition.X); w.Write(pc.GlobalPosition.Y); w.Write(pc.GlobalPosition.Z); w.Write(yaw); w.Write(pc.PitchDeg); w.Write(pc.PushEpoch); w.Flush();
             CoopNet.I?.SendEvent(ms.ToArray(), r.Peer);
             if (CoopNet.Log) GD.Print($"[net] moved {CoopNet.I?.NameOf(r.Slot)} to {pc.GlobalPosition:0.0}");
         };
@@ -136,12 +136,12 @@ public partial class GameRoot
                 // what the game here did to their body (a punch's stamina, a drain, a pull on the view, a shove; user
                 // 2026-12-21: check every SCP against a joiner), and what it holds them to (forced walking, frozen, eye height, view)
                 w.Write(pc.NudgeStamina); w.Write(pc.NudgeYaw); w.Write(pc.NudgePitch); w.Write(pc.NudgeBlink); w.Write(pc.NudgeEyes);
-                w.Write(pc.NudgePos.X); w.Write(pc.NudgePos.Y); w.Write(pc.NudgePos.Z); pc.ClearNudges();
+                w.Write(pc.NudgePos.X); w.Write(pc.NudgePos.Y); w.Write(pc.NudgePos.Z); w.Write(pc.PushEpoch); pc.ClearNudges();
                 w.Write(pc.ForceMove); w.Write(!pc.Playable && pc.KillTimer >= 0 && !pc.Lying); w.Write(pc.Playable ? pc.EyeOffset : 0f); w.Write(pc.FovOverride ?? -1f);
                 // what the host's game did to them that their own machine plays out (user 2026-12-21: a joiner's health
                 // and afflictions stay theirs): the walking speed, eye drops / stamina items, irritated eyes, deafness,
                 // SCP-1025's diseases, a drink's blur and shaking (not the eye height: their machine's waking up sets that)
-                w.Write(pc.SpeedMult); w.Write(pc.BlinkEffect); w.Write(pc.BlinkEffectTimer); w.Write(pc.StaminaEffect); w.Write(pc.StaminaEffectTimer);
+                w.Write(pc.CapNow()); w.Write(pc.SpeedMult); w.Write(pc.BlinkEffect); w.Write(pc.BlinkEffectTimer); w.Write(pc.StaminaEffect); w.Write(pc.StaminaEffectTimer);
                 w.Write(pc.EyeIrritation); w.Write(pc.Deaf); foreach (var d in pc.Scp1025State) w.Write(d);
                 w.Write(pc.DrinkFx.BlurTimer); w.Write(pc.DrinkFx.CameraShakeTimer); w.Write(pc.IgnoreInjurySlow);
                 // the annex SCPs' afflictions on them (their machine's modules know nothing of them) and a blocked sprint
@@ -207,6 +207,37 @@ public partial class GameRoot
     // ---------------------------------------------------------------- tesla gates
 
     const byte EvTesla = 26, EvMirror = 27, EvEventProp = 28, Ev079 = 29, EvAble = 32;
+
+    const byte EvDecal = 33;
+    /// <summary>Host: the blood, bullet holes and SCP-106's stains made since last tick, as they are now (their maker turns and grows them
+    /// after making them). The joined players' machines have none of the NPCs' and SCPs' of their own.</summary>
+    void SendDecals()
+    {
+        if (ScpcbD.World.Decals.Fresh is not { } fresh) { ScpcbD.World.Decals.Fresh = new(); return; }
+        if (fresh.Count == 0) return;
+        foreach (var d in fresh)
+        {
+            if (!IsInstanceValid(d) || !d.IsInsideTree() || d.IsQueuedForDeletion()) continue;
+            using var ms = new MemoryStream(); using var w = new BinaryWriter(ms);
+            var o = d.GlobalPosition; var b = d.Rot;
+            w.Write(EvDecal); w.Write((byte)d.Id); w.Write(d.Multiply); w.Write(o.X); w.Write(o.Y); w.Write(o.Z);
+            foreach (var c in new[] { b.X, b.Y, b.Z }) { w.Write(c.X); w.Write(c.Y); w.Write(c.Z); }
+            w.Write(d.Size); w.Write(d.MaxSize); w.Write(d.SizeChange); w.Write(d.Alpha); w.Write(d.AlphaChange); w.Write(d.Lifetime); w.Flush();
+            var buf = ms.ToArray();
+            foreach (var r in _remotes.Values) if (r.Pc != null && r.Pc != d.From && CoopNet.I?.Members.FirstOrDefault(m => m.Peer == r.Peer)?.InGame == true) CoopNet.I!.SendEvent(buf, r.Peer);
+        }
+        fresh.Clear();
+    }
+    void ApplyDecal(BinaryReader r)
+    {
+        int id = r.ReadByte(); bool mul = r.ReadBoolean(); Vector3 V() => new(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        var at = V(); var rot = new Basis(V(), V(), V());
+        float size = r.ReadSingle(), max = r.ReadSingle(), grow = r.ReadSingle(), alpha = r.ReadSingle(), fade = r.ReadSingle(), life = r.ReadSingle();
+        if (ScpcbD.World.Decals.Spawn(this, id, new Vector3(at.X, at.Y, -at.Z) / Units.BlitzToMeters, 0, 0, 0, size, alpha, mul) is not { } d) return;
+        d.Rot = rot; d.ApplyScale(); d.GlobalPosition = at; d.Lifetime = life;
+        d.Grow(grow, max, float.MaxValue);   // (the stains a spreading one makes come from the host)
+        d.Fade(alpha, fade);
+    }
 
     int _ableSent = -1;
     /// <summary>SCP-076-2 as a joined player draws him: blades out, off the collar, wearing SCP-035, disarmed, and his blows.</summary>
@@ -788,21 +819,22 @@ public partial class GameRoot
         _player.WearingGasMask = r.ReadByte(); _player.WearingVest = r.ReadByte(); _player.WearingHazmat = r.ReadByte(); _player.WearingNightVision = r.ReadByte();
         _player.Wearing1499 = r.ReadByte(); _player.Wearing714 = r.ReadByte();
         float dSt = r.ReadSingle(), dYaw = r.ReadSingle(), dPitch = r.ReadSingle(), dBlink = r.ReadSingle(), eyes = r.ReadSingle();
-        var dPos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        var push = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); int epoch = r.ReadInt32();   // (all of it so far: one lost on the way comes with the next)
+        var dPos = Vector3.Zero; if (epoch == _pushEpoch) { dPos = push - _pushDone; _pushDone = push; (dYaw, _yawDone, dPitch, _pitchDone) = (dYaw - _yawDone, dYaw, dPitch - _pitchDone, dPitch); } else dYaw = dPitch = 0;
         float force = r.ReadSingle(); bool frozen = r.ReadBoolean(); float eye = r.ReadSingle(), fov = r.ReadSingle();
         if (dSt != 0) _player.Stamina = Mathf.Clamp(_player.Stamina + dSt, -20, Mathf.Max(_player.Stamina, _player.MaxStamina));
         if (dYaw != 0) _player.YawDeg += Mathf.RadToDeg(dYaw);
         if (dPitch != 0) _player.PitchDeg -= Mathf.RadToDeg(dPitch);
         if (dBlink != 0) _player.BlinkTimer += dBlink;
         if (eyes < 0) { _player.BlinkTimer = Mathf.Min(_player.BlinkTimer, eyes); _player.HoldEyes = eyes; _player.HoldEyesUntil = Time.GetTicksMsec() + 250; }   // held shut (a blackout)
-        if (dPos.LengthSquared() > 1e-8f) { if (dPos.Length() > 2) _player.GlobalPosition += dPos; else _player.MoveAndCollide(dPos); }
+        if (dPos.LengthSquared() > 1e-8f) _player.MoveAndCollide(dPos);   // (a move to somewhere else comes whole: EvMoved)
         if (force > 0) { _player.ForceMove = force; _netForce = true; } else if (_netForce) { _player.ForceMove = 0; _netForce = false; }
         if (frozen) { _player.Playable = false; _netFrozen = true; } else if (_netFrozen) { _player.Playable = _player.KillTimer >= 0; _netFrozen = false; }
         if (eye != 0) { _player.EyeOffset = eye; _netEye = true; } else if (_netEye) { _player.EyeOffset = 0; _netEye = false; }
         if (fov > 0) { _player.FovOverride = fov; _netFov = true; } else if (_netFov) { _player.FovOverride = null; _netFov = false; }
         if (NetBodyLog && (dSt != 0 || dYaw != 0 || dBlink != 0 || dPos != Vector3.Zero || force > 0 || frozen || eye != 0 || fov > 0))
             GD.Print($"[net] body: stamina {dSt:+0.0;-0.0} (now {_player.Stamina:0}) yaw {Mathf.RadToDeg(dYaw):+0.0;-0.0} blink {dBlink:+0.0;-0.0} push {dPos.Length():0.000} force {force:0.0} frozen {frozen} eye {eye:0.00} fov {fov:0}");
-        _player.SpeedMult = r.ReadSingle(); _player.BlinkEffect = r.ReadSingle(); _player.BlinkEffectTimer = r.ReadSingle();
+        _player.NetStaminaCap = r.ReadSingle(); _player.SpeedMult = r.ReadSingle(); _player.BlinkEffect = r.ReadSingle(); _player.BlinkEffectTimer = r.ReadSingle();
         _player.StaminaEffect = r.ReadSingle(); _player.StaminaEffectTimer = r.ReadSingle();
         _player.EyeIrritation = r.ReadSingle(); _player.Deaf = r.ReadBoolean();
         for (int i = 0; i < _player.Scp1025State.Length; i++) _player.Scp1025State[i] = r.ReadSingle();
@@ -812,6 +844,7 @@ public partial class GameRoot
             GD.Print($"[net] annex hud: nosprint {ScpcbD.Annex.AnnexEffects.NetNoSprint} debuffs [{string.Join(", ", ScpcbD.Annex.AnnexEffects.NetDebuffs.Select(d => $"{d.label} {d.build:0.00}"))}] bio [{string.Join(", ", ScpcbD.Annex.AnnexEffects.NetBio.Select(d => $"{d.scp} {d.severity:0.00}"))}]");
     }
     bool _netForce, _netFrozen, _netEye, _netFov;
+    Vector3 _pushDone; float _yawDone, _pitchDone; int _pushEpoch;   // the host's pushes that are in my position
     static readonly bool NetBodyLog = CmdArgs.All.Any(a => a.StartsWith("--netaffl") || a.StartsWith("--netscp"));
     static readonly bool NetDebuffLog = CmdArgs.All.Contains("--netdebuff") || CmdArgs.All.Any(a => a.StartsWith("--netaffl"));
 
@@ -835,9 +868,9 @@ public partial class GameRoot
                 return true;
             case EvMoved:   // the host's game moved me (an elevator, the tram, the pocket dimension)
             {
-                var at = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); float yaw = r.ReadSingle();
+                var at = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); float yaw = r.ReadSingle(), pitch = r.ReadSingle(); _pushEpoch = r.ReadInt32(); _pushDone = Vector3.Zero; _yawDone = _pitchDone = 0;
                 _player.GlobalPosition = at; _player.Velocity = Vector3.Zero; _player.DropSpeed = 0;
-                _player.YawDeg = Mathf.RadToDeg(yaw);
+                _player.YawDeg = Mathf.RadToDeg(yaw); _player.PitchDeg = pitch;
                 _facility.UpdatePlayerRoom(_player.GlobalPosition);
                 var hit = _player.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(at, at + Vector3.Down * 3f, 1));
                 GD.Print($"[net] the host moved me to {at:0.0} (floor below: {(hit.Count > 0 ? ((Vector3)hit["position"]).Y.ToString("0.00") + " " + ((Node)hit["collider"]).Name : "NONE")})");
@@ -846,6 +879,7 @@ public partial class GameRoot
             case EvHold:
                 OnHold(r);
                 return true;
+            case EvDecal: ApplyDecal(r); return true;
             case EvMirror: ScpcbD.Annex.AnnexRoomSync.Apply(r); return true;
             case EvEventProp: ScpcbD.Game.Events.EventPropSync.Apply(_events, r); return true;
             case EvAble: ScpcbD.Annex.AnnexAble.NetApply(r.ReadByte()); return true;

@@ -137,7 +137,7 @@ public sealed class Scp018 : AnnexModule
     {
         _ball?.QueueFree();
         _ball = new Node3D { Name = "Scp018", Position = at };
-        Root.AddChild(_ball);
+        Root.AddChild(_ball); Sent(_ball);
         // fast, it's something people see and run from (map-wide, user request 2026-12-09)
         var ballNode = _ball;
         ScpcbD.World.Npcs.NpcHuman.AddThreat(ballNode, true, null, () => _ball == ballNode && _v.Length() > 12).Label = "018";

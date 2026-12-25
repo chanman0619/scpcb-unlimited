@@ -402,8 +402,10 @@ public static class AnnexScp079
         _now += ft;
         if (_test != null && _now > 140) { var t = _test; _test = null; Test(a, t); }
         if (_xT > 0) { _xT -= ft; a.Ui.BigText(BigX, new Color(1f, 1f, 1f, Mathf.Clamp(_xT / 30f, 0, 1))); }
-        var p = a.Player.GlobalPosition;
-        if (a.Facility.RoomAt(p)?.Template.Name == "room079" || InStandIn(p))
+        // (co-op: every player's doors, not just the host's)
+        var ps = new List<Vector3>(); foreach (var q in ScpcbD.Player.Players.All) if (ScpcbD.Player.Players.Usable(q, true)) ps.Add(q.GlobalPosition);
+        if (ps.Count == 0) ps.Add(a.Player.GlobalPosition);
+        if (ps.Exists(p => a.Facility.RoomAt(p)?.Template.Name == "room079" || InStandIn(p)))
         {
             // forgetting: back after half an hour away and it doesn't know you; the insult is forgiven (682 and 076 aren't)
             if (_lastSeen >= 0 && _now - _lastSeen > ForgetAfter && (_talked || _insulted)) { _talked = _insulted = false; if (Log) GD.Print("[079] forgot the player"); }
@@ -420,24 +422,26 @@ public static class AnnexScp079
             _lockT -= ft;
             if (Engine.GetPhysicsFrames() % 10 == 0)
                 foreach (var d in a.Facility.Doors)
-                    if (!d.Open && !d.Locked && d.GlobalPosition.DistanceSquaredTo(p) < 9) { d.Locked = true; _locked.Add(d); Sfx.Play3D(d, "SFX\\Door\\DoorError.ogg", 6); }
-            if (_lockT <= 0) { foreach (var d in _locked) if (GodotObject.IsInstanceValid(d)) d.Locked = false; _locked.Clear(); AnnexModule.Say("Somewhere a bolt slides back. It seems to have lost interest.", 3); }
+                    if (!d.Open && !d.Locked && ps.Exists(p => d.GlobalPosition.DistanceSquaredTo(p) < 9)) { d.Locked = true; _locked.Add(d); Sfx.Play3D(d, "SFX\\Door\\DoorError.ogg", 6); }
+            if (_lockT <= 0) { foreach (var d in _locked) if (GodotObject.IsInstanceValid(d)) d.Locked = false; _locked.Clear(); AnnexModule.SayAll("Somewhere a bolt slides back. It seems to have lost interest.", 3); }
         }
         if (!Out) return;
         // out: doors open for you as you come up to them...
         if (_sealT <= 0 && _lockT <= 0 && Engine.GetPhysicsFrames() % 7 == 0)
             foreach (var d in a.Facility.Doors)
-                if (!d.Open && !d.Locked && d.GlobalPosition.DistanceSquaredTo(p) < 2.6f * 2.6f) { d.Open = true; }
+                if (!d.Open && !d.Locked && ps.Exists(p => d.GlobalPosition.DistanceSquaredTo(p) < 2.6f * 2.6f)) { d.Open = true; }
         // ...and now and then it seals you in for a minute
         if (_sealT > 0)
         {
             _sealT -= ft;
             foreach (var d in _sealed) if (GodotObject.IsInstanceValid(d) && d.Open) d.Open = false;
-            if (_sealT <= 0) { foreach (var d in _sealed) if (GodotObject.IsInstanceValid(d)) d.Locked = false; _sealed.Clear(); AnnexModule.Say("The bolts slide back. A speaker crackles: \"SORRY. I GET BORED.\"", 4); }
+            if (_sealT <= 0) { foreach (var d in _sealed) if (GodotObject.IsInstanceValid(d)) d.Locked = false; _sealed.Clear(); AnnexModule.SayAll("The bolts slide back. A speaker crackles: \"SORRY. I GET BORED.\"", 4); }
         }
         else if ((_nextSeal -= ft) <= 0)
         {
             _nextSeal = 70 * (float)(300 + System.Random.Shared.NextDouble() * 300);
+            var p = ps[System.Random.Shared.Next(ps.Count)];
+            using var __f = ScpcbD.Player.Players.FocusOn(ScpcbD.Player.Players.Multi ? ScpcbD.Player.Players.Nearest(p) : null);
             var room = a.Facility.RoomAt(p);
             if (room == null || room.Template.Name.StartsWith("gate") || room.Template.Name == "exit1") return;
             foreach (var d in a.Facility.Doors)

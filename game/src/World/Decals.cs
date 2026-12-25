@@ -33,7 +33,9 @@ public static class Decals
         if (hit.Count == 0) return null;
         var p = (Vector3)hit["position"];
         var parent = from.GetParent();
-        return Spawn(parent, id, new Vector3(p.X, p.Y + 0.006f, -p.Z) / Units.BlitzToMeters, 90, System.Random.Shared.Next(360), 0, size, alpha);
+        var d = Spawn(parent, id, new Vector3(p.X, p.Y + 0.006f, -p.Z) / Units.BlitzToMeters, 90, System.Random.Shared.Next(360), 0, size, alpha);
+        if (d != null) d.From = from;
+        return d;
     }
 
     /// <summary>Decals made in play (blood, bullet holes, SCP-106's stains) are capped: past <see cref="Cap"/> the oldest
@@ -42,7 +44,9 @@ public static class Decals
     public static bool Capped;
     public const int Cap = 500;
     static readonly System.Collections.Generic.Queue<CbDecal> _runtime = new();
-    public static void ResetCap() { Capped = false; _runtime.Clear(); }
+    /// <summary>Co-op host: those made since the last tick, still to be told to the joined players (GameRoot.SendDecals).</summary>
+    public static System.Collections.Generic.List<CbDecal>? Fresh;
+    public static void ResetCap() { Capped = false; _runtime.Clear(); Fresh = null; }
 
     public static CbDecal? Spawn(Node parent, int id, Vector3 b, float pitch, float yaw, float roll, float size = 1, float alpha = 1, bool multiply = false)
     {
@@ -67,6 +71,7 @@ public static class Decals
         parent.AddChild(m);
         if (Capped)
         {
+            Fresh?.Add(m);
             _runtime.Enqueue(m);
             while (_runtime.Count > Cap) { var old = _runtime.Dequeue(); if (GodotObject.IsInstanceValid(old) && !old.IsQueuedForDeletion()) old.QueueFree(); }
         }
@@ -80,12 +85,20 @@ public partial class CbDecal : MeshInstance3D
     public int Id;
     public float Pitch, Yaw, Roll;
     public bool Multiply;
+    /// <summary>Whose it is (a player's own blood drops are made on their machine too).</summary>
+    public Node3D? From;
     /// <summary>Every decal in the world, for the save (CB saves its decals; without them a loaded game lost
     /// SCP-106's sinkhole marks, user report 2026-12-12).</summary>
     public static readonly System.Collections.Generic.List<CbDecal> Live = new();
     public override void _EnterTree() => Live.Add(this);
     public override void _ExitTree() => Live.Remove(this);
-    public float Size = 1, MaxSize = 1, SizeChange, Alpha = 1, AlphaChange, Timer, Lifetime;
+    public float Size = 1, MaxSize = 1, Alpha = 1, Timer;
+    // (one that's done growing, fading and ageing stops ticking until one of these is set again: a hundred stains lay about doing
+    // nothing seventy times a second; perf 2026-12-24)
+    float _sizeChange, _alphaChange, _lifetime;
+    public float SizeChange { get => _sizeChange; set { _sizeChange = value; if (value != 0) SetPhysicsProcess(true); } }
+    public float AlphaChange { get => _alphaChange; set { _alphaChange = value; if (value != 0) SetPhysicsProcess(true); } }
+    public float Lifetime { get => _lifetime; set { _lifetime = value; if (value > 0) SetPhysicsProcess(true); } }
     public Basis Rot = Basis.Identity;
     static readonly System.Random Rng = new();
 
@@ -139,5 +152,6 @@ public partial class CbDecal : MeshInstance3D
         }
         if (Lifetime > 0) Lifetime = Mathf.Max(Lifetime - fps, 5);
         if (Size <= 0 || Alpha <= 0 || Lifetime == 5) QueueFree();
+        else if (SizeChange == 0 && (AlphaChange == 0 || AlphaChange > 0 && Alpha >= 1) && Lifetime <= 0) SetPhysicsProcess(false);
     }
 }

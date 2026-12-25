@@ -27,6 +27,7 @@ namespace ScpcbD.Annex;
 public sealed class Scp088 : AnnexModule
 {
     public override string Number => "088";
+    public override Node3D? Prowler => _fig;
     public override string Title => "The Lizard King";
     public override string Zone => "HCZ";
     public override string ObjectClass => "Safe";
@@ -590,7 +591,7 @@ public sealed class Scp088 : AnnexModule
         Sfx.Play3D(_fig, AnnexMesh.AssetPath("spit088.wav"), 12, 1f);
         var g = new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.055f, Height = 0.11f, RadialSegments = 12, Rings = 6 }, MaterialOverride = AcidMat,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        Root.GetParent().AddChild(g);
+        Root.GetParent().AddChild(g); Sent(g);
         g.GlobalPosition = mouth;
         _globs.Add(new Glob { M = g, From = mouth, To = to, T = 0, Dur = Mathf.Max(0.12f, mouth.DistanceTo(to) / 13f) * 70, P = _spitAt });
         if (Log) GD.Print($"[088] spits ({mouth.DistanceTo(to):0.0} m)");
@@ -644,7 +645,7 @@ public sealed class Scp088 : AnnexModule
             MaterialOverride = new StandardMaterial3D { AlbedoTexture = TextureCache.Load(AnnexMesh.AssetPath("acid088.png")), Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                 Roughness = 0.1f, EmissionEnabled = true, Emission = new Color(0.12f, 0.2f, 0.02f) },
         };
-        Root.GetParent().AddChild(pool);
+        Root.GetParent().AddChild(pool); Sent(pool);
         pool.GlobalPosition = new Vector3(at.X, y + 0.006f + 0.001f * (_pools.Count % 5), at.Z);
         pool.RotateY(Rnd(0, Mathf.Tau));
         _pools.Add((pool, 70 * 30));
@@ -677,7 +678,7 @@ public sealed class Scp088 : AnnexModule
         var m = new MeshInstance3D { Mesh = new SphereMesh { Radius = 1, Height = 2, RadialSegments = 16, Rings = 8 },
             MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.6f, 0.75f, 0.35f, 0f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled, DisableFog = false } };
-        Root.GetParent().AddChild(m);
+        Root.GetParent().AddChild(m); Sent(m);
         m.GlobalPosition = at + Vector3.Up * 1.0f;
         _clouds.Add((m, at, 70 * 25));
         Sfx.Play3D(_fig, "SFX\\General\\Hiss.ogg", 8, 0.5f);
@@ -770,7 +771,7 @@ public sealed class Scp088 : AnnexModule
         if (!home && _stateT > 70 * 6 && _stateT - ft <= 70 * 6)
         {
             var p = Model("pedestal088", L(_restAt with { Y = _restAt.Y - 0.5f }), Mathf.RadToDeg(_restYaw) - RootYawDeg);
-            var g = p.GlobalTransform; p.GetParent().RemoveChild(p); Root.GetParent().AddChild(p); p.GlobalTransform = g;
+            var g = p.GlobalTransform; p.GetParent().RemoveChild(p); Root.GetParent().AddChild(p); p.GlobalTransform = g; Sent(p);
             foreach (var z in _converts) if (GodotObject.IsInstanceValid(z)) z.Passive = true;
         }
         if (_stateT < 70 * 6) { _fig.SetFrame(778 + (_stateT * 0.1f) % 148); return; }

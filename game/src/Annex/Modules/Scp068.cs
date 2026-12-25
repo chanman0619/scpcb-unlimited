@@ -24,6 +24,7 @@ namespace ScpcbD.Annex;
 public sealed partial class Scp068 : AnnexModule
 {
     public override string Number => "068";
+    public override Node3D? Prowler => _giant;
     public override string Title => "The Wire Figure";
     public override string Zone => "LCZ";
     public override string ObjectClass => "Safe";
@@ -365,7 +366,7 @@ public sealed partial class Scp068 : AnnexModule
     {
         if (_figs.Count >= GiantAt + 1 || _giant != null || _converge) return;
         var n = CopyNode(variant);
-        Root.GetParent().AddChild(n);
+        Root.GetParent().AddChild(n); Sent(n);
         n.GlobalPosition = world + new Vector3(Rnd(-0.2f, 0.2f), 0, Rnd(-0.2f, 0.2f));
         var f = new Fig { Node = n, Phase = Rnd(0, 6), Wander = world, FloorY = world.Y };
         Limbs(f);
@@ -530,7 +531,7 @@ public sealed partial class Scp068 : AnnexModule
         foreach (var g in _groups) g.M.RemoveAll(f => !f.Main);
         _straggleT = 0;
         _giant = new Node3D { Name = "Giant068" };
-        Root.GetParent().AddChild(_giant);
+        Root.GetParent().AddChild(_giant); Sent(_giant);
         _giant.GlobalPosition = centre with { Y = Root.GlobalPosition.Y };
         _giantRig = new Node3D { Name = "Rig" };
         _giant.AddChild(_giantRig);
@@ -632,6 +633,7 @@ public sealed partial class Scp068 : AnnexModule
             l.AddChild(new MeshInstance3D { Mesh = mesh, VisibilityRangeEnd = 45 });
             n.AddChild(l);
         }
+        NetAssets.TagTree(n, "g:copy068-" + variant);
         return n;
     }
 
@@ -921,6 +923,14 @@ public sealed partial class Scp068 : AnnexModule
                 if (c is Node3D c3 && !set.Contains(c3) && !rigNodes.Any(x => c3.IsAncestorOf(x))) { rn.RemoveChild(c3); c3.QueueFree(); }
             rn.AddChild(new MeshInstance3D { Mesh = mesh, VisibilityRangeEnd = 60 });
         }
+        NetAssets.TagTree(root, "g:giant068");
+    }
+
+    /// <summary>Co-op joiner: the wire giant's or a copy's meshes, made here (they went over as 3.6 MB and 0.5 MB, and what came after waited for them).</summary>
+    internal static void NetKit(string what)
+    {
+        if (what == "giant068") { var t = new Node3D(); AnnexModels9.Giant068(t); BakeRig(t, RigParts); t.Free(); }
+        else if (what.StartsWith("copy068-")) CopyNode(int.Parse(what[8..])).Free();
     }
 
     // each joint chases its target on a spring: arms and head loose and lagging, legs firmer (user 2026-12-15: the
@@ -1201,7 +1211,7 @@ public sealed partial class Scp068 : AnnexModule
         var host = Root.GetParent<Node3D>();
         var m = AnnexMesh.Ball(host, Vector3.Zero, r, AnnexMesh.Solid(new Color(0.12f, 0.1f, 0.09f), 0.35f, 0.7f), new Vector3(1, 0.04f, 0.8f));
         m.GlobalPosition = at with { Y = FloorAt(at) + 0.005f };
-        m.Rotation = new Vector3(0, Rnd(0, Mathf.Tau), 0);
+        m.Rotation = new Vector3(0, Rnd(0, Mathf.Tau), 0); Sent(m);
     }
 
     /// <summary>Metal the giant has taken in. Each 102 pieces knot into a second giant that never wakes (user
@@ -1237,7 +1247,7 @@ public sealed partial class Scp068 : AnnexModule
     Node3D MakeStatue(Vector3 at, float yaw, int pose)
     {
         var n = new Node3D { Name = "Giant068Dormant" };
-        Root.GetParent().AddChild(n);
+        Root.GetParent().AddChild(n); Sent(n);
         n.GlobalPosition = at; n.Rotation = new Vector3(0, yaw, 0);
         var rig = new Node3D { Name = "Rig" };
         n.AddChild(rig);
@@ -1357,6 +1367,7 @@ public sealed partial class Scp068 : AnnexModule
     Annex.Clickable? _dormantClick;
 
     /// <summary>The cable sparks; the figure set down near it (dropped from the inventory) wakes there.</summary>
+    float _dropT;
     void TickSpark(float ft)
     {
         if ((_sparkT -= ft) <= 0)
@@ -1364,7 +1375,8 @@ public sealed partial class Scp068 : AnnexModule
             _sparkT = 70 * Rnd(2, 6);
             if (DistTo(CableAt) < 8) Sound("SFX\\Room\\Tesla\\Shock.ogg", new Vector3(CableAt.X + 0.1f, 0.05f, Depth - 0.5f), 5, 0.25f);
         }
-        if (_awake) return;
+        if (_awake || (_dropT -= ft) > 0) return;   // (seven times a second does: it goes over every item)
+        _dropT = 10;
         var dropped = Inv.WorldItems.FirstOrDefault(i => GodotObject.IsInstanceValid(i) && !i.Data.Picked && i.Data.TempName == "scp068");
         if (dropped == null) return;
         var lp = L(dropped.GlobalPosition);

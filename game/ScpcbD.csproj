@@ -9,6 +9,8 @@
   <!-- load time (2026-12-19): the exported game's code precompiled, so a launch doesn't JIT ~15,000 methods (~2 s) -->
   <PropertyGroup Condition="'$(Configuration)' == 'ExportRelease'">
     <PublishReadyToRun>true</PublishReadyToRun>
+    <!-- (2026-12-24: the JIT's profiling tier made a load 1.7 s longer, for about 0.1 ms a tick) -->
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Steamworks.NET" Version="2024.8.0" />

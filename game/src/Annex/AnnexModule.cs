@@ -90,6 +90,12 @@ public abstract class AnnexModule
     public virtual IEnumerable<Vector3>? CoastBodies => null;
     /// <summary>Co-op: where this module's creatures are, so a joined player near one sees it move wherever it has got to.</summary>
     public virtual IEnumerable<Vector3>? LooseBodies => CoastBodies;
+    /// <summary>The SCP's own body, for one that leaves its room: co-op, out there "the player" its tick is about is the one nearest it,
+    /// not the one nearest its room (it went past a joined player after the host; 2026-12-24).</summary>
+    public virtual Node3D? Prowler => null;
+    internal PlayerController? ProwlAfter;
+    /// <summary>Joined player's machine, every tick: what it has to do for itself (the host runs the SCP).</summary>
+    public virtual void JoinerTick(float dt) { }
     internal float CoastOwed;
     /// <summary>Input nothing else took (no dialog open); true if the module used it.</summary>
     public virtual bool OnInput(InputEvent e) => false;
@@ -246,7 +252,7 @@ public abstract class AnnexModule
                 {
                     int ni = i + GridDirs[d].dx, nk = k + GridDirs[d].dz;
                     if (ni >= _gw || nk >= _gd || !_walk[ni, nk]) continue;
-                    if (!Clear(space, floors[i, k], floors[ni, nk], 0)) continue;
+                    if (!Clear(space, floors[i, k], floors[ni, nk], 0) || !Clear(space, floors[ni, nk], floors[i, k], 0)) continue;   // both ways: a cell centred inside a wall sees out of it, not in
                     _links[i, k] |= (byte)(1 << d); _links[ni, nk] |= (byte)(1 << (d + 1));
                 }
             }
@@ -848,6 +854,12 @@ public abstract class AnnexModule
     public static float YawToward(Vector3 fromWorld, Vector3 toWorld) { var d = toWorld - fromWorld; return Mathf.RadToDeg(Mathf.Atan2(-d.X, -d.Z)); }
 
     public static void Say(string text, float seconds = 6f) => Messages.Show(text, 70 * seconds);
+    /// <summary>The intercom: every player reads it.</summary>
+    public static void SayAll(string text, float seconds = 6f) => Messages.ShowAll(text, 70 * seconds);
+
+    /// <summary>Co-op: something made once the room was built (a new body for a figure, a thrown ball): a joined player's machine
+    /// doesn't have it, so the host sends it to them, where it goes and until it's freed.</summary>
+    protected T Sent<T>(T n) where T : Node3D { if (!Building && !AnnexRoomSync.Spawned.Contains(n)) AnnexRoomSync.Spawned.Add(n); return n; }
 
     /// <summary>A message something in the world gives off (an NPC's shout, an SCP doing something): shown only
     /// when the player is within <paramref name="range"/> metres of it (user 2026-12-11).</summary>

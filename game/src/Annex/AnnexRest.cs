@@ -26,6 +26,8 @@ public static class AnnexRest
     public static event Action<Node3D>? Rested;
 
     static Bed? _on;
+    /// <summary>Who's lying on it (co-op: a joined player's rest ran on the host, and they never got up again; 2026-12-24).</summary>
+    static PlayerController? _who;
     static float _t;
     static Vector3 _from;
     static float _fromYaw;
@@ -70,7 +72,7 @@ public static class AnnexRest
     static void Start(Bed b)
     {
         var p = b.M.A.Player;
-        _on = b; _t = 0;
+        _on = b; _t = 0; _who = p;
         _from = p.GlobalPosition; _fromYaw = p.YawDeg;
         p.Crouch = false;
         p.Teleport(b.M.W(b.Lie), Mathf.DegToRad(b.M.RootYawDeg + b.Yaw));
@@ -88,6 +90,7 @@ public static class AnnexRest
     {
         if (_on == null) return;
         var a = _on.M.A;
+        using var __f = Players.FocusOn(GodotObject.IsInstanceValid(_who) ? _who : null);
         _on = null;
         RestBody.Hide();
         a.Player.Lying = false;
@@ -101,6 +104,8 @@ public static class AnnexRest
     public static void Tick(Annex a, float ft)
     {
         if (_on is not { } b) return;
+        if (_who == null || !GodotObject.IsInstanceValid(_who)) { _on = null; RestBody.Hide(); return; }   // (left the game)
+        using var __f = Players.FocusOn(_who);
         var p = a.Player;
         if (p.KillTimer < 0) { _on = null; RestBody.Hide(); p.Lying = false; p.LiePitch = 1.5f; p.LieEyeRaise = 0; return; }
         _t += ft;
@@ -163,7 +168,7 @@ public static class RestBody
         _fig.Position = new Vector3(0, -0.3f - AnnexRest.EyeRaise - 0.02f, 1.6f);   // flat on the mattress (0.3 m under a flat-lying eye)
         // no head: the eye is in it (it would only show its inside)
         if (_fig.Sk is { } sk && _fig.Bone("_head", "head") is int hb and >= 0) sk.SetBonePoseScale(hb, Vector3.One * 0.001f);
-        Place(p);
+        Place(p); _n.Visible = p.IsLocal;   // (it has no head: only for the eye in it)
         // frame 19 has the knees drawn up: legs out straight down the bed, toes to the ceiling
         var down = _n.GlobalBasis.Z.Normalized(); var up = _n.GlobalBasis.Y.Normalized();
         foreach (var sd in new[] { "l", "r" })

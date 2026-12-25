@@ -350,7 +350,7 @@ public sealed class Scp090 : AnnexModule
         _gas = new MeshInstance3D { Mesh = new SphereMesh { Radius = 1, Height = 2, RadialSegments = 16, Rings = 8 },
             MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.75f, 0.78f, 0.6f, 0.2f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, CullMode = BaseMaterial3D.CullModeEnum.Disabled } };
-        Root.GetParent().AddChild(_gas);
+        Root.GetParent().AddChild(_gas); Sent(_gas);   // (joined players: they were never told of it; 2026-12-24)
         _gas.GlobalPosition = _gasAt + Vector3.Up;
         _gas.Scale = new Vector3(4, 2, 4);
         Sfx.Play3D(_gas, "SFX\\General\\Hiss.ogg", 14, 1f);
@@ -469,8 +469,8 @@ public sealed class Scp090 : AnnexModule
             _released.Add(pick);
             Say("In your hands the cube locks with a click you feel in your teeth. Somewhere a containment door alarm starts up.", 5);
             var pa = AnnexMesh.AssetPath($"pa090_{pick}.wav");
-            if (System.IO.File.Exists(pa)) Sfx.Play2D(Player, pa, 0.9f);
-            Player.GetTree().CreateTimer(3.0).Timeout += () => Say($"[Intercom] \"Attention, all personnel. SCP-{pick} has been released from its containment chamber. All security personnel, respond.\"", 7);
+            if (System.IO.File.Exists(pa)) ScpcbD.Core.Announcements.Play(pa);
+            Player.GetTree().CreateTimer(3.0).Timeout += () => SayAll($"[Intercom] \"Attention, all personnel. SCP-{pick} has been released from its containment chamber. All security personnel, respond.\"", 7);
             if (Log) GD.Print($"[090] released SCP-{pick}");
             return;
         }

@@ -524,7 +524,7 @@ public static partial class Population
     {
         if (_f == null) return null;
         RoomInstance? best = null; float bd = 12 * 12;
-        foreach (var r in _f.Layout.Rooms)
+        foreach (var r in _f.RoomsBy(p.X / K, -p.Z / K))   // (12 m is less than 12 units)
         {
             var c = new Vector3(r.X * K, r.Y * K, -r.Z * K);
             if (Mathf.Abs(c.Y - p.Y) > 4) continue;

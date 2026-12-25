@@ -27,7 +27,7 @@ public partial class ZoneMaps : Node3D
     {
         public RoomInstance Room = null!;
         public int Zone;
-        public Node3D Node = null!;
+        public Node3D Node = null!; public Vector3? At;   // (it hangs on a wall: asked once)
         public Texture2D? Tex;
         public int Rot;         // which way is up for its reader (quarter turns)
         public SubViewport? Vp;
@@ -124,9 +124,9 @@ public partial class ZoneMaps : Node3D
         if (_wait < 10) ++_wait;
         if (GetViewport()?.GetCamera3D() is { } zcam)
         {
-            Board? next = null; float best = DrawReach * DrawReach;
+            Board? next = null; float best = DrawReach * DrawReach; var eye = zcam.GlobalPosition;
             foreach (var b in _boards)
-                if (!b.Drawn && IsInstanceValid(b.Node) && b.Node.GlobalPosition.DistanceSquaredTo(zcam.GlobalPosition) is var d2 && d2 < best) { best = d2; next = b; }
+                if (!b.Drawn && IsInstanceValid(b.Node) && (b.At ??= b.Node.GlobalPosition).DistanceSquaredTo(eye) is var d2 && d2 < best) { best = d2; next = b; }
             if (next != null) Draw(next);
         }
         if (_wait >= 10)

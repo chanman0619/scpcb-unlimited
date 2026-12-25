@@ -211,8 +211,7 @@ public sealed class Scp074 : AnnexModule
         AnnexEffects.CuredAll += () => { if (Lump > 0) { Lump = 0; Say("The lump under your ribs goes soft, then flat. Whatever was in there is gone.", 6); } };
         AnnexEffects.Debuffs.Add(() => Lump > 0 ? ("lump", "Egg lump", Lump > 0.5f, Lump) : null);
         AnnexEffects.Debuffs.Add(() => _radT > 0 ? ("radiation", "Radiation", false, -1) : null);
-        var prevCap = Player.StaminaCap;
-        Player.StaminaCap = () => Mathf.Min(prevCap?.Invoke() ?? float.MaxValue, Lump > 0 ? Mathf.Lerp(100, 25, Mathf.Clamp(Lump * 2, 0, 1)) : float.MaxValue);
+        PlayerController.StaminaCaps.Add(() => Lump > 0 ? Mathf.Lerp(100, 25, Mathf.Clamp(Lump * 2, 0, 1)) : float.MaxValue);
         NpcHuman.AddThreat(_louse, false, null, () => _loose).Label = "074";
     }
 

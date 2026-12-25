@@ -171,7 +171,7 @@ public partial class Annex : Node3D
         ScpcbD.World.ScpAttack.ClearAttempted();   // SCP-053's and SCP-056's "attacked" listeners
         ScpcbD.Game.InventoryUi.NavHidden.Clear(); // SCP-055's cells
         AnnexFires.Clear(); AnnexWater.Clear(); AnnexVoid.Clear(); AnnexPour.Clear(); ScpcbD.World.Npcs.Npc106.ClearStains(); Scp053.Level = 0;
-        AnnexEffects.Debuffs.Clear();
+        AnnexEffects.Debuffs.Clear(); ScpcbD.Player.PlayerController.StaminaCaps.Clear();
         AnnexAble.Reset();                         // SCP-076-2
         AnnexModels10.Preload077();                  // SCP-077's sculpted skull, meshed on a worker thread
         AnnexScp079.Reset();                       // SCP-079's terminal, its copy, its plug
@@ -409,6 +409,8 @@ public partial class Annex : Node3D
     void BuildAll()
     {
         _kit = new AnnexKit(this);
+        string seed = Facility?.Layout?.Seed ?? "";   // the rooms' dice by the map seed, like BuildInGrid: a joiner's wing is the host's
+        AnnexModule.Reseed(ModuleSeed(seed, "create"));
         Modules.AddRange(WingModules());
         // Slots: odd modules on the +z side, even ones on the -z side, each slot as wide as its module + 2 m.
         float xPos = 12f, xNeg = 12f;
@@ -450,6 +452,7 @@ public partial class Annex : Node3D
         {
             m.Kit = new AnnexKit(m.Root) { Cage = m.Zone == "HCZ" };
             m.Building = true;
+            AnnexModule.Reseed(ModuleSeed(seed, m.Number));
             try { using var __lp = ScpcbD.Core.LoadProf.T("Mod.Build(own code)"); m.Build(); m.MaybeBioPill(); }
             catch (Exception ex) { GD.PushError($"Annex SCP-{m.Number} build failed: {ex}"); }
             finally { m.Building = false; }
@@ -1036,7 +1039,7 @@ public partial class Annex : Node3D
             // think-rate LOD: far modules that opted in tick on even frames with the odd frame's time added
             if (oddTick && !NoCoast && m.CoastBodies is { } bodies && Far(m.Root.GlobalPosition) && bodies.All(Far))
             { m.CoastOwed += ft; continue; }
-            using var __focus = ScpcbD.Player.Players.FocusOn(ScpcbD.Player.Players.Multi ? ScpcbD.Player.Players.Nearest(m.Root.GlobalPosition) : null);
+            using var __focus = ScpcbD.Player.Players.FocusOn(ScpcbD.Player.Players.Multi ? About(m) : null);
             float mft = ft + m.CoastOwed; m.CoastOwed = 0;
             long t0 = _frame <= 3 && TickProbe ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             long tp = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
@@ -1072,12 +1075,23 @@ public partial class Annex : Node3D
         AnnexRest.Tick(this, ft); P("(annex rest)");
         using (ScpcbD.World.Npcs.NpcHuman.ScpScope())
         {
-            AnnexAble.Tick(this, ft); P("(annex able)");
+            using (ScpcbD.Player.Players.FocusOn(ScpcbD.Player.Players.Multi && (AnnexAble.Body ?? (Node3D?)AnnexOmega7.Lead) is { } ab && IsInstanceValid(ab) ? _ableAfter = ScpcbD.Player.Players.Retarget(ab.GlobalPosition, _ableAfter) : null)) AnnexAble.Tick(this, ft);
+            P("(annex able)");
             LooseLog();
             AnnexScp079.Tick(this, ft); P("(annex 079net)");
             AnnexFires.Tick(this, ft); AnnexVoid.Tick(ft / 70f); AnnexPour.Tick(); P("(annex fires)");
         }
         if (!Visible && InGrid) { long tv = System.Diagnostics.Stopwatch.GetTimestamp(); Visible = true; if (TickProbe) GD.Print($"tickprobe: annex shown in {System.Diagnostics.Stopwatch.GetElapsedTime(tv).TotalMilliseconds:0} ms, {CountNodes(this)} nodes; physics: {PhysCensus(this)}"); }
+    }
+
+    PlayerController? _ableAfter;
+    /// <summary>Co-op: the player a module's tick is about: the one nearest its room, or nearest its SCP when that is out of it.</summary>
+    static PlayerController? About(AnnexModule m)
+    {
+        if (m.Prowler is { } b && IsInstanceValid(b) && b.IsInsideTree() && b.GlobalPosition.DistanceTo(m.Root.GlobalPosition) > m.Depth + 2)
+            return m.ProwlAfter = ScpcbD.Player.Players.Retarget(b.GlobalPosition, m.ProwlAfter);
+        m.ProwlAfter = null;
+        return ScpcbD.Player.Players.Nearest(m.Root.GlobalPosition);
     }
 
     /// <summary>--looselog: every second, where each module's loose creatures are, on this machine (host against joiner).</summary>
@@ -1156,6 +1170,7 @@ public partial class Annex : Node3D
         if (_frame % 140 == 0 && Args.Contains("--netloose")) foreach (var h in ScpcbD.World.Npcs.NpcHuman.All.Where(h => IsInstanceValid(h) && h.IsInsideTree() && h.DisplayName.Contains("Agent"))) GD.Print($"[netguard] t{Time.GetUnixTimeFromSystem() % 1000:0.0} {h.DisplayName} {h.GlobalPosition:0.0} frame {h.Frame:0} {(h.IsVisibleInTree() ? "shown" : "hidden")}");
         LooseLog(); if (_frame % 350 == 0 && Args.Contains("--netloose")) GD.Print($"[netloose] own view: carried {AnnexHeldView.JoinerCarried} ticks, on the shoulder {AnnexHeldView.JoinerPerched} ticks");
         AnnexRoomSync.DropLocal();
+        foreach (var m in Modules) m.JoinerTick(1 / 70f);
         AnnexHeldView.JoinerViews(this);
         ShotsTick();   // test hook: a joiner's own view of a room
         if (!Visible && InGrid) Visible = true;

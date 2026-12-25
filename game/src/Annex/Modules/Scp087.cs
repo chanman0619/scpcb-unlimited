@@ -194,8 +194,7 @@ public sealed class Scp087 : AnnexModule
         if (Annex.PhotoMode) _door.SnapOpen();
         // the climb back: every metre up wears the legs (CB's stamina refills in seconds, so it's a cap, not a drain)
         _fatigue = 0;
-        var prevCap = Player.StaminaCap;
-        Player.StaminaCap = () => Mathf.Min(prevCap?.Invoke() ?? float.MaxValue, _fatigue > 0 ? Mathf.Max(0, Player.MaxStamina - _fatigue) : float.MaxValue);
+        PlayerController.StaminaCaps.Add(() => _fatigue > 0 && (!Players.Multi || PlayerLocal is var q && q.Z > AnteZ && Mathf.Abs(q.X) < Half + 1) ? Mathf.Max(0, Player.MaxStamina - _fatigue) : float.MaxValue);
     }
 
     // ---------------------------------------------------------------- the stairwell, flight by flight
@@ -204,12 +203,42 @@ public sealed class Scp087 : AnnexModule
     /// 2m+1 and the near landing 2m+2, the walls between. Landing n's floor is at y = -n * Drop.</summary>
     void EnsureChunks(int m)
     {
-        if (m == _chunkAt) return;
-        _chunkAt = m;
-        for (int k = Mathf.Max(0, m - 1); k <= Mathf.Min(m + 3, LastChunk); k++) if (!_chunks.ContainsKey(k)) _chunks[k] = BuildChunk(k);
-        foreach (var k in _chunks.Keys.Where(k => k < m - 2 || k > m + 4).ToList()) { _chunks[k].QueueFree(); _chunks.Remove(k); }
+        // co-op: the flights round everyone who's on the stairs, not just the one this is about (2026-12-24)
+        _deep.Clear(); _deep.Add(m); int key = m;
+        if (Players.Multi && !Building)
+            foreach (var q in Players.All)
+            {
+                if (!GodotObject.IsInstanceValid(q) || !q.IsInsideTree()) continue;
+                var l = L(q.GlobalPosition); if (Mathf.Abs(l.X) > Half + 1 || l.Z < AnteZ || l.Z > FarZ + Half + 1 || l.Y - Feet > -1 || l.Y - Feet < -Bottom - 3) continue;
+                int c = Mathf.Clamp(Mathf.FloorToInt((Feet - l.Y) / ChunkH), 0, LastChunk);
+                if (!_deep.Contains(c)) { _deep.Add(c); key = key * 131 + c + 1; }
+            }
+        if (key == _chunkAt) return;
+        _chunkAt = key;
+        foreach (int c in _deep) for (int k = Mathf.Max(0, c - 1); k <= Mathf.Min(c + 3, LastChunk); k++) if (!_chunks.ContainsKey(k)) _chunks[k] = BuildChunk(k);
+        foreach (var k in _chunks.Keys.Where(k => _deep.TrueForAll(c => k < c - 2 || k > c + 4)).ToList()) { AnnexRoomSync.Merged.Add(_chunks[k].GetInstanceId()); _chunks[k].QueueFree(); _chunks.Remove(k); }   // (a joined player's machine builds and takes down its own)
         _leds.RemoveAll(l => !GodotObject.IsInstanceValid(l) || l.IsQueuedForDeletion());
         _ledGlows.RemoveAll(l => !GodotObject.IsInstanceValid(l) || l.IsQueuedForDeletion());
+    }
+
+    readonly List<int> _deep = new();
+
+    /// <summary>Joined player: the flights round them, the dark and the crying are their own machine's (the stairs stopped at the eighth landing
+    /// for them, and they fell for ever; 2026-12-24).</summary>
+    public override void JoinerTick(float dt)
+    {
+        if (Annex.PhotoMode) return;
+        var p = PlayerLocal; float feet = p.Y - Feet, depth = Mathf.Max(0, -feet), zMin = feet < -1f ? NearZ - Half - 0.3f : AnteZ + WallT / 2;
+        bool inShaft = p.Z > zMin && Mathf.Abs(p.X) < Half + 0.3f && p.Z < FarZ + Half + 0.3f && feet < H && feet > -Bottom;
+        if (inShaft != _inShaft) Enter(inShaft);
+        if (inShaft || _chunkAt != 0) EnsureChunks(inShaft ? Mathf.FloorToInt(depth / ChunkH) : 0);
+        _lampMsg = true; _lampOn = Inv.Slots.Any(s => s?.Data is { TempName: "lamp087", State: > 0 }); LampTick();
+        if (!inShaft) return;
+        _cap.Visible = true; _cap.Position = CamLocal + new Vector3(0, 0.12f, 0);
+        if (_cry != null) _cry.VolumeDb = Mathf.MoveToward(_cry.VolumeDb, feet < -1 ? -24f + 1.5f * Mathf.Sin(Time.GetTicksMsec() / 2300f) : -60f, 20 * dt);
+        _blink += dt; bool on = (_blink % 1.2f) < 0.15f;
+        foreach (var l in _leds) if (GodotObject.IsInstanceValid(l)) l.Visible = on;
+        foreach (var g in _ledGlows) if (GodotObject.IsInstanceValid(g)) g.Visible = on;
     }
 
     Node3D BuildChunk(int m)
@@ -234,6 +263,7 @@ public sealed class Scp087 : AnnexModule
         Landmarks(node, 2 * m + 1);
         Landmarks(node, 2 * m + 2);
         if (m == LastChunk) BottomWall(node, body);
+        AnnexRoomSync.Spawned.RemoveAll(x => GodotObject.IsInstanceValid(x) && node.IsAncestorOf(x));   // (its lights: a joined player's machine has its own)
         return node;
     }
 
@@ -423,7 +453,7 @@ public sealed class Scp087 : AnnexModule
             var heap = Model("pile500", c, 0);
             heap.Reparent(node);
             // and the ones you can take, lying on and round it
-            for (int k = 0; k < 12; k++)
+            for (int k = 0; k < 12 && (Building || !ScpcbD.Game.GameRoot.NetPuppet); k++)   // (the host's reach a joined player)
             {
                 float a = k * 2.39996f, r = 0.06f + 0.07f * Mathf.Sqrt(k);
                 Item("SCP-500-01", "scp500", c + new Vector3(Mathf.Cos(a) * r, 0.16f - 0.03f * Mathf.Sqrt(k), Mathf.Sin(a) * r));
@@ -479,7 +509,7 @@ public sealed class Scp087 : AnnexModule
         var canvas = AnnexMesh.Solid(new Color(0.24f, 0.26f, 0.17f), 0.95f);
         Kit.Box(new Vector3(x, y + 0.13f + 0.002f, z), new Vector3(0.42f, 0.26f, 0.28f), canvas, 1f, true, null, far ? 12 : 192);
         Kit.Box(new Vector3(x, y + 0.27f, z), new Vector3(0.3f, 0.02f, 0.2f), AnnexMesh.Solid(new Color(0.2f, 0.21f, 0.14f), 0.95f), 1f, false, null, far ? 12 : 192);   // the flap
-        Item(lg.Name, lg.Kind, new Vector3(x, y + 0.33f, z));
+        if (Building || !ScpcbD.Game.GameRoot.NetPuppet) Item(lg.Name, lg.Kind, new Vector3(x, y + 0.33f, z));
         if (Log) GD.Print($"[087] log '{lg.Name}' on landing {n}");
     }
 
@@ -808,6 +838,7 @@ End of audio. The remains of D-10022 were sighted on landing 89 by Exploration I
         float zMin = feet < -1f ? NearZ - Half - 0.3f : AnteZ + WallT / 2;
         bool inShaft = p.Z > zMin && Mathf.Abs(p.X) < Half + 0.3f && p.Z < FarZ + Half + 0.3f && feet < H && feet > -Bottom;
         if (inShaft != _inShaft) Enter(inShaft);
+        if (!inShaft && Players.Multi) EnsureChunks(0);   // (someone else may be on the stairs)
         if (!inShaft) { Outside(dt); _lastFeet = feet; _lastPos = p; if (_fatigue > 0) _fatigue = Mathf.Max(0, _fatigue - dt * 4); return; }
 
         EnsureChunks(Mathf.FloorToInt(depth / ChunkH));
@@ -1164,7 +1195,7 @@ End of audio. The remains of D-10022 were sighted on landing 89 by Exploration I
         switch (item.Data.TempName)
         {
             case "lamp087":
-                _lampOn = !_lampOn;
+                _lampOn = !_lampOn; item.Data.State = _lampOn ? 1 : 0;   // (goes to a joined player's machine with the item)
                 Sound("SFX\\Interact\\LeverFlip.ogg", PlayerLocal, 3, 0.5f);
                 Say(_lampOn ? "You switch on Exploration II's flood lamp. 75 watts, still working." : "You switch the flood lamp off.", 4);
                 Inv.SelectedItem = null;
@@ -1253,8 +1284,7 @@ End of audio. The remains of D-10022 were sighted on landing 89 by Exploration I
                 break;
             case "lamp":
                 _door.Locked = false; _door.SnapOpen(); _released = true;
-                Inv.PickItem(Item("Flood Lamp (Exploration II)", "lamp087", PlayerLocal + Vector3.Up * 0.5f));
-                _lampOn = true;
+                { var it = Item("Flood Lamp (Exploration II)", "lamp087", PlayerLocal + Vector3.Up * 0.5f); Inv.PickItem(it); _lampOn = false; UseItem(it); }
                 ToLanding(n, new Vector3(0.7f, -n * Drop - 2, FarZ));
                 break;
             case "knock":

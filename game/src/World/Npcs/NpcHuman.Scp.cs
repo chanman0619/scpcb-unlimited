@@ -417,7 +417,7 @@ public partial class NpcHuman
         foreach (var h in All)
         {
             if (!IsInstanceValid(h) || h.Down || h.EyesClosed || !ScpcbD.World.VisualStreamer.VisibleInTree(h)) continue;
-            var to = at - (h.P + Vector3.Up * 1.5f);
+            var to = at - (h.At + Vector3.Up * 1.5f);
             float d = to.Length();
             if (d > 20 || d < 0.01f) continue;
             if (h.Forward3().Dot(new Vector3(to.X, 0, to.Z).Normalized()) < 0.55f) continue;
@@ -446,7 +446,7 @@ public partial class NpcHuman
         foreach (var h in All)
         {
             if (!IsInstanceValid(h) || h.Down || h.EyesClosed || !h.Autonomous) continue;
-            var to = at - (h.P + Vector3.Up * 1.5f);
+            var to = at - (h.At + Vector3.Up * 1.5f);
             float d = to.Length();
             if (d > range || d < 0.01f) continue;
             var flat = new Vector3(to.X, 0, to.Z).Normalized();

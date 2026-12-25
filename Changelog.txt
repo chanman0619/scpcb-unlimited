@@ -3,6 +3,32 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.21.2 (2026-12-24)
+Save files from v0.21 and v0.21.1 are compatible with this version. In multiplayer, every player needs v0.21.2.
+
+- The game loads faster.
+
+BugFixes:
+- Fixed players who joined a multiplayer game falling for ever past the eighth landing of SCP-087, and the stairwell not being dark for them.
+- Fixed SCP-087's flood lamp not lighting anything for players who joined.
+- Fixed players who joined being pushed through the floor of SCP-860's forest.
+- Fixed SCP-106 taking the host to its pocket dimension when it caught a player who joined.
+- Fixed SCP-076-2 never attacking players who joined, and fires never burning them.
+- Fixed beds: when a player who joined lay down, the host was frozen and they never got up again.
+- Fixed SCP-019's creatures, SCP-081's rats and SCP-098's crabs being missing or standing still for players who joined.
+- Fixed SCP-023, SCP-058 and SCP-088 standing in their rooms for players who joined while they were out in the facility.
+- Fixed SCP-082 wearing the wrong hat for players who joined.
+- Fixed SCP-026's blackboards not changing for players who joined.
+- Fixed blood, bullet holes, SCP-106's stains, ash, puddles, footprints, SCP-070's chains and what is put in SCP-119 not showing for players who joined.
+- Fixed things that were destroyed or taken away in an SCP's room still standing there for players who joined.
+- Fixed SCPs that leave their rooms going after the host when a player who joined was closer.
+- Fixed injuries and tiredness from SCPs not limiting the stamina of players who joined.
+- Fixed the view of players who joined turning too far when something turns them.
+- Fixed some sounds, such as SCP-427's, starting over and over for players who joined.
+- Fixed SCP-079 only opening and locking doors near the host.
+- Fixed SCP-054 sometimes freezing when the puddle she was hiding in was gone.
+- Fixed people trying to walk through an inner wall when leaving an SCP's chamber.
+
 v0.21.1 (2026-12-24)
 Save files from v0.21 are compatible with this version. In multiplayer, every player needs v0.21.1.
 

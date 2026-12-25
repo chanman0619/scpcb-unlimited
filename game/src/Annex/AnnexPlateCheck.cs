@@ -13,6 +13,34 @@ namespace ScpcbD.Annex;
 /// </summary>
 public partial class Annex
 {
+    /// <summary>Signs, readouts, camera screens and door buttons against each other, and buttons against the walls beside them
+    /// (user 2026-12-23: "the signs and screens need to be aligned better", "one of the doors buttons is in the connecting wall").
+    /// --aligncheck=list also prints where every one of them is.</summary>
+    void AlignCheck()
+    {
+        var space = GetWorld3D().DirectSpaceState; bool list = Args.Contains("--aligncheck=list"); int bad = 0;
+        foreach (var m in Modules)
+        {
+            var things = new System.Collections.Generic.List<(string what, Aabb box)>();
+            void Add(string what, Node3D n) { var b = n.GlobalTransform * AnnexModule.MeshBox(n); things.Add((what, b)); if (list) GD.Print($"align SCP-{m.Number} {what} at {m.L(b.GetCenter()).ToString("0.00")} size {b.Size.ToString("0.00")}"); }
+            foreach (var (n, what) in m.WallMounts) if (GodotObject.IsInstanceValid(n)) Add("\"" + what + "\"", n);
+            foreach (var c in m.Root.GetChildren()) if (c is Node3D n && n.HasMeta("readout") && !m.WallMounts.Any(w => w.node == n)) Add("readout", n);
+            foreach (var cam in SecurityCam.All) if (GodotObject.IsInstanceValid(cam) && cam.ScreenHolder is { } h && GodotObject.IsInstanceValid(h) && m.InsideLocal(m.L(h.GlobalPosition))) Add("camera screen", h);
+            foreach (var d in Facility.Doors)
+            {
+                if (!GodotObject.IsInstanceValid(d) || !m.InsideLocal(m.L(d.GlobalPosition), 0.3f)) continue;
+                for (int i = 0; i < 2; i++) if (d.Buttons[i] is { } b)
+                {
+                    Add("button" + i, b); var box = things[^1].box; var at = box.GetCenter(); var dl = d.GlobalTransform.AffineInverse() * at; var front = (d.GlobalBasis.Z.Normalized() * Mathf.Sign(dl.Z)).Normalized(); var side = front.Cross(Vector3.Up);
+                    foreach (int s in new[] { -1, 1 }) { var from = at + front * 0.05f; var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(from, from + side * s * 0.16f, 1u)); if (hit.Count > 0) { bad++; GD.Print($"align SCP-{m.Number} button{i} at {m.L(at).ToString("0.00")} is {from.DistanceTo((Vector3)hit["position"]) * 100:0} cm from a side wall"); } }
+                    if (space.IntersectPoint(new PhysicsPointQueryParameters3D { Position = at + front * 0.06f, CollisionMask = 1 }).Count > 0) { bad++; GD.Print($"align SCP-{m.Number} button{i} at {m.L(at).ToString("0.00")} is INSIDE a wall"); }
+                }
+            }
+            for (int i = 0; i < things.Count; i++) for (int j = i + 1; j < things.Count; j++) if (things[i].box.Grow(0.015f).Intersects(things[j].box)) { bad++; GD.Print($"align SCP-{m.Number} {things[i].what} overlaps {things[j].what} at {m.L(things[j].box.GetCenter()).ToString("0.00")}"); }
+        }
+        GD.Print($"align: {bad} suspects");
+    }
+
     void PlateCheck()
     {
         var space = GetWorld3D().DirectSpaceState;
@@ -20,7 +48,7 @@ public partial class Annex
         foreach (var m in Modules)
             foreach (var (n, what) in m.WallMounts)
             {
-                if (!GodotObject.IsInstanceValid(n) || !n.Name.ToString().StartsWith("Plate")) continue;
+                if (!GodotObject.IsInstanceValid(n) || !n.HasMeta("plate")) continue;
                 seen++;
                 var box = n.GetChildren().OfType<MeshInstance3D>().Select(c => c.Mesh).OfType<BoxMesh>().FirstOrDefault();
                 var size = box?.Size ?? new Vector3(0.5f, 0.3f, 0.01f);
@@ -57,5 +85,6 @@ public partial class Annex
                 GD.Print($"platecheck SCP-{m.Number} \"{what}\" at ({l.X:0.0}, {l.Y:0.0}, {l.Z:0.0}): {why.TrimEnd(' ', ';')}");
             }
         GD.Print($"platecheck: {seen} plates in {Modules.Count} modules, {bad} suspects");
+        AlignCheck();
     }
 }

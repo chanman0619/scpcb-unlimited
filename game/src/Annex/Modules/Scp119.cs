@@ -155,7 +155,7 @@ public sealed class Scp119 : AnnexModule
         // whatever it is, it fits: scaled to the cavity, standing on the turntable
         var (lo, size) = Bounds(m); float big = Mathf.Max(size.X, Mathf.Max(size.Y, size.Z)), k = big > 0.17f ? 0.17f / big : big < 0.06f && big > 0 ? 0.06f / big : 1f;
         var hold = new Node3D(); var mid = new Node3D { Scale = Vector3.One * k, Position = new Vector3(-(lo.X + size.X / 2), -lo.Y, -(lo.Z + size.Z / 2)) * k + Vector3.Up * 0.006f };
-        m.Visible = true; _in.AddChild(hold); hold.AddChild(mid); mid.AddChild(m); _holdModel = hold;
+        m.Visible = true; _in.AddChild(hold); hold.AddChild(mid); mid.AddChild(m); _holdModel = hold; Sent(hold);
     }
 
     static (Vector3 lo, Vector3 size) Bounds(Node3D n)
