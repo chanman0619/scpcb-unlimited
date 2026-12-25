@@ -313,7 +313,7 @@ public sealed class Scp063 : AnnexModule
         if (!_safeOpen && Ahead(W(SafeAt), 1.7f)) { kind = "safe"; return _safeDoor; }
         if (!_woodGone && _woodAng < 20 && Ahead(W(new Vector3(BathDoorX, 1.1f, BathZ)), 1.7f)) { kind = "wood"; return _woodPivot; }
         foreach (var d in Facility.Doors)
-            if (GodotObject.IsInstanceValid(d) && !d.Open && d.OpenState < 20 && !_holes.Contains(d) && Ahead(d.GlobalPosition + Vector3.Up * 1.2f, 1.7f))
+            if (GodotObject.IsInstanceValid(d) && !d.Open && d.OpenState < 20 && !_holes.Contains(d) && !d.Gone && Ahead(d.GlobalPosition + Vector3.Up * 1.2f, 1.7f))
             { kind = "door"; return d; }
         return null;
     }
@@ -340,8 +340,7 @@ public sealed class Scp063 : AnnexModule
             case "door":
                 var d = (DoorNode)t;
                 _holes.Add(d);
-                d.Open = true; d.Locked = true; d.AutoClose = false;
-                d.SetLeafMaterial(new StandardMaterial3D { Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(0, 0, 0, 0) });
+                d.Dissolve();
                 Dust(d.GlobalPosition + Vector3.Up * 1.1f, d.GlobalBasis, new Vector3(0.75f, 1.1f, 0.06f), 0.55f);
                 Say("The last of the door sifts away as fine grey dust. A clean, person-shaped hole remains.", 5);
                 break;

@@ -189,8 +189,7 @@ public sealed class Scp123 : AnnexModule
     void TakeDoor(DoorNode d)
     {
         _holes.Add(d);
-        d.Open = true; d.Locked = true; d.AutoClose = false;
-        d.SetLeafMaterial(new StandardMaterial3D { Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(0, 0, 0, 0) });
+        d.Dissolve();
     }
 
     // ---------------------------------------------------------------- standing near it, and the collapse

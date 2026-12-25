@@ -46,6 +46,17 @@ public static class Sfx
         return at.GetViewport()?.GetCamera3D() is { } c && c.GlobalPosition.DistanceSquaredTo(p) < r * r || ScpcbD.Player.Players.NearestDistance(p) < r;
     }
 
+    /// <summary>The pocket dimension's half-minute sounds (the prison voices, the thing over the trench), while they play here:
+    /// they stop when the player gets out (HushPd; user 2026-12-25: heard on and on after escaping).</summary>
+    static readonly System.Collections.Generic.List<Node> PdLong = new();
+    static bool OfPd(string cbPath) => cbPath.EndsWith("PrisonVoices.ogg") || cbPath.EndsWith("TrenchPlane.ogg");
+    public static void HushPd()
+    {
+        if (PdLong.Count == 0) return;
+        foreach (var n in PdLong) if (GodotObject.IsInstanceValid(n) && !n.IsQueuedForDeletion()) n.QueueFree();
+        PdLong.Clear();
+    }
+
     /// <summary>PlaySound2: positional sound that follows <paramref name="at"/>.</summary>
     public static AudioStreamPlayer3D? Play3D(Node3D at, string cbPath, float rangeBlitz = 10f, float volume = 1f)
     {
@@ -62,6 +73,7 @@ public static class Sfx
             AttenuationFilterCutoffHz = 20500f,
             VolumeDb = Mathf.LinearToDb(volume),
         };
+        if (OfPd(cbPath)) PdLong.Add(p);
         at.AddChild(p);
         p.Finished += p.QueueFree;
         p.Play();
@@ -107,6 +119,7 @@ public static class Sfx
         if (Log) GD.Print($"[sfx] f={Engine.GetPhysicsFrames()} 2D {cbPath} on {parent.Name}" + (cbPath.Contains("PickItem") ? " | " + string.Join(" < ", new System.Diagnostics.StackTrace().GetFrames().Skip(1).Take(5).Select(f => f.GetMethod()?.DeclaringType?.Name + "." + f.GetMethod()?.Name)) : ""));
         if (Track2D && parent is not ScpcbD.Player.PlayerController && cbPath.IndexOf("Ambient", System.StringComparison.OrdinalIgnoreCase) < 0) Local2D.Add(cbPath);   // (test: --netscp)
         var p = new AudioStreamPlayer { Stream = s, VolumeDb = Mathf.LinearToDb(volume) };
+        if (OfPd(cbPath)) PdLong.Add(p);
         parent.AddChild(p);
         p.Finished += p.QueueFree;
         p.Play();

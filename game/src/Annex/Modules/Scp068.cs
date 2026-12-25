@@ -52,6 +52,7 @@ public sealed partial class Scp068 : AnnexModule
         public bool Flame;                 // a locker with a flame projector stored in it: left lying when the locker goes
     }
 
+    int _copyNo;
     sealed class Fig
     {
         public Node3D Node = null!;
@@ -157,7 +158,7 @@ public sealed partial class Scp068 : AnnexModule
         Root.AddChild(_main.Node);
         AnnexModels9.Figure068(_main.Node, 1f);
         Limbs(_main);
-        _main.Body = ScpBody.Make(_main.Node, "068", 0.1f, 0.05f);
+        _main.Body = ScpBody.Make(_main.Node, "068", 0.1f, 0.05f); NavMarks.Add(_main.Node, "068", () => _awake);
         _figs.Add(_main);
         // the sparking cable: torn out of a conduit on the back wall, its end dangling
         var conduit = AnnexMesh.Solid(new Color(0.4f, 0.41f, 0.43f), 0.5f, 0.6f);
@@ -348,7 +349,7 @@ public sealed partial class Scp068 : AnnexModule
         if (s.Door is { } dd && GodotObject.IsInstanceValid(dd))
         {
             Fill(new Transform3D(dd.GlobalBasis.Orthonormalized(), dd.GlobalPosition + Vector3.Up * 1.1f), new Vector3(1.3f, 2.2f, 0.12f), 3, door: true);
-            dd.SetLeafMaterial(new StandardMaterial3D { Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(0, 0, 0, 0) });
+            dd.Dissolve();
         }
         if (s.Node != null) s.Node.QueueFree();   // the locker's gone to wire, collider and all
         if (s.Flame)
@@ -365,7 +366,7 @@ public sealed partial class Scp068 : AnnexModule
     void Spawn(Vector3 world, Grp? g = null, int variant = 1)
     {
         if (_figs.Count >= GiantAt + 1 || _giant != null || _converge) return;
-        var n = CopyNode(variant);
+        var n = CopyNode(variant); n.Name = $"Copy068_{++_copyNo}"; NavMarks.Add(n, "068", () => _awake);
         Root.GetParent().AddChild(n); Sent(n);
         n.GlobalPosition = world + new Vector3(Rnd(-0.2f, 0.2f), 0, Rnd(-0.2f, 0.2f));
         var f = new Fig { Node = n, Phase = Rnd(0, 6), Wander = world, FloorY = world.Y };
@@ -542,6 +543,7 @@ public sealed partial class Scp068 : AnnexModule
         _gRest.Clear();
         foreach (var (nm, nd) in _gPart) if (nd != null) _gRest[nm] = nd.Transform;
         if (Log) GD.Print("[068] rig: " + string.Join(" ", _gPart.Select(kv => kv.Key + (kv.Value == null ? "=null" : "@" + kv.Value.GetParent().Name))));
+        NavMarks.Add(_giant, "068");
         _gPhase = 0; _gWalk = new AnnexWorld.Walker { Door = _ => true };
         _giantBody = ScpBody.Make(_giant, CopyNumber, 2.0f, 0.35f);
         _giantHp = 40;
@@ -1173,11 +1175,10 @@ public sealed partial class Scp068 : AnnexModule
                     // it's done with that door: no longer metal to go back and eat a second time (user 2026-12-15:
                     // "deconstructs a door twice on every door")
                     foreach (var ds in _sources.Where(x => x.Door == door).ToList()) { ds.Mass = 0; _sources.Remove(ds); }
-                    door.Open = true; door.Locked = true; door.AutoClose = false;
                     // the door's steel still comes apart as little brown figures, pouring out of the doorway (user
                     // 2026-12-15: it had stopped making them)
                     Fill(new Transform3D(door.GlobalBasis.Orthonormalized(), door.GlobalPosition + Vector3.Up * 1.1f), new Vector3(1.3f, 2.2f, 0.12f), 3, door: true);
-                    door.SetLeafMaterial(new StandardMaterial3D { Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(0, 0, 0, 0) });
+                    door.Dissolve();
                     PlayAt(door.GlobalPosition + Vector3.Up, "break068.wav", 14f, 1f, 0.75f);
                     _quietT = 0;
                     GiantGain(14);

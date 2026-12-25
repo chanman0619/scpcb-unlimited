@@ -19,7 +19,7 @@ namespace ScpcbD.World.Npcs;
 /// intimidation check (more followers, a frightened listener, a gun in its hand make it likelier; a bold one, or its
 /// second, resists). Yes: that one becomes the new host and the old body drops. No: they back off and run, and it
 /// asks the next. Nobody left to ask, and the host simply runs out.</item>
-/// <item>The player it leaves alone while it has Class-D with it; alone, it goes for the player - bare-handed, or with
+/// <item>The player it leaves alone while it has Class-D with it, and for its first ten minutes out; then, alone, it goes for the player - bare-handed, or with
 /// whatever weapon it has picked up.</item>
 /// </list>
 /// </summary>
@@ -30,9 +30,14 @@ public partial class NpcHuman
     public float MaxHealth = 100;
     /// <summary>Carrying a disease (SCP-047's strains, SCP-008): SCP-049 smells the Pestilence on them and goes for them first.</summary>
     public bool Sick;
-    float _hostLeft, _hostLen;     // seconds
+    public float _hostLeft, _hostLen;     // seconds (public: saved with the NPC, or a reloaded host was spent at once; 2026-12-25)
+    /// <summary>Seconds after it gets free before it first goes for a player it is alone with (user 2026-12-25: it did at once).
+    /// They run on from host to host; hurting it still brings it down on them right away.</summary>
+    const float PlayerWait = 600;
+    public float _playerWait;
+    static float _waitLeft = PlayerWait;   // for the next host, while the mask lies about
     float _grudge;                 // seconds left fighting the player back after being hurt by them
-    bool _035Fed;                  // has killed one of its own this host
+    public bool _035Fed;                  // has killed one of its own this host
     NpcHuman? _handTo;             // the follower it is asking to take the mask
     readonly HashSet<NpcHuman> _refused = new();
     NpcHuman? _forceOn;            // nobody would take it: the follower it is going to hold down and mask
@@ -48,8 +53,10 @@ public partial class NpcHuman
     public static NpcHuman? Scp035 => All.FirstOrDefault(h => IsInstanceValid(h) && h.Is035 && !h.IsDead);
 
     /// <summary>This person becomes SCP-035's host: the mask on their face (CB's 035 body), a fresh 15-20 minutes.</summary>
-    public void Become035()
+    /// <param name="freed">Straight out of its chamber: the wait before the player starts here.</param>
+    public void Become035(bool freed = false)
     {
+        _playerWait = _waitLeft = freed ? PlayerWait : _waitLeft;
         if (Group is { } og && og.Role != HumanRole.ClassD) Leave(this, og);   // a guard or scientist drawn to the mask
         if (!Autonomous) MakeAutonomous(HumanRole.ClassD, GlobalPosition, 2);
         Role = HumanRole.ClassD;
@@ -91,6 +98,7 @@ public partial class NpcHuman
     bool Decide035()
     {
         float dt = 10 * (float)GetPhysicsProcessDeltaTime();
+        if (_hostLen <= 0) { _hostLen = _hostLeft = 60 * Rnd(15, 20); _playerWait = _waitLeft; }   // an older save: its time wasn't kept
         _hostLeft -= dt;
         Fear = 0; Surrendered = false; KnockedOut = 0;
         // the body wears out: strength going with it
@@ -98,6 +106,7 @@ public partial class NpcHuman
         MaxHealth = 200 * (0.45f + 0.55f * life);
         Health = Mathf.Min(Health, MaxHealth);
         Rot();
+        _playerWait = _waitLeft = Mathf.Max(0, _playerWait - dt);
         if (_hostLeft <= 0) { HostSpent(); return true; }
 
         if (Log035 && (int)(_hostLeft / 5) != (int)((_hostLeft + dt) / 5))
@@ -152,10 +161,10 @@ public partial class NpcHuman
         foreach (var h in _seen)
             if (IsInstanceValid(h) && h.Role == HumanRole.ClassD && h.Seen == HumanRole.ClassD && !h.Is035 && !h.Down && !h.NoGroup && h.Autonomous && (g == null || h.Group != g) && P.DistanceTo(h.P) < 9)
             { Recruit(h); break; }
-        // the player: left alone while it has followers; alone with them, it attacks
+        // the player: left alone while it has followers, and for ten minutes after it got out; then, alone with them, it attacks
         bool alone = !(Group?.Members.Any(m => m != this && IsInstanceValid(m) && !m.IsDead && m.Role == HumanRole.ClassD) ?? false);
         if (_grudge > 0) _grudge -= dt;
-        if (alone || _grudge > 0)
+        if (alone && _playerWait <= 0 || _grudge > 0)
         {
             if (!(_targetPlayer && _goal is Goal.Fight or Goal.Shoot) && (_grudge > 0 || !PlayerDisguised) && Player.KillTimer >= 0 && P.DistanceTo(PlayerPos) < 10 && LineOfSight(P + Vector3.Up * 0.6f, Player.Camera.GlobalPosition))
             {

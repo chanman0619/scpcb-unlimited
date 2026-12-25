@@ -17,7 +17,7 @@ namespace ScpcbD.Annex;
 /// module is the test.) Omega-7's SCPs answer the remote too (user 2026-12-20): within 10 m of SCP-076-2 or SCP-105,
 /// their channel shows; tuned to, they're yours (Able attacks with his blades, Iris photographs) until you're 25 m away.
 /// </summary>
-public sealed class Scp010 : AnnexModule
+public sealed partial class Scp010 : AnnexModule
 {
     public override int EntranceKey => 2; // no level in the article: Safe, Level 2
     public override string Number => "010";
@@ -101,6 +101,7 @@ public sealed class Scp010 : AnnexModule
             {
                 Annex.Clickable? ck = null;
                 ck = Click(cn, 2.2f, () => { TakeCollar(cn); if (ck != null) ck.Removed = true; });
+                _boxes.Add((cn, ck));
             }
         Kit.Plate("SCP-010\nCOLLARS", new Vector3(-8.98f, 2.25f, 2.5f), 90, 0.5f, AnnexPlates.Style.Black);
         Kit.LabelPlate("010", new Vector3(-7.6f, 1.75f, Booth - 0.134f), 180);
@@ -111,6 +112,7 @@ public sealed class Scp010 : AnnexModule
         // the collared D-class, frozen mid-test
         var d = Human(NpcHuman.Kind.ClassD, new Vector3(-4, 0, 12), 180, "Collared D-class");
         _wearers.Add(new Puppet { Npc = d, Collar = subjectCollar, Mode = Puppet.Cmd.Hold, HoldYaw = d.Yaw, Name = "D-4471" });
+        _subject = d;
         FitCollar(d);
 
         var prevWatch = ScpcbD.World.Npcs.Npc173.WatchedByOthers; ScpcbD.World.Npcs.Npc173.WatchedByOthers = s => prevWatch?.Invoke(s) == true || PuppetsWatch(s);
@@ -791,6 +793,8 @@ public sealed class Scp010 : AnnexModule
                     w.Npc.EyesClosed ? 0 : w.Npc.BlinkTimer / NpcHuman.BlinkFreq, StatusText(w));
             }
         RemoteHud();
+        // out of the collar and alive: SCP-038's copy of you, back from before it was fitted
+        _wearers.RemoveAll(w => w.Scp == "" && GodotObject.IsInstanceValid(w.Npc) && !w.Npc.IsDead && !w.Npc.WearsScp && w != _tuned);
         foreach (var w in _wearers)
         {
             var n = w.Npc;
@@ -919,6 +923,7 @@ public sealed class Scp010 : AnnexModule
 
     public override void Test(string arg)
     {
+        if (KeepTest(arg)) return;
         if (arg == "alert") { Player.Teleport(W(new Vector3(6, 0.5f, 17)), Mathf.DegToRad(RootYawDeg)); return; }   // in front of the guard's desk (--chamberwatch=none)
         var r = Item("SCP-010-1 Remote", "scp010remote", PlayerLocal + Vector3.Up); r.Data.State = 100; Inv.PickItem(r);
         _remoteCollar = _wearers[0].Collar; Retune();

@@ -312,6 +312,7 @@ public partial class InventoryUi : Control
                     return;
             }
         }
+        else if (Inv.Slots[_mouseSlot] == null && Inv.IntoItself(sel, _mouseSlot)) Messages.Show(ScpcbD.Player.Inventory.IntoItselfText, 70 * 5);
         else if (Inv.Slots[_mouseSlot] == null)
         {
             if (Net) ScpcbD.Player.Inventory.NetAct!(new ScpcbD.Player.PlayerAct(ScpcbD.Player.PlayerActKind.Move, System.Array.IndexOf(Inv.Slots, sel), _mouseSlot));
@@ -1053,7 +1054,7 @@ public partial class InventoryUi : Control
         // the annex's SCPs out and about (SCP-017's shadow, SCP-019's creatures, ...): red, labelled
         foreach (var t in ScpcbD.World.Npcs.NpcHuman.AnnexThreats)
         {
-            if (!t.IsActive || !t.Hostile && !t.Nav || !ScpcbD.World.VisualStreamer.VisibleInTree(t.Node) || OmegaHidden(t.Node)) continue;
+            if (!t.IsActive || !t.Hostile && !t.Nav || !ScpcbD.World.VisualStreamer.VisibleInTree(t.Node)) continue;
             var tb = t.Node.GlobalPosition / Units.BlitzToMeters;
             if (Mathf.Abs(tb.Y - pb.Y) > 3f) continue;
             var ta = scr(tb.X, -tb.Z);
@@ -1062,14 +1063,28 @@ public partial class InventoryUi : Control
             _cv.DrawCircle(ta, 2.6f, red);
             if (t.Label != "") labels.Add((ta, t.Label));
         }
+        foreach (var (mn, ml) in ScpcbD.World.Npcs.NavMarks.Shown())
+        {
+            if (!ScpcbD.World.VisualStreamer.VisibleInTree(mn)) continue;
+            var mb = mn.GlobalPosition / Units.BlitzToMeters;
+            if (Mathf.Abs(mb.Y - pb.Y) > 3f) continue;
+            var ma = scr(mb.X, -mb.Z);
+            if (!clip.HasPoint(ma)) continue;
+            _cv.DrawCircle(ma, 3.5f, Colors.Black);
+            _cv.DrawCircle(ma, 2.6f, red);
+            labels.Add((ma, ml));
+        }
+        // (Omega-7's agents and SCP-076-2 were left out till right beside the player, 2026-12-17 to 25: shown again, user)
         // only SCPs that get about the facility or can hurt the player, no rooms or items (user 2026-12-15):
         // no SCP-079 computer, no contained-SCP room rings
         foreach (var n in _navNpcs)
         {
-            if (!IsInstanceValid(n) || !ScpcbD.World.VisualStreamer.VisibleInTree(n) || OmegaHidden(n)) continue;
+            if (!IsInstanceValid(n) || !ScpcbD.World.VisualStreamer.VisibleInTree(n)) continue;
             Color? c = n switch
             {
                 ScpcbD.World.Npcs.NpcHuman h when h.IsDead || h.PdState > 0 => null,
+                ScpcbD.World.Npcs.NpcHuman hv when ScpcbD.Annex.Scp027.Carries(hv) => red,   // SCP-027's host, whoever it is by now
+                ScpcbD.World.Npcs.NpcHuman { Is035: true } => red,   // whoever wears the mask (user 2026-12-25: it showed as a Class-D)
                 ScpcbD.World.Npcs.NpcHuman { ScpTag: "069" or "073" } => green,   // Second Chance, Cain: friendly
                 ScpcbD.World.Npcs.NpcHuman { ScpTag: not "" } => red,
                 ScpcbD.World.Npcs.NpcHuman h => h.Role switch
@@ -1196,18 +1211,10 @@ public partial class InventoryUi : Control
             _cv.DrawString(font, tp, name, HorizontalAlignment.Left, -1, 12, c);
         }
     }
-    /// <summary>Omega-7 runs dark (user 2026-12-17): its agents and SCP-076-2 don't show on the S-NAV Ultimate until the
-    /// player is right beside them. SCP-105 still shows.</summary>
-    bool OmegaHidden(Node3D n)
-    {
-        bool member = n == ScpcbD.Annex.AnnexOmega7.Adrian || n == ScpcbD.Annex.AnnexOmega7.Beatrix || n == ScpcbD.Annex.AnnexAble.Body
-            || n is ScpcbD.World.Npcs.NpcHuman { ScpTag: "076" };
-        return member && n.GlobalPosition.DistanceTo(Inv.Player.GlobalPosition) > OmegaNavRange;
-    }
-    const float OmegaNavRange = 6f;   // metres
-
     static string? NavLabel(Node3D n) => n switch
     {
+        ScpcbD.World.Npcs.NpcHuman hv when ScpcbD.Annex.Scp027.Carries(hv) => "027",
+        ScpcbD.World.Npcs.NpcHuman { Is035: true } => "035",
         ScpcbD.World.Npcs.NpcHuman { ScpTag: not "" } h => h.ScpTag,
         ScpcbD.World.Npcs.Npc173 => "173", ScpcbD.World.Npcs.Npc106 => "106", ScpcbD.World.Npcs.Npc096 => "096", ScpcbD.World.Npcs.Npc049 => "049", ScpcbD.World.Npcs.NpcZombie => "049-2",
         ScpcbD.World.Npcs.Npc939 => "939", ScpcbD.World.Npcs.Npc966 => "966", ScpcbD.World.Npcs.Npc860 => "860-2", ScpcbD.World.Npcs.Npc008 => "008-1", ScpcbD.World.Npcs.Npc5131 => "513-1",

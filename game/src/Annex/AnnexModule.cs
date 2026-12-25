@@ -135,6 +135,9 @@ public abstract class AnnexModule
     public virtual void SaveLive(Dictionary<string, string> into) { }
     /// <summary>A load, after the schedules: put that live state back.</summary>
     public virtual void LoadLive(Dictionary<string, string> from) { }
+    /// <summary>A load, last of all: the people this module keeps (saved in SaveLive), once the items, by their saved ids,
+    /// and the facility's own people are back.</summary>
+    public virtual void LoadPeople(Dictionary<string, string> from, IReadOnlyDictionary<int, ItemNode> items) { }
     /// <summary>Starts this SCP's breach now, if it has one and it hasn't happened (SCP-090's disasters). False = nothing to break out.</summary>
     public virtual bool ForceBreach() => false;
     /// <summary>ForceBreach would start something now.</summary>
@@ -154,6 +157,10 @@ public abstract class AnnexModule
     {
         var a = L(at); var g = L(goal);
         if (Mathf.Abs(a.X) > Width / 2 + 2 || a.Z < -2.5f || a.Z > Depth + 0.5f) return goal;   // not in or at the module
+        if (a.Z > WallT && Mathf.Abs(a.X) > Width / 2 + 0.2f) return goal;   // beside it, not in it
+        // a goal out in the facility is reached by the front door, wherever it lies: one behind the room counted as being past
+        // the inner walls, and whatever was leaving turned back at its inner door for good (SCP-070; 2026-12-25)
+        if (Mathf.Abs(g.X) > Width / 2 + 0.5f || g.Z > Depth + 0.5f) g.Z = -10;
         (float z, float x)? best = null; float bd = float.MaxValue;
         foreach (var w in walls.Append((z: WallT / 2, x: 0f)))
         {

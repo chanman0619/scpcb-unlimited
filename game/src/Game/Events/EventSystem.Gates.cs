@@ -180,8 +180,7 @@ public partial class EventSystem
             if (!ScpcbD.Annex.AnnexScp079.Dead && !ScpcbD.Player.Electronics.Crashed079)
             {
                 // over the intercom, to everyone (co-op: only the player the event was about heard it)
-                using (ScpcbD.Player.Players.FocusOn(ScpcbD.Player.Players.Local)) _079Voice = Sfx.Play2D(this, "SFX\\SCP\\079\\GateB.ogg");
-                foreach (var p in ScpcbD.Player.Players.All.ToArray()) if (!p.IsLocal) ScpcbD.Core.Announcements.PlayFor(p, "SFX\\SCP\\079\\GateB.ogg");
+                ScpcbD.Core.Announcements.Play("SFX\\SCP\\079\\GateB.ogg", p => _079Voice = p);
             }
             if (System.Array.Exists(ScpcbD.Core.CmdArgs.All, x => x.StartsWith("--gate079"))) GD.Print($"gate079 gates freed, voice {VoicePlaying(_079Voice)}");
             e.State2 = 2;
@@ -197,6 +196,7 @@ public partial class EventSystem
     bool GateDoor(EventInstance e, DoorNode? door)
     {
         if (door == null) return false;
+        if (door.Gone) return true;   // destroyed: nothing left to hold shut
         if (!DoorNode.RemoteDoorOn) { door.Locked = true; return false; }
         door.Locked = false;
         // SCP-079 dead or crashed: nothing holds the gates once remote door control is on

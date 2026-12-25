@@ -251,7 +251,7 @@ public sealed class Scp065 : AnnexModule
     void MakeCrawler(Vector3 at)
     {
         _crawler = new Node3D { Name = "Crawler065", Position = at };
-        Root.AddChild(_crawler); Sent(_crawler);
+        Root.AddChild(_crawler); Sent(_crawler); NavMarks.Add(_crawler, "065");
         _limbs = new Node3D { Name = "Crawler065Limbs" };
         Root.AddChild(_limbs); Sent(_limbs);
         var flesh = AnnexMesh.Tex("flesh031.png", 1f, 0.55f, 0, new Color(0.85f, 0.6f, 0.55f));

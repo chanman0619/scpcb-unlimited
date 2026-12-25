@@ -354,8 +354,7 @@ public sealed partial class Scp115 : AnnexModule
     }
     void Break(DoorNode d)
     {
-        d.Open = true; d.Locked = true; d.AutoClose = false;
-        d.SetLeafMaterial(new StandardMaterial3D { Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(0, 0, 0, 0) });
+        d.Dissolve();
         var w = new Node3D { Name = "DoorWreck115" }; A.AddChild(w); if (AnnexModels.Make("doorwreck115") is { } m) w.AddChild(m);
         w.GlobalPosition = d.GlobalPosition with { Y = AnnexWorld.Floor(A, d.GlobalPosition + Vector3.Up * 0.5f) }; w.GlobalRotation = new Vector3(0, d.GlobalRotation.Y, 0); AnnexRoomSync.Spawned.Add(w);
     }

@@ -114,6 +114,16 @@ public partial class Annex
         GD.Print($"[annex] load: {restored} schedule values restored, {broken} SCPs out again ({Modules.Count} modules, {from.Keys.Count(k => k.StartsWith("AnnexS."))} saved values)");
     }
 
+    /// <summary>The people the modules keep (LoadPeople). SCP-010 last: anyone may be wearing its collars.</summary>
+    public void LoadPeople(Dictionary<string, string> from, IReadOnlyDictionary<int, ScpcbD.World.ItemNode> items)
+    {
+        foreach (var m in Modules.OrderBy(m => m.Number == "010"))
+        {
+            try { m.LoadPeople(from, items); }
+            catch (Exception e) { GD.PushWarning($"[annex] load: SCP-{m.Number}'s people: {e}"); }
+        }
+    }
+
     /// <summary>The seed for one module's randomness: the map seed and the SCP's number (stable across runs, unlike
     /// string.GetHashCode).</summary>
     internal static int ModuleSeed(string mapSeed, string what)

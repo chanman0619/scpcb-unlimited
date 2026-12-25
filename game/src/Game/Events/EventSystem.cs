@@ -202,6 +202,7 @@ public partial class EventSystem : Node3D
         // once set, stayed on their screen everywhere - this used to come after the joiner's return)
         foreach (var pl in Players.All) if (pl.Act != null) pl.Act.EventHand = null;
         if (Interaction != null) Interaction.EventHand = null;
+        PdLeft();
         if (ScpcbD.Game.GameRoot.NetPuppet)
         {
             JoinerTunnels(); JoinerIntroCells(); JoinerTesla();
@@ -228,6 +229,10 @@ public partial class EventSystem : Node3D
             using var __scp = NpcHuman.ScpScope();   // the map's events are SCP code (tesla gates, 008, 012...)
             bool remove;
             var fx = Players.Multi ? Player : null;
+            // co-op: an event about a teammate in another room leaves this machine's music and fog alone (a teammate still in
+            // the pocket dimension kept its music looping, and its trench's fog, for whoever had got out: user 2026-12-25)
+            bool elsewhere = Players.Local is { } lp && Player != lp && Player.Room != lp.Room;
+            int music0 = Audio?.EventMusic ?? -1; var outdoor0 = Atmosphere?.Outdoor; var sky0 = Atmosphere?.OutdoorSky;
             float fxShake = fx?.CameraShake ?? 0, fxBlink = fx?.LightBlink ?? 0, fxEyes = fx?.BlinkTimer ?? 0;
             try
             {
@@ -315,6 +320,11 @@ public partial class EventSystem : Node3D
                 GD.PushWarning($"event {e} restarted after load: {ex.GetType().Name} {ex.Message}");
                 e.State = e.State2 = e.State3 = 0; e.Str = "";
                 remove = false;
+            }
+            if (elsewhere)
+            {
+                if (Audio != null) Audio.EventMusic = music0;
+                if (Atmosphere != null) { Atmosphere.Outdoor = outdoor0; Atmosphere.OutdoorSky = sky0; }
             }
             if (fx != null) ShareRoomEffects(e, fx, fxShake, fxBlink, fxEyes);
             if (Profile) { ProfileTimes[e.Name] = ProfileTimes.GetValueOrDefault(e.Name) + (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; }
@@ -925,7 +935,7 @@ public partial class EventSystem : Node3D
         if (e.State % 600 > 300 && (e.State + 1) % 600 < 300)
         {
             int i = (int)Mathf.Floor((e.State - 5000) / 600f) + 1;
-            if (i == 0) Sfx.Play2D(this, "SFX\\Room\\Intro\\PA\\scripted\\scripted6.ogg");
+            if (i == 0) Announcements.PlayFor(Players.Focus ?? Players.Local, "SFX\\Room\\Intro\\PA\\scripted\\scripted6.ogg");
             if (i > 0 && i < 26 && _commotion.Add(i)) Sfx.Play2D(this, $"SFX\\Room\\Intro\\Commotion\\Commotion{i}.ogg");
             if (i > 26) { _introDesk?.QueueFree(); _introDrawer?.QueueFree(); return true; }
         }

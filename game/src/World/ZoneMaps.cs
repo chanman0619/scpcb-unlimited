@@ -79,6 +79,7 @@ public partial class ZoneMaps : Node3D
         // a tram hub's four cells: one block on the map, labelled once (its first cell's)
         if (TramHubSpecs.Is(n)) return (Mark.Tram, TramHubSpecs.Parse(n).q == 0 ? "TRAM" : "");
         if (StorageRoomSpecs.IsArmory(n)) return (Mark.Armory, "ARMORY");
+        if (StorageRoomSpecs.IsTramControl(n)) return (Mark.Control, "TRAM CONTROL");
         if (n.Equals("room2sl", System.StringComparison.OrdinalIgnoreCase)) return (Mark.Security, "SECURITY");
         // the electrical centre: its lever gives remote door control (user 2026-12-14: mark it on the Entrance Zone maps)
         if (n.Equals("room2ccont", System.StringComparison.OrdinalIgnoreCase)) return (Mark.Control, "DOOR CONTROL");

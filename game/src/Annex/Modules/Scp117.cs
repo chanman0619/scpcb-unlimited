@@ -31,7 +31,7 @@ public sealed class Scp117 : AnnexModule
     static readonly Vector3 BenchAt = new(0, 0, 6.9f);
     static bool Log => Array.IndexOf(CmdArgs.All, "--annexlog") >= 0;
 
-    sealed class Form { public int Id; public ItemNode Item = null!; public float Left = Idle, State; public PlayerController? By; }
+    sealed class Form { public int Id; public ItemNode Item = null!; public float Left = Idle, State; public bool Cut; public PlayerController? By; }
     readonly List<Form> _forms = new();
     static Scp117? _me;
     float _hackT = -1; DoorNode? _hackDoor;      // each player's own
@@ -162,7 +162,7 @@ public sealed class Scp117 : AnnexModule
             case "plate117": Inv.SelectedItem = null; Say("It says: \"THAT'S ROUGH, BUDDY\".", 5); return true;
             case "cord117":
                 Inv.SelectedItem = null;
-                if (Flat() is { } dev) { dev.Data.State = dev.Data.TempName is "nvgoggles" or "supernv" ? 1000 : 100; Tired(8); Say($"The plug fits the {dev.Data.Template.Name}. A second later it's fully charged.", 5); }
+                if (Flat() is { } dev) { dev.Data.State = dev.Data.TempName is "nvgoggles" or "supernv" ? 1000 : 100; Tired(8); Say($"The plug fits the {dev.Data.Template.Name}. A second later it's fully charged.", 5); Worked(Player, item); }
                 else Say("There's nothing here to charge.", 3);
                 return true;
             case "hack117": Inv.SelectedItem = item; Say("Hold it to a keypad and click.", 3); return true;
@@ -192,14 +192,27 @@ public sealed class Scp117 : AnnexModule
         if (s.temp == Guns.P90) { it.Data.State = Guns.P90Mag; it.Data.State2 = 0; }
         Track(it).By = Player;
         Tired(shape == "Steel Plate" ? 5 : 18);
-        Player.Injuries += UseWound;
         Sound(AnnexMesh.AssetPath("fold117.wav"), PlayerLocal + Vector3.Up * 0.4f, 5, 0.8f);
-        Say(line + " It has cut your palm open.", 6);
+        Say(line, 6);
         if (Log) GD.Print($"[117] becomes {shape}");
     }
 
-    /// <summary>What one use costs in blood (user 2026-12-23: "should cause light wound damage per use").</summary>
+    /// <summary>What one use costs in blood (user 2026-12-23: "should cause light wound damage per use"). Taking it out costs
+    /// nothing (user 2026-12-25): the cut comes when the form first does what it's for, once each time it's unfolded.</summary>
     const float UseWound = 0.2f;
+
+    /// <summary>A form has done its job. The first aid kit never cuts: it's there to heal.</summary>
+    public static void Worked(PlayerController? p, ItemNode? item, bool append = true)
+    {
+        if (p == null || item == null || !GodotObject.IsInstanceValid(item) || !item.Data.Template.Name.StartsWith(Prefix) || item.Data.TempName is "firstaid" or "plate117") return;
+        if (_me is not { } m || !GodotObject.IsInstanceValid(m.Root)) return;
+        using var __f = Players.FocusOn(p);
+        var f = m.Track(item); f.Left = Idle; f.By = p;
+        if (f.Cut) return;
+        f.Cut = true; p.Injuries += UseWound;
+        Say((append && Messages.Text != "" && Messages.Timer > 0 ? Messages.Text + " " : "") + "SCP-117 has cut your palm open.", 6);
+        if (Log) GD.Print($"[117] {item.Data.Template.Name} used: injuries {p.Injuries:0.00}");
+    }
 
     /// <summary>Every shape takes a little of whoever holds it (the article: iron, copper, calcium, zinc).</summary>
     void Tired(float n)
@@ -219,6 +232,7 @@ public sealed class Scp117 : AnnexModule
             default: _clean = true; Sound("SFX\\General\\Hiss.ogg", L(node.GlobalPosition), 5, 0.4f); Say("One pass, and there might be no glass in the frame at all.", 4); break;
         }
         Show();
+        Worked(Player, Inv.SelectedItem);
         return true;
     }
 
@@ -255,6 +269,7 @@ public sealed class Scp117 : AnnexModule
         if (!d.Open) d.Use(null, false);
         Tired(10);
         Say("Four digits settle on its little screen, and the keypad goes green.", 4);
+        Worked(Player, Inv.SelectedItem);
         if (Log) GD.Print($"[117] hacked {d.Name}: open {d.Open}");
     }
 
@@ -286,10 +301,10 @@ public sealed class Scp117 : AnnexModule
                 var d = f.Item.Data;
                 if (d.TempName == Guns.P90)
                 {
-                    if (d.State < Guns.P90Mag) { d.State = Guns.P90Mag; f.Left = Idle; }      // it never runs out
+                    if (d.State < Guns.P90Mag) { d.State = Guns.P90Mag; f.Left = Idle; Worked(holder, f.Item, false); }      // it never runs out
                     d.State2 = 0;
                 }
-                else if (d.State != f.State) { f.State = d.State; f.Left = Idle; }
+                else if (d.State != f.State) { f.State = d.State; f.Left = Idle; Worked(holder, f.Item, false); }
                 if (holder != null && holder.UseHit && holder.Inv!.SelectedItem == f.Item) f.Left = Idle;
                 if ((f.Left -= ft / 70f) > 0) continue;
             }
@@ -327,7 +342,7 @@ public sealed class Scp117 : AnnexModule
     public override void SaveLive(Dictionary<string, string> into)
     {
         into["Annex117.b"] = $"{(_screwed ? 1 : 0)}{(_cutOut ? 1 : 0)}{(_clean ? 1 : 0)}";
-        into["Annex117.f"] = string.Join("|", _forms.Where(f => GodotObject.IsInstanceValid(f.Item)).Select(f => FormattableString.Invariant($"{f.Item.Data.Id};{f.Left:0.0}")));
+        into["Annex117.f"] = string.Join("|", _forms.Where(f => GodotObject.IsInstanceValid(f.Item)).Select(f => FormattableString.Invariant($"{f.Item.Data.Id};{f.Left:0.0};{(f.Cut ? 1 : 0)}")));
     }
     public override void LoadLive(Dictionary<string, string> from)
     {
@@ -337,7 +352,10 @@ public sealed class Scp117 : AnnexModule
         {
             var p = one.Split(';');
             if (Facility.Items.FirstOrDefault(i => GodotObject.IsInstanceValid(i) && i.Data.Id == int.Parse(p[0])) is { } it && it.Data.Template.Name.StartsWith(Prefix))
-                Track(it).Left = float.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture);
+            {
+                var f = Track(it); f.Left = float.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture);
+                f.Cut = p.Length < 3 || p[2] == "1";   // (an older save: it cut as it was taken out)
+            }
         }
     }
     public override string Describe() => $"forms {string.Join(",", _forms.Select(f => $"{(GodotObject.IsInstanceValid(f.Item) ? f.Item.Data.Template.Name : "gone")} {f.Left:0}"))} bench {_screwed}{_cutOut}{_clean}";
@@ -361,9 +379,9 @@ public sealed class Scp117 : AnnexModule
                     Player.Teleport(W(new Vector3(0.75f, 0.7f, 1.3f)), 0);
                 }
                 if (_tst is 2 or 3) Look(_td!.Buttons.Where(b => b != null).OrderBy(b => b!.GlobalPosition.DistanceTo(Player.GlobalPosition)).First()!.GlobalPosition);
-                if (_tst == 4) { UseItem(Any()!); P($"became {Any()?.Data.Template.Name} temp {Any()?.Data.TempName} selected {Inv.SelectedItem != null} near door {Player.Act?.ClosestDoor != null} stamina {Player.Stamina:0}"); }
+                if (_tst == 4) { UseItem(Any()!); P($"became {Any()?.Data.Template.Name} temp {Any()?.Data.TempName} injuries {Player.Injuries:0.00} selected {Inv.SelectedItem != null} near door {Player.Act?.ClosestDoor != null} stamina {Player.Stamina:0}"); }
                 if (_tst == 5) { if (arg == "code") Hack(Player, _td!); else _td!.Use(Inv); }
-                if (_tst == 28) { P($"door open {_td!.Open}"); _forms[0].Left = 0.1f; }
+                if (_tst == 28) { P($"door open {_td!.Open} injuries {Player.Injuries:0.00} msg '{Messages.Text}'"); _forms[0].Left = 0.1f; }
                 if (_tst == 30) P($"back to {Any()?.Data.Template.Name} forms {_forms.Count}");
                 break;
             case "guard" or "person" or "scp":
@@ -373,9 +391,9 @@ public sealed class Scp117 : AnnexModule
                     _tn = Human(arg == "guard" ? NpcHuman.Kind.Guard : NpcHuman.Kind.Clerk, new Vector3(0, 0, 4.6f), 0, arg == "scp" ? "SCP-9999" : "Test Person"); _tn.State = 99; _tn.NoGun = true;
                 }
                 if (_tst is 2 or 3) Look(_tn!.GlobalPosition + Vector3.Up * 0.3f);
-                if (_tst == 4) { UseItem(Any()!); P($"became {Any()?.Data.Template.Name} rounds {Any()?.Data.State:0}"); }
+                if (_tst == 4) { UseItem(Any()!); P($"became {Any()?.Data.Template.Name} rounds {Any()?.Data.State:0} injuries {Player.Injuries:0.00}"); }
                 if (_tst == 5 && arg == "guard") { Any()!.Data.State = 3; }
-                if (_tst == 6) P($"rounds {Any()?.Data.State:0}");
+                if (_tst == 6) P($"rounds {Any()?.Data.State:0} injuries {Player.Injuries:0.00}");
                 if (_tst == 6 && arg == "scp") { UseItem(Any()!); P(Messages.Text); }
                 if (_tst == 7 && arg == "person") Inv.RemoveItem(Any()!);     // used up
                 if (_tst == 9) P($"now {Any()?.Data.Template.Name} in slot, forms {_forms.Count}");

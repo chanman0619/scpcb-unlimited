@@ -256,6 +256,8 @@ public sealed partial class Scp027 : AnnexModule
 
     /// <summary>The cell's open: hand him to the facility's NPC brain (an escapee, not a fighter), routed out
     /// through the cell door and the wing door first.</summary>
+    /// <summary>Whether this person carries the swarm now (the S-NAV Ultimate's label).</summary>
+    public static bool Carries(NpcHuman h) => Annex.Current is { } a && a.Modules.Find(m => m.Number == "027") is Scp027 s && s._host == h;
     void ReleaseHost(NpcHuman h)
     {
         h.State = 0;

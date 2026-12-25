@@ -183,7 +183,7 @@ public partial class GameRoot
         s.Slots = _inventory.Slots.Select(x => x?.Data.Id ?? -1).ToArray();
         s.Selected = _inventory.SelectedItem?.Data.Id ?? -1;
         foreach (var dn in _facility.Doors)
-            s.Doors.Add(new SaveData.DoorSave { Open = dn.Open, Locked = dn.Locked, AutoClose = dn.AutoClose, Timer = dn.Timer, TimerState = dn.TimerState });
+            s.Doors.Add(new SaveData.DoorSave { Open = dn.Open, Locked = dn.Locked, AutoClose = dn.AutoClose, Timer = dn.Timer, TimerState = dn.TimerState, Gone = dn.Gone });
         var lv = new System.Collections.Generic.List<float>();
         foreach (var l in _facility.Levers)
             if (IsInstanceValid(l)) { var p = l.GlobalPosition; lv.AddRange(new[] { p.X, p.Y, p.Z, l.Pitch }); }
@@ -330,10 +330,12 @@ public partial class GameRoot
             dn.Locked = ds.Locked; dn.AutoClose = ds.AutoClose; dn.Timer = ds.Timer; dn.TimerState = ds.TimerState;
             if (ds.Open && !dn.Open) dn.SnapOpen();
             else if (!ds.Open && (dn.Open || dn.OpenState > 0)) dn.SnapClosed();
+            if (ds.Gone) dn.Dissolve();
         }
         RestoreLevers(s.Levers);
         _events.ImportEvents(s.Events);
         NpcSaves.Load(this, _events, s.Npcs, s.Layout, byId, _facility.RemoveItem);
+        ScpcbD.Annex.Annex.Current?.LoadPeople(s.Statics, byId);   // the annex's people who are kept, now the items and everyone else are back
         DropOrphanedPackItems(s, byId);
         // decals: the saved ones in place of the freshly made map's (older saves have none: keep the map's)
         if (s.Decals.Count > 0)

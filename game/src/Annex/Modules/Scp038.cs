@@ -16,7 +16,7 @@ namespace ScpcbD.Annex;
 /// anything hunting) and ferments to death in a few minutes. A crate holds the partial SCP-173 clone:
 /// head, an arm, part of a torso; it freezes when watched and twitches when not. Harmless.
 /// </summary>
-public sealed class Scp038 : AnnexModule
+public sealed partial class Scp038 : AnnexModule
 {
     public override string Number => "038";
     public override string Title => "The Everything Tree";
@@ -271,7 +271,7 @@ public sealed class Scp038 : AnnexModule
     void GrowMe(NpcHuman? who)
     {
         if (_me != null || _meGrow >= 0) return;
-        _meGrow = MeGrowTicks;
+        _meGrow = MeGrowTicks; _meSave = null; _meDeadT = 0; _meSaveT = 0; _meReloads.Clear();
         _meOfPlayer = who == null;
         _meName = who?.DisplayName ?? "D-9341";
         _meKind = who?.Type ?? NpcHuman.Kind.ClassD;
@@ -339,6 +339,7 @@ public sealed class Scp038 : AnnexModule
 
     void MeTick(float ft)
     {
+        CopyTestTick(ft);
         if (_meGrow >= 0)
         {
             // the copy grows out of the trunk (user 2026-12-12): sunk into the bark and the roots at first, small and
@@ -370,29 +371,31 @@ public sealed class Scp038 : AnnexModule
                 _me.ProcessMode = Node.ProcessModeEnum.Pausable;
                 _me.PlaceAt(ToBlitz(W(Trunk + outDir * 0.75f + Vector3.Up * 0.7f)));
                 _meT = CloneLife;
+                _me.State = 0;   // (99, posed from outside, kept its brain off for good: user 2026-12-24, copies who joined the player just stood there)
                 // it gets the facility NPCs' own brain (user 2026-12-12: no walk animation, poor pathing): real routes,
                 // doors, walk/run cycles; a confused Class-D with no fight in it and no keycard
                 _me.MakeAutonomous(HumanRole.ClassD, _me.GlobalPosition, 0);
                 _me.Aggression = 0;
+                _me.CopyOfPlayer = _meOfPlayer; HookCopy();
                 if (DistTo(Trunk) < 15) Say(_meOfPlayer ? "The thing tears itself free of the trunk and stumbles out onto the soil. It's wearing your face, and your jumpsuit, number and all. It looks around, confused, and starts to wander."
                                                         : $"The thing tears itself free of the trunk and stumbles out onto the soil. It's {_meName}, down to the clothes. It looks around, confused, and starts to wander.", 7);
                 GD.Print($"[038] a {_meName} clone walks");
             }
             return;
         }
-        if (_me == null || !GodotObject.IsInstanceValid(_me) || _me.IsDead) return;
+        if (_me == null || !CopyLives(ft)) return;
         _meT -= ft;
         if (_meT <= 0)
         {
-            _me.Die();
+            _me.InParty = false; _me.Die();
             if (_me.GlobalPosition.DistanceTo(Player.GlobalPosition) < 14) SayNear(_me, "Your copy sways, sweet-smelling, and folds up on the floor. It's gone soft all through, like old fruit.", 5);
             GD.Print("[038] the clone ferments and dies");
-            _me = null;
+            _me = null; _meSave = null;
             return;
         }
         // the chamber has no waypoints of its own: once its brain gives up (idle, the door shut on it), it drifts
         // round the greenhouse, clear of the planter and the crate
-        if (_me.GoalName == "Idle" && (_meTurn -= ft) <= 0)
+        if (_me.GoalName == "Idle" && !_me.InParty && _me.State != 99 && InsideLocal(L(_me.GlobalPosition)) && (_meTurn -= ft) <= 0)
         {
             _meTurn = Rnd(70 * 4, 70 * 9);
             var spot = MeSpots[Rand(0, MeSpots.Length - 1)];
@@ -424,6 +427,7 @@ public sealed class Scp038 : AnnexModule
     int _tst;
     public override void Test(string arg)
     {
+        if (CopyTest(arg)) return;
         switch (arg)
         {
             case "me": _meGrow = 1; break;

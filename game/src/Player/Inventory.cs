@@ -27,11 +27,15 @@ public partial class Inventory : Node
     /// SCP items, then the rest by template), alike items side by side, empty slots last. Nothing is lost
     /// or changed but the order; what's selected or worn stays so.
     /// </summary>
-    public void SortSlots() => SortSlots(Slots);
+    public void SortSlots()
+    {
+        // the pockets and the vest's four each within themselves (user 2026-12-24: sorting pulled everything out of the vest)
+        SortSlots(new System.Span<ItemNode?>(Slots, 0, MaxItemAmount)); SortSlots(new System.Span<ItemNode?>(Slots, MaxItemAmount, VestSlots));
+    }
     /// <summary>The same sort on an open wallet's pockets (user 2026-12-13); written back when it closes.</summary>
     public void SortOther() { if (OtherOpen != null) SortSlots(OtherSlots); }
 
-    static void SortSlots(ItemNode?[] slots)
+    static void SortSlots(System.Span<ItemNode?> slots)
     {
         var items = new System.Collections.Generic.List<ItemNode>();
         foreach (var s in slots) if (s != null) items.Add(s);
@@ -60,7 +64,7 @@ public partial class Inventory : Node
             if (c == 0) c = string.CompareOrdinal(a.it.Data.Name, b.it.Data.Name);
             return c != 0 ? c : a.idx.CompareTo(b.idx);
         });
-        System.Array.Clear(slots);
+        slots.Clear();
         for (int i = 0; i < sorted.Count; i++) slots[i] = sorted[i].it;
     }
     public ItemNode? SelectedItem;
@@ -125,6 +129,7 @@ public partial class Inventory : Node
                 break;
             case PlayerActKind.Move:
                 if (it == null || a.Slot2 < 0 || a.Slot2 >= OpenSlots || Slots[a.Slot2] != null) break;
+                if (IntoItself(it, a.Slot2)) { Messages.Show(IntoItselfText, 70 * 5); break; }
                 Slots[a.Slot] = null; Slots[a.Slot2] = it;
                 break;
             case PlayerActKind.Combine:

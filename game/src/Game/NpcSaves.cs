@@ -29,6 +29,8 @@ public static class NpcSaves
         public List<string> Owners = new();
         /// <summary>Ids of the items in its pack (ILootable); null in saves from before 2026-12-17.</summary>
         public List<int>? Pack;
+        /// <summary>An NTF unit's squad leader: its place in this list (-1: none); null in saves from before 2026-12-25.</summary>
+        public int? Lead;
     }
 
     const BindingFlags Inst = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
@@ -122,6 +124,7 @@ public static class NpcSaves
             // a class's own static handle on it (Npc5131.Current)
             foreach (var sf in t.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
                 if (ReferenceEquals(sf.GetValue(null), n)) s.Owners.Add("static:" + sf.Name);
+            if (n is ScpcbD.World.Npcs.NpcMtf mu) s.Lead = mu.Leader is { } ld && GodotObject.IsInstanceValid(ld) ? all.IndexOf(ld) : -1;
             list.Add(s);
         }
         return list;
@@ -151,8 +154,10 @@ public static class NpcSaves
         var evByKey = ((IEnumerable<EventInstance>)events.GetType().GetField("_events", Inst)!.GetValue(events)!).ToDictionary(Key);
         var parent = ((Node)events).GetParent();
         var annexNames = ScpcbD.Annex.Annex.Current is { } ax ? ax.Humans.Where(h => GodotObject.IsInstanceValid(h)).Select(h => h.Name.ToString()).ToHashSet() : new HashSet<string>();
-        foreach (var s in saved)
+        var units = new Dictionary<int, (ScpcbD.World.Npcs.NpcMtf m, int? lead)>();
+        for (int si = 0; si < saved.Count; si++)
         {
+            var s = saved[si];
             var t = typeof(NpcSaves).Assembly.GetType(s.Type);
             // saves from before annex people were left out: theirs (standing inside the annex) would come back as
             // copies beside the fresh ones the rebuilt annex made
@@ -189,7 +194,39 @@ public static class NpcSaves
                 foreach (var made in lp.LootPack.Except(keep).ToList()) removeItem(made);
                 lp.RestorePack(keep);
             }
+            if (n is ScpcbD.World.Npcs.NpcMtf mu)
+            {
+                units[si] = (mu, s.Lead); mu.Restored();
+                (events as ScpcbD.Game.Events.EventSystem)?.Relink(mu);
+            }
         }
+        // the squad behind its leader again (they came back as three loners); older saves don't say who led: the first of them
+        var first = units.OrderBy(x => x.Key).Select(x => x.Value.m).FirstOrDefault(m => !m.IsDead && m.Unit == "Nine-Tailed Fox");
+        foreach (var (m, lead) in units.Values)
+            m.Leader = lead is { } li ? units.TryGetValue(li, out var l) ? l.m : null : m != first && m.Unit == "Nine-Tailed Fox" ? first : null;
+    }
+
+    /// <summary>One of the annex's people whole, for the module that brings them back on a load: their record and the ids of
+    /// what they carry.</summary>
+    public static NpcSave PersonOut(ScpcbD.World.Npcs.NpcHuman n)
+    {
+        var s = SaveOne(n);
+        s.Pack = n.Pack.Where(i => GodotObject.IsInstanceValid(i) && !i.IsQueuedForDeletion()).Select(i => i.Data.Id).ToList();
+        return s;
+    }
+
+    /// <summary>That record back on a body the module made: everything but its name. With <paramref name="items"/> null, what
+    /// it carries is left alone.</summary>
+    public static void PersonIn(ScpcbD.World.Npcs.NpcHuman n, NpcSave s, IReadOnlyDictionary<int, ItemNode>? items)
+    {
+        var t = n.GetType();
+        ApplyFields(n, t, s);
+        foreach (var p in ValueProps(t)) if (s.Props.TryGetValue(p.Name, out var v)) { try { p.SetValue(n, Parse(v, p.PropertyType)); } catch (Exception) { } }
+        n.GlobalPosition = new Vector3(s.Pos[0], s.Pos[1], s.Pos[2]); n.Velocity = Vector3.Zero; n.Visible = s.Visible;
+        n.SetFrame(n.Frame);
+        if (items == null || s.Pack == null) return;
+        foreach (var made in n.Pack.Where(i => GodotObject.IsInstanceValid(i) && !s.Pack.Contains(i.Data.Id)).ToList()) n.Facility.RemoveItem(made);
+        n.RestorePack(s.Pack.Where(items.ContainsKey).Select(id => items[id]));
     }
 
     /// <summary>One NPC's record (co-op: sent to a joined player when it appears).</summary>

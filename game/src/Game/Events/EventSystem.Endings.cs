@@ -114,7 +114,7 @@ public partial class EventSystem
                     _apache[2] = SpawnApache(Obj(e, 9) + new Vector3(0, 0.5f, 0), 3, Obj(e, 3));
                     _apache[3] = SpawnApache(Obj(e, 7) - new Vector3(0, 2, 0), 3, Obj(e, 3));
                     a0.State = 3;
-                    Announcements.Play("SFX\\Ending\\GateB\\682Battle.ogg");
+                    Announcements.PlayNow("SFX\\Ending\\GateB\\682Battle.ogg");
                 }
             }
             else
@@ -143,7 +143,7 @@ public partial class EventSystem
                     }
                     else
                     {
-                        Announcements.Play("SFX\\Ending\\GateB\\AlphaWarheadsFail.ogg");
+                        Announcements.PlayNow("SFX\\Ending\\GateB\\AlphaWarheadsFail.ogg");
                         var o18 = Obj(e, 18);
                         for (int i = 0; i <= 1; i++) SpawnMtf(o18 + new Vector3(i * 0.4f, 0.29f, i * 0.4f));
                         var d2 = Facility.DoorFor(r.RoomDoors[2]); var d3 = Facility.DoorFor(r.RoomDoors[3]);
@@ -332,7 +332,7 @@ public partial class EventSystem
     /// not played where they stand for everyone near them too.</summary>
     void Head(string path)
     {
-        if (!Player.IsLocal && ScpcbD.Core.Announcements.SendTo is { } send) send(Player, path);
+        if (!Player.IsLocal && ScpcbD.Core.Announcements.SendNow is { } send) send(Player, path);
         else using (Players.FocusOn(Players.Local)) Sfx.Play2D(this, path);
     }
 

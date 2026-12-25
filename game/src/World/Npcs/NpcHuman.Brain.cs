@@ -314,7 +314,7 @@ public partial class NpcHuman
         if (Coasting()) { CoastTick(ref move); _coasted = true; return; }
         bool __p = ScpcbD.Core.Prof.On; long __t0 = __p ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         MapTick();
-        if (--_thinkTimer <= 0) { _thinkTimer = 10; Perceive(); if (__p) { ScpcbD.Core.Prof.Add("(npc perceive)", __t0); __t0 = System.Diagnostics.Stopwatch.GetTimestamp(); } Decide(); if (__p) { ScpcbD.Core.Prof.Add("(npc decide)", __t0); __t0 = System.Diagnostics.Stopwatch.GetTimestamp(); } }
+        if (--_thinkTimer <= 0) { _thinkTimer = 10; Perceive(); if (CopyOfPlayer) CopyThink(); if (__p) { ScpcbD.Core.Prof.Add("(npc perceive)", __t0); __t0 = System.Diagnostics.Stopwatch.GetTimestamp(); } Decide(); if (__p) { ScpcbD.Core.Prof.Add("(npc decide)", __t0); __t0 = System.Diagnostics.Stopwatch.GetTimestamp(); } }
         Act(ref move);
         // a sound behind them: someone standing about turns to look (on the move, their path has their facing)
         if (_heardT > 0) { _heardT--; if (!_seesPlayer && CurrSpeed < 0.004f && !Down) TurnTo(_heardAt, 5); }
@@ -334,10 +334,11 @@ public partial class NpcHuman
         }
         else
         {
-            if (spd < 0.004f) Animate(210, 235, 0.1f);
+            if (Crouching) { if (spd < 0.004f) Animate(366, 381, 0.05f, false); else Animate(382, 406, spd * 18); }   // (SCP-038's D-9341, sneaking with the player)
+            else if (spd < 0.004f) Animate(210, 235, 0.1f);
             else if (_running) Animate(301, 319, spd * 18);
             else Animate(236, 260, spd * 18);
-            if (spd > 0.004f && (((prev < 244 && Frame >= 244) || (prev < 256 && Frame >= 256)) || ((prev < 309 && Frame >= 309) || (prev <= 319 && Frame <= 301 && prev > Frame && _running)))) Step(_running ? 1 : 0, 0.3f, 0.5f);
+            if (!Crouching && spd > 0.004f && (((prev < 244 && Frame >= 244) || (prev < 256 && Frame >= 256)) || ((prev < 309 && Frame >= 309) || (prev <= 319 && Frame <= 301 && prev > Frame && _running)))) Step(_running ? 1 : 0, 0.3f, 0.5f);
         }
     }
 
@@ -927,6 +928,7 @@ public partial class NpcHuman
         if (_goal is Goal.Escape or Goal.Wander or Goal.Explore or Goal.Return) want = LeaderPace(want);
         want = Leash(want); if (want <= 0 && Chamber != null && _route.Count > 0 && Leash(1) <= 0) _route.Clear();   // (its room ends here)
         if (Health < 50) want *= 0.75f;
+        if (Crouching && CopyOfPlayer) want = Mathf.Min(want, 0.012f);
         CurrSpeed = Units.CurveValue(want, CurrSpeed, 8);
         move = Mathf.Max(0, CurrSpeed);
         if (_lunge > 0) move += 0.012f;

@@ -41,7 +41,7 @@ public sealed partial class Scp070 : AnnexModule
     AnnexFigure _fig = null!;
     Node3D _cellChains = null!;
     ScpBody _hit = null!;
-    readonly AnnexWorld.Walker _walk = new() { Door = _ => true };
+    readonly AnnexWorld.Walker _walk = new() { Door = _ => true, Sidestep = true };
     Vector3 _goal;                         // world
     ItemNode? _tray;
     bool _ateTray;
@@ -171,7 +171,7 @@ public sealed partial class Scp070 : AnnexModule
         _hit.IsAlive = () => _st is not (St.Dead or St.Fallen);
         ScpAttack.Attempted += n => { if (n == "070" && _st is not (St.Dead or St.Sedated)) Lash("shot"); else if (n == "070" && _st == St.Sedated) Wake("shot"); };
         var threat = NpcHuman.AddThreat(_body, false, null, () => _st is St.Out or St.Eating or St.Home);
-        threat.Label = "070";
+        threat.Label = "070"; threat.Nav = true;   // (roams, harmless until crossed: on the S-NAV Ultimate all the same; user 2026-12-25)
     }
 
     // ---------------------------------------------------------------- the marks
@@ -478,7 +478,22 @@ public sealed partial class Scp070 : AnnexModule
     /// <summary>The observation post's food shelf (trays still there don't count as put down for him).</summary>
     bool OnShelf(Vector3 l) => l.X < -Width / 2 + 0.8f && l.Z > 2.3f && l.Z < 4.2f && l.Y > 0.7f;
 
-    float _stuckT, _detourT, _detourDeg;
+    float _stuckT, _detourT, _detourDeg, _heldT; Vector3 _madeAt; Vector3? _footFrom;
+
+    /// <summary>Somebody in his way: he stays where he is, but finishes landing or folding and goes on breathing and beating
+    /// his wings (he froze half-folded: user 2026-12-25).</summary>
+    void Hold(float ft)
+    {
+        if (_fly == Fly.Landing && (_alt = Mathf.MoveToward(_alt, 0, ft / 55f)) <= 0) { _fly = Fly.Walk; _flyT = 0; }
+        else if (_fly == Fly.TakeOff && (_alt = Mathf.MoveToward(_alt, 1, ft / 60f)) >= 1) { _fly = Fly.Air; _flyT = 0; }
+        _spread = Mathf.MoveToward(_spread, _fly is Fly.Walk or Fly.Landing ? 0 : 0.8f, ft / 30f);
+        _flapAmp = Mathf.MoveToward(_flapAmp, _fly is Fly.Walk or Fly.Landing ? 0 : 16 * _spread, ft * 0.6f);
+        _flap += ft / 70 * 1.1f * Mathf.Tau;
+        FigWalk(false, 0);
+        float y = Mathf.Lerp(0, FlyY, Mathf.SmoothStep(0, 1, _alt));
+        PoseBody(ft, y - Mathf.Cos(_flap) * 0.05f * _flapAmp / 20f * _alt);
+        _hit.Position = new Vector3(0, y, 0);
+    }
 
     /// <summary>The step turned by deg degrees, if most of it gets past the walls.</summary>
     Vector3? TryVeer(Vector3 at, Vector3 want, float deg, float figY, ref float roomSide)
@@ -501,7 +516,7 @@ public sealed partial class Scp070 : AnnexModule
         _goal = _st == St.Home ? Home : _tray != null ? _tray.GlobalPosition : Cafeteria();
         // the player standing in his way: he stops, then lashes out
         bool blocked = Player.KillTimer >= 0 && new Vector2(Player.GlobalPosition.X - at.X, Player.GlobalPosition.Z - at.Z).Length() < 1.1f;
-        if (blocked) { if ((_blockT += ft) > 70 * 2) { _blockT = 0; Lash("blocked"); } return; }
+        if (blocked) { if ((_blockT += ft) > 70 * 2) { _blockT = 0; Lash("blocked"); } Hold(ft); return; }
         _blockT = Mathf.Max(0, _blockT - ft);
         if (_pinT > 0) return;   // foamed to the ceiling
         if (_beset > 0)
@@ -512,6 +527,7 @@ public sealed partial class Scp070 : AnnexModule
             PoseBody(ft, Mathf.Lerp(0, FlyY, Mathf.SmoothStep(0, 1, _alt)) - Mathf.Cos(_flap) * 0.05f * _alt);
             return;
         }
+        _walk.Skip = _ex;
         float speed = _fly switch { Fly.Air => Speed, Fly.Walk => WalkSpeed, Fly.Landing => Speed * 0.4f, _ => _flyT < 70 * 0.7f ? 0 : Speed * 0.5f };
         var next = _walk.Advance(A, at, Via(at, _goal, (FrontZ, 2.6f)), speed / 70 * ft, ft);
         var d = next - at; d.Y = 0;
@@ -541,6 +557,17 @@ public sealed partial class Scp070 : AnnexModule
             next = at + d;
         }
         var heading = d.LengthSquared() > 1e-8f ? d.Normalized() : -_body.GlobalBasis.Z;
+        // held up: no real way made for four seconds, whatever the small moves (drifting to and fro against a tram hall's
+        // fittings kept starting the count above again; user 2026-12-25). In the air he lands and goes on by foot till he's
+        // well past; on foot, with nobody near to see, he's put on the next point of his way.
+        if (new Vector2(at.X - _madeAt.X, at.Z - _madeAt.Z).Length() > 1.5f) { _madeAt = at; _heldT = 0; _travelled += 1.5f; } else _heldT += ft;
+        if (_heldT > 70 * 4 && _fly == Fly.Air) { _fly = Fly.Landing; _flyT = 0; _heldT = 0; _footFrom = at; if (Log) GD.Print($"[070] held up at {at:0}: on by foot"); }
+        else if (_heldT > 70 * 8 && _fly == Fly.Walk && Players.NearestDistance(at) > 15 && _walk.Path.Count > 1)
+        {
+            next = _walk.Path[^1].DistanceTo(at) < 4 ? _walk.Path[^1] : _walk.Path[0]; next.Y = AnnexWorld.Floor(A, next); _walk.Path.Clear(); _heldT = 70 * 6; d = Vector3.Zero;
+            if (Log) GD.Print($"[070] held up on foot at {at:0}: put on at {next:0}");
+        }
+        if (_footFrom is { } ff && at.DistanceTo(ff) > 5) _footFrom = null;
         // landing for doors, taking off past them
         var door = DoorAhead(at, heading, 2.6f);
         _flyT += ft;
@@ -554,7 +581,7 @@ public sealed partial class Scp070 : AnnexModule
                 if (_alt <= 0) { _fly = Fly.Walk; _flyT = 0; Sfx.Play3D(_body, "SFX\\Step\\Step1.ogg", 6, 0.8f); }
                 break;
             case Fly.Walk:
-                if (door == null && DoorAhead(at, heading, 1.8f) == null && _flyT > 70 * 1.2f
+                if (_footFrom == null && door == null && DoorAhead(at, heading, 1.8f) == null && _flyT > 70 * 1.2f
                     && DoorAhead(at, -heading, 1.6f) == null) { _fly = Fly.TakeOff; _flyT = 0; _flare = 1; SayNear(at, "He crouches, throws his wings wide and beats his way back up off the floor.", 4); }
                 break;
             case Fly.TakeOff:
@@ -582,7 +609,6 @@ public sealed partial class Scp070 : AnnexModule
         // doors in the way are forced open by the chains
         foreach (var dn in DoorsNear(next, 1.6f))
             if (!dn.Open && dn.GlobalPosition.DistanceTo(next) < 1.6f) { dn.Open = true; Sfx.Play3D(dn, "SFX\\Door\\DoorOpen079.ogg", 6, 0.7f); }
-        _travelled += d.Length();
         if (_st == St.Out && _travelled > 18) { _travelled = 0; DropCurtain(next); }
         float arrive = _tray != null ? 0.9f : 2.0f;
         if (new Vector2(_goal.X - next.X, _goal.Z - next.Z).Length() < arrive)

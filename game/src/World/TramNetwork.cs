@@ -27,6 +27,18 @@ public partial class TramNetwork : Node
 
     /// <summary>The line is enabled (the Electrical Center's tram lever pulled). Saved.</summary>
     public static bool Linked;
+    /// <summary>The three lines' own levers, in the tram control rooms (0 light, 1 heavy, 2 entrance; user 2026-12-25). Saved.
+    /// On a map that has the rooms they take the Electrical Center lever's place: a ride between two zones takes both zones'.</summary>
+    public static readonly bool[] Lines = new bool[3];
+    readonly LeverNode?[] _lineLevers = new LeverNode?[3];
+    readonly List<(Label3D l, int zone, bool big)> _lineLamps = new();
+    bool HasControls => _lineLevers[0] != null && _lineLevers[1] != null && _lineLevers[2] != null;
+    /// <summary>Whether a car can go between these two zone types.</summary>
+    bool Through(int a, int b) => a == b || (HasControls ? Lines[a] && Lines[b] : Linked);
+    bool AllThrough => Through(0, 1) && Through(1, 2);
+    static string LineName(int z) => z switch { 1 => "HEAVY", 2 => "ENTRANCE", _ => "LIGHT" };
+    /// <summary>What still keeps a car from crossing between two zones.</summary>
+    string Missing(int a, int b) => !HasControls ? "ENABLE AT ELECTRICAL CENTER" : string.Join(" AND ", new[] { a, b }.Where(z => !Lines[z]).Select(LineName)) + " TRAM CONTROL LEVER" + (!Lines[a] && !Lines[b] ? "S" : "") + " NOT SET";
     /// <summary>Power lever states by hub zone, restored on load (null: a new game, all off).</summary>
     public static Dictionary<int, bool>? SavedPower;
     /// <summary>The hubs this map has, for the save and the map checks.</summary>
@@ -86,7 +98,9 @@ public partial class TramNetwork : Node
         }
         // every hub's console lists every other hub (all built first: the buttons point at them)
         foreach (var hub in _hubs) BuildConsole(hub);
-        BuildLineConsole();
+        for (int z = 0; z < 3; z++) BuildZoneControl(z);
+        if (!HasControls) BuildLineConsole();
+        foreach (var h in _hubs) foreach (var lb in h.CarBoards) lb.Text = BoardText(h);
         _fade = new ColorRect { Color = new Color(0, 0, 0, 0), MouseFilter = Control.MouseFilterEnum.Ignore, AnchorRight = 1, AnchorBottom = 1 };
         var layer = new CanvasLayer { Layer = 40 };
         AddChild(layer); layer.AddChild(_fade);
@@ -96,7 +110,62 @@ public partial class TramNetwork : Node
 
     public override void _ExitTree() { if (Current == this) Current = null; }
 
-    string BoardText(Hub h) => !h.Powered ? "NOT IN SERVICE" : Linked ? "ALL LINES OPEN" : "LOCAL SERVICE";
+    string BoardText(Hub h) => !h.Powered ? "NOT IN SERVICE" : LineText(h);
+    string LineText(Hub h)
+    {
+        if (AllThrough) return "ALL LINES OPEN";
+        var to = Enumerable.Range(0, 3).Where(z => z != h.P.Zone && Through(h.P.Zone, z)).Select(LineName).ToList();
+        return to.Count > 0 ? "OPEN TO " + string.Join(", ", to) : "LOCAL SERVICE";
+    }
+
+    /// <summary>A zone's tram control room: the cabinet with its lever, its status, and the lamps on the line board for all three.</summary>
+    void BuildZoneControl(int zone)
+    {
+        var r = Facility.Layout.Rooms.FirstOrDefault(x => x.Template.Name == StorageRoomSpecs.TramControl + (zone + 1));
+        if (r == null || !Facility.RoomNodes.TryGetValue(r, out var room)) return;
+        var at = StorageRoomSpecs.TramCabinet;
+        var cab = new Node3D { Name = "TramControl" + (zone + 1), Position = new Vector3(at.X, at.Y, at.Z), Rotation = new Vector3(0, -Mathf.Pi / 2, 0) };   // its front (+z) to the aisle
+        room.AddChild(cab);
+        _zoneCabs[zone] = cab;
+        LineCabinet(cab, $"{LineName(zone)}\nTRAM LINE", out var status, out var lv, Lines[zone]);
+        _lineLamps.Add((status, zone, true));
+        _lineLevers[zone] = lv;
+        // on the board, at the end of each line
+        for (int k = 0; k < 3; k++)
+        {
+            var lamp = new Label3D { Text = "", FontSize = 40, PixelSize = 0.0026f, OutlineSize = 0, Shaded = false, Font = Courier(), HorizontalAlignment = HorizontalAlignment.Left, Width = 760,
+                Position = new Vector3(4.42f, 2.72f - k * 0.42f, 2.2f), Rotation = new Vector3(0, -Mathf.Pi / 2, 0) };
+            room.AddChild(lamp);
+            _lineLamps.Add((lamp, k, false));
+        }
+    }
+    readonly Node3D?[] _zoneCabs = new Node3D?[3];
+    int _lampsWas = -1;
+
+    /// <summary>The lamps and boards, when a lever has gone over.</summary>
+    void ZoneLines(bool tell)
+    {
+        if (!HasControls) return;
+        for (int z = 0; z < 3; z++) Lines[z] = _lineLevers[z]!.On;
+        int now = (Lines[0] ? 1 : 0) | (Lines[1] ? 2 : 0) | (Lines[2] ? 4 : 0);
+        if (now == _lampsWas) return;
+        int was = _lampsWas; _lampsWas = now;
+        foreach (var (l, z, big) in _lineLamps)
+        {
+            if (!GodotObject.IsInstanceValid(l)) continue;
+            l.Text = big ? (Lines[z] ? "LINE SET" : "LINE LOCKED OUT") : $"{LineName(z)} {(Lines[z] ? "SET" : "LOCKED")}";
+            l.Modulate = Lines[z] ? new Color(0.4f, 1f, 0.5f) : new Color(1f, 0.3f, 0.2f);
+        }
+        foreach (var h in _hubs) foreach (var lb in h.CarBoards) lb.Text = BoardText(h);
+        if (TramLog) GD.Print($"[tram] lines: light {Lines[0]}, heavy {Lines[1]}, entrance {Lines[2]}");
+        if (!tell || was < 0) return;
+        for (int z = 0; z < 3; z++)
+        {
+            if (((was ^ now) >> z & 1) == 0 || !Lines[z] || _lineLevers[z]!.GlobalPosition.DistanceTo(Player.GlobalPosition) > 5) continue;   // (told only where it happens)
+            var open = Enumerable.Range(0, 3).Where(o => o != z && Lines[o]).Select(o => ZoneName(o).ToLowerInvariant()).ToList();
+            Messages.Show(open.Count == 0 ? "The relays clatter over. This zone's line is set - no other zone's is, yet." : $"The relays clatter over. Cars can cross between here and {string.Join(" and ", open)}.", 350);
+        }
+    }
 
     /// <summary>The boarding console's face: a status screen and a button for every other hub.</summary>
     void BuildConsole(Hub hub)
@@ -134,12 +203,13 @@ public partial class TramNetwork : Node
         var stops = new List<TramUi.Stop>();
         foreach (var o in _hubs.OrderBy(o => o.P.Zone).ThenBy(o => o.Label))
         {
-            string why = o == h ? "" : !Linked && o.P.Zone != h.P.Zone ? "LINE LOCKED" : !o.Powered ? "NO POWER" : "";
+            string why = o == h ? "" : !Through(h.P.Zone, o.P.Zone) ? "LINE LOCKED" : !o.Powered ? "NO POWER" : "";
             bool lqz = o.P.Region >= 0 && o.P.Region < Facility.Layout.Regions.Count && Facility.Layout.Regions[o.P.Region].Kind == MapGenerator.KindLqz;
             stops.Add(new TramUi.Stop { Label = o.Label, Zone = ZoneName(o.P.Zone), ZoneIdx = o.P.Zone, Lqz = lqz, Here = o == h, Ok = o != h && why == "", Why = why, Key = o });
         }
-        string status = Linked ? $"CURRENT STATION: {h.Label}.  SELECT DESTINATION." : $"CURRENT STATION: {h.Label}.  OTHER ZONES: ENABLE AT ELECTRICAL CENTER.";
-        TramUi.Instance.Open("FACILITY TRAM LINE", status, stops, Linked, k => Press(h, (Hub)k));
+        string status = $"CURRENT STATION: {h.Label}.  " + (AllThrough ? "SELECT DESTINATION." : !HasControls ? "OTHER ZONES: ENABLE AT ELECTRICAL CENTER."
+            : "LEVERS NOT SET: " + string.Join(", ", Enumerable.Range(0, 3).Where(z => !Lines[z]).Select(LineName)) + " TRAM CONTROL.");
+        TramUi.Instance.Open("FACILITY TRAM LINE", status, stops, Through, k => Press(h, (Hub)k));
     }
 
     /// <summary>The tram control console in the Electrical Center: a cabinet with one lever and a status lamp, standing
@@ -154,20 +224,26 @@ public partial class TramNetwork : Node
         var cab = new Node3D { Name = "TramLineConsole", Position = Units.FromBlitz(baseB.X, baseB.Y, baseB.Z), Rotation = new Vector3(0, Mathf.DegToRad(r.Angle) + Mathf.DegToRad(LineConsoleYaw), 0) };
         Facility.AddChild(cab);
         _lineCab = cab;
+        LineCabinet(cab, "TRAM LINE\nCONTROL", out _lineStatus, out var lv, Linked);
+        _lineLever = lv;
+    }
+
+    /// <summary>A cabinet with one lever on its front (+z), a title and a status.</summary>
+    void LineCabinet(Node3D cab, string title, out Label3D status, out LeverNode lv, bool on)
+    {
         var steel = ScpcbD.Annex.AnnexMesh.Solid(new Color(0.36f, 0.38f, 0.36f), 0.6f, 0.4f);
         cab.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.7f, 1.25f, 0.45f) }, MaterialOverride = steel, Position = new Vector3(0, 0.625f, 0) });
         var body = new StaticBody3D();
         body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(0.7f, 1.25f, 0.45f) }, Position = new Vector3(0, 0.625f, 0) });
         cab.AddChild(body);
         cab.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.6f, 0.36f, 0.02f) }, MaterialOverride = ScpcbD.Annex.AnnexMesh.Solid(new Color(0.75f, 0.6f, 0.12f), 0.5f, 0.2f), Position = new Vector3(0, 1.05f, 0.235f) });
-        cab.AddChild(new Label3D { Text = "TRAM LINE\nCONTROL", FontSize = 30, PixelSize = 0.0024f, Modulate = new Color(0.08f, 0.08f, 0.08f), OutlineSize = 0, Shaded = true, Position = new Vector3(0, 1.08f, 0.247f) });
-        _lineStatus = new Label3D { Text = "", FontSize = 24, PixelSize = 0.0022f, Modulate = new Color(1f, 0.3f, 0.2f), OutlineSize = 0, Shaded = false, Position = new Vector3(0, 0.62f, 0.231f) };
-        cab.AddChild(_lineStatus);
-        var lv = LeverNode.Create(System.Numerics.Vector3.Zero, LineLeverYaw, Linked ? 80 : -80);   // (yaw in the cabinet's frame)
+        cab.AddChild(new Label3D { Text = title, FontSize = 30, PixelSize = 0.0024f, Modulate = new Color(0.08f, 0.08f, 0.08f), OutlineSize = 0, Shaded = true, Position = new Vector3(0, 1.08f, 0.247f) });
+        status = new Label3D { Text = "", FontSize = 24, PixelSize = 0.0022f, Modulate = new Color(1f, 0.3f, 0.2f), OutlineSize = 0, Shaded = false, Position = new Vector3(0, 0.62f, 0.231f) };
+        cab.AddChild(status);
+        lv = LeverNode.Create(System.Numerics.Vector3.Zero, LineLeverYaw, on ? 80 : -80);   // (yaw in the cabinet's frame)
         cab.AddChild(lv);
         lv.Position = new Vector3(0, 0.82f, 0.27f);
         Facility.Levers.Add(lv);
-        _lineLever = lv;
     }
 
     /// <summary>--lineprobe: what stands round the tram line console: is it in the control room, on its floor, in the
@@ -230,11 +306,13 @@ public partial class TramNetwork : Node
         }
         if (_lineStatus != null) _lineStatus.Text = Linked ? "LINE ENABLED" : "LINE LOCKED OUT";
         if (_lineStatus != null) _lineStatus.Modulate = Linked ? new Color(0.4f, 1f, 0.5f) : new Color(1f, 0.3f, 0.2f);
+        ZoneLines(true);
+        bool all = AllThrough;
         foreach (var h in _hubs)
         {
             Apply(h);
-            h.Status.Text = !h.Powered ? "" : $"{h.Label}\n{(Linked ? "ALL LINES OPEN" : "LOCAL SERVICE")}\nSELECT DESTINATION";
-            h.Status.Modulate = Linked ? new Color(0.4f, 1f, 0.5f) : new Color(1f, 0.65f, 0.2f);
+            h.Status.Text = !h.Powered ? "" : $"{h.Label}\n{LineText(h)}\nSELECT DESTINATION";
+            h.Status.Modulate = all ? new Color(0.4f, 1f, 0.5f) : new Color(1f, 0.65f, 0.2f);
         }
         if (_shots != null) { ShotsTick(); return; }
         if (_rideT >= 0) { Ride(ft); return; }
@@ -259,7 +337,7 @@ public partial class TramNetwork : Node
         if (!h.Powered) { Messages.Show("Nothing happens. The console is dead - the station has no power.", 210); return; }
         if (to == null) { Messages.Show("\"DESTINATION NOT AVAILABLE.\"", 210); return; }
         // within a zone type the line runs from the start; between types it needs the Electrical Center's lever (user 2026-12-18)
-        if (!Linked && to.P.Zone != h.P.Zone) { Messages.Show($"\"{ZoneName(to.P.Zone)} LINE LOCKED OUT. ENABLE AT ELECTRICAL CENTER.\"", 240); return; }
+        if (!Through(h.P.Zone, to.P.Zone)) { Messages.Show($"\"{ZoneName(to.P.Zone)} LINE LOCKED OUT. {Missing(h.P.Zone, to.P.Zone)}.\"", 300); if (TramLog) GD.Print($"[tram] refused {h.Label} -> {to.Label}: {Missing(h.P.Zone, to.P.Zone)}"); return; }
         // the far station must have its own power too (user 2026-12-18)
         if (!to.Powered) { Messages.Show($"\"{to.Label} STATION HAS NO POWER.\"", 240); return; }
         _from = h; _to = to; _rideT = 0;
@@ -309,7 +387,7 @@ public partial class TramNetwork : Node
     {
         if (_shots!.Count == 0)
         {
-            if (CmdArgs.All.Contains("--tramon")) { foreach (var h in _hubs) h.Power.Pitch = 80; if (_lineLever != null) _lineLever.Pitch = 80; }
+            if (CmdArgs.All.Contains("--tramon")) { foreach (var h in _hubs) h.Power.Pitch = 80; if (_lineLever != null) _lineLever.Pitch = 80; foreach (var zl in _lineLevers) if (zl != null) zl.Pitch = 80; }
             var views = new (Vector3 at, float yaw, float pitch, string n)[]
             {
                 (new Vector3(0, 0, 10), 180, -8, "a_track"),       // from the north, looking south over the platform and the car
@@ -344,6 +422,7 @@ public partial class TramNetwork : Node
                 }
             if (CmdArgs.All.Contains("--tramui")) foreach (var d in Facility.Doors) if (_hubs.Count > 0 && d.GlobalPosition.DistanceTo(_hubs[0].Hall.GlobalPosition) < 24) d.Open = true;
             if (CmdArgs.All.Contains("--tramopen")) foreach (var d in Facility.Doors) if (_hubs.Any(h => d.GlobalPosition.DistanceTo(h.Hall.GlobalPosition) < 24)) d.Open = true;   // every hub door open (the shutters)
+            for (int z = 0; z < 3; z++) if (_zoneCabs[z] != null) { _shots.Add((-2 - z, new Vector3(0, 0, 1.6f), 180, -15, $"control{z}_lever")); _shots.Add((-2 - z, new Vector3(2.5f, 0, 3.4f), 215, -4, $"control{z}_bay")); _shots.Add((-2 - z, new Vector3(-3.5f, 0, 1.2f), 45, -4, $"control{z}_racks")); }
             if (_lineCab != null) { _shots.Add((-1, new Vector3(0, 0, 1.5f), 180, -15, "line_console")); _shots.Add((-1, new Vector3(1.2f, 0, 3.0f), 200, -5, "line_room")); }
             if (TramLog) foreach (var h in _hubs)
             {
@@ -368,7 +447,7 @@ public partial class TramNetwork : Node
             return;
         }
         var s = _shots[_shotI];
-        Node3D frame = s.hub >= 0 ? _hubs[s.hub].Hall : _lineCab!;
+        Node3D frame = s.hub >= 0 ? _hubs[s.hub].Hall : s.hub <= -2 ? _zoneCabs[-2 - s.hub]! : _lineCab!;
         if (_shotWait == 240 || _shotWait == 60)
         {
             Player.Teleport(frame.ToGlobal(s.at), frame.GlobalRotation.Y + Mathf.DegToRad(s.yaw) + Mathf.Pi);   // (view yaws: 0 looks +z)
@@ -385,6 +464,7 @@ public partial class TramNetwork : Node
     public static string Save()
     {
         var parts = new List<string> { Linked ? "1" : "0" };
+        for (int z = 0; z < 3; z++) parts.Add($"L{z}:{(Lines[z] ? 1 : 0)}");
         if (Current != null) foreach (var h in Current._hubs) parts.Add($"{h.Key}:{(h.Power.On ? 1 : 0)}");
         return string.Join("|", parts);
     }
@@ -394,6 +474,7 @@ public partial class TramNetwork : Node
         var parts = s.Split('|');
         Linked = parts.Length > 0 && parts[0] == "1";
         SavedPower = new();
+        for (int z = 0; z < 3; z++) Lines[z] = parts.Contains($"L{z}:1");
         foreach (var p in parts.Skip(1)) { var kv = p.Split(':'); if (kv.Length == 2 && int.TryParse(kv[0], out int z)) SavedPower[z] = kv[1] == "1"; }
         // the network is built before the save is applied (GameRoot adds it with the map), so its levers were made
         // from the old state: set them now, or every station loads dark and the line relocks (user 2026-12-18)
@@ -407,11 +488,13 @@ public partial class TramNetwork : Node
                 net.Apply(h);
             }
             if (net._lineLever != null) { net._lineLever.Pitch = Linked ? 80 : -80; net._lineLever.Refresh(); }
+            for (int z = 0; z < 3; z++) if (net._lineLevers[z] is { } zl) { zl.Pitch = Lines[z] ? 80 : -80; zl.Refresh(); }
+            net._lampsWas = -1; net.ZoneLines(false);
             foreach (var h in net._hubs) foreach (var lb in h.CarBoards) lb.Text = net.BoardText(h);   // the line text too (Apply only redraws on a power change)
             if (TramLog) GD.Print($"[tram] loaded: {string.Join(", ", net._hubs.Select(x => $"{x.Label} {(x.Powered ? "on" : "off")}"))}; line {(Linked ? "linked" : "locked")}");
         }
     }
 
     /// <summary>A new game: line locked, every hub dark.</summary>
-    public static void Reset() { Linked = false; SavedPower = null; }
+    public static void Reset() { Linked = false; SavedPower = null; System.Array.Clear(Lines); }
 }

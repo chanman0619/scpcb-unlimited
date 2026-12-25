@@ -469,8 +469,9 @@ public sealed class Scp090 : AnnexModule
             _released.Add(pick);
             Say("In your hands the cube locks with a click you feel in your teeth. Somewhere a containment door alarm starts up.", 5);
             var pa = AnnexMesh.AssetPath($"pa090_{pick}.wav");
-            if (System.IO.File.Exists(pa)) ScpcbD.Core.Announcements.Play(pa);
-            Player.GetTree().CreateTimer(3.0).Timeout += () => SayAll($"[Intercom] \"Attention, all personnel. SCP-{pick} has been released from its containment chamber. All security personnel, respond.\"", 7);
+            string cap = $"[Intercom] \"Attention, all personnel. SCP-{pick} has been released from its containment chamber. All security personnel, respond.\"";
+            void Caption() { if (GodotObject.IsInstanceValid(Root) && Root.IsInsideTree()) Root.GetTree().CreateTimer(3.0).Timeout += () => SayAll(cap, 7); }
+            if (System.IO.File.Exists(pa)) ScpcbD.Core.Announcements.Play(pa, _ => Caption()); else Caption();
             if (Log) GD.Print($"[090] released SCP-{pick}");
             return;
         }

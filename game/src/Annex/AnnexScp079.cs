@@ -225,7 +225,7 @@ public static class AnnexScp079
         if (Log) GD.Print($"[079] spite: doors in the player's way lock for {LockFor / 70:0}s");
     }
 
-    static void X(Annex a, string msg) { _xT = XFor; AnnexModule.Say(msg, 6); Sfx.Play2D(a, "SFX\\SCP\\079\\Broadcast" + System.Random.Shared.Next(1, 4) + ".ogg"); }
+    static void X(Annex a, string msg) { _xT = XFor; AnnexModule.Say(msg, 6); Announcements.PlayFor(Players.Focus ?? Players.Local, "SFX\\SCP\\079\\Broadcast" + System.Random.Shared.Next(1, 4) + ".ogg"); }
 
     const string BigX = @"
  XXXXXX          XXXXXX

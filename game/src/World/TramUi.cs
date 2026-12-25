@@ -49,10 +49,11 @@ public partial class TramUi : Control
         return im == null ? null : ImageTexture.CreateFromImage(im);
     }
 
-    bool _linked;
-    public void Open(string title, string status, List<Stop> stops, bool linked, System.Action<object> pick)
+    System.Func<int, int, bool> _through = (_, _) => false;
+    /// <param name="through">Whether a car can cross between two zone types.</param>
+    public void Open(string title, string status, List<Stop> stops, System.Func<int, int, bool> through, System.Action<object> pick)
     {
-        _title = title; _status = status; _stops = stops; _pick = pick; _linked = linked;
+        _title = title; _status = status; _stops = stops; _pick = pick; _through = through;
         Visible = true;
         ScpcbD.Core.Menus.Pause(this, true);
         Input.MouseMode = Input.MouseModeEnum.Visible;
@@ -132,9 +133,19 @@ public partial class TramUi : Control
         if (lines.Count > 1)
         {
             float ya = y0, yb = y0 + (lines.Count - 1) * lineGap;
-            if (_linked) DrawLine(new Vector2(ix, ya), new Vector2(ix, yb), new Color(0.85f, 0.85f, 0.85f), lw * 0.7f);
-            else for (float y = ya; y < yb; y += 18 * S) DrawLine(new Vector2(ix, y), new Vector2(ix, Mathf.Min(y + 9 * S, yb)), Grey, lw * 0.7f);
-            Text(new Vector2(ix, yb + 46 * S), _linked ? "INTERCHANGE" : "INTERCHANGE LOCKED", 11, _linked ? new Color(0.8f, 0.8f, 0.8f) : new Color(0.8f, 0.3f, 0.25f), true);
+            // each stretch of it solid once a car can cross there
+            bool open = true;
+            for (int k = 0; k + 1 < lines.Count; k++)
+            {
+                float y1 = ya + k * lineGap, y2 = y1 + lineGap;
+                if (_through(lines[k].zone, lines[k + 1].zone)) { DrawLine(new Vector2(ix, y1), new Vector2(ix, y2), new Color(0.85f, 0.85f, 0.85f), lw * 0.7f); continue; }
+                open = false;
+                for (float y = y1; y < y2; y += 18 * S) DrawLine(new Vector2(ix, y), new Vector2(ix, Mathf.Min(y + 9 * S, y2)), Grey, lw * 0.7f);
+            }
+            // light straight to entrance, heavy's lever not set: a way round heavy's line
+            if (!open && lines.Count == 3 && _through(lines[0].zone, lines[2].zone))
+                DrawPolyline(new[] { new Vector2(ix, ya), new Vector2(ix - 26 * S, ya + 26 * S), new Vector2(ix - 26 * S, yb - 26 * S), new Vector2(ix, yb) }, new Color(0.85f, 0.85f, 0.85f), lw * 0.7f);
+            Text(new Vector2(ix, yb + 46 * S), open ? "INTERCHANGE" : "INTERCHANGE LOCKED", 11, open ? new Color(0.8f, 0.8f, 0.8f) : new Color(0.8f, 0.3f, 0.25f), true);
         }
         for (int li = 0; li < lines.Count; li++)
         {

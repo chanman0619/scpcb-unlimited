@@ -30,6 +30,7 @@ public static class StorageRooms
             S.Armory1 or S.Armory2 or S.Armory3 => (AnnexKit.Mat("concretefloor.jpg"), AnnexKit.Mat("whitewall.jpg"), AnnexKit.Mat("ceiling.jpg")),
             // the Super Heavy Zone's: bare metal (ShzSkin re-skins CB rooms the same way)
             S.ShzVault or S.ShzSupply => (AnnexKit.Mat("metal3.jpg", new Color(0.75f, 0.75f, 0.78f)), AnnexKit.Mat("metal3.jpg"), AnnexKit.Mat("metal3.jpg", new Color(0.6f, 0.6f, 0.62f))),
+            S.TramControl + "1" or S.TramControl + "2" or S.TramControl + "3" => (AnnexKit.Mat("concretefloor.jpg"), AnnexKit.Mat("whitewall.jpg", new Color(0.8f, 0.82f, 0.82f)), AnnexKit.Mat("ceiling.jpg")),
             S.Office106 => (AnnexKit.Mat("tilefloor.jpg"), AnnexKit.Mat("officewall.jpg"), AnnexKit.Mat("ceiling.jpg")),
             _ => (AnnexKit.Mat("tilefloor.jpg"), AnnexKit.Mat("whitewall.jpg"), AnnexKit.Mat("ceiling.jpg")),
         };
@@ -47,6 +48,7 @@ public static class StorageRooms
             case S.ShzVault: Vault(kit, rng, h); break;
             case S.ShzSupply: Equip(kit, rng, h); break;   // the equipment store's fittings (same item spots), in SHZ metal
             case S.Office106: Office106(kit, rng, h); break;
+            case S.TramControl + "1": case S.TramControl + "2": case S.TramControl + "3": TramControl(kit, name[^1] - '1', h); break;
         }
         // lamps down the aisle
         var lamp = name is S.Hazmat or S.Equip or S.ShzVault or S.ShzSupply ? new Color(0.95f, 0.97f, 1f) : new Color(1f, 0.96f, 0.9f);
@@ -55,7 +57,7 @@ public static class StorageRooms
         if (S.IsArmory(name))   // the cage behind the partition gets its own two
             foreach (var z in new[] { -3.6f, 3.6f }) kit.Light(new Vector3(3.1f, h - 0.15f, z), lamp, 0.9f, 7).Name = $"Omni_{li++}";
         // what it is, over each door, facing in
-        string title = name switch { S.Racks => "SUPPLY STORAGE", S.Lockers => "LOCKER ROOM", S.Hazmat => "HAZARDOUS MATERIALS", S.Equip => "EQUIPMENT STORE", S.Archive => "RECORDS ARCHIVE", S.ShzVault => "HIGH-VALUE VAULT", S.ShzSupply => "CONTAINMENT SUPPLY", S.Office106 => "SECURITY OFFICE", _ => "SECURITY ARMORY" };
+        string title = name switch { S.Racks => "SUPPLY STORAGE", S.Lockers => "LOCKER ROOM", S.Hazmat => "HAZARDOUS MATERIALS", S.Equip => "EQUIPMENT STORE", S.Archive => "RECORDS ARCHIVE", S.ShzVault => "HIGH-VALUE VAULT", S.ShzSupply => "CONTAINMENT SUPPLY", S.Office106 => "SECURITY OFFICE", S.TramControl + "1" or S.TramControl + "2" or S.TramControl + "3" => "TRAM LINE CONTROL", _ => "SECURITY ARMORY" };
         var style = name is S.Hazmat or S.ShzSupply ? AnnexPlates.Style.Hazard : S.IsArmory(name) || name is S.ShzVault or S.Office106 ? AnnexPlates.Style.Danger : AnnexPlates.Style.Black;
         if (S.IsArmory(name))   // over the armory door itself, on the aisle side
             kit.Plate("ARMORY - LEVEL 4", new Vector3(S.ArmoryWallX - 0.006f, Annex.Annex.DoorHoleH + 0.35f, 0), -90, 1.7f, AnnexPlates.Style.Danger);
@@ -358,6 +360,69 @@ public static class StorageRooms
 
     /// <summary>A desk against each wall with a monitor (tops 0.78), filing cabinets, a chair at each desk, a notice
     /// board; the way through down the middle.</summary>
+    /// <summary>A tram control room (user 2026-12-25), a through room like the others: along +x the control bay - the lever's
+    /// cabinet in the middle (TramNetwork's), a sloped desk either side of it under the big line board - and along -x the
+    /// relay racks and a workbench. A band in the zone's line colour (TramUi's) round the walls.</summary>
+    static void TramControl(AnnexKit kit, int zone, float h)
+    {
+        float w = S.HalfW;
+        var colours = new[] { new Color(0.95f, 0.78f, 0.15f), new Color(0.85f, 0.2f, 0.18f), new Color(0.25f, 0.55f, 0.95f) };
+        var line = AnnexKit.Flat(colours[zone]); var dark = Paint(new Color(0.2f, 0.21f, 0.22f)); var steel = Paint(Grey); var black = AnnexKit.Flat(new Color(0.03f, 0.035f, 0.035f)); var pale = AnnexKit.Flat(new Color(0.8f, 0.8f, 0.76f));
+        foreach (int s in new[] { -1, 1 })
+            kit.Box(new Vector3(s * (w - 0.004f), 1.0f, 0), new Vector3(0.006f, 0.14f, 2 * L - 0.02f), line, 1f, false);
+        // the desks: a cabinet, a sloped top with rows of switches and lamps
+        foreach (int s in new[] { -1, 1 })
+        {
+            float z = s * 2.0f;
+            kit.Box(new Vector3(w - 0.42f, 0.41f, z), new Vector3(0.8f, 0.82f, 2.4f), dark, 1f, false);
+            kit.Collider(new Vector3(w - 0.42f, 0.47f, z), new Vector3(0.8f, 0.94f, 2.4f));
+            for (int k = 0; k < 4; k++) kit.Box(new Vector3(w - 0.823f, 0.42f, z - 0.9f + k * 0.6f), new Vector3(0.006f, 0.6f, 0.5f), steel, 1f, false);
+            // the top in three shallow steps up to the wall
+            for (int k = 0; k < 3; k++)
+            {
+                kit.Box(new Vector3(w - 0.68f + k * 0.26f, 0.845f + k * 0.045f, z), new Vector3(0.258f, 0.05f + k * 0.09f, 2.4f), steel, 1f, false);
+                for (int i = 0; i < 11; i++)
+                    kit.Box(new Vector3(w - 0.68f + k * 0.26f, 0.877f + k * 0.09f, z - 1.05f + i * 0.21f), k == 2 ? new Vector3(0.05f, 0.016f, 0.05f) : new Vector3(0.09f, 0.014f, 0.1f),
+                        k == 2 ? (i % 3 == 0 ? line : pale) : (i + k) % 4 == 0 ? line : black, 1f, false);
+            }
+            kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(w - 1.45f, 0, z + 0.2f), 90, 1f, false);
+        }
+        // the line board over them: three lines with their stops, a trunk joining them at one end
+        float bx = w - 0.03f;
+        kit.Box(new Vector3(bx, 2.3f, 0), new Vector3(0.05f, 1.5f, 6.4f), black, 1f, false);
+        foreach (float y in new[] { 1.53f, 3.07f }) kit.Box(new Vector3(bx - 0.01f, y, 0), new Vector3(0.07f, 0.05f, 6.5f), steel, 1f, false);
+        foreach (int s in new[] { -1, 1 }) kit.Box(new Vector3(bx - 0.01f, 2.3f, s * 3.225f), new Vector3(0.07f, 1.49f, 0.05f), steel, 1f, false);
+        kit.Box(new Vector3(bx - 0.028f, 2.3f, -2.9f), new Vector3(0.006f, 0.9f, 0.04f), pale, 1f, false);
+        for (int k = 0; k < 3; k++)
+        {
+            float y = 2.72f - k * 0.42f; var lc = AnnexKit.Flat(k == zone ? colours[k] : colours[k] * 0.55f);
+            kit.Box(new Vector3(bx - 0.03f, y, -0.85f), new Vector3(0.008f, k == zone ? 0.06f : 0.035f, 4.1f), lc, 1f, false);
+            for (int i = 0; i < 5; i++) kit.Box(new Vector3(bx - 0.036f, y, -2.4f + i * 0.78f), new Vector3(0.01f, 0.11f, 0.11f), pale, 1f, false);
+        }
+        // -x: the relay racks, cable trunking from them over the ceiling to the board
+        for (int i = 0; i < 5; i++)
+        {
+            float z = -6.2f + i * 1.35f;
+            kit.Box(new Vector3(-w + 0.36f, 1.1f, z), new Vector3(0.68f, 2.2f, 1.2f), dark, 1f, true);
+            for (int k = 0; k < 6; k++)
+            {
+                kit.Box(new Vector3(-w + 0.703f, 0.4f + k * 0.3f, z), new Vector3(0.006f, 0.24f, 1.04f), steel, 1f, false);
+                for (int j = 0; j < 6; j++) kit.Box(new Vector3(-w + 0.709f, 0.46f + k * 0.3f, z - 0.4f + j * 0.16f), new Vector3(0.006f, 0.035f, 0.035f), (i * 7 + k * 5 + j * 3) % 5 == 0 ? line : (i + k + j) % 3 == 0 ? pale : black, 1f, false);
+            }
+            kit.Box(new Vector3(-w + 0.36f, 2.2f + (h - 2.26f) / 2, z), new Vector3(0.14f, h - 2.26f, 0.14f), steel, 1f, false);
+        }
+        kit.Box(new Vector3(-w + 0.36f, h - 0.13f, -3.5f), new Vector3(0.4f, 0.12f, 6.6f), steel, 1f, false);
+        kit.Box(new Vector3(0.08f, h - 0.13f, -2.2f), new Vector3(2 * w - 1.16f, 0.12f, 0.4f), steel, 1f, false);
+        kit.Box(new Vector3(w - 0.25f, (h + 3.1f) / 2 - 0.03f, -2.2f), new Vector3(0.12f, h - 3.16f, 0.3f), steel, 1f, false);
+        // the workbench (top 0.92): the loot lies here
+        kit.Box(new Vector3(-w + 0.6f, 0.9f, 4.4f), new Vector3(1.1f, 0.04f, 3.4f), AnnexKit.Mat("wood.jpg"), 1f, false);
+        foreach (float dx in new[] { -0.5f, 0.5f }) foreach (float dz in new[] { -1.62f, 1.62f })
+            kit.Box(new Vector3(-w + 0.6f + dx, 0.44f, 4.4f + dz), new Vector3(0.06f, 0.88f, 0.06f), steel, 1f, false);
+        kit.Collider(new Vector3(-w + 0.6f, 0.46f, 4.4f), new Vector3(1.1f, 0.92f, 3.4f));
+        kit.Prop("GFX\\map\\Props\\cabinet_a.x", new Vector3(w - 0.55f, 0, 5.4f), -90, 1f, true);
+        kit.Plate("BOTH ZONES' LEVERS MUST BE THROWN\nBEFORE A CAR CAN CROSS BETWEEN THEM", new Vector3(-w + 0.006f, 1.75f, 4.4f), 90, 2.2f, AnnexPlates.Style.Caution);
+    }
+
     static void Office106(AnnexKit kit, System.Random rng, float h)
     {
         var wood = AnnexKit.Mat("wood.jpg"); var steel = Paint(new Color(0.55f, 0.56f, 0.58f));

@@ -319,7 +319,7 @@ public partial class EventSystem
             var e008 = Find("008");
             if (e008 != null)
             {
-                if (e008.State == 2)
+                if (e008.State == 2 || Facility.Layout.CutOff008)
                 {
                     if (d0.Locked) { TurnCheckpointMonitorsOff(1); d0.Locked = false; d1.Locked = false; }
                 }

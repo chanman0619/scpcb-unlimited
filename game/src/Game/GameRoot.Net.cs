@@ -323,6 +323,7 @@ public partial class GameRoot : INetGame
         return ms.ToArray();
     }
 
+    readonly HashSet<int> _doorGone = new();   // destroyed doors the joiners know of
     void DoorChanges()
     {
         int n = _facility.Doors.Count;
@@ -330,10 +331,11 @@ public partial class GameRoot : INetGame
         for (int i = 0; i < n; i++)
         {
             var d = _facility.Doors[i];
-            if (d.Open == _doorOpen[i] && d.Locked == _doorLocked[i]) continue;
+            if (d.Open == _doorOpen[i] && d.Locked == _doorLocked[i] && (!d.Gone || _doorGone.Contains(i))) continue;
+            if (d.Gone) _doorGone.Add(i);
             _doorOpen[i] = d.Open; _doorLocked[i] = d.Locked;
             if (CoopNet.Log) GD.Print($"[net] door #{i} now open {d.Open} locked {d.Locked} (f={_frames})");
-            CoopNet.I!.SendEvent(new[] { EvDoor, (byte)(i & 255), (byte)((i >> 8) & 255), (byte)(i >> 16), (byte)((d.Open ? 1 : 0) | (d.Locked ? 2 : 0)) });
+            CoopNet.I!.SendEvent(new[] { EvDoor, (byte)(i & 255), (byte)((i >> 8) & 255), (byte)(i >> 16), (byte)((d.Open ? 1 : 0) | (d.Locked ? 2 : 0) | (d.Gone ? 4 : 0)) });
         }
     }
 
@@ -349,6 +351,8 @@ public partial class GameRoot : INetGame
             e[5 + i / 4] |= (byte)(bits << (2 * (i % 4)));
         }
         CoopNet.I!.SendEvent(e, peer);
+        for (int i = 0; i < n; i++)
+            if (_facility.Doors[i] is { Gone: true } g) CoopNet.I!.SendEvent(new[] { EvDoor, (byte)(i & 255), (byte)((i >> 8) & 255), (byte)(i >> 16), (byte)((g.Open ? 1 : 0) | (g.Locked ? 2 : 0) | 4) }, peer);
     }
 
     // ---------------------------------------------------------------- client
@@ -640,7 +644,7 @@ public partial class GameRoot : INetGame
             case EvDoor:
             {
                 int i = e[1] | (e[2] << 8) | (e[3] << 16);
-                if (i < _facility.Doors.Count) SetDoor(_facility.Doors[i], (e[4] & 1) != 0, (e[4] & 2) != 0);
+                if (i < _facility.Doors.Count) { if ((e[4] & 4) != 0) _facility.Doors[i].Dissolve(); SetDoor(_facility.Doors[i], (e[4] & 1) != 0, (e[4] & 2) != 0); }
                 if (CoopNet.Log) GD.Print($"[net] door #{i} from host: open {(e[4] & 1) != 0} -> here {(i < _facility.Doors.Count ? _facility.Doors[i].Open : false)} (f={_frames})");
                 break;
             }

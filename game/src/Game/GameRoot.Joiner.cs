@@ -47,7 +47,8 @@ public partial class GameRoot
             CoopNet.I?.SendEvent(ms.ToArray(), r.Peer);
         };
         Sfx.Played3D = HostSound;
-        Announcements.SendTo = (pc, path) => { if (_remotes.Values.FirstOrDefault(x => x.Pc == pc) is { } rr) SendSound2D(rr.Peer, path, 1f); };   // the intercom, straight to them (once)
+        Announcements.SendNow = (pc, path) => { if (_remotes.Values.FirstOrDefault(x => x.Pc == pc) is { } rr) SendSound2D(rr.Peer, path, 1f); };
+        Announcements.SendTo = (pc, path) => { if (_remotes.Values.FirstOrDefault(x => x.Pc == pc) is { } rr) SendSound2D(rr.Peer, path, -1f); };   // the intercom, straight to them (once)
         Inventory.ReviveUse = ReviveWith;
         ScpcbD.Game.Events.EventSystem.IntroRespawn = IntroRespawn;
         ScpcbD.Game.Events.EventSystem.IntroAllIn = () => CoopNet.I is not { } n || _remotes.Values.Count(x => x.Pc != null) >= n.Members.Count - 1;
@@ -986,7 +987,13 @@ public partial class GameRoot
             {
                 string path = r.ReadString();
                 if (RoundArg != null) RoundHeard(path);
-                if (e[0] == EvSound2D) { Sfx.Play2D(this, path, r.ReadSingle()); return true; }
+                if (e[0] == EvSound2D)
+                {
+                    float v2 = r.ReadSingle();
+                    if (v2 < 0) { if (Announcements.Parent == null || !IsInstanceValid(Announcements.Parent)) Announcements.Parent = this; Announcements.Enqueue(path); }   // the intercom: in its turn
+                    else Sfx.Play2D(this, path, v2);
+                    return true;
+                }
                 var pos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); float range = r.ReadSingle(), vol = r.ReadSingle(); ushort npc = r.ReadUInt16();
                 // on its puppet (a puppet doesn't process: the sound has to, or it stays silent)
                 if (npc != 0 && _puppets.TryGetValue(npc, out var pn) && IsInstanceValid(pn)) { if (Sfx.Play3D(pn, path, range, vol) is { } ps) ps.ProcessMode = ProcessModeEnum.Always; _soundsGot++; return true; }

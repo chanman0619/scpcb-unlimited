@@ -39,6 +39,7 @@ public sealed class Scp114 : AnnexModule
     /// <summary>SCP-122's light takes the edge off (added to by its module, used up here).</summary>
     public static float Soothe;
     static Scp114? _me;
+    Vector3 _wasAt; int _stood, _moves;   // where she last got to, how many looks round she has stood there; times let out again
 
     public override (Vector3 eye, Vector3 at) Photo => (new Vector3(-0.1f, Y, 7.0f), new Vector3(-0.95f, Y + 1.05f, 9.6f));
     public override float? PhotoFov => 52;
@@ -235,13 +236,25 @@ public sealed class Scp114 : AnnexModule
         var crowd = AnnexWorld.Living(A).Where(p => p.Npc != _she).Select(p => p.At).ToList();
         foreach (var p in Players.All) crowd.Add(p.GlobalPosition);
         float Alone(Vector3 at) => crowd.Count == 0 ? 20 : Mathf.Min(20, crowd.Min(c => c.DistanceTo(at)));
-        if (me.DistanceTo(_goal) > 1.5f && Alone(_goal) > 9) return;
-        Vector3 best = _goal; float bs = -99;
-        for (int i = 0; i < 24 && Facility.Waypoints.Count > 0; i++)
+        // getting nowhere (somebody or something in the way): somewhere else
+        if (me.DistanceTo(_wasAt) > 2.5f) { _wasAt = me; _stood = 0; } else _stood++;
+        bool stuck = _stood >= 5;
+        if (me.DistanceTo(_goal) > 1.5f && Alone(_goal) > 9 && !stuck) return;
+        // only where she can get to: the quietest spots were often behind doors she has no card for, and she stood at the
+        // nearest wall to them for good (user 2026-12-25, a corner of an HCZ hall)
+        var reach = Population.ReachableRooms(_she);
+        if (reach.Count < 6 && A.InGrid && _moves < 8 && Players.NearestDistance(me) > 18)
         {
-            var b = Facility.Waypoints[Rng.Next(Facility.Waypoints.Count)]; var p = new Vector3(b.X * K, b.Y * K, -b.Z * K);
-            float d = p.DistanceTo(me); if (d is < 5 or > 40 || Mathf.Abs(p.Y - me.Y) > 2) continue;
-            float s = Alone(p) - d * 0.12f; if (s > bs) { bs = s; best = p; }
+            _moves++; if (Log) GD.Print($"[114] shut in at {me:0} ({reach.Count} rooms): elsewhere");
+            LetOut(); _wasAt = _she.GlobalPosition; _stood = 0; return;
+        }
+        if (stuck) _stood = 0;
+        var spots1 = reach.Where(r => !Population.IsScpRoom(r.Key)).Select(r => r.Value.at).Where(p => p.DistanceTo(me) is >= 5 and <= 45 && Mathf.Abs(p.Y - me.Y) <= 2 && (!stuck || p.DistanceTo(_goal) > 3)).ToList();
+        Vector3 best = _goal; float bs = -99;
+        for (int i = 0; i < 24 && spots1.Count > 0; i++)
+        {
+            var p = spots1[Rng.Next(spots1.Count)];
+            float s = Alone(p) - p.DistanceTo(me) * 0.12f + Rnd(0, 4); if (s > bs) { bs = s; best = p; }
         }
         _goal = best;
     }

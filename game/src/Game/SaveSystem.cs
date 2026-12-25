@@ -91,7 +91,7 @@ public sealed class SaveData
 
     public sealed class DoorSave
     {
-        public bool Open, Locked, AutoClose;
+        public bool Open, Locked, AutoClose, Gone;   // Gone: destroyed (DoorNode.Dissolve)
         public float Timer, TimerState;
     }
 

@@ -198,7 +198,7 @@ public sealed partial class Scp039 : AnnexModule
             m.Yaw = Rnd(0, Mathf.Tau);
             m.Phase = Rnd(0, 10);
             m.T = Rnd(0, 140);
-            _troop.Add(m);
+            _troop.Add(m); NavMarks.Add(m.Node, "039");
         }
         Electronics.Jams.Add(d => _live != null && _live._pried.Contains(d));
         Loop("SFX\\Ambient\\Zone2\\Ambient4.ogg", new Vector3(0, 2, 10), 12f, -14);

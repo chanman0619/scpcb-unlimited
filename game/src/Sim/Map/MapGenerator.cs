@@ -97,6 +97,40 @@ public sealed class FacilityLayout
     /// <summary>The multi-zone facility's zones (empty on CB's map).</summary>
     public bool MultiZone;
     public List<ZoneRegion> Regions = new();
+
+    /// <summary>The zones that can be got to from the first light one without ever going above 'maxType' (0 light, 1 heavy)
+    /// or through a Super Heavy one: where whatever lifts the lockdown to the next zones has to be.</summary>
+    public static HashSet<int> ReachBelow(List<ZoneRegion> regions, int maxType)
+    {
+        var seen = new HashSet<int>();
+        if (regions.Find(r => r.Type == 0) is not { } first) return seen;
+        seen.Add(first.Id);
+        var q = new Queue<ZoneRegion>(); q.Enqueue(first);
+        while (q.Count > 0)
+        {
+            var r = q.Dequeue();
+            foreach (int id in r.LinksUp.Concat(r.LinksDown).Concat(r.LinksSide))
+                if (regions.Find(x => x.Id == id) is { } o && o.Type <= maxType && o.Kind != 1 && seen.Add(id)) q.Enqueue(o);
+        }
+        return seen;
+    }
+
+    bool? _cut008;
+    /// <summary>SCP-008's chamber stands in a heavy zone whose only way in is from the Entrance Zone, which its lockdown shuts
+    /// (maps before layout 10; user 2026-12-25): that lockdown is off on such a map, or it couldn't be finished.</summary>
+    public bool CutOff008 => _cut008 ??= Regions.Count > 0 && CutOff(Rooms, "008", "checkpoint2");
+
+    /// <summary>Room by room from the start: whether 'name' can only be got to through a 'gate' room.</summary>
+    public static bool CutOff(List<RoomInstance> rooms, string name, string gate)
+    {
+        var to = rooms.Find(r => r.Template.Name == name); var start = rooms.Find(r => r.Template.Name == "start") ?? rooms.Find(r => r.Template.Name == "room2closets");
+        if (to == null || start == null) return false;
+        var seen = new HashSet<RoomInstance> { start }; var q = new Queue<RoomInstance>(); q.Enqueue(start);
+        while (q.Count > 0)
+            foreach (var o in q.Dequeue().Adjacent)
+                if (o != null && o.Template.Name != gate && seen.Add(o)) { if (o == to) return false; q.Enqueue(o); }
+        return true;
+    }
 }
 
 /// <summary>An annex hallway cell (or a hub hall): its zone (0 LCZ, 1 HCZ, 2 EZ) and what each side opens onto.</summary>
@@ -1949,7 +1983,7 @@ public sealed partial class MapGenerator
     /// the map's edge (a swap carried two inward on 40 maps in 100, 2026-12-18).</summary>
     bool Pinned(RoomInstance r) => IsCheckpointOrStart(r) || (MultiZone && HasKinds && r.Extra.ContainsKey("gate"))
         // layout 5: the SHZ storerooms stay in their SHZ, and SCP-106's chamber and its office stay side by side
-        || (LayoutVersion >= 5 && (StorageRoomSpecs.IsShz(r.Template.Name) || r.Template.Name == StorageRoomSpecs.Office106 || (Office106Placed && r.Template.Name == "room106")));
+        || (LayoutVersion >= 5 && (StorageRoomSpecs.IsShz(r.Template.Name) || r.Template.Name == StorageRoomSpecs.Office106 || StorageRoomSpecs.IsTramControl(r.Template.Name) || (Office106Placed && r.Template.Name == "room106")));
 
     /// <summary>CB's PreventRoomOverlap over every room (load time 2026-12-19: each room's tests scanned all ~1,500 rooms,
     /// 0.2-0.45 s a generation attempt). Same passes, same order, same results: the "does anything overlap" scans ask a

@@ -42,7 +42,7 @@ public sealed class Scp058 : AnnexModule
     ScpBody _body = null!;
     Label3D _panel = null!;
     DoorNode _blast = null!;
-    readonly AnnexWorld.Walker _walk = new() { Door = _ => true };
+    readonly AnnexWorld.Walker _walk = new() { Door = _ => true, Sidestep = true };
     float _timer = Service, _t, _stateT, _whipT, _stingT, _slow, _listen, _gait;
     int _cows = 3;
     Vector3 _goal;
@@ -225,17 +225,33 @@ public sealed class Scp058 : AnnexModule
         if (Log) GD.Print("[058] breaks out");
     }
 
+    float _givenUp;          // no prey for a while: the last couldn't be got at
+    Vector3 _anchor;
+    float _groundY, _still;   // the floor under it; how long it has been getting nowhere
+    /// <summary>Where it stands, or on the ceiling the floor under it. Everything is worked out from there: from the ceiling
+    /// itself, looking for the floor found the ceiling's own top side, and it stayed up inside it (user 2026-12-25).</summary>
+    Vector3 Foot => _ceiling ? _beast.GlobalPosition with { Y = _groundY } : _beast.GlobalPosition;
+
+    void Drop()
+    {
+        if (!_ceiling) return;
+        _beast.GlobalPosition = Foot; _beast.Rotation = new Vector3(0, _beast.Rotation.Y, 0); _ceiling = false;
+    }
+
     void Hunt(float ft)
     {
-        var at = _beast.GlobalPosition;
-        if ((_stateT += ft) % 35 < ft || _prey == null) _prey = AnnexWorld.Nearest(A, at, 45);
+        var at = Foot;
+        if (_givenUp > 0) _givenUp -= ft;
+        if ((_stateT += ft) % 35 < ft || _prey == null) _prey = AnnexWorld.Nearest(A, at, _givenUp > 0 ? 8 : 45);
+        // no way to them (a wall between, another level): it leaves them and prowls on
+        if (_prey is { } np && _still > 70 * 6 && np.At.DistanceTo(at) > 8) { _prey = null; _givenUp = 70 * 20; }
         if (_prey is { } p) _goal = p.At;
-        else if (at.DistanceTo(_goal) < 1.5f && Facility.Waypoints.Count > 0)
+        else if ((at.DistanceTo(_goal) < 1.5f || _still > 70 * 6) && Facility.Waypoints.Count > 0)
         {
             const float K = Units.BlitzToMeters;
             var b = Facility.Waypoints[Rng.Next(Facility.Waypoints.Count)];
             var w = new Vector3(b.X * K, b.Y * K, -b.Z * K);
-            if (w.DistanceTo(at) < 50) _goal = w;
+            if (w.DistanceTo(at) < 50) { _goal = w; _still = Mathf.Min(_still, 70 * 3); }   // (no way to where it was going: somewhere else)
         }
         float speed = (_slow > 0 ? 1.4f : 3.0f) / 70 * ft;
         if (_slow > 0) _slow -= ft;
@@ -247,9 +263,10 @@ public sealed class Scp058 : AnnexModule
         if (dist > 2.4f) next = _walk.Advance(A, at with { Y = AnnexWorld.Floor(A, at) }, Via(at, _goal, (OpsZ, 2.0f)), speed, ft);
         var d = next - at; d.Y = 0;
         float yaw = d.LengthSquared() > 1e-6f ? Mathf.Atan2(-d.X, -d.Z) : (_prey is { } q ? Mathf.Atan2(-(q.At.X - at.X), -(q.At.Z - at.Z)) : _beast.Rotation.Y);
-        // far from its prey it goes along the ceiling; close in, it drops
-        float floor = AnnexWorld.Floor(A, next);
-        _ceiling = dist > 6 && CeilingOver(next) is { } ch && ch - floor < 5;
+        if (new Vector2(next.X - _anchor.X, next.Z - _anchor.Z).Length() > 1.5f) { _anchor = next; _still = 0; } else _still += ft;   // (a step on and a step back is nowhere too)
+        // far from its prey it goes along the ceiling; close in, or with nowhere to go, it drops
+        float floor = _groundY = AnnexWorld.Floor(A, next);
+        _ceiling = dist > 6 && _still < 70 * 2 && CeilingOver(next) is { } ch && ch - floor < 5;
         if (_ceiling) { _beast.GlobalPosition = new Vector3(next.X, CeilingOver(next)!.Value, next.Z); _beast.Rotation = new Vector3(0, yaw, Mathf.Pi); }
         else { _beast.GlobalPosition = new Vector3(next.X, floor, next.Z); _beast.Rotation = new Vector3(0, yaw, 0); }
         Pose(d.Length(), ft);
@@ -294,12 +311,12 @@ public sealed class Scp058 : AnnexModule
     /// <summary>A heavy or blast door coming down on it pins it.</summary>
     void Pinning()
     {
-        var at = _beast.GlobalPosition;
+        var at = Foot;
         foreach (var d in Facility.Doors)
         {
             if (!GodotObject.IsInstanceValid(d) || d.Data.Kind == 0 || d.Open || d.OpenState <= 1 || d.OpenState > 120) continue;
             if (d.GlobalPosition.DistanceTo(at with { Y = d.GlobalPosition.Y }) > 1.6f) continue;
-            _state = State.Pinned; _stateT = 0;
+            _state = State.Pinned; _stateT = 0; _ceiling = false;
             _beast.GlobalPosition = at with { Y = AnnexWorld.Floor(A, at) }; _beast.Rotation = new Vector3(0, _beast.Rotation.Y, 0);
             SayNear(_beast, "The heavy door slams down across it. It's pinned, thrashing.", 4);
             if (Log) GD.Print("[058] pinned");
@@ -310,13 +327,14 @@ public sealed class Scp058 : AnnexModule
     /// <summary>At a shut door (AnnexDoorBurn): dropped to the floor, stinger to the steel, until it gives.</summary>
     void BurnDoor(float ft)
     {
-        _ceiling = false;
+        Drop();
         Pose(0, ft);
         if (Burn.Tick(_beast, ft)) { _prey = null; _walk.Path.Clear(); }
     }
 
     void GoHome(float ft)
     {
+        Drop();
         var at = _beast.GlobalPosition;
         var home = W(CubeAt + new Vector3(0, 0, -3.6f));
         if (Burn.Scan(at, home, at.DistanceTo(home), _walk.Path.Count > 0 ? _walk.Path[0] : null, ft)) { BurnDoor(ft); return; }

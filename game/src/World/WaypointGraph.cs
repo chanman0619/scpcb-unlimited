@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using ScpcbD.Core;
 using ScpcbD.Sim.Map;
@@ -452,6 +453,38 @@ public sealed class WaypointGraph
     public static bool CbCosts;
     /// <summary>Test: the length of the last way found (Blitz units).</summary>
     public static float LastLength;
+
+    /// <summary>A spot (Blitz) a walker can get away from: itself, if a point nearby has a clear line to it; else the nearest
+    /// point, in its own room for choice. The middle of a room can be solid: the lockroom's, where the squad came in inside
+    /// the walls (user 2026-12-25). Arriving: with room for a body too. Stuck: not where it is, whatever can see it.</summary>
+    public Vector3 Walkable(PhysicsDirectSpaceState3D space, Vector3 b, RoomInstance? room, bool arriving = false, bool stuck = false)
+    {
+        const float K = Units.BlitzToMeters;
+        var near = new List<(float d, Waypoint w)>();
+        foreach (var w in All)
+        {
+            if (Mathf.Abs(w.B.Y - b.Y) > 1.5f) continue;
+            float d = new Vector2(w.B.X - b.X, w.B.Z - b.Z).Length();
+            if (d < 12) near.Add((d, w));
+        }
+        if (near.Count == 0) return b;
+        near.Sort((p, q) => p.d.CompareTo(q.d));
+        var to = new Vector3(b.X, b.Y, -b.Z) * K;
+        // (from the point to the spot: a wall's faces only stop a ray from outside)
+        // and not up on something: a squad dropped onto the machinery in the middle of room3gw never got down
+        var under = space.IntersectRay(Ray.Q(to, to + Vector3.Down * 4, 1u));
+        float floor = under.Count == 0 ? float.MinValue : ((Vector3)under["position"]).Y;
+        bool Fits(Waypoint w)
+        {
+            if (!arriving) return true;
+            var q = new PhysicsShapeQueryParameters3D { Shape = new SphereShape3D { Radius = 0.35f }, Transform = new Transform3D(Basis.Identity, new Vector3(to.X, w.G3.Y + 0.2f, to.Z)), CollisionMask = 1u };
+            return space.IntersectShape(q, 1).Count == 0;
+        }
+        if (!stuck) foreach (var (_, w) in near.Take(40)) if (floor < w.G3.Y + 0.25f && space.IntersectRay(Ray.Q(w.G3 + Vector3.Up * 0.2f, to, 1u)).Count == 0 && Fits(w)) return b;
+        bool Good(Waypoint w) => w.Door == null && w.Connected[0] != null;
+        var at = near.FirstOrDefault(x => Good(x.w) && x.w.Room == room).w ?? near.FirstOrDefault(x => Good(x.w)).w;
+        return at == null ? b : at.B + new Vector3(0, 0.15f, 0);
+    }
 
     public int FindPath(Vector3 fromB, Vector3 toB, Waypoint?[] path, System.Func<Vector3, Vector3, bool> visible, System.Func<Waypoint, bool>? blocked = null, bool withEnd = false)
     {

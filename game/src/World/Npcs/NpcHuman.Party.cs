@@ -116,6 +116,7 @@ public partial class NpcHuman
         TurnTo(PlayerPos, 1);
         if (Down) { Messages.Show("They're in no state to talk.", 70 * 3); return; }
         if (_targetPlayer && _goal is Goal.Fight or Goal.Shoot || HostileTimer > 0) { Messages.Show("They're not in a talking mood.", 70 * 3); return; }
+        if (InParty && CopyOfPlayer && ui != null) { CopyOrders(ui); return; }
         if (InParty)
         {
             var opts = new[] { PartyWait ? "Come with me." : "Wait here.", "Go your own way.", "Never mind." };
@@ -130,10 +131,10 @@ public partial class NpcHuman
         }
         if (PartyRefusedT > 0) { Messages.Show("Class-D: \"I already told you no.\"", 70 * 3); return; }
         if (PartyCount >= PartyMax) { Messages.Show("Your group is as big as it can get.", 70 * 3); return; }
-        int pct = Mathf.RoundToInt(RecruitChance * 100);
-        string greet = Greet[System.Random.Shared.Next(Greet.Length)];
+        int pct = CopyOfPlayer ? 100 : Mathf.RoundToInt(RecruitChance * 100);
+        string greet = CopyOfPlayer ? "You're... me. Or I'm you. Which of us touched the tree?" : Greet[System.Random.Shared.Next(Greet.Length)];
         if (ui == null) { AskToJoin(); return; }
-        ui.ShowDialog("Class-D", greet, new[] { $"\"Come with me. We get out of here together.\" [Charisma {pct}%]", "\"Nothing. Stay safe.\"" }, i =>
+        ui.ShowDialog(Speaker, greet, new[] { $"\"Come with me. We get out of here together.\" [Charisma {pct}%]", "\"Nothing. Stay safe.\"" }, i =>
         {
             if (i == 0 && IsInstanceValid(this) && !IsDead) AskToJoin();
         });
@@ -142,7 +143,7 @@ public partial class NpcHuman
     /// <summary>The charisma check.</summary>
     void AskToJoin()
     {
-        float chance = RecruitChance;
+        float chance = CopyOfPlayer ? 1 : RecruitChance;
         bool ok = System.Random.Shared.NextDouble() < chance;
         if (PartyLog) GD.Print($"[PARTY] ask {Name}: chance {chance:0.00} ({Achievements.Count} achievements) -> {(ok ? "joins" : "refuses")}");
         if (!ok)
@@ -152,7 +153,7 @@ public partial class NpcHuman
             return;
         }
         JoinParty();
-        Messages.Show($"Class-D: \"{Yes[System.Random.Shared.Next(Yes.Length)]}\"", 70 * 4);
+        Messages.Show(CopyOfPlayer ? $"{Speaker}: \"I was going to say the same thing.\"" : $"Class-D: \"{Yes[System.Random.Shared.Next(Yes.Length)]}\"", 70 * 4);
     }
 
     /// <summary>Into the player's group: out of any NPC group, no leader, following the player.</summary>
@@ -202,6 +203,7 @@ public partial class NpcHuman
             if (PartyLog) GD.Print($"[PARTY] {Name} goes for {h.Name}, who is fighting the player");
             return;
         }
+        if (CopyOfPlayer && CopyFetching()) return;
         if (_goal != Goal.Party) SetGoal(Goal.Party);
     }
 

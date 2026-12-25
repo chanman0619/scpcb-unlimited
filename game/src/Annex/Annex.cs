@@ -170,7 +170,7 @@ public partial class Annex : Node3D
         ScpcbD.Game.InventoryUi.Overlay = null;   // SCP-021's dragon on the inventory screen
         ScpcbD.World.ScpAttack.ClearAttempted();   // SCP-053's and SCP-056's "attacked" listeners
         ScpcbD.Game.InventoryUi.NavHidden.Clear(); // SCP-055's cells
-        AnnexFires.Clear(); AnnexWater.Clear(); AnnexVoid.Clear(); AnnexPour.Clear(); ScpcbD.World.Npcs.Npc106.ClearStains(); Scp053.Level = 0;
+        AnnexFires.Clear(); AnnexWater.Clear(); AnnexVoid.Clear(); AnnexPour.Clear(); ScpcbD.World.Npcs.NavMarks.Clear(); ScpcbD.World.Npcs.Npc106.ClearStains(); Scp053.Level = 0;
         AnnexEffects.Debuffs.Clear(); ScpcbD.Player.PlayerController.StaminaCaps.Clear();
         AnnexAble.Reset();                         // SCP-076-2
         AnnexModels10.Preload077();                  // SCP-077's sculpted skull, meshed on a worker thread

@@ -233,6 +233,20 @@ public partial class NpcMtf : CharacterBody3D, ILootable
     /// <summary>Test: its path points (global).</summary>
     public IEnumerable<Vector3> TestPath => _path.Where(w => w != null).Select(w => w!.G3);
 
+    /// <summary>Inside solid geometry (nothing walkable can see it): put back on the nearest point. Checked as it plans a way.</summary>
+    public void Unwedge(bool always = false, bool arriving = false, bool stuck = false)
+    {
+        if (!always && B.DistanceTo(PB) < 10 && Visible(PB, B)) return;   // not before the player's eyes
+        var to = Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).Walkable(GetWorld3D().DirectSpaceState, B, Facility.RoomAt(GlobalPosition), arriving, stuck);
+        if (to.DistanceTo(B) < 0.05f) return;
+        GD.Print($"[mtf] {Name} {(stuck ? "was stuck" : "couldn't walk from")} at {GlobalPosition:0.0}: put at {new Vector3(to.X, to.Y, -to.Z) * K:0.0}");
+        PlaceAt(to); PathStatus = 0; PathTimer = 0; CurrSpeed = 0; _progPoint = null;
+    }
+    /// <summary>Just loaded: the route it was on isn't saved, so it plans a new one (its timer ran on without one, up to 30 s of
+    /// standing about), once it's known not to stand in a wall.</summary>
+    internal void Restored() { _restored = true; if (State != 3) { PathStatus = 0; PathTimer = 0; PathLocation = 0; } }
+    bool _restored;
+
     int FindPath(Vector3 target)
     {
         PathLocation = 0;
@@ -252,6 +266,7 @@ public partial class NpcMtf : CharacterBody3D, ILootable
 
     float _move; bool _steep;
     Waypoint? _progPoint; float _progBest; int _progTicks;
+    Vector3 _stuckAt; int _stuckN;
     void Forward(float speed) => _move += speed;
 
     /// <summary>Something outside the unit's own AI steering it (SCP-060-Alpha's fire team, user 2026-12-14): it walks
@@ -304,7 +319,14 @@ public partial class NpcMtf : CharacterBody3D, ILootable
         // no nearer to it in 3 s (nudged off its line by the squad, past a corner: it pushed at a server rack until its
         // patrol ran out): plan again from here
         if (w != _progPoint || prevDist < _progBest - 0.15f) { _progPoint = w; _progBest = prevDist; _progTicks = 0; }
-        else if (++_progTicks > 210) { _progTicks = 0; _progPoint = null; PathTimer = 0; return; }
+        else if (++_progTicks > 210) 
+        {
+            _progTicks = 0; _progPoint = null; PathTimer = 0;
+            // the same again and again on one spot: caught on something (a gas airlock's fittings)
+            if (B.DistanceTo(_stuckAt) > 0.5f) { _stuckAt = B; _stuckN = 0; }
+            if (++_stuckN >= 4) { _stuckN = 0; Unwedge(stuck: true); }
+            return;
+        }
         FaceCollider(w.B);
         CurrSpeed = Units.CurveValue(Speed, CurrSpeed, 20);
         Forward(CurrSpeed);
@@ -423,6 +445,7 @@ public partial class NpcMtf : CharacterBody3D, ILootable
         if (IsDead && (CollisionLayer != 0 || CollisionMask != 1)) { CollisionLayer = 0; CollisionMask = 1; } // CB EntityType HIT_DEAD: only the map
         const float fps = 1f;
         _move = 0;
+        if (_restored) { _restored = false; if (!IsDead) Unwedge(true); }
         // CB snaps a dead MTF to frame 532; frames 509..532 lead into that pose, so a fresh death plays them as the fall
         if (IsDead) { BlinkTimer = -1; _deadFrame = Mathf.Min(_deadFrame + 0.35f, 532); SetFrame(_deadFrame); _breath.Stop(); PoseObj(); return; }
         var me = B; var pl = PB;
@@ -551,6 +574,7 @@ public partial class NpcMtf : CharacterBody3D, ILootable
         var me = B;
         if (PathTimer <= 0)
         {
+            Unwedge(); me = B;
             Vector3? to = null;
             if (Leader != null && IsInstanceValid(Leader)) PathStatus = FindPath(BOf(Leader) + new Vector3(0, 0.1f, 0));
             else

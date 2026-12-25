@@ -1,4 +1,6 @@
+using System.Linq;
 using Godot;
+using ScpcbD.Player;
 using ScpcbD.Core;
 using ScpcbD.Sim.Map;
 using ScpcbD.World;
@@ -41,6 +43,23 @@ public partial class EventSystem
         };
         _pdPlane = new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(16, 16) * K }, MaterialOverride = _pdPlaneMat, Visible = false };
         AddChild(_pdPlane);
+    }
+
+    /// <summary>Out of the pocket dimension, whichever way (its exits, a death, SCP-120, a tram...): nothing of it is heard or
+    /// seen any more. The rumble only stopped by climbing out through the trench's floor, and the footsteps stayed on whoever
+    /// left while the event was about another player.</summary>
+    void PdLeft()
+    {
+        foreach (var p in Players.All) if (p.CurrStepSFX == 1 && p.Room?.Template.Name != "pocketdimension") p.CurrStepSFX = 0;
+        bool inPd = Players.Local?.Room?.Template.Name == "pocketdimension";
+        if (inPd && Players.Local!.GlobalPosition.Y / Units.BlitzToMeters > 6) return;   // still up in the trench
+        if (!inPd) Sfx.HushPd();
+        if (_pdPlaneLoop is { } l && IsInstanceValid(l) && l.Playing) l.Stop();
+        if (_pdFog) { _pdFog = false; if (Atmosphere != null) Atmosphere.Outdoor = null; }
+        if (inPd) return;
+        if (Players.All.Any(p => p.Room?.Template.Name == "pocketdimension")) return;
+        if (_pdPlane is { Visible: true }) { _pdPlane.Visible = false; _planeB.X = -99999; }   // (it starts over, with its sound, next time)
+        if (_pdEyes != null) _pdEyes.Visible = false;
     }
 
     /// <summary>Turn the player's view toward a point (the CurveAngle pull CB uses).</summary>
@@ -103,13 +122,15 @@ public partial class EventSystem
 
     Node3D AddAnchor() { var a = new Node3D(); AddChild(a); return a; }
 
+    bool _pdFog;   // the trench has set the fog
     /// <summary>The trench (y above 6). Returns true if the player left for the exit room.</summary>
     bool PdTrench(EventInstance e, Vector3 p, System.Numerics.Vector3 o8)
     {
         EnsurePdVisuals();
         _pdEyes!.Visible = false;
         if (Audio != null) Audio.EventMusic = 15;
-        if (Atmosphere != null) Atmosphere.Outdoor = (Atmosphere.FogNear, Atmosphere.FogFar, Color.Color8(38, 55, 47), Color.Color8(50, 50, 50), 28);
+        if (Player.IsLocal) _pdFog = true;
+        if (Atmosphere != null && Player.IsLocal) Atmosphere.Outdoor = (Atmosphere.FogNear, Atmosphere.FogFar, Color.Color8(38, 55, 47), Color.Color8(50, 50, 50), 28);
 
         if (_planeB.X < o8.X - 4000 * RS)
         {
@@ -132,10 +153,11 @@ public partial class EventSystem
             if (new Vector2(p.X - (o8.X + sx * RS), p.Z - (o8.Z + sz * RS)).Length() < 200 * RS) { safe = true; break; }
         float dist = p.DistanceTo(_planeB);
         if (_pdPlaneSound != null && IsInstanceValid(_pdPlaneSound)) _pdPlaneSound.VolumeDb = Mathf.LinearToDb(0.3f + (safe ? 0 : 0.6f));
+        if ((safe || dist >= 8) && _pdPlaneLoop is { Playing: true } rl) rl.Stop();   // (it hung on at its last volume)
         if (safe) _pdPlaneMat!.AlbedoTexture = TextureCache.Load(GamePaths.Resolve("GFX\\npcs\\pdplane.png"));
         else if (dist < 8.0f)
         {
-            LoopAt(ref _pdPlaneLoop, _pdPlane, "SFX\\Room\\PocketDimension\\Rumble.ogg", 8, 1);
+            if (Player.IsLocal) LoopAt(ref _pdPlaneLoop, _pdPlane, "SFX\\Room\\PocketDimension\\Rumble.ogg", 8, 1);
             _pdPlaneMat!.AlbedoTexture = TextureCache.Load(GamePaths.Resolve("GFX\\npcs\\pdplaneeye.png"));
             Player.Injuries += (8.0f - dist) * 0.0003f;
             if (dist < 7.0f) PullView(_planeB, 10);
@@ -149,8 +171,8 @@ public partial class EventSystem
             Player.BlinkTimer = -10;
             PutPlayer(o8.X - 400 * RS, -304 * RS, o8.Z);
             _pdPlane.Visible = false;
-            _pdPlaneLoop?.Stop();
-            if (Atmosphere != null) Atmosphere.Outdoor = null;
+            if (Player.IsLocal) { _pdPlaneLoop?.Stop(); Sfx.HushPd(); }
+            if (Player.IsLocal) { _pdFog = false; if (Atmosphere != null) Atmosphere.Outdoor = null; }
             return true;
         }
         return false;

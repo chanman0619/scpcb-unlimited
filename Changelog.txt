@@ -3,6 +3,35 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.21.4 (2026-12-25)
+Save files from v0.21 to v0.21.3 are compatible with this version. In multiplayer, every player needs v0.21.4.
+
+- SCP-038's copy of D-9341 can save and reload, carry, hand over and pick up items, use keycards, guns and first aid kits, and crouch with you.
+- Added a tram control room to Light Containment, Heavy Containment and the Entrance Zone. Each has a lever for its zone's tram line, and a tram can only cross between two zones when both zones' levers are on. They replace the lever in the Electrical Center. Older saves keep their map and that lever.
+- Intercom announcements now wait for the one before them to finish.
+- SCP-035 leaves the player alone for its first 10 minutes after being freed, unless it is attacked.
+- The S-NAV Ultimate now shows SCP-027, SCP-035, SCP-039, SCP-053, SCP-065, SCP-068, SCP-070, SCP-074 and SCP-098.
+- SCP-117 no longer wounds the player when it is taken out. It causes a light wound the first time each form is used, except the first aid kit.
+- The S-NAV Ultimate now shows SCP-076-2 and Omega-7's agents at any distance.
+
+BugFixes:
+- Fixed the sort button taking items out of the ballistic vest's slots.
+- Fixed SCP-038's copies standing still after joining you.
+- Fixed SCP-038's copies disappearing when a save was loaded.
+- Fixed SCP-038 not growing another copy after one was killed.
+- Fixed everyone wearing an SCP-010 collar losing it, and SCP-010's guard going back to his post, when a save was loaded.
+- Fixed SCP-010's spare collars coming back when a save was loaded.
+- Fixed SCP-035's host dying when a save was loaded.
+- Fixed SCP-008's chamber sometimes only being reachable through the checkpoints it keeps locked. Saves with such a map have those checkpoints unlocked.
+- Fixed the pocket dimension's sounds playing on after escaping it.
+- Fixed SCP-058 getting stuck in the ceiling.
+- Fixed the Nine-Tailed Fox squad arriving inside the walls of the room by the gate. Squads already stuck there are freed when a save is loaded.
+- Fixed the Nine-Tailed Fox squad losing its leader, its route and its reactions to SCP-049 when a save was loaded.
+- Fixed Gate A's door leaving an invisible wall after being destroyed with SCP-063. Doors destroyed by SCP-063, SCP-068, SCP-115 and SCP-123 now stay destroyed after a reload.
+- Fixed SCP-070 folding his wings and stopping for good, and sometimes never getting out of his room.
+- Fixed SCP-114 getting shut in a corner.
+- Fixed a worn vest being able to go into its own slots.
+
 v0.21.3 (2026-12-24)
 Save files from v0.21, v0.21.1 and v0.21.2 are compatible with this version. In multiplayer, every player needs v0.21.3.
 

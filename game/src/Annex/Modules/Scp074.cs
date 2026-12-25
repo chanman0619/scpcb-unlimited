@@ -212,7 +212,7 @@ public sealed class Scp074 : AnnexModule
         AnnexEffects.Debuffs.Add(() => Lump > 0 ? ("lump", "Egg lump", Lump > 0.5f, Lump) : null);
         AnnexEffects.Debuffs.Add(() => _radT > 0 ? ("radiation", "Radiation", false, -1) : null);
         PlayerController.StaminaCaps.Add(() => Lump > 0 ? Mathf.Lerp(100, 25, Mathf.Clamp(Lump * 2, 0, 1)) : float.MaxValue);
-        NpcHuman.AddThreat(_louse, false, null, () => _loose).Label = "074";
+        var lt = NpcHuman.AddThreat(_louse, false, null, () => _loose); lt.Label = "074"; lt.Nav = true;
     }
 
     /// <summary>A rough woodlouse (genus Porcellio), 1.4 m long: seven overlapping armour plates over the body, each with a

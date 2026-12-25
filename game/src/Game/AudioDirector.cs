@@ -116,7 +116,7 @@ public partial class AudioDirector : Node3D
                 _ambient = Sfx.Play3D(_ambientSpot, file);
             }
             if (Rand(50000) == 3 && room is not ("room860" or "room1123" or "173" or "dimension1499"))
-                Sfx.Play2D(this, $"SFX\\SCP\\079\\Broadcast{Rand(1, 7)}.ogg");
+                ScpcbD.Core.Announcements.Enqueue($"SFX\\SCP\\079\\Broadcast{Rand(1, 7)}.ogg");
         }
 
         UpdateEmitters();

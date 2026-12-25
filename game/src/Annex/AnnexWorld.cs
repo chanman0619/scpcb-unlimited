@@ -151,7 +151,7 @@ public static class AnnexWorld
 
     /// <summary>One step of 'dist' from 'at' toward 'to', at knee height 'h': blocked by a wall or a
     /// shut door, it slides along it instead. Keeps the floor under it.</summary>
-    public static Vector3 Step(Annex a, Vector3 at, Vector3 to, float dist, float h = 0.3f, float radius = 0.25f)
+    public static Vector3 Step(Annex a, Vector3 at, Vector3 to, float dist, float h = 0.3f, float radius = 0.25f, Godot.Collections.Array<Rid>? skip = null)
     {
         var dir = new Vector3(to.X - at.X, 0, to.Z - at.Z);
         float len = dir.Length();
@@ -160,7 +160,7 @@ public static class AnnexWorld
         float step = Mathf.Min(dist, len);
         var space = Space(a);
         var from = at + Vector3.Up * h;
-        var hit = space.IntersectRay(Ray.Q(from, from + dir * (step + radius), 1 | DoorNode.DoorLayer));
+        var hit = space.IntersectRay(Ray.Q(from, from + dir * (step + radius), 1 | DoorNode.DoorLayer, skip));
         if (hit.Count > 0)
         {
             var n = (Vector3)hit["normal"]; n.Y = 0;
@@ -169,7 +169,7 @@ public static class AnnexWorld
             var slide = dir - n * dir.Dot(n);
             if (slide.LengthSquared() < 0.01f) return at;
             slide = slide.Normalized();
-            var hit2 = space.IntersectRay(Ray.Q(from, from + slide * (step + radius), 1 | DoorNode.DoorLayer));
+            var hit2 = space.IntersectRay(Ray.Q(from, from + slide * (step + radius), 1 | DoorNode.DoorLayer, skip));
             if (hit2.Count > 0) return at;
             dir = slide;
         }
@@ -212,11 +212,14 @@ public static class AnnexWorld
         var parent = new Dictionary<Waypoint, Waypoint>();
         var open = new PriorityQueue<Waypoint, float>();
         open.Enqueue(s, 0);
-        int n = 0;
-        while (open.Count > 0 && n++ < 4000)
+        // each point once, and as many as the map has (a flat 4000 ran out on the bigger maps, 3900-4500 points: no route to
+        // anywhere far, and SCP-070 flew straight at the wall instead; user 2026-12-25)
+        var done = new HashSet<Waypoint>();
+        while (open.Count > 0)
         {
             var w = open.Dequeue();
             if (w == e) break;
+            if (!done.Add(w)) continue;
             for (int i = 0; i < Waypoint.MaxLinks; i++)
             {
                 var c = w.Connected[i];
@@ -241,6 +244,12 @@ public static class AnnexWorld
         float _replan;
         Vector3 _planned;
         public System.Func<DoorNode, bool> Door = d => d.Open;
+        /// <summary>Solid things that don't stop this one (SCP-070's own chains).</summary>
+        public Godot.Collections.Array<Rid>? Skip;
+
+        /// <summary>Held up at a door frame or a post it can't slide past, it steps to one side for a moment (SCP-070, SCP-058).</summary>
+        public bool Sidestep;
+        float _held, _side; Vector3 _sideDir;
 
         /// <summary>Moves 'at' toward 'goal' by 'dist' metres. 'canStep' may veto a step (017: into light).</summary>
         bool _failed;
@@ -249,7 +258,10 @@ public static class AnnexWorld
             _replan -= ft;
             // a failed search (no way through: an empty path) waits a second before it's tried again: it was re-run every
             // tick - each a whole route search - for every annex SCP whose goal was cut off (stress test 2026-12-18)
-            if (_replan <= 0 || Path.Count == 0 && !_failed || _planned.DistanceTo(goal) > 3)
+            // (one that sidesteps keeps to its way while it gets on along it: between two about as long it turned back every two
+            // seconds, for good; 2026-12-25)
+            if (_replan <= 0 && Sidestep && _replan > -70 * 20 && Path.Count > 1 && _held <= 0 && _side <= 0 && _planned.DistanceTo(goal) <= 3) { }
+            else if (_replan <= 0 || Path.Count == 0 && !_failed || _planned.DistanceTo(goal) > 3)
             {
                 _planned = goal;
                 Path = Route(a, at, goal, Door);
@@ -258,7 +270,24 @@ public static class AnnexWorld
             }
             while (Path.Count > 1 && new Vector2(Path[0].X - at.X, Path[0].Z - at.Z).Length() < 0.6f) Path.RemoveAt(0);
             if (Path.Count == 0) return at;
-            var next = Step(a, at, Path[0], dist);
+            var next = Step(a, at, Path[0], dist, skip: Skip);
+            if (Sidestep && dist > 0.001f)
+            {
+                if (_side > 0) { _side -= ft; var sd = Step(a, at, at + _sideDir, dist, skip: Skip); if (sd.DistanceTo(at) > dist * 0.3f) next = sd; else _side = 0; }
+                else if (new Vector2(next.X - at.X, next.Z - at.Z).Length() > dist * 0.3f) _held = Mathf.Max(0, _held - ft);
+                else if ((_held += ft) > 14)
+                {
+                    // the nearest open direction to the way it's going: half a metre that way, and on
+                    var dir = (Path[0] - at) with { Y = 0 };
+                    dir = dir.LengthSquared() > 1e-4f ? dir.Normalized() : Vector3.Forward;
+                    foreach (float deg in new[] { 50f, -50f, 80f, -80f, 110f, -110f, 145f, -145f })
+                    {
+                        var sd = dir.Rotated(Vector3.Up, Mathf.DegToRad(deg));
+                        if (Space(a).IntersectRay(Ray.Q(at + Vector3.Up * 0.3f, at + Vector3.Up * 0.3f + sd * 0.8f, 1 | DoorNode.DoorLayer, Skip)).Count > 0) continue;
+                        _sideDir = sd; _side = 0.5f / dist * ft; _held = 0; break;
+                    }
+                }
+            }
             if (canStep != null && !canStep(next)) return at;
             return next;
         }

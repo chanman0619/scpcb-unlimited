@@ -488,6 +488,10 @@ public sealed partial class MapGenerator
         },
     };
 
+    /// <summary>Layout 10's own named rooms, after CB's: the tram control rooms, one per zone type (user 2026-12-25).</summary>
+    static readonly (string name, int shape, float frac)[] Named10 =
+        { (StorageRoomSpecs.TramControl + "1", Room2, 0.65f), (StorageRoomSpecs.TramControl + "2", Room2, 0.5f), (StorageRoomSpecs.TramControl + "3", Room2, 0.35f) };
+
     /// <summary>Named rooms the map couldn't fit (no free slot of their shape in any region of their type).</summary>
     public readonly List<string> NamedUnplaced = new();
 
@@ -603,6 +607,29 @@ public sealed partial class MapGenerator
         }
     }
 
+    /// <summary>Layout 10: a room that lifts a lockdown (SCP-008's chamber: the Entrance Zone's checkpoints; the surveillance
+    /// room: heavy containment's) stands where the player can get before that lockdown. One placed in a zone only reached
+    /// from beyond it trades places with a room of the same shape that isn't (user 2026-12-25: SCP-008 in a heavy zone with
+    /// no way in but from the Entrance Zone, a map nobody could finish).</summary>
+    public List<string> LockedOut() => !MultiZone ? new() : new[] { ("008", "checkpoint2"), ("room2sl", "checkpoint1"), (StorageRoomSpecs.TramControl + "1", "checkpoint1"), (StorageRoomSpecs.TramControl + "2", "checkpoint2") }
+        .Where(t => FacilityLayout.CutOff(_map.Rooms, t.Item1, t.Item2)).Select(t => t.Item1)
+        .Concat(_map.Rooms.Where(r => StorageRoomSpecs.IsTramControl(r.Template.Name) && r.Region >= 0 && _regions[r.Region].Kind == KindShz).Select(r => r.Template.Name + " (SHCZ)")).ToList();   // (nor behind its Level 4 doors)
+
+    void KeepInReach(string name, int shape, int type)
+    {
+        (int x, int y)? at = null;
+        for (int x = 0; x < W && at == null; x++) for (int y = 0; y < H; y++) if (_map.Names[x, y] == name) { at = (x, y); break; }
+        if (at is not { } c) return;
+        var ok = FacilityLayout.ReachBelow(_regions, type);
+        if (ok.Contains(RegionAt(c.x, c.y))) return;
+        var to = CreationOrder().Where(p => SlotShape(p.x, p.y) == shape && RegionTypeAt(p.x, p.y) == type && ok.Contains(RegionAt(p.x, p.y)) && _regions[RegionAt(p.x, p.y)].Kind == KindNormal
+            && _map.Names[p.x, p.y] is not ("room106" or StorageRoomSpecs.Office106 or "room2closets" or "008" or "room2sl") && !StorageRoomSpecs.IsTramControl(_map.Names[p.x, p.y])).ToList();
+        if (to.Count == 0) return;
+        // one that holds no named room of its own first
+        var t = to.OrderBy(p => _map.Names[p.x, p.y] == "" ? 0 : 1).ThenBy(p => (p.x * 31 + p.y * 17) % 13).First();
+        (_map.Names[t.x, t.y], _map.Names[c.x, c.y]) = (name, _map.Names[t.x, t.y]);
+    }
+
     void CreateMultiRooms()
     {
         // each region's slots per shape, in creation order
@@ -621,7 +648,7 @@ public sealed partial class MapGenerator
             var regs = _regions.Where(r => r.Type == type && r.Kind != KindShz).ToList();
             var order = regs.OrderBy(_ => Rng.Rand(1000)).ToList();
             int turn = 0;
-            foreach (var (name, shape, frac) in Named[type])
+            foreach (var (name, shape, frac) in LayoutVersion >= 10 ? Named[type].Append(Named10[type]) : Named[type])
             {
                 var tryRegs = frac < 0 ? new List<ZoneRegion> { regs[0] } : order.Skip(turn).Concat(order.Take(turn)).ToList();
                 if (frac >= 0 && (name.Contains("offices") || name.Contains("cafeteria"))) tryRegs = tryRegs.OrderBy(g => g.Kind == KindLqz ? 0 : 1).ToList();
@@ -647,6 +674,7 @@ public sealed partial class MapGenerator
         }
         foreach (var ((x, y), n) in _fixedName) _map.Names[x, y] = n;
         if (LayoutVersion >= 5) { PlaceOffice106(slots); PlaceShzStorage(slots); }
+        if (LayoutVersion >= 10) { KeepInReach("008", Room1, 1); KeepInReach("room2sl", Room2, 0); KeepInReach(StorageRoomSpecs.TramControl + "1", Room2, 0); KeepInReach(StorageRoomSpecs.TramControl + "2", Room2, 1); }
 
         // create, cell by cell in CB's order
         foreach (var (x, y) in CreationOrder())
@@ -792,6 +820,7 @@ public sealed partial class MapGenerator
         var unreached = _map.Rooms.Count(r => r.Y == 0 && r.Region >= 0 && !seen.Contains(r) && !IsAnnex(r.Template) && r.Template.Name != HallName);
         if (unreached > 0) list.Add($"{unreached} rooms cut off");
         foreach (var n in NamedUnplaced) list.Add($"{n} not placed");
+        foreach (var n in LockedOut()) list.Add($"{n} cut off in {(_map.Rooms.Find(r => r.Template.Name == n) is { Region: >= 0 } lk0 ? _regions[lk0.Region].Label : "?")}");
         if (HasKinds)
         {
             // layout 3: a SHZ is joined to heavy containment only (through its Level 4 links), and holds only SHZ SCPs;

@@ -27,6 +27,10 @@ public partial class Inventory
         return -1;
     }
 
+    /// <summary>The vest being worn, dropped on one of its own four slots (user 2026-12-25).</summary>
+    public bool IntoItself(ItemNode item, int slot) => slot >= MaxItemAmount && IsVest(item.Data.TempName) && IsWorn(item);
+    public const string IntoItselfText = "You can't put the vest into its own pockets.";
+
     /// <summary>The vest comes off: what's in its slots stays in it.</summary>
     void StowVest(ItemNode vest)
     {
@@ -70,7 +74,19 @@ public partial class Inventory
     /// <summary>Nothing may stay in the vest's slots without a vest on, however it went (a load, a death, an SCP).</summary>
     void VestCheck()
     {
-        if (ScpcbD.Game.GameRoot.NetPuppet || Player.WearingVest > 0) return;
+        if (ScpcbD.Game.GameRoot.NetPuppet) return;
+        if (Player.WearingVest > 0)
+        {
+            // a worn vest in its own slots (a save from before that was refused, or put on out of one): back to the pockets,
+            // changing places with what's there if they're full
+            for (int i = MaxItemAmount; i < Slots.Length; i++)
+            {
+                if (Slots[i] is not { } v || !IntoItself(v, i)) continue;
+                int to = System.Array.IndexOf(Slots, null, 0, MaxItemAmount); if (to < 0) to = MaxItemAmount - 1;
+                (Slots[to], Slots[i]) = (v, Slots[to]);
+            }
+            return;
+        }
         for (int i = MaxItemAmount; i < Slots.Length; i++)
         {
             if (Slots[i] is not { } it) continue;

@@ -70,7 +70,7 @@ public sealed class Scp053 : AnnexModule
         _body = ScpBody.Make(_girl, "053", 0.95f, 0.22f);
         _goal = _girl.GlobalPosition;
         ScpAttack.Attempted += OnAttempt;
-        NpcHuman.AddThreat(_girl, false, null, () => _loose).Label = "053";
+        var gt = NpcHuman.AddThreat(_girl, false, null, () => _loose); gt.Label = "053"; gt.Nav = true;
     }
 
     void BuildAnteroom(float hw)

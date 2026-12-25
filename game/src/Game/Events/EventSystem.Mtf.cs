@@ -28,6 +28,18 @@ public partial class EventSystem
         foreach (var z in _zombies) if (IsInstanceValid(z)) yield return z;
     }
 
+    /// <summary>The middle of the room the gate opens onto (Blitz). CB's gate always faces +z; the multi-zone map's face any way.</summary>
+    static Vector3 OutsideGate(ScpcbD.Sim.Map.RoomInstance gate)
+    {
+        var o = ScpcbD.Sim.Map.MapGenerator.RotY(new System.Numerics.Vector3(0, 0, -8), gate.Angle);
+        return new Vector3(gate.X + o.X, 1.0f, gate.Z + o.Z);
+    }
+    /// <summary>Test: where a gate's squad comes in.</summary>
+    public static Vector3 TestOutsideGate(ScpcbD.Sim.Map.RoomInstance gate) => OutsideGate(gate);
+
+    /// <summary>A loaded unit reacts to SCP-049 and the infected again.</summary>
+    public void Relink(NpcMtf m) => m.Others = OtherNpcs;
+
     public NpcMtf SpawnMtf(Vector3 b)
     {
         var n = new NpcMtf
@@ -79,10 +91,11 @@ public partial class EventSystem
                     MtfAnnounce(everyone, "SFX\\Character\\MTF\\Announc.ogg");
                     t = 1;
                     NpcMtf? leader = null;
-                    var at = _forceMtf ? PB + new Vector3(0, 0.7f, 6) : new Vector3(entrance.X, 1.0f, entrance.Z + 8.0f);
+                    var at = _forceMtf ? PB + new Vector3(0, 0.7f, 6) : OutsideGate(entrance);
                     for (int i = 0; i <= 2; i++)
                     {
                         var n = SpawnMtf(new Vector3(at.X + 0.3f * (i - 1), at.Y, at.Z));
+                        if (!_forceMtf) n.Unwedge(true, arriving: true);   // the room by the gate may be solid in the middle (a lockroom)
                         if (i == 0) leader = n; else n.Leader = leader;
                     }
                     if (Players.Multi) GD.Print($"[mtf] the squad comes for player {pl.Slot}");

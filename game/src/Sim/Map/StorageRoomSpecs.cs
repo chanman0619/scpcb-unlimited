@@ -29,6 +29,13 @@ public static class StorageRoomSpecs
     /// <summary>The high-security office always in front of SCP-106's chamber (user 2026-12-19), with a Level 4 card on
     /// its desk (Office106Stock).</summary>
     public const string Office106 = Prefix + "office106";
+    /// <summary>The tram control rooms (user 2026-12-25): one in Light, one in Heavy, one in the Entrance Zone, each with the
+    /// lever that puts its zone's line through; a ride between two zones takes both zones' levers. Commonness 0, placed by
+    /// name (MapGenerator Named10), from layout 10. The levers and the lamps are TramNetwork's.</summary>
+    public const string TramControl = Prefix + "tramctl";
+    public static bool IsTramControl(string name) => name.StartsWith(TramControl);
+    /// <summary>The lever's cabinet, against the +x wall (Godot room-local metres).</summary>
+    public static readonly Vector3 TramCabinet = new(4.1f, 0, 0);
     public static (string name, string temp, Vector3 at)[] Office106Stock() => new (string, string, Vector3)[]
     {
         ("Level 4 Key Card", "key4", new(-3.55f, 0.80f, -2.3f)),
@@ -51,6 +58,9 @@ public static class StorageRoomSpecs
         (Armory3, 3, 0, "A security armory (Level 4)."),
         (ShzVault, 2, 0, "A Super Heavy Containment Zone high-value vault: deposit lockers and counters."),
         (ShzSupply, 2, 0, "A Super Heavy Containment Zone containment supply store."),
+        (TramControl + "1", 1, 0, "The Light Containment tram control room."),
+        (TramControl + "2", 2, 0, "The Heavy Containment tram control room."),
+        (TramControl + "3", 3, 0, "The Entrance Zone tram control room."),
         (Checkpoints.Lqz, 3, 0, "A security hall with metal detectors, the way into a Living Quarters Zone."),
         (Office106, 2, 0, "The high-security office in front of SCP-106's chamber."),
     };
@@ -129,6 +139,8 @@ public static class StorageRoomSpecs
         ShzSupply => new Vector3[] { new(-3.6f, 0.94f, -1.0f), new(-3.6f, 0.94f, 0.4f), new(3.7f, 0.82f, -4.2f), new(3.7f, 0.82f, 3.4f), new(-3.6f, 0.94f, 1.6f) },
         // the two desks (the card's own spot is kept for it)
         Office106 => new Vector3[] { new(-3.3f, 0.80f, -3.2f), new(3.55f, 0.80f, 1.6f), new(3.55f, 0.80f, 3.4f) },
+        // the workbench on the -x side
+        TramControl + "1" or TramControl + "2" or TramControl + "3" => new Vector3[] { new(-3.7f, 0.94f, 3.4f), new(-3.7f, 0.94f, 4.4f), new(-3.7f, 0.94f, 5.4f) },
         Armory1 or Armory2 or Armory3 => System.Array.ConvertAll(ArmoryStock(name), s => s.at),
         _ => System.Array.Empty<Vector3>(),
     };
@@ -145,6 +157,7 @@ public static class StorageRoomSpecs
         ShzVault => new[] { ("Level 4 Key Card", "key4", 6), ("Level 3 Key Card", "key3", 3), ("Heavy Ballistic Vest", "finevest", 1), ("First Aid Kit", "firstaid", 3), ("Night Vision Goggles", "nvgoggles", 2), ("S-NAV 310 Navigator", "nav", 2), ("Wallet", "wallet", 1) },
         ShzSupply => new[] { ("Level 4 Key Card", "key4", 3), ("Gas Mask", "gasmask", 4), ("Hazmat Suit", "hazmatsuit", 2), ("9V Battery", "bat", 4), ("Radio Transceiver", "radio", 2), ("Medical Bag", "medbag", 2), ("Ballistic Vest", "vest", 2) },
         Office106 => new[] { ("Radio Transceiver", "radio", 3), ("9V Battery", "bat", 3), ("Security Clearance Levels", "paper", 2), ("First Aid Kit", "firstaid", 2) },
+        TramControl + "1" or TramControl + "2" or TramControl + "3" => new[] { ("9V Battery", "bat", 5), ("Radio Transceiver", "radio", 2), ("S-NAV 300 Navigator", "nav", 1), ("Quarter", "25ct", 3), ("First Aid Kit", "firstaid", 2) },
         _ => System.Array.Empty<(string, string, int)>(),
     };
 

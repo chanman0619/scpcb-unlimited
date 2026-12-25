@@ -31,7 +31,7 @@ public partial class DoorNode : Node3D
     public DoorInstance Data = null!;
     // a door at rest (shut, or open with no timer to run) doesn't tick: 800 doors at 70 Hz were most of the per-tick
     // calls into scripts that did nothing (2026-12-17 perf pass). Anything that changes its state wakes it.
-    public bool Open { get => _open; set { if (_open != value) { _open = value; Wake(); } } }
+    public bool Open { get => _open; set { if (Gone && Data.Kind != 3) value = true; if (_open != value) { _open = value; Wake(); } } }
     bool _open;
     /// <summary>0 closed .. 180 open.</summary>
     public float OpenState { get => _openState; set { if (_openState != value) { _openState = value; Wake(); } } }
@@ -43,6 +43,19 @@ public partial class DoorNode : Node3D
     public bool Locked;
     public bool AutoClose { get => _autoClose; set { if (_autoClose != value) { _autoClose = value; Wake(); } } }
     bool _autoClose;
+    /// <summary>Destroyed (SCP-063's brush, SCP-068, SCP-115, SCP-123): the leaves and what they collide with are gone for good,
+    /// and it counts as open whatever its room's event says - Gate A's kept shutting its big door, so a brushed one came back
+    /// as an invisible wall (user 2026-12-25). An elevator's door keeps opening and shutting in name: the lift waits for it.</summary>
+    public bool Gone { get; private set; }
+    public void Dissolve()
+    {
+        if (Gone) return;
+        Gone = true; AutoClose = false; Timer = 0; TimerState = 0;
+        foreach (var body in new[] { _body1, _body2 }) if (body != null) { body.Visible = false; body.CollisionLayer = 0; }
+        if (Data.Kind == 3) return;
+        Locked = true; Open = true; OpenState = 180;
+    }
+
     /// <summary>Re-dresses both leaves (every mesh under them) in one material: an annex vault plate, etc.</summary>
     public void SetLeafMaterial(Material m)
     {
@@ -270,6 +283,7 @@ public partial class DoorNode : Node3D
 
     public void Use(Inventory? inv = null, bool showMsg = true, bool playSfx = true)
     {
+        if (Gone && Data.Kind != 3) { if (inv != null && showMsg) Messages.Show("You pushed the button but nothing happened.", 70 * 5); return; }
         if (inv != null && UseHook?.Invoke(inv) == true) return;
         if (inv != null && ScpcbD.Player.PlayerGate.Stop("door", () => Use(inv, showMsg, playSfx))) return;   // SCP-078
         if (Data.KeyCard > 0)
@@ -282,7 +296,8 @@ public partial class DoorNode : Node3D
                     Messages.Show("A keycard is required to operate this door.", 70 * 7);
                 return;
             }
-            inv!.SelectedItem = null;
+            var card = inv!.SelectedItem;
+            inv.SelectedItem = null;
             if (level >= Data.KeyCard)
             {
                 if (showMsg)
@@ -296,6 +311,7 @@ public partial class DoorNode : Node3D
                     Sfx.Play2D(this, "SFX\\Interact\\KeyCardUse1.ogg");
                     Messages.Show("The keycard was inserted into the slot.", 70 * 7);
                 }
+                if (!Locked) ScpcbD.Annex.Scp117.Worked(inv.Player, card);
             }
             else
             {
@@ -310,7 +326,7 @@ public partial class DoorNode : Node3D
         }
         else if (Data.KeyCard < 0)
         {
-            string held = inv?.SelectedItem?.Data.TempName ?? "";
+            var hand = inv?.SelectedItem; string held = hand?.Data.TempName ?? "";
             bool ok = (held == "hand" && Data.KeyCard == -1) || (held == "hand2" && Data.KeyCard == -2);
             if (inv != null) inv.SelectedItem = null;
             // SCP-005 opens any lock, a palm scanner too (user 2026-12-14: SCP-682's chamber)
@@ -326,6 +342,7 @@ public partial class DoorNode : Node3D
                 if (!Messages.Text.Contains("You placed your") || Messages.Timer < 70 * 3)
                     Messages.Show("You place the palm of the hand onto the scanner. The scanner reads: \"DNA verified. Access granted.\"", 70 * 10);
                 else Messages.Show(Messages.Text, 70 * 10);
+                ScpcbD.Annex.Scp117.Worked(inv?.Player, hand);
             }
             else
             {
@@ -433,6 +450,7 @@ public partial class DoorNode : Node3D
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.DoorNode");
         const float fps = 1f; // FPSfactor at 70 Hz
+        if (Gone && Data.Kind != 3) { SetPhysicsProcess(false); return; }
         if (Open)
         {
             if (OpenState < 180) Step(fps);
