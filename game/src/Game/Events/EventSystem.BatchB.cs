@@ -45,7 +45,7 @@ public partial class EventSystem
     void Update294Machine(EventInstance e)
     {
         var ui = Scp294Ui.Instance;
-        if (ui == null || ui.Open) return;
+        if (ui == null || ui.Open && Player.IsLocal) return;
         var o0 = Obj(e, 0);
         if (PB.DistanceTo(o0) < 1.5f) ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A294);
         if (PB.DistanceTo(o0) >= 1.5f || !InView(Units.FromBlitz(o0.X, o0.Y, o0.Z))) { ClickedThisTick(); return; }
@@ -53,9 +53,12 @@ public partial class EventSystem
         if (!ClickedThisTick()) return;
         var tray = Obj(e, 1);
         // nothing still sitting in the tray
-        bool free = true;
-        foreach (var it in Facility.Items)
-            if (!it.Data.Picked && Mathf.Abs(it.Data.X - tray.X) < 0.001f && Mathf.Abs(it.Data.Z - tray.Z) < 0.001f) { free = false; break; }
+        bool Free()
+        {
+            foreach (var it in Facility.Items)
+                if (!it.Data.Picked && Mathf.Abs(it.Data.X - tray.X) < 0.001f && Mathf.Abs(it.Data.Z - tray.Z) < 0.001f) return false;
+            return true;
+        }
         bool inserted = false;
         if (e.State2 < 2 && Inventory?.SelectedItem is { } sel && sel.Data.Template.TempName is "25ct" or "coin")
         {
@@ -67,10 +70,10 @@ public partial class EventSystem
         }
         if (e.State2 >= 2)
         {
-            if (!free) return;
+            if (!Free()) return;
             ui.Tray = tray;
             ui.OnDispensed = () => e.State2 = 0;
-            ui.Show294();
+            ui.ShowFor(() => e.State2 >= 2 && Free());
         }
         else if (e.State2 == 1 && !inserted) Messages.Show("You need to insert another Quarter in order to use this machine.", 70 * 5);
         else if (!inserted) Messages.Show("You need to insert two Quarters in order to use this machine.", 70 * 5);

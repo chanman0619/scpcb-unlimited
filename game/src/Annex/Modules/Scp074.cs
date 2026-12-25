@@ -334,6 +334,20 @@ public sealed class Scp074 : AnnexModule
     /// <summary>The eggs burst out of a body: blood, and a few hundred young that scatter in every direction and are gone.</summary>
     void Hatch(Vector3 world, Node3D bloodFrom)
     {
+        Fx("hatch", world.X, world.Y, world.Z);
+        float floorY = AnnexWorld.Floor(A, world + Vector3.Up * 0.5f);
+        for (int i = 0; i < 5; i++)
+            Decals.SpawnOnFloor(bloodFrom, Rng.Next(15, 17), new Vector3(world.X, floorY, world.Z) + new Vector3(Rnd(-0.6f, 0.6f), 0, Rnd(-0.6f, 0.6f)), 0.25f + (float)Rng.NextDouble() * 0.3f);
+        Sound("SFX\\General\\Slash2.ogg", L(world), 8, 0.6f);
+        Sound("SFX\\General\\BodyFall.ogg", L(world), 8, 0.8f);
+        if (Log) GD.Print($"[074] hatched at {world:0.0}");
+    }
+
+    public override void JoinerTick(float dt) => TickBrood(dt * 70);
+    public override void PlayFx(string fx, float[] a)
+    {
+        if (fx != "hatch") return;
+        var world = new Vector3(a[0], a[1], a[2]);
         _babyShell ??= AnnexMesh.Solid(new Color(0.62f, 0.6f, 0.56f), 0.7f);
         _babyLegs ??= AnnexMesh.Solid(new Color(0.45f, 0.42f, 0.38f), 0.8f);
         float floorY = AnnexWorld.Floor(A, world + Vector3.Up * 0.5f);
@@ -356,11 +370,7 @@ public sealed class Scp074 : AnnexModule
             b.Scale = Vector3.One * Rnd(1.4f, 2.0f);
             _brood.Add(new Juvenile { N = b, V = dir * speed, Life = life * 70, Max = stop, S = b.Scale.X });
         }
-        for (int i = 0; i < 5; i++)
-            Decals.SpawnOnFloor(bloodFrom, Rng.Next(15, 17), new Vector3(world.X, floorY, world.Z) + new Vector3(Rnd(-0.6f, 0.6f), 0, Rnd(-0.6f, 0.6f)), 0.25f + (float)Rng.NextDouble() * 0.3f);
-        Sound("SFX\\General\\Slash2.ogg", L(world), 8, 0.6f);
-        Sound("SFX\\General\\BodyFall.ogg", L(world), 8, 0.8f);
-        if (Log) GD.Print($"[074] hatched at {world:0.0}");
+        if (Log) GD.Print($"[074] {_brood.Count} young at {world:0.0}");
     }
 
     void TickBrood(float ft)

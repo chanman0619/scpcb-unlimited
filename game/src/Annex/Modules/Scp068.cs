@@ -696,6 +696,15 @@ public sealed partial class Scp068 : AnnexModule
     /// row by row from the top, drop to the floor and scurry off, shrinking away into the swarm.</summary>
     void Fill(Transform3D xf, Vector3 size, int variant, bool door = false)
     {
+        var q = xf.Basis.GetRotationQuaternion(); var o = xf.Origin;
+        Fx("fill", o.X, o.Y, o.Z, q.X, q.Y, q.Z, q.W, size.X, size.Y, size.Z, variant, door ? 1 : 0);
+        Sound("SFX\\Interact\\PickItem2.ogg", L(o), 8, 1f);
+    }
+    public override void PlayFx(string fx, float[] a)
+    { if (fx == "fill") Shape(new Transform3D(new Basis(new Quaternion(a[3], a[4], a[5], a[6])), new Vector3(a[0], a[1], a[2])), new Vector3(a[7], a[8], a[9]), (int)a[10], a[11] > 0); }
+
+    void Shape(Transform3D xf, Vector3 size, int variant, bool door)
+    {
         var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = FigMesh() };
         const float sx = 0.07f, sy = 0.18f, sz = 0.12f;
         int nx = Mathf.Max(1, (int)(size.X / sx)), ny = Mathf.Max(1, (int)(size.Y / sy)), nz = Mathf.Clamp((int)(size.Z / sz), 1, 4);
@@ -762,7 +771,7 @@ public sealed partial class Scp068 : AnnexModule
         var timer = new Timer { WaitTime = 1 / 60.0, Autostart = true };
         node.AddChild(timer);
         timer.Timeout += () => { Step(1 / 60.0); if (t > 5) node.QueueFree(); };
-        Sfx.Play3D(node, "SFX\\Interact\\PickItem2.ogg", 8, 1f);
+        if (Log) GD.Print($"[068] shape of {count}");
     }
 
     // ---------------------------------------------------------------- tick

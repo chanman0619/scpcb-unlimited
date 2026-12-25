@@ -260,15 +260,7 @@ public sealed class Scp088 : AnnexModule
         Converts(); Pz("(088 converts)");
         Clouds(ft, dt); Pz("(088 clouds)");
         if (Log && Awake && (int)(_clock / 140) != (int)((_clock - ft) / 140)) GD.Print($"[088] {Describe()}");
-        for (int i = _sprays.Count - 1; i >= 0; i--)
-        {
-            var (m, t) = _sprays[i];
-            t -= ft;
-            if (t <= 0 || !GodotObject.IsInstanceValid(m)) { if (GodotObject.IsInstanceValid(m)) m.QueueFree(); _sprays.RemoveAt(i); continue; }
-            if (m.MaterialOverride == AcidMat) m.GlobalPosition += Vector3.Down * 0.03f * ft;   // drops falling
-            else if (m.MaterialOverride is StandardMaterial3D sm) { var c = sm.AlbedoColor; sm.AlbedoColor = c with { A = 0.3f * t / 40 }; m.Scale = Vector3.One * (1 + (40 - t) / 25f); }
-            _sprays[i] = (m, t);
-        }
+        Sprays(ft);
         Pz("(088 sprays)");
         Globs(ft); Pz("(088 globs)");
         Rig(); Pz("(088 rig)");
@@ -594,6 +586,7 @@ public sealed class Scp088 : AnnexModule
         Root.GetParent().AddChild(g); Sent(g);
         g.GlobalPosition = mouth;
         _globs.Add(new Glob { M = g, From = mouth, To = to, T = 0, Dur = Mathf.Max(0.12f, mouth.DistanceTo(to) / 13f) * 70, P = _spitAt });
+        Fx("spit", mouth.X, mouth.Y, mouth.Z, to.X, to.Y, to.Z, _globs[^1].Dur);
         if (Log) GD.Print($"[088] spits ({mouth.DistanceTo(to):0.0} m)");
     }
 
@@ -613,11 +606,7 @@ public sealed class Scp088 : AnnexModule
             if ((gl.DropT -= ft) <= 0)
             {
                 gl.DropT = 2;
-                var dr = new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.014f, Height = 0.028f, RadialSegments = 6, Rings = 3 }, MaterialOverride = AcidMat,
-                    CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-                Root.GetParent().AddChild(dr);
-                dr.GlobalPosition = pos;
-                _sprays.Add((dr, 14));
+                Drop(pos);
             }
             if (u < 1) continue;
             gl.M.QueueFree();
@@ -650,13 +639,53 @@ public sealed class Scp088 : AnnexModule
         pool.RotateY(Rnd(0, Mathf.Tau));
         _pools.Add((pool, 70 * 30));
         while (_pools.Count > 12) { _pools[0].m.QueueFree(); _pools.RemoveAt(0); }
+        Fx("smoke", at.X, y + 0.2f, at.Z);
+        Sound("SFX\\General\\Hiss.ogg", L(new Vector3(at.X, y + 0.2f, at.Z)), 8, 0.8f);
+    }
+
+    /// <summary>The drops and puffs of smoke, on every machine.</summary>
+    void Sprays(float ft)
+    {
+        for (int i = _sprays.Count - 1; i >= 0; i--)
+        {
+            var (m, t) = _sprays[i];
+            t -= ft;
+            if (t <= 0 || !GodotObject.IsInstanceValid(m)) { if (GodotObject.IsInstanceValid(m)) m.QueueFree(); _sprays.RemoveAt(i); continue; }
+            if (m.MaterialOverride == AcidMat) m.GlobalPosition += Vector3.Down * 0.03f * ft;   // drops falling
+            else if (m.MaterialOverride is StandardMaterial3D sm) { var c = sm.AlbedoColor; sm.AlbedoColor = c with { A = 0.3f * t / 40 }; m.Scale = Vector3.One * (1 + (40 - t) / 25f); }
+            _sprays[i] = (m, t);
+        }
+    }
+    // (a joined player's machine: the glob comes from the host, its drops are thrown here along the same arc)
+    readonly List<(Vector3 from, Vector3 to, float t, float dur)> _drips = new();
+    public override void JoinerTick(float dt)
+    {
+        float ft = dt * 70; Sprays(ft);
+        for (int i = _drips.Count - 1; i >= 0; i--)
+        {
+            var (from, to, t, dur) = _drips[i]; float u = t / dur;
+            if ((int)(t / 2) != (int)((t + ft) / 2)) Drop(from.Lerp(to, u) + Vector3.Up * from.DistanceTo(to) * 0.32f * u * (1 - u));
+            if (t + ft >= dur) _drips.RemoveAt(i); else _drips[i] = (from, to, t + ft, dur);
+        }
+    }
+    public override void PlayFx(string fx, float[] a)
+    {
+        if (fx == "smoke") Smoke(new Vector3(a[0], a[1], a[2]));
+        else if (fx == "spit" && ScpcbD.Net.CoopNet.IsClient) _drips.Add((new Vector3(a[0], a[1], a[2]), new Vector3(a[3], a[4], a[5]), 0, a[6]));
+        if (Log) GD.Print($"[088] {fx}");
+    }
+    void Drop(Vector3 pos)
+    {
+        var dr = new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.014f, Height = 0.028f, RadialSegments = 6, Rings = 3 }, MaterialOverride = AcidMat,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        Root.GetParent().AddChild(dr); dr.GlobalPosition = pos; _sprays.Add((dr, 14));
+    }
+    void Smoke(Vector3 at)
+    {
         var smoke = new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.25f, Height = 0.5f, RadialSegments = 10, Rings = 5 }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.75f, 0.82f, 0.55f, 0.3f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded } };
-        Root.GetParent().AddChild(smoke);
-        smoke.GlobalPosition = new Vector3(at.X, y + 0.2f, at.Z);
-        _sprays.Add((smoke, 40));
-        Sfx.Play3D(smoke, "SFX\\General\\Hiss.ogg", 8, 0.8f);
+        Root.GetParent().AddChild(smoke); smoke.GlobalPosition = at; _sprays.Add((smoke, 40));
     }
 
     /// <summary>The glob hits: whoever it was meant for, if they're still where it landed.</summary>

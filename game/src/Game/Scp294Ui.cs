@@ -37,6 +37,37 @@ public partial class Scp294Ui : Control
         if (System.IO.File.Exists(fontPath)) { var ff = new FontFile(); ff.LoadDynamicFont(fontPath); _font = ff; }
     }
 
+    /// <summary>The keypad, on the screen of whoever paid: for a joined player it goes to their machine, what they type comes
+    /// back, and the cup is poured here (it used to come up on the host's screen, user 2026-12-24).</summary>
+    public void ShowFor(System.Func<bool> ready)
+    {
+        var pc = Players.Focus; var tray = Tray; var done = OnDispensed;
+        if (ScpcbD.Annex.AnnexUi.ForRemote("Scp294", new ScpcbD.Annex.AnnexUi.Keep(a =>
+        {
+            if (a.Length < 2 || a[0] != 'D' || pc == null) return;
+            if (!ready()) { ScpcbD.Annex.AnnexUi.ForRemote("Scp294Said", "", ""); return; }      // somebody else had it meanwhile
+            string drink = Scp294.Strip(a.Length > 16 ? a[1..16] : a[1..]);
+            bool ok = Pour(pc, Facility, drink, tray, out string snd);
+            if (ok) done?.Invoke();
+            ScpcbD.Annex.AnnexUi.ForRemote("Scp294Said", ok ? drink : OutOfRange, snd);
+        }))) return;
+        Show294();
+    }
+
+    // co-op, on a joined player's machine: what they typed goes to the host; its word comes back
+    System.Action<string>? _toHost;
+    bool _asked;
+    public void ShowRemote(System.Action<string> toHost) { _toHost = toHost; if (!Open) Show294(); }
+    public void Said(string drink, string snd)
+    {
+        _asked = false; if (!Open) return;
+        if (drink == "") { Close(); return; }
+        _input = drink; _dispensing = Sfx.Play2D(this, snd); QueueRedraw();
+    }
+    /// <summary>Test: types a drink and presses dispense.</summary>
+    public void TestType(string drink) { _input = drink; Dispense(); }
+    const string OutOfRange = "OUT OF RANGE";
+
     public void Show294()
     {
         Open = true; _input = "";
@@ -47,7 +78,8 @@ public partial class Scp294Ui : Control
 
     void Close()
     {
-        Open = false; _input = "";
+        Open = false; _input = ""; _asked = false; _dispensing = null;
+        _toHost?.Invoke("C"); _toHost = null;
         Input.MouseMode = Input.MouseModeEnum.Captured;
         ScpcbD.Core.Menus.Pause(this, false);
         QueueRedraw();
@@ -58,7 +90,7 @@ public partial class Scp294Ui : Control
     public override void _Input(InputEvent e)
     {
         if (!Open) return;
-        bool busy = _dispensing != null && IsInstanceValid(_dispensing) && _dispensing.Playing;
+        bool busy = _asked || _dispensing != null && IsInstanceValid(_dispensing) && _dispensing.Playing;
         if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } && !busy) { Close(); GetViewport().SetInputAsHandled(); return; }
         if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } mb || busy) return;
         GetViewport().SetInputAsHandled();
@@ -88,36 +120,44 @@ public partial class Scp294Ui : Control
 
     void Dispense()
     {
+        if (_toHost != null) { _asked = true; _toHost("D" + _input); _input = "DISPENSING..."; return; }
         string drink = Scp294.Strip(_input);
-        bool? special = drink == "" ? null : Special?.Invoke(drink, Tray);
-        if (special == true)
-        {
-            _dispensing = Sfx.Play2D(this, "SFX\\SCP\\294\\dispense1.ogg");
-            _input = drink;
-            return;
-        }
+        bool ok = Pour(Player, Facility, drink, Tray, out string snd);
+        _dispensing = Sfx.Play2D(this, snd);
+        _input = ok ? drink : OutOfRange;
+    }
+
+    /// <summary>A cup of it in the tray, or false: there's no such drink. snd is what the machine sounds like doing it.</summary>
+    static bool Pour(PlayerController who, Facility facility, string drink, Vector3 tray, out string snd)
+    {
+        snd = "SFX\\SCP\\294\\dispense1.ogg";
+        bool? special = drink == "" ? null : Special?.Invoke(drink, tray);
+        if (special == true) return true;
         var s = drink == "" || special == false ? null : Scp294.Find(drink);
-        if (s == null)
-        {
-            _input = "OUT OF RANGE";
-            _dispensing = Sfx.Play2D(this, "SFX\\SCP\\294\\outofrange.ogg");
-            return;
-        }
-        string snd = s.Get("dispensesound");
-        _dispensing = Sfx.Play2D(this, snd == "" ? "SFX\\SCP\\294\\dispense1.ogg" : snd);
-        if (s.GetInt("explosion") == 1) { WorldState.ExplosionTimer = 135; Player.DeathMsg = s.Get("deathmessage"); }
+        if (s == null) { snd = "SFX\\SCP\\294\\outofrange.ogg"; return false; }
+        if (s.Get("dispensesound") is { Length: > 0 } own) snd = own;
+        if (s.GetInt("explosion") == 1) { WorldState.ExplosionTimer = 135; who.DeathMsg = s.Get("deathmessage"); }
+        var (r, g, b, a) = Liquid(s);
+        var cup = facility.SpawnItem("Cup", "cup", tray.X, tray.Y, tray.Z, r, g, b, a);
+        cup.Data.Name = "Cup of " + drink;
+        return true;
+    }
+
+    /// <summary>What's in a "Cup of ...", as SpawnItem wants it (a joined player's machine makes the host's cups from their names).</summary>
+    public static (int r, int g, int b, float a)? LiquidOf(string cupName) => cupName.StartsWith("Cup of ") && Scp294.Find(Scp294.Strip(cupName)) is { } s ? Liquid(s) : null;
+    static (int r, int g, int b, float a) Liquid(ScpcbD.Formats.IniFile.Section s)
+    {
         var rgb = s.Get("color", "255,255,255").Split(',');
         int Comp(int i) => rgb.Length > i && int.TryParse(rgb[i].Trim(), out var v) ? v : 255;
         float alpha = s.GetFloat("alpha", 1.0f);
         if (s.GetInt("glow") == 1) alpha = -alpha;
-        var cup = Facility.SpawnItem("Cup", "cup", Tray.X, Tray.Y, Tray.Z, Comp(0), Comp(1), Comp(2), alpha);
-        cup.Data.Name = "Cup of " + drink;
-        _input = drink;
+        return (Comp(0), Comp(1), Comp(2), alpha);
     }
 
     public override void _Process(double delta)
     {
         if (!Open) return;
+        if (Player.KillTimer < 0) { Close(); return; }      // co-op: the world goes on behind it
         bool busy = _dispensing != null && IsInstanceValid(_dispensing) && _dispensing.Playing;
         if (busy && _input != "OUT OF RANGE") _input = "DISPENSING...";
         if (_dispensing != null && !busy)

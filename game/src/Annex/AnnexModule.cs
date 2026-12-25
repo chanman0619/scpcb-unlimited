@@ -96,6 +96,12 @@ public abstract class AnnexModule
     internal PlayerController? ProwlAfter;
     /// <summary>Joined player's machine, every tick: what it has to do for itself (the host runs the SCP).</summary>
     public virtual void JoinerTick(float dt) { }
+
+    /// <summary>A passing effect too small and quick to send thing by thing (a brood scattering, drops, smoke): played here,
+    /// and told to every joined player's machine, which plays its own (PlayFx). Sounds are the host's: they're sent anyway.</summary>
+    protected void Fx(string fx, params float[] a) { PlayFx(fx, a); FxRelay?.Invoke(Number, fx, a); }
+    public virtual void PlayFx(string fx, float[] a) { }
+    public static System.Action<string, string, float[]>? FxRelay;
     internal float CoastOwed;
     /// <summary>Input nothing else took (no dialog open); true if the module used it.</summary>
     public virtual bool OnInput(InputEvent e) => false;

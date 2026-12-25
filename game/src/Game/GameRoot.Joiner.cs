@@ -51,7 +51,7 @@ public partial class GameRoot
         Inventory.ReviveUse = ReviveWith;
         ScpcbD.Game.Events.EventSystem.IntroRespawn = IntroRespawn;
         ScpcbD.Game.Events.EventSystem.IntroAllIn = () => CoopNet.I is not { } n || _remotes.Values.Count(x => x.Pc != null) >= n.Members.Count - 1;
-        ScpcbD.Annex.AnnexUi.Relay = RelayAnnexUi;
+        ScpcbD.Annex.AnnexUi.Relay = RelayAnnexUi; ScpcbD.Annex.AnnexModule.FxRelay = SendFx;
         // the co-op intro: a player put in their cell wakes up there on their own machine (CB's waking up)
         ScpcbD.Game.Events.EventSystem.IntroWake = pc =>
         {
@@ -71,7 +71,7 @@ public partial class GameRoot
         };
     }
 
-    static void ClearNetHooks() { ScpcbD.Annex.AnnexUi.Relay = null; Messages.ForOther = null; Sfx.Played3D = null; KeypadUi.NetSubmit = null; Inventory.NetAct = null; Inventory.ReviveUse = null; PlayerController.Moved = null; ScpcbD.Game.Events.EventSystem.IntroRespawn = null; ScpcbD.Game.Events.EventSystem.IntroAllIn = null; ScpcbD.Game.Events.EventSystem.IntroWake = null; }
+    static void ClearNetHooks() { ScpcbD.Annex.AnnexUi.Relay = null; ScpcbD.Annex.AnnexModule.FxRelay = null; Messages.ForOther = null; Sfx.Played3D = null; KeypadUi.NetSubmit = null; Inventory.NetAct = null; Inventory.ReviveUse = null; PlayerController.Moved = null; ScpcbD.Game.Events.EventSystem.IntroRespawn = null; ScpcbD.Game.Events.EventSystem.IntroAllIn = null; ScpcbD.Game.Events.EventSystem.IntroWake = null; }
 
     /// <summary>Sounds a player's own body makes on their machine already (steps, breathing): not sent to them.</summary>
     static bool OwnSound(string path) => path.Contains("Step", System.StringComparison.OrdinalIgnoreCase) || path.Contains("breath", System.StringComparison.OrdinalIgnoreCase)
@@ -208,7 +208,14 @@ public partial class GameRoot
 
     const byte EvTesla = 26, EvMirror = 27, EvEventProp = 28, Ev079 = 29, EvAble = 32;
 
-    const byte EvDecal = 33;
+    const byte EvDecal = 33, EvFx = 34;
+
+    /// <summary>A passing effect of an annex room (AnnexModule.Fx), on every joined player's machine.</summary>
+    void SendFx(string id, string fx, float[] a)
+    {
+        using var ms = new MemoryStream(); using var w = new BinaryWriter(ms); w.Write(EvFx); w.Write(id); w.Write(fx); w.Write((byte)a.Length); foreach (var f in a) w.Write(f); w.Flush();
+        CoopNet.I?.SendEvent(ms.ToArray());
+    }
     /// <summary>Host: the blood, bullet holes and SCP-106's stains made since last tick, as they are now (their maker turns and grows them
     /// after making them). The joined players' machines have none of the NPCs' and SCPs' of their own.</summary>
     void SendDecals()
@@ -468,12 +475,15 @@ public partial class GameRoot
                 case 'b': { int k = r.ReadInt32(); args[i] = r.ReadBytes(k); break; }
                 case 'a': { int k = r.ReadInt32(); var arr = new string[k]; for (int j = 0; j < k; j++) arr[j] = r.ReadString(); args[i] = arr; break; }
                 case 'd':
-                    args[i] = what is "Prompt" or "Cube"
+                    args[i] = what is "Prompt" or "Cube" or "Scp294"
                         ? new System.Action<string>(t => SendAnswer(CmdUiText, w => w.Write(t)))
                         : new System.Action<int>(k => SendAnswer(CmdUiPick, w => w.Write(k)));
                     break;
                 default: args[i] = null; break;
             }
+        // SCP-294's keypad: typed on here, poured by the host
+        if (what == "Scp294" && args[0] is System.Action<string> say294) { Scp294Ui.Instance?.ShowRemote(say294); if (CoopNet.Log) GD.Print("[net] SCP-294's keypad"); return; }
+        if (what == "Scp294Said") { Scp294Ui.Instance?.Said(args[0] as string ?? "", args[1] as string ?? ""); return; }
         // SCP-007's chess: played out here (his moves are thought up here too); the result goes back (99 = got up)
         if (what == "Chess" && args[^1] is System.Action<int> chessDone && ScpcbD.Annex.Annex.Current?.Ui is { } cui)
         {
@@ -801,7 +811,8 @@ public partial class GameRoot
             var same = ScpcbD.Sim.Items.ItemTemplates.All.Where(x => x.TempName == temp).ToList();
             if ((same.Find(x => name.StartsWith(x.Name, System.StringComparison.OrdinalIgnoreCase)) ?? same.FirstOrDefault()) is { } made) kind = made.Name;
         }
-        var n = _facility.SpawnItem(kind, temp, b.X, b.Y, -b.Z);
+        var liquid = temp == "cup" ? Scp294Ui.LiquidOf(name) : null;
+        var n = liquid is { } l ? _facility.SpawnItem(kind, temp, b.X, b.Y, -b.Z, l.r, l.g, l.b, l.a) : _facility.SpawnItem(kind, temp, b.X, b.Y, -b.Z);
         n.Data.Id = id; n.Data.Name = name;
         _itemsById ??= new();
         _itemsById[id] = n;
@@ -880,6 +891,7 @@ public partial class GameRoot
                 OnHold(r);
                 return true;
             case EvDecal: ApplyDecal(r); return true;
+            case EvFx: { string id = r.ReadString(), fx = r.ReadString(); var a = new float[r.ReadByte()]; for (int i = 0; i < a.Length; i++) a[i] = r.ReadSingle(); ScpcbD.Annex.Annex.Current?.Modules.FirstOrDefault(m => m.Number == id)?.PlayFx(fx, a); return true; }
             case EvMirror: ScpcbD.Annex.AnnexRoomSync.Apply(r); return true;
             case EvEventProp: ScpcbD.Game.Events.EventPropSync.Apply(_events, r); return true;
             case EvAble: ScpcbD.Annex.AnnexAble.NetApply(r.ReadByte()); return true;

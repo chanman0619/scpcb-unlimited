@@ -3,6 +3,14 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.21.3 (2026-12-24)
+Save files from v0.21, v0.21.1 and v0.21.2 are compatible with this version. In multiplayer, every player needs v0.21.3.
+
+BugFixes:
+- Fixed SCP-294's keypad opening on the host's screen when a player who joined paid for a drink.
+- Fixed the wrong colour of SCP-294's drinks for players who joined.
+- Fixed SCP-074's young, SCP-068's figures falling out of what they ate and SCP-088's smoke and drops not showing for players who joined.
+
 v0.21.2 (2026-12-24)
 Save files from v0.21 and v0.21.1 are compatible with this version. In multiplayer, every player needs v0.21.2.
 
