@@ -81,7 +81,7 @@ public static class AnnexRoomSync
         foreach (var root in Spawned)
         {
             if (!GodotObject.IsInstanceValid(root) || root.GetParent() != a) continue;
-            // (a second one of the same name gets a made-up one, "@Node3D@16116", that differs from machine to machine)
+            // (a second one of the same name gets a made-up one, "@Node3D@16116", that differs from machine to machine: SCP-128's bits never moved for a joiner)
             string nm = root.Name; var r = new Room { Key = $"+{k++}{(nm.StartsWith('@') ? root.GetClass() : nm)}" };
             int sig = 17;
             void Add(Node n, Node3D? under) { if (n is Node3D) { r.Nodes.Add(n); r.Under.Add(under); sig = unchecked(sig * 31 + Stable(n.GetClass())); } foreach (var c in n.GetChildren()) if (!Skip(c)) Add(c, n as Node3D); }

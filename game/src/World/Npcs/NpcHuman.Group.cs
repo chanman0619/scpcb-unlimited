@@ -274,7 +274,7 @@ public partial class NpcHuman
     bool _groupFight;
 
     /// <summary>The player has a weapon in hand: a gun, a blade or an SCP weapon (WeaponItems).</summary>
-    static bool PlayerShowsWeapon => Inventory?.SelectedItem?.Data.TempName is { } t && (WeaponItems.Contains(t) || ScpcbD.World.Guns.IsGun(t));
+    static bool PlayerShowsWeapon => Inventory?.SelectedItem?.Data.TempName is { } t && (WeaponItems.Contains(t) || ScpcbD.World.Guns.IsGun(t) || t == ScpcbD.Annex.Scp127.Temp);
 
     /// <summary>The player attacked one of the group, unarmed: everyone in it on their feet goes for the
     /// player (scientists too), and keeps at it through fear until the player is down, gone or draws a weapon.</summary>

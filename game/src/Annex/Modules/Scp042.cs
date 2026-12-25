@@ -542,7 +542,7 @@ public sealed class Scp042 : AnnexModule
         {
             case "touch": Player.Injuries = 3; Player.Teleport(W(_at + new Vector3(1.2f, 0, 0))); _cooldown = 0; _still = 70 * 3; Tick(1); break;
             case "kit": _kitOut = true; Inv.PickItem(Item("Euthanasia Kit", "kit042", PlayerLocal + Vector3.Up)); Player.Teleport(W(_at + new Vector3(1.2f, 0, 0))); break;
-            case "mercy": UseItem(Inv.Slots.First(i => i != null && i.Data.TempName == "kit042")!); A.Ui.CloseDialog(); break;
+            case "mercy": if (!Inv.Slots.Any(i => i?.Data.TempName == "kit042")) Inv.PickItem(Item("Euthanasia Kit", "kit042", PlayerLocal + Vector3.Up)); Player.Teleport(W(_at + new Vector3(1.2f, 0, 0))); UseItem(Inv.Slots.First(i => i != null && i.Data.TempName == "kit042")!); A.Ui.CloseDialog(); break;
             case "look": Player.Teleport(W(new Vector3(0, 0, VetZ + 2))); break;
             case "gate": ToggleGate(); break;
             case "unlock": Unlock(); break;

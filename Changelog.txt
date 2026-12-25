@@ -3,6 +3,25 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.22 (2026-12-25)
+Save files from v0.21 to v0.21.4 are compatible with this version. In multiplayer, every player needs v0.22.
+
+- Added SCP-125 ("Contagious Reflection").
+- Added SCP-126 ("Invisible Friend").
+- Added SCP-127 ("The Living Gun").
+- Added SCP-128 ("Kinetic Energy Entity").
+- Added SCP-129 ("Progressive Fungal Infection").
+- Added SCP-131 ("The "Eye Pods"").
+- Added SCP-132 ("Broken Desert").
+- Added SCP-133 ("Instant Hole").
+- Added SCP-134 ("Star-Eyed Child").
+- Added SCP-135 ("Universal Carcinogen").
+- SCP-125 to SCP-135 are part of the facility map in new games. Older saves keep their map.
+
+BugFixes:
+- Fixed SCP-114 not working for players who joined after she had already walked off.
+- Fixed the game failing to start when a second copy was starting at the same moment.
+
 v0.21.4 (2026-12-25)
 Save files from v0.21 to v0.21.3 are compatible with this version. In multiplayer, every player needs v0.21.4.
 

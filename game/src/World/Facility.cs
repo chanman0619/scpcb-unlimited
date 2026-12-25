@@ -395,6 +395,7 @@ public partial class Facility : Node3D
             int score = gen.AnnexUnplaced.Count * 10 + gen.AnnexProblemCount() + (MapGenerator.LayoutVersion >= 4 ? gen.AuditLeft * 5 : 0)
                 + (MapGenerator.LayoutVersion >= 9 && gen.OfficeUnplaced != null && attempt < 6 ? 1 : 0);   // layout 9: no room for the office in front of SCP-106: a few more tries
             if (MapGenerator.LayoutVersion >= 10) score += gen.LockedOut().Count * 20;   // a lockdown lifted only from beyond it: never such a map (the overlap checks may move a room after it's placed)
+            if (MapGenerator.LayoutVersion >= 11) score += gen.NamedUnplaced.Count * 20;   // a map without one of CB's own rooms (SCP-895's coffin): try again
             if (score < bestScore) { bestScore = score; best = (gen, filler, layout, templates); }
             if (System.Environment.GetEnvironmentVariable("OVERLAPLOG") == "1") GD.Print($"annex attempt {attempt}: score {score} unplaced {gen.AnnexUnplaced.Count} audit left {gen.AuditLeft} [{string.Join("; ", gen.MapOverlaps().Where(o => o.Kind != "room/room").Select(o => $"{o.Kind} {o.A} x {o.B}"))}] audit [{string.Join("; ", gen.AuditHits)}]");
             if (score == 0) break;

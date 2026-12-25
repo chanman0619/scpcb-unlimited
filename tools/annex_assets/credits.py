@@ -114,6 +114,16 @@ A = [
 ("121", "Concrete Cradle", "Wilt", []),
 ("122", "no more monst\u0258rs.", "Dr Kondraki", ["Anonymous", "Ecronak, Luxaiko and AnAnomalousWriter"]),
 ("124", "Fertile Soil", None, []),
+("125", "Contagious Reflection", "Agent Circeus", []),
+("126", "Invisible Friend", None, ["Aelanna"]),
+("127", "The Living Gun", "Arcibi", []),
+("128", "Kinetic Energy Entity", "HK-016", ["WrongJohnSilver"]),
+("129", "Progressive Fungal Infection", "Quikngruvn", []),
+("131", 'The "Eye Pods"', None, []),
+("132", "Broken Desert", "Robert Sandler", []),
+("133", "Instant Hole", None, ["Aelanna"]),
+("134", "Star-Eyed Child", None, ["Skali Sharpnose", "Voct"]),
+("135", "Universal Carcinogen", "Pig_catapult", []),
 ]
 
 def entry(n, title, by, rw):

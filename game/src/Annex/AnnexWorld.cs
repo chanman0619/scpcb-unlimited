@@ -22,11 +22,15 @@ public static class AnnexWorld
     public readonly record struct Prey(Vector3 At, NpcHuman? Npc);
 
     /// <summary>Everyone alive: the player and the facility's people (the knocked out count; the dead don't).</summary>
+    /// <summary>Places where nothing hunts anybody (SCP-134's room): whoever is in one isn't among the living that creatures look for.</summary>
+    public static readonly List<System.Func<Vector3, bool>> SafePlaces = new();
+    static bool SafeAt(Vector3 at) { foreach (var s in SafePlaces) if (s(at)) return true; return false; }
+
     public static IEnumerable<Prey> Living(Annex a, bool player = true)
     {
-        if (player && a.Player.KillTimer >= 0) yield return new Prey(a.Player.GlobalPosition, null);
+        if (player && a.Player.KillTimer >= 0 && !SafeAt(a.Player.GlobalPosition)) yield return new Prey(a.Player.GlobalPosition, null);
         foreach (var h in NpcHuman.All)
-            if (GodotObject.IsInstanceValid(h) && !h.IsDead && h.Visible && h.IsInsideTree()) yield return new Prey(h.GlobalPosition, h);
+            if (GodotObject.IsInstanceValid(h) && !h.IsDead && h.Visible && h.IsInsideTree() && !SafeAt(h.GlobalPosition)) yield return new Prey(h.GlobalPosition, h);
     }
 
     /// <summary>The floor under someone's feet: the player's origin is 0.3 Blitz units + 5 cm up, an NPC's 0.64 m.</summary>
@@ -291,6 +295,19 @@ public static class AnnexWorld
             if (canStep != null && !canStep(next)) return at;
             return next;
         }
+    }
+
+    /// <summary>The next point on the way in or out of a module's room (or past its inner door, at x,z), for something heading for
+    /// 'goal': its own front door and inner door are no part of the waypoint net. Just 'goal' when there's nothing to go round.</summary>
+    public static Vector3 Via(AnnexModule m, Vector3 at, Vector3 goal, Vector2? inner = null)
+    {
+        var a = m.L(at); var g = m.L(goal); bool aIn = m.InsideLocal(a), gIn = m.InsideLocal(g);
+        bool aBack = aIn && inner is { } i0 && a.Z > i0.Y, gBack = gIn && inner is { } i1 && g.Z > i1.Y;
+        Vector3 Thru(Vector2 d, bool toBack) => Mathf.Abs(a.X - d.X) < 0.35f && Mathf.Abs(a.Z - d.Y) < 1.4f ? new Vector3(d.X, a.Y, d.Y + (toBack ? 1.2f : -1.2f)) : new Vector3(d.X, a.Y, d.Y + (toBack ? -1f : 1f));
+        if (aBack != gBack && inner is { } d && (aBack || aIn)) return m.W(Thru(d, gBack));
+        if (aIn && !gIn) return m.W(Thru(Vector2.Zero, false));
+        if (!aIn && gIn && new Vector2(a.X, a.Z).Length() < 9) return m.W(Thru(Vector2.Zero, true));
+        return goal;
     }
 
     /// <summary>The map room at 'at', or failing that (an annex hall, a module) the nearest one within 'max' metres.</summary>

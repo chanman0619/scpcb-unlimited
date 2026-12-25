@@ -118,6 +118,22 @@ public partial class AnnexHeldView : Node
             ThumbDir = new Vector3(0.1f, 0.55f, -0.83f), ThumbCurl = 26, Elbow = new Vector3(0.2f, -0.2f, 0.4f),
         };
         Specs["tool117"] = new Spec { Model = "tool117", Pos = new Vector3(0.15f, -0.22f, -0.38f), Rot = new Vector3(16, 16, 0), Scale = 1.25f, Hand = Lay(-0.002f, 0.04f) };
+        // the 2026-12-23 second batch (125-135): the lamp pointed ahead, the sheet of holes held up to be used, a pyramid in the palm
+        // held the way a torch is: the palm under the barrel, the fingers wrapped round it from the left, the thumb along the top by the switch
+        Specs["lamp125"] = new Spec { Model = "lamp125", Pos = new Vector3(0.17f, -0.2f, -0.42f), Rot = new Vector3(5, 7, 0), Scale = 1.25f, Hand = new ViewHands.Grip
+        {
+            Palm = new Vector3(0.006f, 0.0115f, 0.035f), Dir = new Vector3(-0.97f, 0.2f, -0.14f).Normalized(), Across = Vector3.Forward, Normal = new Vector3(0.2f, 0.98f, 0).Normalized(),
+            Curl = new[] { new[] { 88f, 78f, 44f }, new[] { 90f, 80f, 46f }, new[] { 92f, 80f, 46f }, new[] { 94f, 80f, 46f } },
+            ThumbDir = new Vector3(-0.28f, 0.55f, -0.78f), ThumbCurl = 24, Elbow = new Vector3(0.2f, -0.2f, 0.34f),
+        } };
+        // held up to be read (user 2026-12-25: the fingers came through it): flat fingers behind the sheet, the thumb round its right edge onto the margin
+        Specs["holes133"] = new Spec { Model = "holes133", Pos = new Vector3(0.15f, -0.14f, -0.4f), Rot = new Vector3(58, 14, 4), Scale = 0.95f, Hand = new ViewHands.Grip
+        {
+            Palm = new Vector3(0.017f, -0.008f, 0.121f), Dir = new Vector3(-0.3f, 0.06f, -0.95f).Normalized(), Across = new Vector3(0.95f, 0, -0.3f).Normalized(), Normal = new Vector3(0, 1, 0.06f).Normalized(),
+            Curl = new[] { new[] { 2f, 4f, 3f }, new[] { 2f, 4f, 3f }, new[] { 2f, 4f, 3f }, new[] { 2f, 5f, 4f } },
+            ThumbDir = new Vector3(-0.5f, 0.8f, -0.33f), ThumbCurl = -78, Elbow = new Vector3(0.2f, -0.24f, 0.42f),
+        } };
+        foreach (var d in new[] { "desert132a", "desert132b", "desert132c", "desert132d" }) Specs[d] = new Spec { Model = d, Pos = new Vector3(0.15f, -0.24f, -0.42f), Rot = new Vector3(8, 24, 0), Scale = 1.1f, Hand = Lay(-0.002f, 0.03f, 0.8f) };
         Specs["hack117"] = new Spec { Model = "hack117", Pos = new Vector3(0.15f, -0.23f, -0.4f), Rot = new Vector3(34, 10, 0), Scale = 1.15f, Hand = Lay(-0.002f, 0.04f, 0.8f) };
         Specs["star122"] = new Spec { Model = "star122", Pos = new Vector3(0.16f, -0.23f, -0.42f), Rot = new Vector3(-8, 172, 0), Scale = 1.3f, Hand = new ViewHands.Grip
         {
@@ -417,6 +433,7 @@ public partial class AnnexHeldView : Node
         _toss = 0;
         if (want != _shown) Show(want);
         if (want == null) return;
+        if (want == Scp133.Temp) AnnexModels15.ShowDots(_view, sel!.Data.State);   // the dots left on the sheet
         var s = Specs[want];
         if (_move is "drink" or "pour" && want == "canteen109") { _raise = 0; Canteen(_move, _moveT); return; }
         if (want == "canteen109") Canteen("drink", 0);
@@ -489,7 +506,7 @@ public partial class AnnexHeldView : Node
     }
 
     /// <summary>Swap the model's materials for the view-model shader (same colour, texture, roughness, metal).</summary>
-    static void ToViewModel(Node n)
+    internal static void ToViewModel(Node n)
     {
         if (n is MeshInstance3D own && own.HasMeta("own_mat"))
         {

@@ -376,7 +376,7 @@ public sealed class Scp114 : AnnexModule
         _out = f[0] == 1; _trust = f[1]; _follow = f[2]; _she.WarpTo(new Vector3(f[3], f[4] - 0.64f, f[5])); _goal = _she.GlobalPosition;
         _friend = Players.All.FirstOrDefault(p => p.Slot == (int)f[6]);
     }
-    public override string Describe() => $"{Worn} out {_out} trust {_trust:0} follow {_follow:0} at {L(_she.GlobalPosition):0.0} ire {_ire:0} heat {_heat.Count} rage {_rage}";
+    public override string Describe() => !GodotObject.IsInstanceValid(_she) ? "she is gone" : $"{Worn} out {_out} trust {_trust:0} follow {_follow:0} at {L(_she.GlobalPosition):0.0} ire {_ire:0} heat {_heat.Count} rage {_rage}";
 
     int _tst; readonly List<NpcHuman> _tn = new();
     public override int StepTest => 62;

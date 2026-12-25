@@ -856,7 +856,7 @@ public partial class Inventory : Node
     /// <summary>Annex items used the way a keycard is: using one takes it in hand and shows its picture, a click on the lock (or
     /// the soil, or the filler) uses it (user 2026-12-23: "all key items should be usable in the format as keycards").</summary>
     static readonly System.Collections.Generic.HashSet<string> HeldIcons = new()
-    { "key068", "key087", "key095", "key115", "scp005", "scp004key", "seeds124", "fuel115", "premium115" };
+    { "key068", "key087", "key095", "key115", "scp005", "scp004key", "seeds124", "fuel115", "premium115" };   // (not SCP-133: its sheet is seen in the hand, and the picture covered what it was held up to)
 
     /// <summary>Whether CB's own code does something when this item is used (SCP-119 only ages usable things).</summary>
     public static bool CanUse(string temp) => Usable.Contains(temp);
@@ -897,7 +897,7 @@ public partial class Inventory : Node
             return;   // held like a keycard, for the next reader
         }
         if (IsBox(SelectedItem.Data)) { var c = SelectedItem; OpenContainer(c); return; }
-        if (ScpcbD.World.Guns.IsGun(SelectedItem.Data.TempName)) return; // held in both hands: see PlayerGun
+        if (ScpcbD.World.Guns.IsGun(SelectedItem.Data.TempName) || SelectedItem.Data.TempName == ScpcbD.Annex.Scp127.Temp) return; // held in both hands: see PlayerGun
         if (ScpcbD.World.Guns.IsMag(SelectedItem.Data.TempName))
         {
             Messages.Show($"A P90 magazine, {SelectedItem.Data.State:0} rounds. Hold a P90 and press R to load it.", 70 * 4);

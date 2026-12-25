@@ -270,7 +270,7 @@ public sealed class AnnexKit
             {
                 var p0 = a + dir * s0; var p1 = a + dir * s1;
                 var g = Quad(p1 + up * hole.Bottom + outN * (thick / 2), p0 + up * hole.Bottom + outN * (thick / 2), p0 + up * hole.Top + outN * (thick / 2), p1 + up * hole.Top + outN * (thick / 2), GlassMat, 4);
-                g.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
+                g.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; Shiny.Add((Root, (p0 + p1) / 2 + up * ((hole.Bottom + hole.Top) / 2) + outN * (thick / 2), outN, new Vector2((s1 - s0) * 0.35f, (hole.Top - hole.Bottom) * 0.35f)));
                 Collider((p0 + p1) / 2 + up * ((hole.Bottom + hole.Top) / 2) + outN * (thick / 2), new Vector3(s1 - s0, hole.Top - hole.Bottom, 0.05f), yaw);
             }
             // reveals (the wall's thickness inside the hole)
@@ -359,6 +359,9 @@ public sealed class AnnexKit
         _ => 1f,
     };
 
+    /// <summary>Panes and monitor screens, for what lives in reflections (SCP-125): node, middle, face, half size to move about in.</summary>
+    public static readonly List<(Node3D n, Vector3 at, Vector3 face, Vector2 half)> Shiny = new();
+
     public Node3D? Prop(string cbPath, Vector3 pos, float yawDeg = 0, float scale = 1f, bool collide = true, Node3D? parent = null)
     {
         using var __lp = ScpcbD.Core.LoadProf.T("Kit.Prop");
@@ -367,7 +370,7 @@ public sealed class AnnexKit
         m.Scale = Vector3.One * scale * CbPropScale(cbPath) * ScpcbD.Formats.RMesh.RoomScale * Units.BlitzToMeters;
         var holder = new Node3D { Position = pos, Rotation = new Vector3(0, Mathf.DegToRad(yawDeg), 0), Name = System.IO.Path.GetFileNameWithoutExtension(cbPath) };
         holder.AddChild(m);
-        (parent ?? Root).AddChild(holder);
+        (parent ?? Root).AddChild(holder); if (holder.Name == "monitor") Shiny.Add((holder, new Vector3(-0.212f, 0.328f, 0.083f), Vector3.Back, new Vector2(0.16f, 0.13f)));
         if (collide)
         {
             var faces = new List<Vector3>();

@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/images/logo.png" alt="SCP - Containment Breach Unlimited" width="620"></p>
 
 <p align="center"><b>SCP - Containment Breach v1.3.11, rebuilt in Godot 4 (C#), with a much bigger facility,
-103 new SCPs, a living population of staff and Class-D, and new ways to play.</b></p>
+113 new SCPs, a living population of staff and Class-D, and new ways to play.</b></p>
 
 <p align="center">
 <img src="docs/images/gallery/main-menu.jpg" alt="Main menu" width="400">
@@ -13,7 +13,7 @@
 
 ### Installer (recommended)
 
-1. **Download** `SCPCB-Unlimited-Setup-0.21.4.exe` from the [Releases](https://github.com/chanman0619/scpcb-unlimited/releases) page.
+1. **Download** `SCPCB-Unlimited-Setup-0.22.exe` from the [Releases](https://github.com/chanman0619/scpcb-unlimited/releases) page.
 2. **Run it.** It installs everything the game needs:
    - the game
    - its .NET runtime
@@ -59,7 +59,7 @@ New games take about 10 to 15 seconds to load on the test machine. Allow longer 
 
 ## Major features
 
-- **103 new SCPs.** Each has a containment room built from its article's containment procedures. Most come with readable documents, NPC interactions and its own way out of containment.
+- **113 new SCPs.** Each has a containment room built from its article's containment procedures. Most come with readable documents, NPC interactions and its own way out of containment.
 - **A bigger facility.** The map is made of several Light, Heavy and Entrance Zone regions, joined by checkpoints, with tram hubs, signs and zone maps. Several gates lead out.
 - **A living population.**
   - Class-D, scientists, guards and MTF are in groups with leaders who know parts of the map.
@@ -79,7 +79,7 @@ New games take about 10 to 15 seconds to load on the test machine. Allow longer 
 ## New SCPs
 
 <details>
-<summary>All 103 new SCPs (click to expand)</summary>
+<summary>All 113 new SCPs (click to expand)</summary>
 
 | SCP | Title |
 |---|---|
@@ -186,6 +186,16 @@ New games take about 10 to 15 seconds to load on the test machine. Allow longer 
 | SCP-122 | no more monstɘrs. |
 | SCP-123 | Contained Miniature Black Hole |
 | SCP-124 | Fertile Soil |
+| SCP-125 | Contagious Reflection |
+| SCP-126 | Invisible Friend |
+| SCP-127 | The Living Gun |
+| SCP-128 | Kinetic Energy Entity |
+| SCP-129 | Progressive Fungal Infection |
+| SCP-131 | The "Eye Pods" |
+| SCP-132 | Broken Desert |
+| SCP-133 | Instant Hole |
+| SCP-134 | Star-Eyed Child |
+| SCP-135 | Universal Carcinogen |
 
 </details>
 

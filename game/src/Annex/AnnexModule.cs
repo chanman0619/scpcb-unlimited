@@ -56,7 +56,7 @@ public abstract class AnnexModule
 
     /// <summary>Biohazard SCPs (their label's hazard sign, tools/annex_assets/labels.py). 016 and 020, the Keter ones,
     /// always keep an SCP-500 pill of their own.</summary>
-    static readonly System.Collections.Generic.HashSet<string> Biohazard = new() { "003", "006", "009", "015", "021", "027", "038", "040", "046", "047", "059", "065", "074", "081", "088", "124" };
+    static readonly System.Collections.Generic.HashSet<string> Biohazard = new() { "003", "006", "009", "015", "021", "027", "038", "040", "046", "047", "059", "065", "074", "081", "088", "124", "129", "135" };
     /// <summary>A biohazard lab has a 1 in 10 chance of an SCP-500 pill left in it (user 2026-12-17), on the floor just
     /// inside the entrance, to the right. --biopill: always.</summary>
     public void MaybeBioPill()

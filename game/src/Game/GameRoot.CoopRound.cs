@@ -52,6 +52,7 @@ public partial class GameRoot
             case "plug": CrPlug(t, pc); break;
             case "items": CrItems(t, pc); break;
             case "ntf": CrNtf(t, pc); break;
+            case "r125": Cr125(t, pc); break;
             case "remote": CrRemote(t, pc); break;
             case "world": CrWorld(t, pc); break;
             case "walk":
@@ -99,6 +100,39 @@ public partial class GameRoot
         if (t == 1500) { if (!_crKeep.Contains("out")) Cr("unwatched 7 s: STILL IN"); }
         if (t == 1600) { Cr("done"); }
     }
+
+    // SCP-125 to 135: the joiner sticks an SCP-133 dot on a wall, fires SCP-127, pets SCP-131, throws an SCP-132 (--annex on both)
+    static readonly (string num, string item, string temp, Vector3 stand, Vector3 aim)[] Steps125 =
+    {
+        ("133", "SCP-133", "holes133", new(-2.0f, 0, 2.4f), new(-9, 1.5f, 2.4f)), ("127", "SCP-127", "gun127", new(-0.6f, 0, 4.7f), new(-3.3f, 1.9f, 6.6f)),
+        ("131", "", "", new(-0.4f, 0, 3.7f), new(-0.62f, 0.15f, 4.7f)), ("132", "SCP-132", "desert132a", new(0, 0, 1.5f), new(-0.2f, 1.6f, 9)),
+    };
+    ScpcbD.Annex.AnnexModule? Mod125(string n) => (GetNodeOrNull("Annex") as ScpcbD.Annex.Annex)?.Modules.Find(m => m.Number == n);
+    void Cr125(int t, PlayerController pc)
+    {
+        int k = (t - 60) / 560, u = (t - 60) % 560; if (t < 60 || k >= Steps125.Length) { if (t == 60 + 560 * Steps125.Length) Cr("r125 end"); return; }
+        var s = Steps125[k]; if (Mod125(s.num) is not { } m) { if (u == 0) Cr("no module " + s.num); return; }
+        if (u == 0)
+        {
+            (m as ScpcbD.Annex.Scp131)?.Park(); pc.Inv!.SelectedItem = null; CrPut(pc, m.W(s.stand) + Vector3.Up * 0.05f, m.W(s.aim));
+            if (s.temp != "") { var it = CrGive(pc, s.item, s.temp); pc.Inv.SelectedItem = it; if (s.temp == "gun127") it.Data.State = 60; if (s.temp == "holes133") it.Data.State = 5; }
+        }
+        if (u is 20 or 160 or 310 or 540) Cr($"{s.num} at {u}: {m.Describe()} | joiner's item {pc.Inv!.SelectedItem?.Data.TempName ?? "-"} state {pc.Inv.SelectedItem?.Data.State:0} msg \"{pc.Inv.SelectedItem?.Data.Name}\"");
+    }
+    int _c125; string _c125Was = "";
+    void Cr125Joiner(int t, System.Action<Vector3> aim)
+    {
+        foreach (var s in Steps125)
+        {
+            if (Mod125(s.num) is not { } m || m.W(s.stand).DistanceTo(_player.GlobalPosition with { Y = m.W(s.stand).Y }) > 0.8f) continue;
+            if (_c125Was != s.num) { _c125Was = s.num; _c125 = 0; }
+            aim(m.W(s.aim)); _c125++;
+            if (_c125 is 150 or 300) { _sendButtons |= 3; Cr($"joiner clicks in {s.num}, holding {_inventory.SelectedItem?.Data.TempName ?? "-"}"); }
+            if (_c125 is 156 or 330) _sendButtons &= ~1;
+            if (_c125 == 450) Cr($"joiner's room {s.num}: nodes in A {GetNode("Annex").GetChildCount()} holes {FindNamed(GetNode("Annex"), "Hole133")}, the host's ends here to look through {ScpcbD.Game.Events.EventPropSync.Roots.Count(r => r.HasMeta("thick"))}, live {ScpcbD.Annex.AnnexHoleView.LastLive}");
+        }
+    }
+    static int FindNamed(Node n, string part) { int c = n.Name.ToString().Contains(part) ? 1 : 0; foreach (var ch in n.GetChildren()) c += FindNamed(ch, part); return c; }
 
     void CrPlug(int t, PlayerController pc)
     {
@@ -247,6 +281,7 @@ public partial class GameRoot
         if (RoundArg == "save" && t == 300) CrSaveState("joiner");
         if (RoundArg == "world" && t == 240) CrWorldState("joiner");
         if (RoundArg == "walk") CrWalkSeen(t);
+        if (RoundArg == "r125") Cr125Joiner(t, Aim);
         if (RoundArg == "items")
         {
             string inv = string.Join(", ", _inventory.Slots.Where(s => s != null).Select(s => $"{s!.Data.TempName}:{s.Data.State:0}"));

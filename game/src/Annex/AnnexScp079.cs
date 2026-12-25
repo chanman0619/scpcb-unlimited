@@ -194,6 +194,7 @@ public static class AnnexScp079
 
     static void Terminal(Annex a)
     {
+        if (!Dead && Scp133.Spend(a.Player, a.Player)) { Drilled(a); AnnexModule.Say("The dot goes on the middle of the casing. Something behind it that has been humming since 1981 stops humming.", 7); return; }
         if (Electronics.Crashed079) { AnnexModule.Say("The screen is full of the same few symbols, crawling. Nothing answers.", 4); return; }
         bool known = _talked;
         _talked = true;
@@ -375,6 +376,8 @@ public static class AnnexScp079
         Snd("SFX\\Room\\Blackout.ogg", 10, 0.7f);
     }
 
+    /// <summary>SCP-133 put on its casing.</summary>
+    public static void Drilled(Annex a) { Kill(a); Snd("SFX\\Room\\Blackout.ogg", 10, 0.7f); }
     static void Kill(Annex a)
     {
         if (Dead) return;

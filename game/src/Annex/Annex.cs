@@ -57,19 +57,19 @@ public partial class Annex : Node3D
         new Scp087(), new Scp088(), new Scp090(),
         new Scp091(), new Scp092(), new Scp093(), new Scp094(), new Scp095(), new Scp096(), new Scp097(), new Scp098(), new Scp099(),
         new Scp101(), new Scp103(), new Scp104(), new Scp107(), new Scp109(), new Scp111(), new Scp113(), new Scp123(),
-        new Scp114(), new Scp115(), new Scp116(), new Scp117(), new Scp118(), new Scp119(), new Scp120(), new Scp121(), new Scp122(), new Scp124(),
+        new Scp114(), new Scp115(), new Scp116(), new Scp117(), new Scp118(), new Scp119(), new Scp120(), new Scp121(), new Scp122(), new Scp124(), new Scp125(), new Scp126(), new Scp127(), new Scp128(), new Scp129(), new Scp131(), new Scp132(), new Scp133(), new Scp134(), new Scp135(),
     };
 
     /// <summary>The batch under test: the --annex wing holds these (user 2026-12-09: the same test
     /// corridor as before, its rooms swapped for the SCPs being tested). --annex-set=all, or a list
     /// (002,005,...), picks others; a module named by --annex=NNN, --annex-photo, --annex-test or
     /// --annex-shots is always added.</summary>
-    public static readonly string[] TestBatch = { "114", "115", "116", "117", "118", "119", "120", "121", "122", "124" }; // 2026-12-23: the second round of the 101-200 batch (the first, 101-123, signed off 2026-12-22)   // 2026-12-22: the first round of the 101-200 batch (106 and 173 are CB changes)
+    public static readonly string[] TestBatch = { "125", "126", "127", "128", "129", "131", "132", "133", "134", "135" };   // 2026-12-23: 125-135 (130 skipped); // 2026-12-23: the second round of the 101-200 batch (the first, 101-123, signed off 2026-12-22)   // 2026-12-22: the first round of the 101-200 batch (106 and 173 are CB changes)
 
     /// <summary>Modules kept out of the generated map until the user has fully tested them in the annex test wing
     /// (user 2026-12-14: "until ive tested them fully in the annex do not add them to the map generator"). They are
     /// still built in --annex runs; remove a number here once the user has signed it off.</summary>
-    public static readonly HashSet<string> NotInMap = ScpcbD.Core.CmdArgs.All.Contains("--allannex") ? new() : new() { };   // (--allannex: a test map with them in)   // 114-122 and 124 signed off 2026-12-23 ("go thru adding these scps into the map generator")   // 101, 103, 104, 107, 109, 111, 113, 123 signed off 2026-12-22 ("add these scps to the map generator")   // 091-099 signed off 2026-12-18 ("load these scps in to the map generator")   // 081-090 batch signed off 2026-12-17 ("load them into the map generator")   // 061-070 signed off 2026-12-15; 072-080 signed off 2026-12-16 ("add all scps to the map generator")
+    public static readonly HashSet<string> NotInMap = ScpcbD.Core.CmdArgs.All.Contains("--allannex") ? new() : new() { };   // (--allannex: a test map with those waiting in it)   // 125-129 and 131-135 signed off 2026-12-25 ("publish this version with these annex scps")   // 114-122 and 124 signed off 2026-12-23 ("go thru adding these scps into the map generator")   // 101, 103, 104, 107, 109, 111, 113, 123 signed off 2026-12-22 ("add these scps to the map generator")   // 091-099 signed off 2026-12-18 ("load these scps in to the map generator")   // 081-090 batch signed off 2026-12-17 ("load them into the map generator")   // 061-070 signed off 2026-12-15; 072-080 signed off 2026-12-16 ("add all scps to the map generator")
 
     /// <summary>The SCPs a layout version brought into the map: a save made on an older layout is rebuilt from its seed without
     /// them, or its whole facility would come out differently. Every sign-off from here on needs a new
@@ -78,6 +78,7 @@ public partial class Annex : Node3D
     {
         ["101"] = 8, ["103"] = 8, ["104"] = 8, ["107"] = 8, ["109"] = 8, ["111"] = 8, ["113"] = 8, ["123"] = 8,
         ["114"] = 9, ["115"] = 9, ["116"] = 9, ["117"] = 9, ["118"] = 9, ["119"] = 9, ["120"] = 9, ["121"] = 9, ["122"] = 9, ["124"] = 9,
+        ["125"] = 11, ["126"] = 11, ["127"] = 11, ["128"] = 11, ["129"] = 11, ["131"] = 11, ["132"] = 11, ["133"] = 11, ["134"] = 11, ["135"] = 11,
     };
 
     /// <summary>Temporary test-wing rooms for SCPs that have no annex room in play (user 2026-12-16): SCP-076 (Able
@@ -170,7 +171,7 @@ public partial class Annex : Node3D
         ScpcbD.Game.InventoryUi.Overlay = null;   // SCP-021's dragon on the inventory screen
         ScpcbD.World.ScpAttack.ClearAttempted();   // SCP-053's and SCP-056's "attacked" listeners
         ScpcbD.Game.InventoryUi.NavHidden.Clear(); // SCP-055's cells
-        AnnexFires.Clear(); AnnexWater.Clear(); AnnexVoid.Clear(); AnnexPour.Clear(); ScpcbD.World.Npcs.NavMarks.Clear(); ScpcbD.World.Npcs.Npc106.ClearStains(); Scp053.Level = 0;
+        AnnexFires.Clear(); AnnexWater.Clear(); AnnexVoid.Clear(); AnnexPour.Clear(); AnnexWorld.SafePlaces.Clear(); ScpcbD.World.Npcs.NavMarks.Clear(); AnnexKit.Shiny.Clear(); ScpcbD.World.Npcs.Npc173.WatchedByOthers = null; ScpcbD.World.Npcs.Npc106.ClearStains(); Scp053.Level = 0;
         AnnexEffects.Debuffs.Clear(); ScpcbD.Player.PlayerController.StaminaCaps.Clear();
         AnnexAble.Reset();                         // SCP-076-2
         AnnexModels10.Preload077();                  // SCP-077's sculpted skull, meshed on a worker thread

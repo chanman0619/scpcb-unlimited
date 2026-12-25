@@ -168,8 +168,8 @@ public sealed partial class Scp115 : AnnexModule
     void Drawer()
     {
         if (_unlocked) { Say("The drawer is empty except for a sign-out sheet with a lot of angry handwriting on it.", 4); return; }
-        if (Inv.SelectedItem?.Data.TempName is not ("key115" or "scp005")) { Sound("SFX\\Interact\\Button2.ogg", DeskAt + Vector3.Up * 0.7f, 4, 0.5f); Say(KeyInPocket("key115") ? "Locked. You have the key: take it in your hand first." : "Locked. There's a small brass keyhole.", 4); return; }
-        _unlocked = true; Slide();
+        if (Inv.SelectedItem?.Data.TempName is not ("key115" or "scp005" or Scp133.Temp)) { Sound("SFX\\Interact\\Button2.ogg", DeskAt + Vector3.Up * 0.7f, 4, 0.5f); Say(KeyInPocket("key115") ? "Locked. You have the key: take it in your hand first." : "Locked. There's a small brass keyhole.", 4); return; }
+        _unlocked = true; Slide(); Scp133.Spend(Player, _drawer);
         if (Inv.SelectedItem is { } k && k.Data.TempName == "key115") Inv.RemoveItem(k); Inv.SelectedItem = null;
         var it = Item("SCP-115-2", RcTemp, DrawerShut + new Vector3(0.12f, 0.005f, 0)); it.Data.State = 0;
         Sound("SFX\\Interact\\KeyCardUse1.ogg", DeskAt + Vector3.Up * 0.7f, 4, 0.4f);

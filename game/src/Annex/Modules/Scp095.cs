@@ -108,7 +108,8 @@ public sealed partial class Scp095 : AnnexModule
 
     void OpenCabinet()
     {
-        if (Inv.SelectedItem?.Data.TempName is not ("key095" or "scp005")) { Say(KeyInPocket("key095") ? "Locked. You have the key: take it in your hand first." : "Locked. A small brass lock in the top drawer.", 3); return; }
+        if (Inv.SelectedItem?.Data.TempName is not ("key095" or "scp005" or Scp133.Temp)) { Say(KeyInPocket("key095") ? "Locked. You have the key: take it in your hand first." : "Locked. A small brass lock in the top drawer.", 3); return; }
+        Scp133.Spend(Player, _cab ?? Root);
         Inv.SelectedItem = null;
         _cabinetOpen = true;
         Sound("SFX\\Interact\\PickItem2.ogg", CabinetAt + new Vector3(-0.3f, 1.2f, 0), 4, 0.7f);

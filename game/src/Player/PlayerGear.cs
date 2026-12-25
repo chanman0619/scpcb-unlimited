@@ -37,7 +37,7 @@ public sealed class PlayerGear
                 if (s.Data.TempName == ScpcbD.World.Guns.Bandolier) g |= GearBits.Bandolier;
                 else if (s.Data.TempName == "medbag") g |= GearBits.MedBag;
             }
-            if (ScpcbD.World.Guns.IsGun(inv.SelectedItem?.Data.TempName)) g |= GearBits.Gun;
+            if (ScpcbD.World.Guns.IsGun(inv.SelectedItem?.Data.TempName) || inv.SelectedItem?.Data.TempName == ScpcbD.Annex.Scp127.Temp) g |= GearBits.Gun;
             if (inv.SelectedItem?.Data.TempName == ScpcbD.Annex.Scp115.RcTemp) g |= GearBits.Remote;   // SCP-115-2, in both hands
         }
         return g;

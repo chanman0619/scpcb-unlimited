@@ -488,7 +488,7 @@ public sealed partial class Scp027 : AnnexModule
     /// <summary>Chaos difficulty (and SCP-090 / --stress): out now.</summary>
     public override bool CanBreach => !_open;
     public override bool ForceBreach() { if (!CanBreach) return false; OpenCell(); return true; }
-    public override string Describe() => $"open {_open} host {(_host != null ? _host.Name : _playerHost ? "PLAYER" : "none")} swarm {_swarm:0.00} ko {_koT / 70:0}s transfer {_transferT / 70:0}s";
+    public override string Describe() => $"open {_open} host {(GodotObject.IsInstanceValid(_host) ? _host!.Name : _playerHost ? "PLAYER" : "none")} swarm {_swarm:0.00} ko {_koT / 70:0}s transfer {_transferT / 70:0}s";
 
     public override void Test(string arg)
     {

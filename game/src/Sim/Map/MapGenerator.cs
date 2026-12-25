@@ -1410,7 +1410,7 @@ public sealed partial class MapGenerator
             // (layout 3: a SHZ SCP goes to a Super Heavy Zone, or failing that heavy containment; never further)
             bool kinds = MultiZone && HasKinds;
             // (an LQZ SCP: a Living Quarter Zone, then any of the Entrance Zone, then heavy containment)
-            int[] zOrder = kinds && IsShzSpec(s0) ? new[] { 1, 1 } : kinds && IsLqzSpec(s0) ? new[] { 2, 2, 1 } : s0.Zone switch { 1 => new[] { 1, 0, 2 }, 0 => new[] { 0, 1 }, _ => new[] { 2, 1 } };
+            int[] zOrder = kinds && IsShzSpec(s0) ? new[] { 1, 1 } : kinds && IsLqzSpec(s0) ? new[] { 2, 2, 1 } : s0.Zone switch { 1 => new[] { 1, 0, 2 }, 0 => LayoutVersion >= 11 ? new[] { 0, 1, 2 } : new[] { 0, 1 }, _ => new[] { 2, 1 } };   // layout 11: light containment is full on some seeds, the Entrance Zone never is
             for (int zAttempt = 0; zAttempt < zOrder.Length; zAttempt++)
             {
             int zTry = zOrder[zAttempt];

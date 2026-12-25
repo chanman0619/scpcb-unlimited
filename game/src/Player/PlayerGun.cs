@@ -43,7 +43,11 @@ public partial class PlayerGun : Node
     public string LastHit { get; private set; } = "";
 
     /// <summary>The gun in hand right now (selected, inventory shut, alive), or null.</summary>
-    public ItemNode? Held => Inventory.SelectedItem is { } s && Guns.IsGun(s.Data.TempName) && !ScpcbD.Annex.Scp101.ArmLost && !Inventory.InvOpen && Player.KillTimer >= 0 ? s : null;
+    public ItemNode? Held => Inventory.SelectedItem is { } s && (Guns.IsGun(s.Data.TempName) || Living(s)) && !ScpcbD.Annex.Scp101.ArmLost && !Inventory.InvOpen && Player.KillTimer >= 0 ? s : null;
+
+    /// <summary>SCP-127, the gun that is alive: teeth instead of rounds, no reloading; R moves its selector.</summary>
+    static bool Living(ItemNode g) => g.Data.TempName == ScpcbD.Annex.Scp127.Temp;
+    Node3D? _live127, _flesh127, _arms; bool _wasTrigger;
 
     /// <summary>Test hook: fire as if the trigger were held.</summary>
     public bool ForceTrigger;
@@ -62,6 +66,7 @@ public partial class PlayerGun : Node
             _view.AddChild(_mesh);
         }
         if (System.Array.IndexOf(CmdArgs.All, "--noarms") < 0) BuildArms();
+        Build127();
         if (System.Array.IndexOf(CmdArgs.All, "--gunmarks") >= 0)   // model check: markers at gun-space points, 2 cm apart
             for (int y = -7; y <= 3; y++) for (int z = -10; z <= 6; z++)
                 _view.AddChild(new MeshInstance3D { Mesh = new SphereMesh { Radius = y == 0 || z == 0 ? 0.003f : 0.0018f, Height = y == 0 || z == 0 ? 0.006f : 0.0036f }, Position = new Vector3(0.03f, y * 0.02f, z * 0.02f), MaterialOverride = new StandardMaterial3D { AlbedoColor = (y % 5 == 0 || z % 5 == 0) ? Colors.Red : Colors.Yellow, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, NoDepthTest = true } });
@@ -102,13 +107,17 @@ public partial class PlayerGun : Node
         if (!Player.IsLocal) foreach (var c in _view.GetChildren()) if (c is Node3D n && c != _flash) n.Visible = false;
         if (_flashT > 0 && --_flashT == 0) { _flash.LightEnergy = 0; _flashQuad.Visible = false; }
         if (g == null) { _held = null; _reload = 0; return; }
+        bool live = Living(g);
+        if (Player.IsLocal) { if (_mesh != null) _mesh.Visible = !live; if (_arms != null) _arms.Visible = !live; if (_live127 != null) _live127.Visible = live; }
+        if (g != _held && live) { _held = g; _raise = 1; _reload = 0; Messages.Show("SCP-127: hold the left mouse button to fire, R for semi or automatic, right click to put it away.", 70 * 4); }
         if (g != _held) { _held = g; _raise = 1; _reload = 0; Messages.Show("P90: hold the left mouse button to fire, R to reload, right click to put it away.", 70 * 4); }
         if (_cool > 0) _cool--;
         if (_dryClick > 0) _dryClick--;
 
         // reload
         bool r = (Player.IsLocal ? Input.IsKeyPressed(Key.R) && Input.MouseMode == Input.MouseModeEnum.Captured : Player.Cmd.Reload) || ForceReload;
-        if (r && !_rWas && _reload == 0) StartReload(g);
+        if (r && !_rWas && live) { if (!(Player.IsLocal && ScpcbD.Game.GameRoot.NetPuppet)) ScpcbD.Annex.Scp127.Toggle(Player, g); }
+        else if (r && !_rWas && _reload == 0) StartReload(g);
         _rWas = r; ForceReload = false;
         if (_reload > 0)
         {
@@ -125,6 +134,19 @@ public partial class PlayerGun : Node
         bool trigger = ForceTrigger || (Player.IsLocal ? Input.IsMouseButtonPressed(MouseButton.Left) && Input.MouseMode == Input.MouseModeEnum.Captured : Player.Cmd.UseHeld);
         bool busy = Interaction.ClosestDoor != null || Interaction.ClosestLever != null || Interaction.EventHand != null || Interaction.ScreenHand != null
                     || Inventory.ClosestItem != null || Inventory.ClosestBody != null;
+        if (live)
+        {
+            bool spent = ScpcbD.Annex.Scp127.Spent(g), semi = ScpcbD.Annex.Scp127.Semi(g);
+            if (trigger && !busy && _raise < 0.35f && _cool <= 0 && !(semi && _wasTrigger))
+            {
+                if (!spent && g.Data.State >= 1) { Fire(g); _cool = ShotsFired % 2 == 0 ? 6 : 5; if (g.Data.State < 1 && !(Player.IsLocal && ScpcbD.Game.GameRoot.NetPuppet)) ScpcbD.Annex.Scp127.Dry(Player, g); }
+                else if (_dryClick <= 0) { Sfx.Play2D(Player, ScpcbD.Annex.AnnexMesh.AssetPath("whine127.wav"), 0.4f); _dryClick = 90; }
+            }
+            _wasTrigger = trigger;
+            Animate();
+            _ammo.Text = spent ? $"resting…   {Mathf.FloorToInt(g.Data.State)} / {ScpcbD.Annex.Scp127.Rested}" : $"{Mathf.FloorToInt(g.Data.State)} teeth{(semi ? "   semi" : "")}";
+            return;
+        }
         if (trigger && !busy && _reload == 0 && _raise < 0.35f && _cool <= 0)
         {
             if (g.Data.State > 0) { Fire(g); _cool = FireTicks; }
@@ -146,7 +168,7 @@ public partial class PlayerGun : Node
     /// </summary>
     void BuildArms()
     {
-        var arms = new Node3D { Name = "Arms" };
+        var arms = _arms = new Node3D { Name = "Arms" };
         _view.AddChild(arms);
         // measured on the model (--gunside --gunmarks): it sits 15 degrees nose-down; the pistol grip, behind the
         // front loop and in front of the thumbhole, centred about (0, -0.07, 0.035), raked with it
@@ -165,6 +187,26 @@ public partial class PlayerGun : Node
             Palm = new Vector3(0.008f, -0.07f, -0.07f), Dir = Vector3.Right, Across = fwd, Normal = up,
             Curl = new[] { new[] { 70f, 60f, 30f }, new[] { 72f, 62f, 30f }, new[] { 72f, 62f, 30f }, new[] { 74f, 60f, 30f } },
             ThumbDir = Vector3.Right * 0.55f + fwd * 0.25f + up * 0.6f, ThumbCurl = 35, Elbow = new Vector3(-0.22f, -0.32f, 0.2f), Left = true,   // thumb hugs the left side
+        });
+    }
+
+    /// <summary>SCP-127 in the hands: the same stance as the P90, the left hand round its foregrip.</summary>
+    void Build127()
+    {
+        if (ScpcbD.Annex.AnnexModels.Make("gunheld127") is not { } m) return;
+        // (user 2026-12-23: "give scp-127 a better viewmodel") nearer, a little on its side: the mouth in its left flank shows
+        _live127 = new Node3D { Name = "Living127", Visible = false, Position = new Vector3(0.012f, -0.012f, -0.075f), Rotation = new Vector3(0, -0.02f, -0.3f), Scale = Vector3.One * 1.2f }; _flesh127 = m.FindChild("Flesh", true, false) as Node3D; _view.AddChild(_live127); _live127.AddChild(m); ScpcbD.Annex.AnnexHeldView.ToViewModel(m);
+        if (System.Array.IndexOf(CmdArgs.All, "--noarms") >= 0) return;
+        var arms = new Node3D { Name = "Arms127" }; _live127.AddChild(arms); var up = new Vector3(0, 0.966f, 0.259f); var fwd = new Vector3(0, 0.1f, -0.995f);
+        ViewHands.Build(arms, new ViewHands.Grip
+        {
+            Palm = new Vector3(0.018f, -0.068f, 0.046f), Dir = fwd, Across = up, Normal = Vector3.Left, Curl = new[] { new[] { 30f, 45f, 25f }, new[] { 85f, 82f, 34f }, new[] { 86f, 82f, 34f }, new[] { 86f, 78f, 34f } },
+            ThumbDir = Vector3.Left * 0.8f + fwd * 0.5f + up * 0.15f, ThumbCurl = 15, Elbow = new Vector3(0.13f, -0.30f, 0.36f),
+        });
+        ViewHands.Build(arms, new ViewHands.Grip
+        {
+            Palm = new Vector3(-0.018f, -0.058f, -0.122f), Dir = Vector3.Forward, Across = Vector3.Up, Normal = Vector3.Right, Curl = new[] { new[] { 80f, 80f, 34f }, new[] { 84f, 82f, 34f }, new[] { 86f, 82f, 34f }, new[] { 86f, 78f, 34f } },
+            ThumbDir = Vector3.Right * 0.7f + Vector3.Forward * 0.4f + Vector3.Up * 0.3f, ThumbCurl = 20, Elbow = new Vector3(-0.2f, -0.32f, 0.2f), Left = true,
         });
     }
 
@@ -225,6 +267,8 @@ public partial class PlayerGun : Node
         // AimPitch tips the muzzle up so its line meets the crosshair, not under it (user 2026-12-14: "aim the p90 a bit higher")
         var rot = new Basis(Vector3.Right, AimPitch - 0.6f * dip - 0.6f * _raise + 0.06f * _kick) * new Basis(Vector3.Forward, 0.35f * dip) * new Basis(Vector3.Up, 0.07f);
         _view.Transform = new Transform3D(rot, pos);
+        // SCP-127 breathes, and winces at every shot
+        if (_flesh127 != null && _live127!.Visible) { float b = 1 + 0.022f * Mathf.Sin(Time.GetTicksMsec() / 520f) + 0.07f * _kick; _flesh127.Scale = new Vector3(b, 1 + (b - 1) * 0.25f, 1); }
         if (Side) _view.Transform = new Transform3D(new Basis(Vector3.Up, Mathf.Pi / 2), new Vector3(0, 0, -0.75f)); // --gunside: profile view (model check)
     }
 
@@ -235,7 +279,8 @@ public partial class PlayerGun : Node
         _kick = 1;
         _flashT = 2; _flash.LightEnergy = 2.5f; _flashQuad.Visible = true;
         _flashQuad.Rotation = new Vector3(0, 0, (float)System.Random.Shared.NextDouble() * 6.28f);
-        Sfx.Play2D(Player, System.Random.Shared.Next(2) == 0 ? "SFX\\General\\Gunshot.ogg" : "SFX\\General\\Gunshot2.ogg", 0.8f);
+        bool live = Living(g);
+        Sfx.Play2D(Player, live ? ScpcbD.Annex.AnnexMesh.AssetPath("shot127.wav") : System.Random.Shared.Next(2) == 0 ? "SFX\\General\\Gunshot.ogg" : "SFX\\General\\Gunshot2.ogg", 0.8f);
         Player.CameraShake = Mathf.Max(Player.CameraShake, 0.6f);
         // network co-op, a joined player's own gun: the flash, kick and sound here; the shot itself (hits, the round
         // spent) is the host's, from the trigger they sent
@@ -247,11 +292,13 @@ public partial class PlayerGun : Node
 
         var cam = Player.Camera;
         var from = cam.GlobalPosition;
-        float spread = 0.008f + Mathf.Clamp(Player.CurrSpeed * 30, 0, 1) * 0.025f;
+        float spread = (live ? 0.025f : 0.008f) + Mathf.Clamp(Player.CurrSpeed * 30, 0, 1) * 0.025f;
         var dir = (-cam.GlobalBasis.Z + cam.GlobalBasis.X * Rnd(-spread, spread) + cam.GlobalBasis.Y * Rnd(-spread, spread)).Normalized();
         var to = from + dir * Range;
         var space = cam.GetWorld3D().DirectSpaceState;
         var wall = space.IntersectRay(Ray.Q(from, to, 1 | DoorNode.DoorLayer));
+        // a hole of SCP-133's right where it struck: on through it
+        for (int k = 0; k < 4 && wall.Count > 0 && ScpcbD.Annex.Scp133.Through((Vector3)wall["position"]) is { } far; k++) wall = space.IntersectRay(Ray.Q(far, far + dir * Range, 1 | DoorNode.DoorLayer));
         float wallT = wall.Count > 0 ? from.DistanceTo((Vector3)wall["position"]) : Range;
 
         // people: a body-sized capsule (their collision sphere only covers the legs)
@@ -272,7 +319,7 @@ public partial class PlayerGun : Node
         if (npcHit.Count > 0 && npcHit["collider"].AsGodotObject() is Node3D other && other is not NpcHuman && other is not NpcMtf)
         { best = from.DistanceTo((Vector3)npcHit["position"]); who = other; }
 
-        float dmg = Guns.RoundDamage();
+        float dmg = live ? 20 : Guns.RoundDamage();
         switch (who)
         {
             // SCPs can't be hurt unless the user allowed it (ScpAttack)

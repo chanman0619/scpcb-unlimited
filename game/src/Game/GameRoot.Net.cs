@@ -671,7 +671,9 @@ public partial class GameRoot : INetGame
         var same = NetNpcs().Where(x => !taken.Contains(x) && x.GetType().FullName == s.Type).ToList();
         var n = same.Where(x => x.Name == s.Name).OrderBy(x => x.GlobalPosition.DistanceSquaredTo(at)).FirstOrDefault()
             // names that don't carry over (made by the annex from the seed, or auto-named): the one of its kind standing there
-            ?? same.Where(x => x.GlobalPosition.DistanceTo(at) < 1.5f && !_puppetNames.Contains(x.Name)).OrderBy(x => x.GlobalPosition.DistanceSquaredTo(at)).FirstOrDefault();
+            ?? same.Where(x => x.GlobalPosition.DistanceTo(at) < 1.5f && !_puppetNames.Contains(x.Name)).OrderBy(x => x.GlobalPosition.DistanceSquaredTo(at)).FirstOrDefault()
+            // an annex person both machines built, whose name Godot made up ("SCP-114" is also its room's) and who walked off before we were ready
+            ?? (s.Props.TryGetValue("DisplayName", out var dn) && dn != "" ? same.OfType<ScpcbD.World.Npcs.NpcHuman>().Where(x => x.DisplayName == dn && !_puppetNames.Contains(x.Name) && ScpcbD.Annex.Annex.Current?.Humans.Contains(x) == true).OrderBy(x => x.GlobalPosition.DistanceSquaredTo(at)).FirstOrDefault() : null);
         bool made = false;
         if (n == null) { n = NpcSaves.SpawnOne(this, _events, s); made = n != null; }
         if (n == null) { GD.PrintErr($"[net] can't make the host's NPC {s.Name} ({s.Type})"); return; }

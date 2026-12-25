@@ -60,6 +60,7 @@ public partial class InventoryUi : Control
     {
         var t = item.Data.Template;
         string path = item.Data.UseInvImg2 && t.InvImg2Path != "" ? t.InvImg2Path : t.InvImgPath;
+        if (t.TempName == ScpcbD.Annex.Scp133.Temp && item.Data.State is >= 1 and < 5) path += $"_{(int)item.Data.State}";   // as many dots as are left
         return TextureCache.LoadMasked(GamePaths.Resolve(path), 255, 0, 255);
     }
 

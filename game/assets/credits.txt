@@ -346,6 +346,26 @@ by "Dr Kondraki", rewritten by "Anonymous", rewritten by "Ecronak, Luxaiko and A
 by "sloppyjoes7"
 		SCP-124 is based on "SCP-124 - Fertile Soil"
 author unknown
+		SCP-125 is based on "SCP-125 - Contagious Reflection"
+by "Agent Circeus"
+		SCP-126 is based on "SCP-126 - Invisible Friend"
+author unknown, rewritten by "Aelanna"
+		SCP-127 is based on "SCP-127 - The Living Gun"
+by "Arcibi"
+		SCP-128 is based on "SCP-128 - Kinetic Energy Entity"
+by "HK-016", rewritten by "WrongJohnSilver"
+		SCP-129 is based on "SCP-129 - Progressive Fungal Infection"
+by "Quikngruvn"
+		SCP-131 is based on "SCP-131 - The "Eye Pods""
+author unknown
+		SCP-132 is based on "SCP-132 - Broken Desert"
+by "Robert Sandler"
+		SCP-133 is based on "SCP-133 - Instant Hole"
+author unknown, rewritten by "Aelanna"
+		SCP-134 is based on "SCP-134 - Star-Eyed Child"
+author unknown, rewritten by "Skali Sharpnose", rewritten by "Voct"
+		SCP-135 is based on "SCP-135 - Universal Carcinogen"
+by "Pig_catapult"
 		SCP-148 is based on "SCP-148 - The "Telekill" Alloy",
 by "Lt Masipag"
 		SCP-173 is based on "SCP-173 - The Sculpture",

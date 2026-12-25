@@ -145,7 +145,9 @@ public static class TextureCache
         _prefetchStarted = true;
         var list = ProjectSettings.GlobalizePath(PrefetchList);
         if (!File.Exists(list)) return;
-        foreach (var line in File.ReadAllLines(list))
+        string[] lines;
+        try { lines = File.ReadAllLines(list); } catch (System.Exception) { return; }   // another copy of the game is writing it: only a head start is lost
+        foreach (var line in lines)
         {
             var p = line.Trim();
             if (p.Length == 0 || Cache.ContainsKey(p) || Pending.ContainsKey(p) || !File.Exists(p)) continue;

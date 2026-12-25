@@ -148,6 +148,7 @@ public partial class ItemNode : Node3D
     public override void _Notification(int what)
     {
         if (what == NotificationTransformChanged) Wake();
+        else if (what == NotificationVisibilityChanged && Data?.TempName == ScpcbD.Annex.Scp133.Temp && Model != null) ScpcbD.Annex.AnnexModels15.ShowDots(Model, Data.State);   // put down: the dots left
     }
 
     public override void _PhysicsProcess(double delta)

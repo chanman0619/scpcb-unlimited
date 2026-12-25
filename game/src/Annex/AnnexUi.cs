@@ -464,6 +464,11 @@ void fragment(){
     }
 
     /// <summary>Request a full-screen tint for this tick; the strongest request wins.</summary>
+    EyeDots? _eyeDots;
+    /// <summary>SCP-125 in the eye, 0..1 (called every tick it's there).</summary>
+    public void Dots125(float amount) { if (ForOther("Dots125", amount)) return; if (_eyeDots == null) { _eyeDots = new EyeDots { Name = "EyeDots" }; AddChild(_eyeDots); MoveChild(_eyeDots, 0); } _eyeDots.Set(amount); }
+    /// <summary>An eye to one of SCP-133's holes: the view from its far side.</summary>
+    public void Peek(float x, float y, float z, float dx, float dy, float dz) { if (ForOther("Peek", x, y, z, dx, dy, dz)) return; if (Annex.Current is { } a) AnnexPeek.Show(a, ScpcbD.Player.Players.Local ?? Player, new Vector3(x, y, z), new Vector3(dx, dy, dz)); }
     public void Tint(Color c) { if (ForOther("Tint", c)) return; if (c.A > _tintWant.A) _tintWant = c; }
     ShaderMaterial _vinesMat = null!;
     ColorRect _vines = null!;
@@ -755,5 +760,31 @@ public partial class AnnexPageMarks : Control
         var font = ThemeDB.FallbackFont;
         var tsz = font.GetStringSize(txt, HorizontalAlignment.Left, -1, 18);
         DrawString(font, new Vector2(r.GetCenter().X - tsz.X / 2, r.End.Y + 19), txt, HorizontalAlignment.Left, -1, 18, new Color(0.9f, 0.9f, 0.88f));
+    }
+}
+
+/// <summary>SCP-125 in your own eye: hard black dots that weren't there, more and bigger until there's hardly anything between them.</summary>
+public partial class EyeDots : Control
+{
+    float _want, _a; double _keep; readonly System.Collections.Generic.List<(Vector2 at, float r, float ph)> _dots = new();
+    public void Set(float amount) { _want = amount; _keep = 0.6; }
+    public override void _Ready()
+    {
+        MouseFilter = MouseFilterEnum.Ignore; SetAnchorsPreset(LayoutPreset.FullRect); var rng = new System.Random(125); float F() => (float)rng.NextDouble();
+        // the first ones lie to the side; the middle goes last
+        for (int i = 0; i < 260; i++) { float k = i / 260f; var p = new Vector2(F() * 2 - 1, F() * 2 - 1); if (k < 0.75f && p.Length() < 0.62f * (1 - k)) p = p.Normalized() * (0.62f * (1 - k) + F() * 0.3f); _dots.Add((p, 0.012f + F() * 0.02f + k * 0.075f, F() * 6.28f)); }
+    }
+    public override void _Process(double delta)
+    {
+        if ((_keep -= delta) <= 0) _want = 0; float was = _a; _a = Mathf.MoveToward(_a, _want, (float)delta * (_want <= 0 ? 0.8f : 0.4f)); Visible = _a > 0.001f; if (Visible || was > 0) QueueRedraw();
+    }
+    public override void _Draw()
+    {
+        var s = Size; float t = Time.GetTicksMsec() / 1000f; int n = (int)Mathf.Ceil(_dots.Count * Mathf.Clamp(_a, 0, 1));
+        for (int i = 0; i < n; i++)
+        {
+            var (p, r, ph) = _dots[i]; float grow = Mathf.Clamp((_a * _dots.Count - i) / 12f, 0, 1); var at = (p * 0.52f + new Vector2(0.5f, 0.5f)) * s + new Vector2(Mathf.Sin(t * 0.7f + ph), Mathf.Cos(t * 0.6f + ph * 2)) * s.Y * 0.006f;
+            DrawCircle(at, r * s.Y * grow, new Color(0.004f, 0.004f, 0.006f), true, -1, true);
+        }
     }
 }
