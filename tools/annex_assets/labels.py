@@ -23,7 +23,7 @@ def load(name):
     return Image.open(MAP / name).convert("RGB").resize((512, 512), Image.LANCZOS)
 
 # where each class's header comes from, and which label has each hazard icon
-HEADER = {"SAFE": "label914.jpg", "EUCLID": "label173.jpg", "KETER": "label106.jpg", "THAUMIEL": "label914.jpg"}   # Thaumiel (SCP-122): Safe's header turned violet
+HEADER = {"SAFE": "label914.jpg", "EUCLID": "label173.jpg", "KETER": "label106.jpg", "EPARCH": "label173.jpg", "THAUMIEL": "label914.jpg"}   # Thaumiel (SCP-122): Safe's header turned violet
 ICON = {
     "biohazard": "label008.jpg", "cognitohazard": "label012.jpg", "sentient": "label079.jpg",
     "violent": "label173.jpg", "memetic": "label1123.png", "spacetime": "label914.jpg",
@@ -55,7 +55,7 @@ def explosive(ic):
     d.text(((w - tw) / 2, h * 0.845), t, font=f, fill=(15, 15, 15))
     return out
 
-CLASS_HUE = {"SAFE": 120, "EUCLID": 55, "KETER": 0, "THAUMIEL": 272}
+CLASS_HUE = {"SAFE": 120, "EUCLID": 55, "KETER": 0, "THAUMIEL": 272, "EPARCH": 55}
 
 # (number, class, icon)
 SCPS = [
@@ -173,6 +173,16 @@ SCPS = [
     ("133", "SAFE", "spacetime"),
     ("134", "SAFE", "sentient"),
     ("135", "EUCLID", "biohazard"),
+    ("136", "EUCLID", "cognitohazard"),
+    ("137", "EUCLID", "violent"),
+    ("138", "SAFE", "sentient"),
+    ("139", "EPARCH", "cognitohazard"),
+    ("140", "KETER", "cognitohazard"),
+    ("141", "SAFE", "cognitohazard"),
+    ("142", "SAFE", "cognitohazard"),
+    ("143", "EUCLID", "biohazard"),
+    ("144", "SAFE", "spacetime"),
+    ("145", "EUCLID", "spacetime"),
 ]
 
 HEADER_BOX = (0, 0, 512, 124)
@@ -261,4 +271,5 @@ def make(num, cls, icon):
 
 
 for args in SCPS:
+    if len(sys.argv) > 3 and args[0] not in sys.argv[3:]: continue   # labels.py <cb> <out> [numbers]: only these
     make(*args)

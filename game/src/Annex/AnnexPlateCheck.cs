@@ -84,6 +84,23 @@ public partial class Annex
                 bad++;
                 GD.Print($"platecheck SCP-{m.Number} \"{what}\" at ({l.X:0.0}, {l.Y:0.0}, {l.Z:0.0}): {why.TrimEnd(' ', ';')}");
             }
+        // every wall mount and readout, plate or not: seen from in front of it, is a wall in the way? A sign hung on the corridor's face
+        // of the front wall (z 0) looks into the wall's empty middle, so the checks above pass it (user 2026-12-25: 136-145's signs)
+        foreach (var m in Modules)
+        {
+            var mounts = m.WallMounts.Where(w => GodotObject.IsInstanceValid(w.node)).Select(w => (n: w.node, w.what)).ToList();
+            foreach (var c in m.Root.GetChildren()) if (c is Node3D r && r.HasMeta("readout") && !mounts.Any(w => w.n == r)) mounts.Add((r, "readout"));
+            foreach (var (n, what) in mounts)
+            {
+                seen++;
+                float s = n.HasMeta("plate") || n.HasMeta("readout") ? 1 : -1;   // annex wall models face -z
+                var f = n.GlobalBasis.Z.Normalized() * s; var c0 = n.GlobalPosition; var l = m.L(c0);
+                var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(c0 + f * 0.6f, c0 + f * 0.005f, 1u));
+                string why = hit.Count > 0 && c0.DistanceTo((Vector3)hit["position"]) > 0.03f ? $"behind {((Node)hit["collider"]).Name}, {c0.DistanceTo((Vector3)hit["position"]):0.00} m in front of it" : l.Z < 0.2f && m.InsideLocal(l) ? "on the corridor side of the front wall" : "";
+                if (why == "") continue;
+                bad++; GD.Print($"platecheck SCP-{m.Number} \"{what}\" at ({l.X:0.0}, {l.Y:0.0}, {l.Z:0.00}): {why}");
+            }
+        }
         GD.Print($"platecheck: {seen} plates in {Modules.Count} modules, {bad} suspects");
         AlignCheck();
     }

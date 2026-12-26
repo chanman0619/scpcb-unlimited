@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/images/logo.png" alt="SCP - Containment Breach Unlimited" width="620"></p>
 
 <p align="center"><b>SCP - Containment Breach v1.3.11, rebuilt in Godot 4 (C#), with a much bigger facility,
-113 new SCPs, a living population of staff and Class-D, and new ways to play.</b></p>
+123 new SCPs, a living population of staff and Class-D, and new ways to play.</b></p>
 
 <p align="center">
 <img src="docs/images/gallery/main-menu.jpg" alt="Main menu" width="400">
@@ -13,7 +13,7 @@
 
 ### Installer (recommended)
 
-1. **Download** `SCPCB-Unlimited-Setup-0.22.exe` from the [Releases](https://github.com/chanman0619/scpcb-unlimited/releases) page.
+1. **Download** `SCPCB-Unlimited-Setup-0.23.exe` from the [Releases](https://github.com/chanman0619/scpcb-unlimited/releases) page.
 2. **Run it.** It installs everything the game needs:
    - the game
    - its .NET runtime
@@ -59,7 +59,7 @@ New games take about 10 to 15 seconds to load on the test machine. Allow longer 
 
 ## Major features
 
-- **113 new SCPs.** Each has a containment room built from its article's containment procedures. Most come with readable documents, NPC interactions and its own way out of containment.
+- **123 new SCPs.** Each has a containment room built from its article's containment procedures. Most come with readable documents, NPC interactions and its own way out of containment.
 - **A bigger facility.** The map is made of several Light, Heavy and Entrance Zone regions, joined by checkpoints, with tram hubs, signs and zone maps. Several gates lead out.
 - **A living population.**
   - Class-D, scientists, guards and MTF are in groups with leaders who know parts of the map.
@@ -79,7 +79,7 @@ New games take about 10 to 15 seconds to load on the test machine. Allow longer 
 ## New SCPs
 
 <details>
-<summary>All 113 new SCPs (click to expand)</summary>
+<summary>All 123 new SCPs (click to expand)</summary>
 
 | SCP | Title |
 |---|---|
@@ -196,6 +196,16 @@ New games take about 10 to 15 seconds to load on the test machine. Allow longer 
 | SCP-133 | Instant Hole |
 | SCP-134 | Star-Eyed Child |
 | SCP-135 | Universal Carcinogen |
+| SCP-136 | Naked Doll |
+| SCP-137 | The Real Toy |
+| SCP-138 | The Ever-Living Man |
+| SCP-139 | All Eyes on Lucian |
+| SCP-140 | An Incomplete Chronicle |
+| SCP-141 | Codex Damnatio |
+| SCP-142 | One-Armed Bandit |
+| SCP-143 | The Bladewood Grove |
+| SCP-144 | Tibetan Rope to Heaven |
+| SCP-145 | Man-Absorbing Phone |
 
 </details>
 

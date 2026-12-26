@@ -115,11 +115,11 @@ public sealed class Scp016 : AnnexModule
         Kit.Plate("CODE SIGMA\nBREACH LOCKDOWN", panelAt + new Vector3(-0.034f, 0.42f, 0), -90, 0.5f, AnnexPlates.Style.Danger);
         Click(panelAt, 1.3f, Sigma, () => _sigma <= 0);
         Model("desk", new Vector3(3.6f, 0, 2.4f), 180, true);
-        CamFeed(new Vector3(hw - 0.4f, H + CamFlush, LockEnd + 0.4f), 135, 25, 25, new Vector3(3.6f, 0.78f, 2.15f), 0);
+        CamFeed(new Vector3(hw - 0.4f, H + CamFlush, LockEnd + 0.4f), 135, 25, 25, new Vector3(3.6f, 0.78f, 2.2f), 0);
         Doc("Document SCP-016", DocText, new Vector3(3.0f, 0.78f, 2.5f));
         Doc("SCP-016 Incident Log", Incident, new Vector3(4.2f, 0.78f, 2.6f));
-        Item("Syringe", "syringe", new Vector3(4.5f, 0.78f, 2.3f));
-        Item("SCP-500-01", "scp500", new Vector3(3.7f, 0.78f, 2.25f));   // Keter biohazard chambers keep an SCP-500 pill (user 2026-12-14)
+        Item("Syringe", "syringe", new Vector3(4.24f, 0.78f, 2.27f));
+        Item("SCP-500-01", "scp500", new Vector3(3.6f, 0.78f, 2.62f));   // Keter biohazard chambers keep an SCP-500 pill (user 2026-12-14)
 
         Loop("SFX\\Ambient\\Zone2\\Ambient2.ogg", new Vector3(0, 2, 11.5f), 10f, -10);
         AnnexEffects.CuredAll += Cure;

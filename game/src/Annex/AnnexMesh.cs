@@ -142,6 +142,47 @@ public static class AnnexMesh
     static bool NoBumps(Material mat) => mat is StandardMaterial3D { NormalEnabled: false, HeightmapEnabled: false, AnisotropyEnabled: false, DetailEnabled: false, NextPass: null };
     static readonly Plane AnyTangent = new(1, 0, 0, 1);
 
+    /// <summary>A mesh's first surface as C# arrays (I null = no index).</summary>
+    internal sealed record Raw(Vector3[] V, Vector3[] N, Vector2[]? UV, int[]? I);
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Mesh, Raw> Raws = new();
+    static readonly Dictionary<object, Raw> Shapes = new();
+    /// <summary>Set while small parts are built only to be merged (AnnexModels17.On): their tubes are kept as arrays, never sent to the
+    /// graphics card, and get no tangents (the merged mesh has none).</summary>
+    [System.ThreadStatic] internal static bool Scratch;
+
+    /// <summary>A corner list (three a triangle) as a mesh, with the normals SurfaceTool.GenerateNormals gives: each corner the mean of
+    /// the faces meeting at that very point.</summary>
+    static ArrayMesh FromSoup(Vector3[] v, Vector2[] uv, Material mat, bool index)
+    {
+        var id = new int[v.Length]; var at = new Dictionary<Vector3, int>(v.Length / 4); var sum = new List<Vector3>(v.Length / 4);
+        for (int i = 0; i < v.Length; i++) { if (!at.TryGetValue(v[i], out int q)) { at[v[i]] = q = sum.Count; sum.Add(Vector3.Zero); } id[i] = q; }
+        for (int i = 0; i < v.Length; i += 3) { var f = (v[i] - v[i + 2]).Cross(v[i] - v[i + 1]).Normalized(); for (int k = 0; k < 3; k++) sum[id[i + k]] += f; }
+        var n = new Vector3[v.Length]; for (int i = 0; i < v.Length; i++) n[i] = sum[id[i]].Normalized();
+        if (Scratch) { var m = new ArrayMesh(); Raws.Add(m, new Raw(v, n, uv, null)); return m; }
+        bool plain = NoBumps(mat);
+        var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max);
+        arr[(int)Mesh.ArrayType.Vertex] = v; arr[(int)Mesh.ArrayType.Normal] = n; arr[(int)Mesh.ArrayType.TexUV] = uv;
+        if (plain) { var t = new float[v.Length * 4]; for (int i = 0; i < t.Length; i += 4) t[i] = t[i + 3] = 1; arr[(int)Mesh.ArrayType.Tangent] = t; }
+        if (plain && !index) { var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); Cpu.AddOrUpdate(m, arr); return m; }
+        var st = new SurfaceTool(); st.CreateFromArrays(arr); if (index) st.Index(); if (!plain) st.GenerateTangents();
+        return Keep(st);
+    }
+
+    /// <summary>A mesh's arrays for a merge; the plain shapes are worked out once a size, boxes once in all (t takes the scale).</summary>
+    internal static Raw RawOf(Mesh m, ref Transform3D t)
+    {
+        if (Raws.TryGetValue(m, out var r)) return r;
+        object? key = null;
+        if (m is BoxMesh { SubdivideWidth: 0, SubdivideHeight: 0, SubdivideDepth: 0, FlipFaces: false } b) { t *= new Transform3D(Basis.FromScale(b.Size), Vector3.Zero); m = UnitBox; key = 0; }
+        else if (m is CylinderMesh c) key = (c.TopRadius, c.BottomRadius, c.Height, c.RadialSegments, c.Rings, c.CapTop, c.CapBottom);
+        else if (m is SphereMesh s) key = (s.Radius, s.Height, s.RadialSegments, s.Rings, s.IsHemisphere);
+        else if (m is TorusMesh o) key = (o.InnerRadius, o.OuterRadius, o.Rings, o.RingSegments);
+        if (key != null && Shapes.TryGetValue(key, out r)) return r;
+        var d = new SrcData(Arrays(m, 0)); r = new Raw(d.V, d.N!, d.UV, d.I is { Length: > 0 } ? d.I : null);
+        if (key != null) Shapes[key] = r; else Raws.Add(m, r);
+        return r;
+    }
+
     public static MeshInstance3D Tube(Node3D parent, System.Collections.Generic.IList<Vector3> pts, System.Func<float, float> radius, Material mat, int steps = 24, int seg = 10, bool smooth = false)
     {
         Vector3 P(float t)
@@ -152,9 +193,6 @@ public static class AnnexMesh
             var p0 = pts[Mathf.Max(i - 1, 0)]; var p1 = pts[i]; var p2 = pts[i + 1]; var p3 = pts[Mathf.Min(i + 2, pts.Count - 1)];
             return 0.5f * (2 * p1 + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u * u + (-p0 + 3 * p1 - 3 * p2 + p3) * u * u * u);
         }
-        var st = new SurfaceTool();
-        st.Begin(Mesh.PrimitiveType.Triangles);
-        bool plain = NoBumps(mat); if (plain) st.SetTangent(AnyTangent);
         var rings = new Vector3[steps + 1, seg + 1];
         var prevN = Vector3.Zero;
         float len = 0; var last = P(0);
@@ -175,17 +213,16 @@ public static class AnnexMesh
                 rings[k, j] = c + (n * Mathf.Cos(a) + bn * Mathf.Sin(a)) * rr;
             }
         }
+        // straight into arrays: a SurfaceTool takes two engine calls a corner (load time 2026-12-26)
+        var v = new Vector3[steps * seg * 6]; var uv = new Vector2[v.Length]; int o = 0;
+        void V(int kk, int jj) { uv[o] = new Vector2((float)jj / seg, vs[kk] * 2); v[o++] = rings[kk, jj]; }
         for (int k = 0; k < steps; k++)
             for (int j = 0; j < seg; j++)
             {
-                void V(int kk, int jj) { st.SetUV(new Vector2((float)jj / seg, vs[kk] * 2)); st.AddVertex(rings[kk, jj]); }
                 V(k, j); V(k + 1, j); V(k, j + 1);
                 V(k, j + 1); V(k + 1, j); V(k + 1, j + 1);
             }
-        if (smooth) st.Index();
-        st.GenerateNormals();
-        if (!plain) st.GenerateTangents();
-        return Inst(AnnexMesh.Keep(st), mat, parent);
+        return Inst(FromSoup(v, uv, mat, smooth), mat, parent);
     }
 
     public static MeshInstance3D Box(Node3D parent, Vector3 center, Vector3 size, Material mat, Vector3? rotDeg = null) =>
@@ -461,6 +498,9 @@ public static class AnnexMesh
     /// SurfaceGetArrays fetches them from the GPU (~0.16 ms a mesh; SCP-026 alone has ~29,000).</summary>
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Mesh, Godot.Collections.Array> Cpu = new();
 
+    /// <summary>A surface's arrays, from the copy kept here where there is one.</summary>
+    internal static Godot.Collections.Array Arrays(Mesh m, int k) => k == 0 && Cpu.TryGetValue(m, out var kept) ? kept : k == 0 && m is PrimitiveMesh p ? p.GetMeshArrays() : m.SurfaceGetArrays(k);
+
     /// <summary>A mesh from arrays, keeping them (as the SurfaceTool one below does).</summary>
     public static ArrayMesh Keep(Vector3[] verts, Vector3[] normals, Vector2[] uvs, int[] idx)
     {
@@ -660,7 +700,9 @@ public static class AnnexMesh
     /// ArrayMesh, a material override and shown, not under a body or a light) and one mesh per material and vertex
     /// format replaces them, under the root, if there are at least <paramref name="minCount"/>.
     /// </summary>
-    public static void MergeStatic(Node3D root, int minCount = 8)
+    /// <param name="prune">also drop the holders the merge emptied (Kit.Box gives every box one): for prototypes, where every copy would
+    /// carry them along. 51,000 of them in a facility with the alternate rooms (load time 2026-12-26).</param>
+    public static void MergeStatic(Node3D root, int minCount = 8, bool prune = false)
     {
         var take = new List<(MeshInstance3D mi, ArrayMesh am, Transform3D t)>();
         void Walk(Node n, Transform3D t)
@@ -692,7 +734,12 @@ public static class AnnexMesh
                 if (!groups.TryGetValue(key, out var bg)) groups[key] = bg = new BakeGroup(sd.Fmt);
                 bg.Append(am, k, sd, t);
             }
-        foreach (var (mi, _, _) in take) { AnnexRoomSync.Merged.Add(mi.GetInstanceId()); mi.GetParent().RemoveChild(mi); mi.Free(); }
+        foreach (var (mi, _, _) in take)
+        {
+            var up = mi.GetParent(); AnnexRoomSync.Merged.Add(mi.GetInstanceId()); up.RemoveChild(mi); mi.Free();
+            while (prune && up != root && up.GetType() == typeof(Node3D) && up.GetChildCount() == 0 && up.GetMetaList().Count == 0 && up.GetGroups().Count == 0 && up.Name.ToString().StartsWith('@'))
+            { var q = up.GetParent(); q.RemoveChild(up); up.Free(); up = q; }
+        }
         foreach (var ((mat, _), bg) in groups)
         {
             var mesh = new ArrayMesh();

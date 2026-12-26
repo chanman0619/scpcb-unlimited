@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 
 namespace ScpcbD.Sim.Map;
 
@@ -539,17 +540,23 @@ public sealed partial class MapGenerator
         // then the other dead ends of the same region, then of heavy containment's other (non-SHZ) regions
         foreach (var g in _regions.Where(q => q.Type == _regions[reg].Type && q.Kind != KindShz).OrderBy(q => q.Id == reg ? 0 : 1))
             if (slots.TryGetValue((g.Id, Room1), out var l)) cand.AddRange(l.Where(p => p != c106 && !_fixedName.ContainsKey(p)));
-        foreach (var c in cand)
+        // layout 12: first the dead ends where the chamber, bigger than its cell, runs into no SCP's room or hall (they are placed
+        // already; it was the commonest reason for making the whole map again)
+        if (LayoutVersion >= 12 && Try(cand.Where(c => Clear106(c.x, c.y)).ToList(), true)) return;
+        if (Try(cand, false)) return;
+        bool Try(List<(int x, int y)> list, bool clear)
+        {
+        foreach (var c in list)
         {
             if (!FreeFront(c)) continue;
             if (c != c106) (_map.Names[c.x, c.y], _map.Names[c106.x, c106.y]) = ("room106", _map.Names[c.x, c.y]);
             var f = FrontOf(c.x, c.y)!.Value;
             _map.Names[f.x, f.y] = StorageRoomSpecs.Office106;
             Office106Placed = true;
-            return;
+            return true;
         }
         // none free: a straight slot holding another named room, which moves to a free straight slot of its type's regions
-        foreach (var c in cand)
+        foreach (var c in list)
         {
             if (FrontOf(c.x, c.y) is not { } f || SlotShape(f.x, f.y) != Room2 || RegionAt(f.x, f.y) != RegionAt(c.x, c.y)) continue;
             string moved = _map.Names[f.x, f.y];
@@ -563,17 +570,18 @@ public sealed partial class MapGenerator
             if (c != c106) (_map.Names[c.x, c.y], _map.Names[c106.x, c106.y]) = ("room106", _map.Names[c.x, c.y]);
             _map.Names[f.x, f.y] = StorageRoomSpecs.Office106;
             Office106Placed = true;
-            return;
+            return true;
         }
         // still none (every dead end opens onto a junction or corner, ~2 maps in 100): a dead end with open ground beyond it
         // grows a cell - the dead end turns straight and becomes the office, the chamber goes on the new end
         bool Empty(int x, int y) => x >= 1 && y >= 1 && x < W && y < H && _t[x, y] == 0 && !_hallAt.ContainsKey((x, y)) && !_annexAt.ContainsKey((x, y)) && !_hubAt.ContainsKey((x, y));
-        foreach (var c in cand)
+        foreach (var c in list)
         {
             if (FrontOf(c.x, c.y) is not { } f || _stubZone.ContainsKey(c) || _fixedName.ContainsKey(c)) continue;
             int dx = c.x - f.x, dy = c.y - f.y;
             var n = (x: c.x + dx, y: c.y + dy);
             if (!Empty(n.x, n.y) || !Empty(n.x + dx, n.y + dy) || !Empty(n.x + dy, n.y + dx) || !Empty(n.x - dy, n.y - dx)) continue;
+            if (clear && !Clear106(n.x, n.y, Room1AngleFrom(-dx, -dy))) continue;
             if (RegionAt(n.x, n.y) is var rn && rn >= 0 && rn != RegionAt(c.x, c.y)) continue;
             string old = _map.Names[c.x, c.y];
             _t[n.x, n.y] = 1;
@@ -582,11 +590,27 @@ public sealed partial class MapGenerator
             _map.Names[c.x, c.y] = StorageRoomSpecs.Office106;
             _map.Names[n.x, n.y] = "room106";
             Office106Placed = true;
-            return;
+            return true;
+        }
+        return false;
         }
         OfficeUnplaced = "no dead end with a free straight cell in front";
     }
     public string? OfficeUnplaced;
+
+    static float Room1AngleFrom(int dx, int dy) => dy == 1 ? 180 : dx == -1 ? 270 : dx == 1 ? 90 : 0;   // as Room1Angle, the way out given
+
+    /// <summary>SCP-106's chamber in this dead end would touch no annex room or hallway.</summary>
+    bool Clear106(int x, int y, float? angle = null)
+    {
+        if (_templates.Find(t => t.Name == "room106") is not { } rt || _extents(rt) is not { } e) return true;
+        float a = angle ?? Room1Angle(x, y);
+        var p = TFormVector(e.min, a); var q = TFormVector(e.max, a);
+        var box = (new Vector2(MathF.Min(p.X, q.X) + x * 8, MathF.Min(p.Z, q.Z) + y * 8), new Vector2(MathF.Max(p.X, q.X) + x * 8, MathF.Max(p.Z, q.Z) + y * 8));
+        foreach (var (c, m) in _annexAt) if (Deep(AnnexFootprint(c.Item1 * 8, c.Item2 * 8, m.dx, m.dy, m.spec), box)) return false;
+        foreach (var (c, h) in _hallAt) foreach (var r in HallRectsAt(c, h)) if (Deep(r, box)) return false;
+        return true;
+    }
     bool Office106Placed;
 
     /// <summary>(user 2026-12-19) each Super Heavy Zone region: one high-value vault and one containment supply store, on
@@ -651,7 +675,8 @@ public sealed partial class MapGenerator
             foreach (var (name, shape, frac) in LayoutVersion >= 10 ? Named[type].Append(Named10[type]) : Named[type])
             {
                 var tryRegs = frac < 0 ? new List<ZoneRegion> { regs[0] } : order.Skip(turn).Concat(order.Take(turn)).ToList();
-                if (frac >= 0 && (name.Contains("offices") || name.Contains("cafeteria"))) tryRegs = tryRegs.OrderBy(g => g.Kind == KindLqz ? 0 : 1).ToList();
+                if (LayoutVersion >= 12 && HallRoomSpecs.IsOffice(name)) tryRegs = tryRegs.Where(g => g.Kind != KindLqz).ToList();   // nobody works in the living quarters (user 2026-12-26)
+                else if (frac >= 0 && (name.Contains("offices") || name.Contains("cafeteria"))) tryRegs = tryRegs.OrderBy(g => g.Kind == KindLqz ? 0 : 1).ToList();
                 else if (frac >= 0) tryRegs = tryRegs.OrderBy(g => g.Kind == KindLqz ? 1 : 0).ToList();   // the rest: living quarters last
                 turn = (turn + 1) % order.Count;
                 bool placed = false;
@@ -704,6 +729,9 @@ public sealed partial class MapGenerator
             }
             if (_linkRoom.ContainsKey((x, y))) { Tag(CreateLinkRoom(x, y, zone), reg); continue; }
             string name = _map.Names[x, y];
+            // layout 12: an ordinary cell may hold one of the alternate rooms, by its region's kind
+            if (LayoutVersion >= 12 && name == "" && reg >= 0 && (!_stubZone.ContainsKey((x, y)) || _regions[reg].Kind == KindLqz) && _regions[reg].GateCell != (x, y))
+                name = HallRoomSpecs.Pick(ShapeAt(x, y), zone, _regions[reg].Kind, n => Rng.Rand(n));
             switch (ShapeAt(x, y))
             {
                 case Room1:
@@ -820,6 +848,8 @@ public sealed partial class MapGenerator
         var unreached = _map.Rooms.Count(r => r.Y == 0 && r.Region >= 0 && !seen.Contains(r) && !IsAnnex(r.Template) && r.Template.Name != HallName);
         if (unreached > 0) list.Add($"{unreached} rooms cut off");
         foreach (var n in NamedUnplaced) list.Add($"{n} not placed");
+        if (LayoutVersion >= 12)
+            foreach (var r in _map.Rooms.Where(r => HallRoomSpecs.IsOffice(r.Template.Name) && r.Region >= 0 && _regions[r.Region].Kind == KindLqz)) list.Add($"office {r.Template.Name} in {_regions[r.Region].Label}");
         foreach (var n in LockedOut()) list.Add($"{n} cut off in {(_map.Rooms.Find(r => r.Template.Name == n) is { Region: >= 0 } lk0 ? _regions[lk0.Region].Label : "?")}");
         if (HasKinds)
         {

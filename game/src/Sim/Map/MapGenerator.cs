@@ -1981,7 +1981,9 @@ public sealed partial class MapGenerator
     static bool IsCheckpointOrStart(RoomInstance r) => r.Template.Name is "checkpoint1" or "checkpoint2" or Checkpoints.Shz or Checkpoints.Lqz or "start";
     /// <summary>Rooms the overlap passes never swap: checkpoints and the start, and (layout 3) the gates, which belong on
     /// the map's edge (a swap carried two inward on 40 maps in 100, 2026-12-18).</summary>
-    bool Pinned(RoomInstance r) => IsCheckpointOrStart(r) || (MultiZone && HasKinds && r.Extra.ContainsKey("gate"))
+    bool Pinned(RoomInstance r) => IsCheckpointOrStart(r)
+        // layout 12: the living quarters keep their own rooms (and get no offices by a swap), Super Heavy its own halls
+        || (LayoutVersion >= 12 && r.Region >= 0 && r.Region < _regions.Count && (_regions[r.Region].Kind == KindLqz || _regions[r.Region].Kind == KindShz && HallRoomSpecs.Is(r.Template.Name))) || (MultiZone && HasKinds && r.Extra.ContainsKey("gate"))
         // layout 5: the SHZ storerooms stay in their SHZ, and SCP-106's chamber and its office stay side by side
         || (LayoutVersion >= 5 && (StorageRoomSpecs.IsShz(r.Template.Name) || r.Template.Name == StorageRoomSpecs.Office106 || StorageRoomSpecs.IsTramControl(r.Template.Name) || (Office106Placed && r.Template.Name == "room106")));
 

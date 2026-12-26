@@ -49,7 +49,7 @@ public partial class Inventory : Node
             _ when t.StartsWith("nav") => 4,
             "firstaid" or "finefirstaid" or "veryfinefirstaid" or "firstaid2" or "syringe" or "finesyringe" or "veryfinesyringe" or "eyedrops" or "fineeyedrops" or "supereyedrops" or "pill" => 5,
             "p90" or "p90mag" or "knife" or "scp034" => 6,
-            "vest" or "finevest" or "veryfinevest" or "hazmatsuit" or "hazmatsuit2" or "hazmatsuit3" or "gasmask" or "supergasmask" or "gasmask3" or "nvgoggles" or "supernv" or "finenvgoggles" => 7,
+            "vest" or "finevest" or "veryfinevest" or "armour143" or "hazmatsuit" or "hazmatsuit2" or "hazmatsuit3" or "gasmask" or "supergasmask" or "gasmask3" or "nvgoggles" or "supernv" or "finenvgoggles" => 7,
             _ when t.StartsWith("scp") => 8,
             _ => 9,
         };
@@ -123,7 +123,7 @@ public partial class Inventory : Node
                 break;
             case PlayerActKind.Drop:
                 if (it == null) break;
-                if (it.Data.TempName is "vest" or "finevest" or "hazmatsuit" or "hazmatsuit2" or "hazmatsuit3") { Messages.Show("Double click on this item to take it off.", 70 * 5); break; }
+                if (it.Data.TempName is "vest" or "finevest" or "armour143" or "hazmatsuit" or "hazmatsuit2" or "hazmatsuit3") { Messages.Show("Double click on this item to take it off.", 70 * 5); break; }
                 if (SelectedItem == it) SelectedItem = null;
                 DropItem(it);
                 break;
@@ -623,15 +623,15 @@ public partial class Inventory : Node
                 {
                     if (s == null) continue;
                     if (s.Data.TempName.StartsWith("hazmatsuit")) { Messages.Show("You are not able to wear two hazmat suits at the same time.", 70 * 5); return; }
-                    if (s.Data.TempName is "vest" or "finevest") { Messages.Show("You are not able to wear a vest and a hazmat suit at the same time.", 70 * 5); return; }
+                    if (s.Data.TempName is "vest" or "finevest" or "armour143") { Messages.Show("You are not able to wear a vest and a hazmat suit at the same time.", 70 * 5); return; }
                 }
                 SelectedItem = item;
                 break;
-            case "vest": case "finevest":
+            case "vest": case "finevest": case "armour143":
                 foreach (var s in Slots)
                 {
                     if (s == null) continue;
-                    if (s.Data.TempName is "vest" or "finevest") { Messages.Show("You are not able to wear two vests at the same time.", 70 * 5); return; }
+                    if (s.Data.TempName is "vest" or "finevest" or "armour143") { Messages.Show("You are not able to wear two vests at the same time.", 70 * 5); return; }
                     if (s.Data.TempName.StartsWith("hazmatsuit")) { Messages.Show("You are not able to wear a vest and a hazmat suit at the same time.", 70 * 5); return; }
                 }
                 SelectedItem = item;
@@ -780,6 +780,7 @@ public partial class Inventory : Node
 
     public void DropItem(ItemNode item)
     {
+        if (ScpcbD.Annex.Scp142.Afraid(Player)) { Messages.Show("You hold it out over the floor. Things that go down don't come back. Your hand closes again.", 70 * 5); return; }
         // each listener on its own: one failing must never stop the item leaving the hand
         if (Dropped != null)
             foreach (var d in Dropped.GetInvocationList())
@@ -807,7 +808,8 @@ public partial class Inventory : Node
         {
             case "gasmask": case "supergasmask": case "gasmask3": Player.WearingGasMask = 0; break;
             case "hazmatsuit": case "hazmatsuit2": case "hazmatsuit3": Player.WearingHazmat = 0; break;
-            case "vest": case "finevest": StowVest(item); Player.WearingVest = 0; break;
+            case "gloves144": item.Data.State = 0; break;
+            case "vest": case "finevest": case "armour143": StowVest(item); Player.WearingVest = 0; break;
             case "nvgoggles": if (Player.WearingNightVision == 1) Player.WearingNightVision = 0; break;
             case "supernv": if (Player.WearingNightVision == 2) Player.WearingNightVision = 0; break;
             case "finenvgoggles": if (Player.WearingNightVision == 3) Player.WearingNightVision = 0; break;
@@ -819,8 +821,8 @@ public partial class Inventory : Node
     {
         "gasmask" => Player.WearingGasMask == 1, "supergasmask" => Player.WearingGasMask == 2, "gasmask3" => Player.WearingGasMask == 3,
         "hazmatsuit" => Player.WearingHazmat == 1, "hazmatsuit2" => Player.WearingHazmat == 2, "hazmatsuit3" => Player.WearingHazmat == 3,
-        "vest" => Player.WearingVest == 1, "finevest" => Player.WearingVest == 2,
-        "scp714" => Player.Wearing714 == 1, "scp427" => Player.Scp427Using,
+        "vest" => Player.WearingVest == 1, "finevest" => Player.WearingVest == 2, "armour143" => Player.Bladewood,
+        "gloves144" => item.Data.State > 0, "scp714" => Player.Wearing714 == 1, "scp427" => Player.Scp427Using,
         "scp1499" => Player.Wearing1499 == 1, "super1499" => Player.Wearing1499 == 2,
         "nvgoggles" => Player.WearingNightVision == 1, "supernv" => Player.WearingNightVision == 2, "finenvgoggles" => Player.WearingNightVision == 3,
         _ => false,
@@ -841,7 +843,7 @@ public partial class Inventory : Node
                 return SelectedView.CenterInvImage;
             case "paper": case "ticket": case "badge": case "oldpaper": case "scp1025":
                 return SelectedItem.Data.Template.ImgPath != "" ? SelectedView.Document : SelectedView.None;
-            case "vest": case "finevest": case "hazmatsuit": case "hazmatsuit2": case "hazmatsuit3":
+            case "vest": case "finevest": case "armour143": case "hazmatsuit": case "hazmatsuit2": case "hazmatsuit3":
             case "firstaid": case "finefirstaid": case "firstaid2": case "scp1499": case "super1499":
                 return SelectedView.Progress;
             case "nav":
@@ -856,14 +858,15 @@ public partial class Inventory : Node
     /// <summary>Annex items used the way a keycard is: using one takes it in hand and shows its picture, a click on the lock (or
     /// the soil, or the filler) uses it (user 2026-12-23: "all key items should be usable in the format as keycards").</summary>
     static readonly System.Collections.Generic.HashSet<string> HeldIcons = new()
-    { "key068", "key087", "key095", "key115", "scp005", "scp004key", "seeds124", "fuel115", "premium115" };   // (not SCP-133: its sheet is seen in the hand, and the picture covered what it was held up to)
+    { "key068", "key087", "key095", "key115", "scp005", "scp004key", "seeds124", "fuel115", "premium115",
+      "scp033", "bat", "18vbat", "killbat", "coarsebat" };   // (not SCP-133: its sheet is seen in the hand, and the picture covered what it was held up to)
 
     /// <summary>Whether CB's own code does something when this item is used (SCP-119 only ages usable things).</summary>
     public static bool CanUse(string temp) => Usable.Contains(temp);
     static readonly System.Collections.Generic.HashSet<string> Usable = new()
     {
         "key0", "key1", "key2", "key3", "key4", "key5", "key6", "smartwallet", "keyomni", "scp860", "hand", "hand2", "25ct",
-        "paper", "ticket", "badge", "oldpaper", "vest", "finevest", "hazmatsuit", "hazmatsuit2", "hazmatsuit3",
+        "paper", "ticket", "badge", "oldpaper", "vest", "finevest", "armour143", "hazmatsuit", "hazmatsuit2", "hazmatsuit3",
         "firstaid", "finefirstaid", "firstaid2", "veryfinefirstaid", "nav", "gasmask", "supergasmask", "gasmask3",
         "nvgoggles", "supernv", "finenvgoggles", "eyedrops", "fineeyedrops", "supereyedrops", "scp500",
         "radio", "18vradio", "fineradio", "veryfineradio",
@@ -872,7 +875,7 @@ public partial class Inventory : Node
         "cigarette", "420", "420s", "pill", "scp500death", "key", "coin",
     };
 
-    /// <summary>Runs once when an item is double-clicked; items whose use isn't ported yet say so.</summary>
+    /// <summary>Runs once when an item is double-clicked; an item with no use of its own says what it is.</summary>
     /// <summary>SCP annex item uses (src/Annex): return true when the item was handled.</summary>
     public static System.Func<Inventory, ItemNode, bool>? ExtraUse;
     /// <summary>Network co-op (the host): a cure-all used over a dead teammate revives them; true = handled.</summary>
@@ -881,6 +884,9 @@ public partial class Inventory : Node
     public static System.Func<string, string>? NameFilter;
     /// <summary>SCP-500 was swallowed (annex conditions it cures).</summary>
     public static System.Action? On500;
+
+    /// <summary>Test (--annex-useaudit): the items that have no use of their own.</summary>
+    public static System.Collections.Generic.HashSet<string>? NoUse;
 
     public void OnUsed()
     {
@@ -904,8 +910,9 @@ public partial class Inventory : Node
             SelectedItem = null; return;
         }
         if (Usable.Contains(SelectedItem.Data.TempName)) return;
-        Messages.Show($"(Using \"{SelectedItem.Data.Name}\" isn't ported yet.)", 70 * 4);
-        SelectedItem = null;
+        NoUse?.Add(SelectedItem.Data.TempName == "misc" ? SelectedItem.Data.Name : SelectedItem.Data.TempName);
+        Messages.Show(ScpcbD.Annex.AnnexItemLooks.Of(SelectedItem.Data), 70 * 5);
+        if (!ScpcbD.Annex.AnnexItemLooks.Held(SelectedItem.Data.TempName)) SelectedItem = null;   // things that are used from the hand stay in it
     }
 
     /// <summary>CanUseItem(canUseWithHazmat, canUseWithGasMask, canUseWithEyewear). The eyewear
@@ -1075,16 +1082,16 @@ public partial class Inventory : Node
                     break;
                 }
 
-            case "vest": case "finevest":
+            case "vest": case "finevest": case "armour143":
                 p.CurrSpeed = Units.CurveValue(0, p.CurrSpeed, 5f);
                 it.Data.State = Mathf.Min(it.Data.State + 1f / (2f + (tn == "finevest" ? 0.5f : 0f)), 100);
                 if (it.Data.State >= 100)
                 {
-                    if (p.WearingVest > 0) { Messages.Show("You removed the vest.", 70 * 5); DropItem(it); }
+                    if (p.WearingVest > 0) { Messages.Show(p.Bladewood ? "You unlace the armour." : "You removed the vest.", 70 * 5); DropItem(it); }
                     else
                     {
-                        Messages.Show(tn == "vest" ? "You put on the vest and feel slightly encumbered." : "You put on the vest and feel heavily encumbered.", 70 * 5);
-                        p.WearingVest = tn == "vest" ? 1 : 2;
+                        Messages.Show(tn == "armour143" ? "Plates of grey wood, laced in red. You buckle it on and wait for the weight. There isn't any." : tn == "vest" ? "You put on the vest and feel slightly encumbered." : "You put on the vest and feel heavily encumbered.", 70 * 5);
+                        p.WearingVest = tn == "vest" ? 1 : tn == "armour143" ? PlayerController.BladewoodVest : 2;
                         UnstowVest(it);
                         PlayPickSound(it);
                     }

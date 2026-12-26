@@ -335,7 +335,7 @@ public sealed class Scp124 : AnnexModule
             if (v.Npc is { } h) h.Hurt(fly ? 30 : 45);
             else
             {
-                Player.Injuries += (fly ? 0.35f : 0.6f) * (Player.WearingVest > 0 ? 0.6f : 1); Player.CameraShake = Mathf.Max(Player.CameraShake, 2);
+                Player.Injuries += (fly ? 0.35f : 0.6f) * Player.Through(0.6f); Player.CameraShake = Mathf.Max(Player.CameraShake, 2);
                 Say(fly ? "It lands on you with all six feet. Its mouth is wet." : "The snail's foot rolls over yours like a millstone.", 3);
                 if (Player.Injuries > 4) Player.KillAs(DeathKind.Pounce, b.P, fly ? "Subject D-9341: killed by a common house fly, body length 90 centimetres. Whoever left SCP-124 uncovered is to report to Dr. Church." : "Subject D-9341: crushed by a snail.");
             }

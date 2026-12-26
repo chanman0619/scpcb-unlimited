@@ -75,7 +75,7 @@ public sealed class Scp013 : AnnexModule
         cam.Player = Player;
         cam.Close = () => PlayerInside;
         cam.RenderInterval = 6;
-        _feed = new Node3D { Position = new Vector3(-2.7f, 0.915f, 4.05f), RotationDegrees = new Vector3(0, 0, 0) };   // screen toward the clerk's chair (+z)
+        _feed = new Node3D { Position = new Vector3(-2.79f, 0.915f, 4.05f), RotationDegrees = new Vector3(0, 0, 0) };   // screen toward the clerk's chair (+z)
         Root.AddChild(_feed);
         const float RS = ScpcbD.Formats.RMesh.RoomScale;
         float scale = RS * 4.5f * 0.4f * 0.7f;

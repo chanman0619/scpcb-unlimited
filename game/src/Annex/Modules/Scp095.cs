@@ -86,7 +86,7 @@ public sealed partial class Scp095 : AnnexModule
         // ---- the scanner station
         Model("scanner095", ScannerAt + new Vector3(0, 0.78f, -0.05f), 0);   // lid hinged at the back
         Model("desk", ScannerAt, 0, true);   // knee side toward the room
-        Kit.Prop("GFX\\map\\Props\\monitor.x", ScannerAt + new Vector3(-0.55f, 0.78f, 0.15f), 180, 1f, false);
+        Kit.Prop("GFX\\map\\Props\\monitor.x", ScannerAt + new Vector3(-0.48f, 0.78f, 0.15f), 180, 1f, false);
         Kit.Prop("GFX\\map\\Props\\officeseat_a.x", ScannerAt + new Vector3(0, 0, -0.75f), 180);
         ClickBox(ScannerAt + new Vector3(0, 0.85f, -0.05f), new Vector3(0.25f, 0.06f, 0.2f), 1.4f, Scan);
 

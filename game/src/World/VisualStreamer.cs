@@ -18,11 +18,64 @@ public partial class VisualStreamer : Node
     /// <summary>Added to the far plane: the farthest a room's geometry reaches from its origin (2x2 tram hall ~ 32 m).</summary>
     const float Margin = 34f, Hyst = 8f, Cell = 32f;
 
-    sealed class Entry { public Node3D N = null!; public Vector3 P; public float R = Margin; public bool On; public Aabb? Realm; public Transform3D ToLocal; }
+    sealed class Entry { public Node3D N = null!; public Vector3 P; public float R = Margin; public bool On; public Aabb? Realm; public Transform3D ToLocal; public Aabb? Box; }
 
     /// <summary>The eye is in (or by) the place this one builds as you go: SCP-087's flights far under its door.</summary>
     static bool InRealm(Entry e, Vector3 eye) => e.Realm is { } r && r.HasPoint(e.ToLocal * eye);
     readonly List<Entry> _realms = new();
+
+    /// <summary>Rooms bigger than Margin (tunnels far under their own door, the gates' grounds): gone by their box, not their origin.</summary>
+    readonly List<Entry> _big = new();
+
+    /// <summary>In reach of an eye that sees <paramref name="far"/> metres.</summary>
+    static bool Near(Entry e, Vector3 eye, float far)
+    {
+        if (e.Box is { } b) return eye.DistanceSquaredTo(eye.Clamp(b.Position, b.End)) < far * far;
+        return e.P.DistanceSquaredTo(eye) < (far + e.R) * (far + e.R);
+    }
+
+    /// <summary>Once the rooms are complete: those whose geometry reaches past Margin from their origin are streamed by their
+    /// real bounds. SCP-939's tunnels go 87 m out from the room's origin, so without night vision's longer view whole
+    /// stretches of them weren't drawn (player report 2026-12-26); SCP-049's tunnels and the gates a little too.</summary>
+    public void FitBig(System.Func<Node3D, string?> kind)
+    {
+        if (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--nofit") >= 0) return;   // (test: as it was before)
+        // rooms of one kind are copies: measured once, in their own space (load time: 0.44 s for 3,300 things)
+        var known = new Dictionary<(string, int), Aabb?>();
+        Aabb? Of(Node3D n)
+        {
+            if (kind(n) is not { } k) return Bounds(n);
+            var key = (k, n.GetChildCount()); var xf = n.IsInsideTree() ? n.GlobalTransform : n.Transform;
+            if (!known.TryGetValue(key, out var local)) known[key] = local = Bounds(n) is { } w ? xf.AffineInverse() * w : null;
+            return local is { } l ? xf * l : null;
+        }
+        foreach (var e in _all)
+        {
+            if (e.Box != null || e.Realm != null || Of(e.N) is not { } b) continue;
+            float worst = 0;
+            for (int i = 0; i < 8; i++) worst = Mathf.Max(worst, b.GetEndpoint(i).DistanceTo(e.P));
+            if (worst <= e.R) continue;
+            _grid[Key(e.P)].Remove(e);
+            e.Box = b.Grow(2);
+            _big.Add(e);
+        }
+    }
+
+    static Aabb? Bounds(Node3D n)
+    {
+        Aabb? box = null;
+        void Walk(Node c, Transform3D t)
+        {
+            if (c is GeometryInstance3D vi && (vi.Visible || vi == n))
+            {
+                var b = t * vi.GetAabb();
+                box = box is { } bb ? bb.Merge(b) : b;
+            }
+            foreach (var ch in c.GetChildren()) Walk(ch, ch is Node3D n3 ? t * n3.Transform : t);
+        }
+        Walk(n, n.IsInsideTree() ? n.GlobalTransform : n.Transform);
+        return box;
+    }
 
     /// <summary>Nodes hidden only by a streamer: still "out" for game logic.</summary>
     internal static readonly HashSet<Node> StreamHidden = new();
@@ -90,8 +143,7 @@ public partial class VisualStreamer : Node
         foreach (var e in _shown)
         {
             bool near = false;
-            float rOut = far + e.R + Hyst;
-            foreach (var f in _foci) if (e.P.DistanceSquaredTo(f) < rOut * rOut || InRealm(e, f)) { near = true; break; }
+            foreach (var f in _foci) if (Near(e, f, far + Hyst) || InRealm(e, f)) { near = true; break; }
             if (!near) (off ??= new List<Entry>()).Add(e);
         }
         if (off != null) foreach (var e in off) { _shown.Remove(e); e.On = false; if (IsInstanceValid(e.N)) { e.N.Visible = false; StreamHidden.Add(e.N); } }
@@ -101,6 +153,10 @@ public partial class VisualStreamer : Node
             if (!e.On && IsInstanceValid(e.N))
                 foreach (var f in _foci)
                     if (InRealm(e, f)) { e.On = true; StreamHidden.Remove(e.N); e.N.Visible = true; _shown.Add(e); break; }
+        foreach (var e in _big)
+            if (!e.On && IsInstanceValid(e.N))
+                foreach (var f in _foci)
+                    if (Near(e, f, far + 0.3f)) { e.On = true; StreamHidden.Remove(e.N); e.N.Visible = true; _shown.Add(e); break; }
         int r = (int)Mathf.Ceil(maxIn / Cell);
         foreach (var f in _foci)
         {
@@ -109,7 +165,7 @@ public partial class VisualStreamer : Node
                 for (int z = cz - r; z <= cz + r; z++)
                     if (_grid.TryGetValue((x, z), out var l))
                         foreach (var e in l)
-                            if (!e.On && e.P.DistanceSquaredTo(f) < (far + e.R + 0.3f) * (far + e.R + 0.3f) && IsInstanceValid(e.N))
+                            if (!e.On && Near(e, f, far + 0.3f) && IsInstanceValid(e.N))
                             { e.On = true; StreamHidden.Remove(e.N); e.N.Visible = true; _shown.Add(e); }
         }
     }
@@ -129,23 +185,41 @@ public partial class VisualStreamer : Node
     public void AddBounded(Node3D n, Aabb? realm = null)
     {
         if (Off) return;
-        Aabb? box = null;
-        void Walk(Node c, Transform3D t)
-        {
-            if (c is GeometryInstance3D vi && vi.Visible)
-            {
-                var b = t * vi.GetAabb();
-                box = box is { } bb ? bb.Merge(b) : b;
-            }
-            foreach (var ch in c.GetChildren()) Walk(ch, ch is Node3D n3 ? t * n3.Transform : t);
-        }
         var root = n.IsInsideTree() ? n.GlobalTransform : n.Transform;
-        Walk(n, root);
-        if (box is not { } a) return;
+        if (Bounds(n) is not { } a) return;
         float reach = a.Size.Length() / 2f + 4f;
         _maxR = Mathf.Max(_maxR, reach);
         Add(n, a.GetCenter(), reach);
         if (realm is { } rl) { var e = _all[^1]; e.Realm = rl.Grow(4); e.ToLocal = root.AffineInverse(); _realms.Add(e); }
+    }
+
+    /// <summary>Test (--streamcheck): everything streamed whose drawn geometry reaches further from its centre than the
+    /// streamer thinks. Standing out there it isn't drawn at all, unless the view is long enough (night vision goggles:
+    /// player report 2026-12-26, SCP-939's tunnels).</summary>
+    public List<string> Audit()
+    {
+        var bad = new List<string>();
+        foreach (var e in _all)
+        {
+            if (!IsInstanceValid(e.N)) continue;
+            float worst = 0; Vector3 at = default; string what = "";
+            void Walk(Node c)
+            {
+                if (c is MeshInstance3D { Mesh: not null } or MultiMeshInstance3D { Multimesh: not null })
+                {
+                    var g = (GeometryInstance3D)c; var b = g.GlobalTransform * g.GetAabb();
+                    for (int i = 0; i < 8; i++)
+                    {
+                        var q = b.GetEndpoint(i); float d = e.Box is { } bx ? e.R + q.DistanceTo(q.Clamp(bx.Position, bx.End)) : q.DistanceTo(e.P);
+                        if (d > worst) { worst = d; at = q - e.P; what = c.Name; }
+                    }
+                }
+                foreach (var ch in c.GetChildren()) Walk(ch);
+            }
+            Walk(e.N);
+            if (worst > e.R + 0.5f && e.Realm == null) bad.Add($"{e.N.Name}: reach {e.R:0} m, geometry out to {worst:0} m ({what}, {at:0})");
+        }
+        return bad;
     }
 
     public override void _Notification(int what) { if (what == NotificationPredelete) Clear(); }
@@ -154,6 +228,6 @@ public partial class VisualStreamer : Node
     public void Clear()
     {
         foreach (var e in _all) StreamHidden.Remove(e.N);
-        _all.Clear(); _realms.Clear(); _grid.Clear(); _shown.Clear();
+        _all.Clear(); _realms.Clear(); _big.Clear(); _grid.Clear(); _shown.Clear();
     }
 }

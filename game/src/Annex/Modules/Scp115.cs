@@ -93,7 +93,7 @@ public sealed partial class Scp115 : AnnexModule
         _p = W(PlateAt + new Vector3(0, 0.045f, 0)); _yaw = Mathf.DegToRad(RootYawDeg + 25); Place();
         AnnexRoomSync.Spawned.Add(_truck);
         var spot = new Node3D { Position = new Vector3(0, 0.12f, 0) }; _truck.AddChild(spot);
-        A.AddClickable(this, spot, 2.6f, Touch, () => _driver == null).Takes(i => { if (!IsFuel(i.Data.TempName)) return false; Inv.SelectedItem = i; Touch(); return true; }).Roams = true;
+        A.AddClickable(this, spot, 2.6f, Touch, () => _driver == null && !_taken).Takes(i => { if (!IsFuel(i.Data.TempName)) return false; Inv.SelectedItem = i; Touch(); return true; }).Roams = true;
         var s = Sfx.Get(AnnexMesh.AssetPath("diesel115.wav"));
         if (s is AudioStreamWav w) { w = (AudioStreamWav)w.Duplicate(); w.LoopMode = AudioStreamWav.LoopModeEnum.Forward; w.LoopEnd = (int)(w.GetLength() * w.MixRate); _engine = new AudioStreamPlayer3D { Stream = w, MaxDistance = 28, UnitSize = 4, VolumeDb = -80, Autoplay = true }; _truck.AddChild(_engine); }
         var prev = Inventory.ExtraCombine;
@@ -107,6 +107,11 @@ public sealed partial class Scp115 : AnnexModule
     // for a joined player; the screen shows it in between, and its camera rides on what the screen shows
     readonly PoseTrack _track = new(1.5 / 70); Drawn _drawn = null!; float _roll; PoseTrack.Pose _shown; Transform3D _eye; ulong _toldUntil; float _eyeBack = 0.3f;
     static Scp115? _live;
+    /// <summary>SCP-137 has gone into it: the small one isn't anywhere until that's over.</summary>
+    bool _taken;
+    public static Vector3? FreeAt => _live is { _taken: false, _driver: null } l && GodotObject.IsInstanceValid(l._truck) ? l._p : null;
+    public static void Possess() { if (_live is { } l) { l._taken = true; l._truck.Visible = false; } }
+    public static void GiveBack(Vector3 at) { if (_live is { _taken: true } l) { l._taken = false; l._truck.Visible = true; l._p = at + Vector3.Up * 0.045f; l.Place(); } }
     static double Now => Engine.GetPhysicsFrames() / 70.0;
     /// <summary>Where the truck's own camera is this frame.</summary>
     public static Transform3D? Eye => _live is { } l && GodotObject.IsInstanceValid(l._drawn) ? l._eye : null;
@@ -239,7 +244,7 @@ public sealed partial class Scp115 : AnnexModule
 
     public override void Tick(float ft)
     {
-        float dt = ft / 70f;
+        float dt = ft / 70f; if (_taken) return;
         if (_driver != null && (!GodotObject.IsInstanceValid(_driver) || _driver.KillTimer < 0)) { _driver = null; _in = Vector2.Zero; }
         bool on = _driver != null && _fuel > 0;
         // ninety tonnes: slow to start, slower to stop

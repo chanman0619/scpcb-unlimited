@@ -47,6 +47,21 @@ public partial class PlayerAvatar : Node3D
     /// <summary>The local player's own body, for a camera that isn't their eyes (SCP-115's): on the layer mirrors draw and the
     /// player's own view leaves out.</summary>
     bool _own;
+    /// <summary>Tops of the seats a player can sit on (SCP-142's stool). A body standing on one is drawn sitting: every machine in a
+    /// co-op game has the same rooms, so nothing about it has to be sent.</summary>
+    public static readonly System.Collections.Generic.List<Node3D> Seats = new();
+    ArmPose? _legs; bool _noLegs;
+    void SitIfSeated()
+    {
+        if (_p.KillTimer < 0 || Seats.Count == 0) return; var feet = _p.GlobalPosition - new Vector3(0, 0.3f * K, 0);
+        foreach (var s in Seats)
+        {
+            if (!IsInstanceValid(s) || !s.IsInsideTree()) continue; var d = feet - s.GlobalPosition; if (Mathf.Abs(d.Y) > 0.2f || d.X * d.X + d.Z * d.Z > 0.04f) continue;
+            if (_legs == null && !_noLegs) { _legs = ArmPose.For(_obj!); _noLegs = _legs == null; }
+            if (_legs?.Sit(_visYaw + (TestTurn ? Mathf.Pi : 0)) is { } hip and > 0) _obj!.Position += Vector3.Up * (s.GlobalPosition.Y + 0.1f - hip);
+            return;
+        }
+    }
     public static PlayerAvatar AttachOwn(PlayerController p, string name, CoopLook look)
     {
         var a = new PlayerAvatar { Name = "OwnBody", _p = p, _own = true, _tag = name.Trim(), _look = look };
@@ -257,6 +272,7 @@ public partial class PlayerAvatar : Node3D
         _vis = to.Length() <= move || to.Length() > 1.5f ? now : _vis + to.Normalized() * move;
         _visYaw = Mathf.LerpAngle(_visYaw, _p.GlobalRotation.Y, Mathf.Min(1f, 0.3f * ticks));
         GlobalTransform = new Transform3D(new Basis(Vector3.Up, _visYaw + (TestTurn ? Mathf.Pi : 0)), _vis);
+        SitIfSeated();
         // what they wear and carry (PlayerGear): a hazmat suit repaints the body as well
         if (_own) _p.Gear = PlayerGear.Of(_p, ScpcbD.Annex.Annex.Current?.Inventory ?? _p.Inv);   // (nobody else works it out for us)
         var gear = _p.KillTimer < 0 ? _p.Gear & ~(GearBits.Gun | GearBits.Remote) : _p.Gear;

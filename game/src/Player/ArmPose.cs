@@ -46,6 +46,19 @@ public sealed class ArmPose
         if (a[3] >= 0) Point(a[2], a[3], fingers);
     }
 
+    /// <summary>Sits the body: thighs forward, shins down to the foot ring. Returns the height (world) of its hips.</summary>
+    public float Sit(float yaw)
+    {
+        var f = -new Basis(Vector3.Up, yaw).Z; float hip = 0;
+        foreach (var s in new[] { "L", "R" })
+        {
+            int B(string end) { for (int i = 0; i < _sk.GetBoneCount(); i++) if (_sk.GetBoneName(i).EndsWith(s + end, System.StringComparison.OrdinalIgnoreCase)) return i; return -1; }
+            int th = B("_Thigh"), ca = B("_Calf"), fo = B("_Foot"); if (th < 0 || ca < 0 || fo < 0) continue;
+            hip = At(th).Y; Point(th, ca, f + Vector3.Down * 0.22f); Point(ca, fo, Vector3.Down - f * 0.1f);
+        }
+        return hip;
+    }
+
     /// <summary>Holds something <paramref name="wide"/> metres across in both hands before the chest, eyes down on it.
     /// Returns where its middle goes. <paramref name="yaw"/>: the way the body faces.</summary>
     public Transform3D Hold(float yaw, float wide)

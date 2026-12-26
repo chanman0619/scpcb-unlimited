@@ -3,6 +3,30 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.23 (2026-12-26)
+Save files from v0.21 to v0.22 are compatible with this version. In multiplayer, every player needs v0.23.
+
+- Added SCP-136 ("Naked Doll").
+- Added SCP-137 ("The Real Toy").
+- Added SCP-138 ("The Ever-Living Man").
+- Added SCP-139 ("All Eyes on Lucian").
+- Added SCP-140 ("An Incomplete Chronicle").
+- Added SCP-141 ("Codex Damnatio").
+- Added SCP-142 ("One-Armed Bandit").
+- Added SCP-143 ("The Bladewood Grove").
+- Added SCP-144 ("Tibetan Rope to Heaven").
+- Added SCP-145 ("Man-Absorbing Phone").
+- SCP-136 to SCP-145 are part of the facility map in new games. Older saves keep their map.
+- Added alternate crossroads and junctions: rooms with two levels of catwalks, and dark rooms under a giant slow fan lit red from behind.
+- Added two alternate hallways to each zone.
+- Living Quarters Zones have their own rooms: dormitories, dining rooms, lounges, gyms, laundries, common rooms and private rooms. Offices no longer appear in them.
+- New maps need fewer attempts to generate.
+
+BugFixes:
+- Fixed parts of SCP-939's tunnels not being drawn without night vision goggles. SCP-049's tunnels, the gates and other large areas could have the same problem.
+- Fixed loud sounds crackling when several played at once.
+- Fixed computer monitors facing the wrong way or hanging off their desks in some containment rooms.
+
 v0.22 (2026-12-25)
 Save files from v0.21 to v0.21.4 are compatible with this version. In multiplayer, every player needs v0.22.
 

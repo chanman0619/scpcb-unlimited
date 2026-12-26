@@ -372,6 +372,7 @@ public static partial class AnnexAble
         if (tg is PlayerController pl)
         {
             using var __f = Players.FocusOn(pl);   // (what it says is theirs)
+            if (Scp143.Duel(pl, n)) return;   // the bladewood sword: blades meet
             pl.Injuries += 1.1f * hand; pl.Bloodloss += 18 * hand * hand; pl.CameraShake = 3;
             if (pl.Injuries >= 3.5f) pl.KillAs(DeathKind.Default, n.GlobalPosition, "Subject D-9341 found in pieces. The cuts match the blade carried by SCP-076-2 during the Omega-7 deployment. Omega-7's after-action report lists the subject only as \"cleared\".");
             else if (hand < 1) AnnexModule.Say("His empty fist takes you under the ribs like a hammer.", 3);

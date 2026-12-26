@@ -23,7 +23,16 @@ public static class AnnexDocs
         public string Title = "", Clearance = "2", Item = "", Class = "", Photo = "", Body = "", Credit = "";
     }
 
-    static readonly Dictionary<string, Texture2D> Cache = new();
+    static readonly Dictionary<string, (string Text, Texture2D Tex, SubViewport Vp)> Cache = new();
+
+    /// <summary>A typed page's heading and what goes under it. The first line is the heading, unless it is a paragraph: then the
+    /// title is (user 2026-12-25: "scp-140's pages' text is overlapping itself": a paragraph set as a heading ran over the page).</summary>
+    static (string Head, string Body) Heading(string title, string text)
+    {
+        var l = text.Split('\n', 2);
+        if (CourBd.GetStringSize(l[0], HorizontalAlignment.Left, -1, 13).X <= 510) return (l[0], l.Length > 1 ? l[1].Trim('\n') : "");
+        return (title, text.Trim('\n'));
+    }
     static FontFile? _cour, _courBd, _journal;
     static FontFile Load(ref FontFile? f, string cbPath)
     {
@@ -136,7 +145,7 @@ public static class AnnexDocs
         foreach (var chunk in text.Split('\f'))
         {
             var spec = Parse(title, chunk.Trim('\n'));
-            string head = spec.Kind == Kind.Scp ? spec.Item != "" ? spec.Item : title : chunk.TrimStart('\n').Split('\n')[0];
+            string head = spec.Kind == Kind.Scp ? spec.Item != "" ? spec.Item : title : Heading(title, chunk.TrimStart('\n')).Head;
             bool Fits(string t, bool first) => spec.Kind switch
             {
                 Kind.Scp when first => Measure(Bb(Parse(title, t).Body), 532, 13) <= (spec.Photo != "" ? 470 : 560),
@@ -175,7 +184,11 @@ public static class AnnexDocs
     public static Texture2D Render(string title, string text, string? key = null)
     {
         key ??= title;
-        if (Cache.TryGetValue(key, out var t)) return t;
+        if (Cache.TryGetValue(key, out var had))
+        {
+            if (had.Text == text) return had.Tex;
+            if (GodotObject.IsInstanceValid(had.Vp)) had.Vp.QueueFree();   // the same paper with new writing on it
+        }
         var spec = Parse(title, text);
         bool sticky = spec.Kind == Kind.Sticky;
         var size = new Vector2I(581, 819); // sticky notes sit small in the middle of a page-sized (transparent) canvas
@@ -251,10 +264,10 @@ public static class AnnexDocs
             case Kind.Typed:
             {
                 Tex("doc_paper.png", Vector2.Zero, size);
-                var lines = spec.Body.Split('\n', 2);
-                Text(lines[0], CourBd, 17, ink, new Vector2(36, 40), new Vector2(510, 24));
+                var (head, b) = Heading(title, spec.Body);
+                int tpx = 17; while (tpx > 11 && CourBd.GetStringSize(head, HorizontalAlignment.Left, -1, tpx).X > 508) tpx--;
+                Text(head, CourBd, tpx, ink, new Vector2(36, 40), new Vector2(510, 24));
                 root.AddChild(new ColorRect { Color = ink, Position = new Vector2(36, 66), Size = new Vector2(509, 2) });
-                string b = lines.Length > 1 ? lines[1].Trim('\n') : "";
                 int px = 15; while (px > 12 && TextHeight(b, 509, px) > 700) px--;
                 Rich(Bb(b), px, new Vector2(36, 82), new Vector2(509, 720), ink);
                 break;
@@ -285,7 +298,7 @@ public static class AnnexDocs
         }
         if (Engine.GetMainLoop() is SceneTree tree) tree.Root.CallDeferred(Node.MethodName.AddChild, vp);
         var tex = vp.GetTexture();
-        Cache[key] = tex;
+        Cache[key] = (text, tex, vp);
         return tex;
     }
 }

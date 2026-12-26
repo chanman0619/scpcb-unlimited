@@ -330,7 +330,7 @@ public partial class PlayerGun : Node
                 LastHit = "player " + mate.Slot;
                 using (Players.FocusOn(mate))
                 {
-                    mate.Injuries += dmg / 60f * (mate.WearingVest > 0 ? 0.5f : 1f); mate.HurtBy(DeathKind.Default, from); mate.CameraShake = Mathf.Max(mate.CameraShake, 2);
+                    mate.Injuries += dmg / 60f * mate.Through(0.5f); mate.HurtBy(DeathKind.Default, from); mate.CameraShake = Mathf.Max(mate.CameraShake, 2);
                     if (mate.Injuries > 4) mate.KillAs(DeathKind.Default, from, "Subject was shot by another member of the group. Every survivor within fifteen metres of SCP-114 described the argument as perfectly reasonable.");
                 }
                 break;

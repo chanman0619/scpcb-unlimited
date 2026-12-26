@@ -267,7 +267,7 @@ public sealed class Scp121 : AnnexModule
     {
         Sfx.Play3D(_beast, "SFX\\General\\BodyFall.ogg", 12, 1f);
         if (v.Npc is { } h) { h.Hurt(n * 70); if (Log) GD.Print($"[121] hits {h.Name}: hp {h.Health:0}"); return; }
-        Player.Injuries += n * (Player.WearingVest > 0 ? 0.6f : 1); Player.CameraShake = Mathf.Max(Player.CameraShake, 5); Player.HurtBy(DeathKind.Pounce, _p);
+        Player.Injuries += n * Player.Through(0.6f); Player.CameraShake = Mathf.Max(Player.CameraShake, 5); Player.HurtBy(DeathKind.Pounce, _p);
         Say("A dining table hits you at the speed of a car.", 3);
         if (Player.Injuries > 4) Player.KillAs(DeathKind.Pounce, _p, "Subject D-9341: killed by blunt force. Splinters recovered from the wounds were matched to a three-piece suite.");
         if (Log) GD.Print($"[121] hits the player: {Player.Injuries:0.0}");

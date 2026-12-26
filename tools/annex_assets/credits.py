@@ -124,6 +124,16 @@ A = [
 ("133", "Instant Hole", None, ["Aelanna"]),
 ("134", "Star-Eyed Child", None, ["Skali Sharpnose", "Voct"]),
 ("135", "Universal Carcinogen", "Pig_catapult", []),
+("136", "Naked Doll", "kabu", []),
+("137", "The Real Toy", "DrEverettMann and Arlecchino", []),
+("138", "The Ever-Living Man", None, []),
+("139", "All Eyes on Lucian", "Nagiros", []),
+("140", "An Incomplete Chronicle", "AssertiveRoland", []),
+("141", "Codex Damnatio", "AssertiveRoland", []),
+("142", "One-Armed Bandit", "Lumancer", []),
+("143", "The Bladewood Grove", "Kain Pathos Crow", []),
+("144", "Tibetan Rope to Heaven", "FritzWillie", []),
+("145", "Man-Absorbing Phone", "Cinder", []),
 ]
 
 def entry(n, title, by, rw):

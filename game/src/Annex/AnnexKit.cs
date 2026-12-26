@@ -370,6 +370,7 @@ public sealed class AnnexKit
         m.Scale = Vector3.One * scale * CbPropScale(cbPath) * ScpcbD.Formats.RMesh.RoomScale * Units.BlitzToMeters;
         var holder = new Node3D { Position = pos, Rotation = new Vector3(0, Mathf.DegToRad(yawDeg), 0), Name = System.IO.Path.GetFileNameWithoutExtension(cbPath) };
         holder.AddChild(m);
+        if (ScpcbD.Annex.Annex.NameProps) holder.SetMeta("prop", holder.Name.ToString());   // (Godot renames the second of a kind: the audit reads this)
         (parent ?? Root).AddChild(holder); if (holder.Name == "monitor") Shiny.Add((holder, new Vector3(-0.212f, 0.328f, 0.083f), Vector3.Back, new Vector2(0.16f, 0.13f)));
         if (collide)
         {

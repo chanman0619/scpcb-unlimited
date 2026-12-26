@@ -55,7 +55,8 @@ public static class AnnexModels
     /// <summary>Models that are the same every time they're built (fixed seeds, no per-instance state): built once per
     /// run as a prototype kept off the tree, then duplicated (meshes and materials shared). Load time: a bookcase is ~200
     /// parts, 50 ms each, 10 a game (2026-12-15).</summary>
-    static readonly HashSet<string> Same = new() { "bookcase", "desk", "bed", "console", "locker", "shelf002", "chair048", "sofa002", "armchair002", "fixture", "fixturecage" };   // fixtures: one per annex light, ~290 a game
+    static readonly HashSet<string> Same = new() { "bookcase", "desk", "bed", "console", "locker", "shelf002", "chair048", "sofa002", "armchair002", "fixture", "fixturecage",
+        "mound129", "figure136", "foam145", "tree143_0", "tree143_1", "tree143_2" };   // fixtures: one per annex light, ~290 a game
     static readonly Dictionary<string, Node3D> Protos = new();
 
     public static Node3D? Make(string name)

@@ -833,7 +833,7 @@ public abstract class AnnexModule
     {
         using var __lp = ScpcbD.Core.LoadProf.T("Mod.Model");
         var m = AnnexModels.Make(name)!;
-        m.Position = at; m.RotationDegrees = new Vector3(0, yawDeg, 0); m.Scale = Vector3.One * scale;
+        m.Position = at; m.RotationDegrees = new Vector3(0, yawDeg, 0); m.Scale = Vector3.One * scale; if (Annex.NameProps) m.SetMeta("prop", name);
         Root.AddChild(m);
         if (collide) AnnexMesh.Collide(m);
         // any bed can be rested on (SCP-072's card, user 2026-12-14: a Rest action on beds facility-wide)

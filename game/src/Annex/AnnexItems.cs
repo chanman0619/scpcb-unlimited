@@ -151,7 +151,7 @@ Sequence 6-6-6-5: [the rest of the page is torn away]";
         ItemTemplates.Register("Insulated Gloves", AnnexGloves.Temp, "annexgen:gloves104", "annexgen:icon:gloves104", "", S).Snd(0);
         ItemTemplates.Register("SCP-107", "shell107", "annexgen:shell107", "annexgen:icon:shell107", "", S).Snd(2);
         ItemTemplates.Register("SCP-109", "canteen109", "annexgen:canteen109", "annexgen:icon:canteen109", "", S).Snd(1);
-        Scp101.RegisterItems();
+        Scp101.RegisterItems(); Scp137.RegisterItems(); Scp138.RegisterItems(); Scp140.RegisterItems(); Scp141.RegisterItems(); Scp143.RegisterItems(); Scp144.RegisterItems();
         Scp115.RegisterItems(); Scp117.RegisterItems(); Scp119.RegisterItems(); Scp122.RegisterItems(); Scp124.RegisterItems(); Scp125.RegisterItems(); Scp127.RegisterItems(); Scp129.RegisterItems(); Scp132.RegisterItems(); Scp133.RegisterItems();
         ItemTemplates.Register("Bread and Dates", "meal114", "annexgen:meal114", "annexgen:icon:meal114", "", S).Snd(0);
         ItemTemplates.Register("Dragon-Snail Egg", "egg111", "annexgen:egg111", "annexgen:icon:egg111", "", S).Snd(2);

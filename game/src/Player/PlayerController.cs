@@ -162,6 +162,14 @@ public partial class PlayerController : CharacterBody3D
     public GearBits Gear;
     /// <summary>Ticks left standing still whatever keys are down (their hands and eyes are on something else: SCP-115's controller). Looking round still works.</summary>
     public int HoldFeet;
+    /// <summary>Wearing SCP-143's armour: twice a ballistic vest, and it weighs nothing. Worn the way a vest is.</summary>
+    public bool Bladewood => WearingVest == BladewoodVest;
+    public const int BladewoodVest = 3;
+    /// <summary>How much of a blow gets through what's worn: 'vest' with a ballistic vest on, half of that in the bladewood armour
+    /// (user 2026-12-25: "twice as strong as the ballistic vest"), all of it with neither.</summary>
+    public float Through(float vest) => WearingVest <= 0 ? 1 : Bladewood ? vest * 0.5f : vest;
+    /// <summary>No footsteps until then: not on the floor (SCP-144's rope).</summary>
+    public ulong NoStepsUntil;
     /// <summary>Wearing1499: 0 off, 1 SCP-1499, 2 the refined one (stamina recovers).</summary>
     public int Wearing1499;
     /// <summary>Wearing714: 0 off, 1 SCP-714, 2 the plain ring.</summary>
@@ -224,6 +232,7 @@ public partial class PlayerController : CharacterBody3D
         if (KillTimer < 0) return;
         if (instaKill) { Kill(deathMsg); Sfx.Play2D(this, "SFX\\General\\BulletHit.ogg"); return; }
         if (Rnd(0, 1) > hitProb) { if (missFrom is { } f) BulletMiss(f); return; }
+        if (Bladewood) { ScpcbD.Annex.Scp143.BulletOn(this, deathMsg); return; }
         string msg = "";
         if (WearingVest > 0)
         {
@@ -348,6 +357,8 @@ public partial class PlayerController : CharacterBody3D
     public bool Lying;
     /// <summary>Metres added to the eye height (SCP-092's aging: a child's or an infant's view; negative = lower).</summary>
     public float EyeOffset;
+    /// <summary>Metres the eye is lowered by sitting on something (SCP-142's stool: the body stands on the seat, the eye comes down).</summary>
+    public float SeatDrop;
     /// <summary>Lies down at once, the eye already at lying height and looking at <see cref="LiePitch"/> (a bed: user
     /// 2026-12-15 "have it start at bed height instead of above the bed"), instead of sinking from standing height.</summary>
     public void LieNow() { Lying = true; _lieT = 1; _pitch = LiePitch; }
@@ -414,7 +425,7 @@ public partial class PlayerController : CharacterBody3D
             Input.MouseMode = Input.MouseModeEnum.Captured;
         else if (e is InputEventMouseMotion mm && Input.MouseMode == Input.MouseModeEnum.Captured && !Lying)
         {
-            float sens = 0.003f * ScpcbD.Core.GameSettings.MouseSensitivity / (1f + WearingVest); // the vest makes turning heavier
+            float sens = 0.003f * ScpcbD.Core.GameSettings.MouseSensitivity / (1f + (Bladewood ? 0 : WearingVest)); // the vest makes turning heavier
             _yaw -= mm.Relative.X * sens;
             // CB limits pitch to +-70 degrees
             _pitch = Mathf.Clamp(_pitch - mm.Relative.Y * sens * (InvertMouse ^ ScpcbD.Core.GameSettings.InvertMouse ? -1 : 1), Mathf.DegToRad(-70), Mathf.DegToRad(70));
@@ -615,7 +626,7 @@ public partial class PlayerController : CharacterBody3D
         // ---- camera: MouseLook's bob (up) and injury roll
         float up = Mathf.Sin(Mathf.DegToRad(Shake)) / (20f + CrouchState * 20f) * 0.6f;
         float roll = Mathf.Clamp(Mathf.Sin(Mathf.DegToRad(Shake / 2)) * 2.5f * Mathf.Min(Injuries + 0.25f, 3f), -8f, 8f);
-        Camera.Position = new Vector3(0, (up + 0.6f - CrouchState * 0.3f) * K + EyeOffset, 0);
+        Camera.Position = new Vector3(0, (up + 0.6f - CrouchState * 0.3f) * K + EyeOffset - SeatDrop, 0);
         if (Lying || _lieT > 0)
         {
             // lying on the back (SCP-046): the eye sinks to the floor and turns to the ceiling; getting up reverses it
@@ -700,6 +711,7 @@ public partial class PlayerController : CharacterBody3D
 
     void Footstep(float sprint)
     {
+        if (Time.GetTicksMsec() < NoStepsUntil) return;
         if (CurrStepSFX == 1 || CurrStepSFX == 2)
         {
             Sfx.Play2D(this, CurrStepSFX == 1 ? $@"SFX\Step\StepPD{Rand(1, 3)}.ogg" : $@"SFX\Step\StepForest{Rand(1, 3)}.ogg", 1f - (Crouch ? 0.4f : 0f));

@@ -246,7 +246,7 @@ public partial class EventSystem
         if (!ScpcbD.Player.Inventory.IsVest(was.Data.TempName)) return;
         var had = ScpcbD.Player.Inventory.Contents(was.Data).ToList(); if (had.Count == 0) return;
         System.Array.Clear(was.Data.SecondInv);
-        ScpcbD.Player.Inventory.MergeContents(now != null && now.Data.TempName is "vest" or "finevest" ? now!.Data : new ScpcbD.Sim.Items.ItemInstance(), had, Facility.Items, at);
+        ScpcbD.Player.Inventory.MergeContents(now != null && now.Data.TempName is "vest" or "finevest" or "armour143" ? now!.Data : new ScpcbD.Sim.Items.ItemInstance(), had, Facility.Items, at);
     }
 
     /// <summary>Replace the item with a new one in the output booth.</summary>

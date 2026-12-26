@@ -302,7 +302,7 @@ public partial class InventoryUi : Control
         {
             switch (sel.Data.TempName)
             {
-                case "vest": case "finevest": case "hazmatsuit": case "hazmatsuit2": case "hazmatsuit3":
+                case "vest": case "finevest": case "armour143": case "hazmatsuit": case "hazmatsuit2": case "hazmatsuit3":
                     Messages.Show("Double click on this item to take it off.", 70 * 5);
                     break;
                 default:

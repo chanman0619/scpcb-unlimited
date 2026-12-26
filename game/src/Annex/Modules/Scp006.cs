@@ -41,11 +41,11 @@ public sealed class Scp006 : AnnexModule
         }
         Kit.Plate("O5", new Vector3(0, 2.35f, 9.985f), 180, 0.5f, AnnexPlates.Style.Steel);
         // desk dressing: monitor, keyboard, a cold mug, files
-        Kit.Prop("GFX\\map\\Props\\monitor.x", new Vector3(0.9f, 0.84f, 7.3f), 180, 1f, false); // screen toward the desk's knee side (-z); CB monitor.x faces +z at yaw 0
-        Kit.Prop("GFX\\map\\Props\\keyboard.x", new Vector3(0.9f, 0.84f, 6.8f), 180, 1f, false);
-        Kit.Prop("GFX\\map\\Props\\mug.x", new Vector3(-0.3f, 0.84f, 7.3f), 0, 1f, false);
-        Kit.Prop("GFX\\map\\Props\\boxfile_a.x", new Vector3(-1.05f, 0.84f, 7.4f), 90, 1f, false);
-        Kit.Prop("GFX\\map\\Props\\boxfile_b.x", new Vector3(-0.62f, 0.84f, 7.4f), 90, 1f, false);
+        Kit.Prop("GFX\\map\\Props\\monitor.x", new Vector3(0.6f, 0.875f, 7.2f), 180, 1f, false); // screen toward the desk's knee side (-z); CB monitor.x faces +z at yaw 0
+        Kit.Prop("GFX\\map\\Props\\keyboard.x", new Vector3(0.6f, 0.875f, 6.8f), 180, 1f, false);
+        Kit.Prop("GFX\\map\\Props\\mug.x", new Vector3(-0.05f, 0.875f, 7.05f), 0, 1f, false);
+        Kit.Prop("GFX\\map\\Props\\boxfile_a.x", new Vector3(-0.7f, 0.875f, 7.2f), 90, 1f, false);
+        Kit.Prop("GFX\\map\\Props\\boxfile_b.x", new Vector3(-0.36f, 0.875f, 7.2f), 90, 1f, false);
         // a heavy desk, a chair knocked over, the vial at the desk's edge
         Model("desk", new Vector3(0, 0, 7), 0, true, 1.12f);   // knee side toward the knocked-over chair (user 2026-12-11: desks faced the wrong way)
         var chair = Kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(1.8f, 0.3f, 5.6f), 70, 1f, false);
@@ -56,7 +56,7 @@ public sealed class Scp006 : AnnexModule
             var body = Corpse(NpcHuman.Kind.ClassD, new Vector3(-1.6f, 0, 5.4f), 150, "Businessman");
             body.ChangeTexture(3); body.SetFrame(0); body.SetFrame(19);
         }
-        Doc("Document SCP-006", DocText, new Vector3(0.15f, 0.86f, 7.2f));
+        Doc("Document SCP-006", DocText, new Vector3(-0.2f, 0.885f, 6.82f));
         Kit.Prop("GFX\\map\\Props\\cabinet_a.x", new Vector3(4.4f, 0, 8.5f), 90, 1f, true); // drawers to the room
     }
 

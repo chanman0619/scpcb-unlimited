@@ -174,7 +174,7 @@ public partial class Npc939 : CharacterBody3D
                             else if (enemyDist < 1.5f)
                             {
                                 Sfx.Play2D(this, "SFX\\General\\Slash1.ogg");
-                                Player.HurtBy(DeathKind.Pounce, GlobalPosition).Injuries += Rnd(1.5f, 2.5f) - Player.WearingVest * 0.5f;
+                                Player.HurtBy(DeathKind.Pounce, GlobalPosition).Injuries += Player.Bladewood ? (Rnd(1.5f, 2.5f) - 0.5f) * 0.5f : Rnd(1.5f, 2.5f) - Player.WearingVest * 0.5f;
                             }
                             else SetFrame(449);
                         }

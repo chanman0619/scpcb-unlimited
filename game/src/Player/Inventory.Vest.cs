@@ -15,7 +15,7 @@ namespace ScpcbD.Player;
 public partial class Inventory
 {
     public const int VestSlots = 4;
-    public static bool IsVest(string temp) => temp is "vest" or "finevest" or "veryfinevest";
+    public static bool IsVest(string temp) => temp is "vest" or "finevest" or "veryfinevest" or "armour143";   // (the bladewood armour is worn as one: user 2026-12-25)
 
     /// <summary>How many of Slots can be used now.</summary>
     public int OpenSlots => MaxItemAmount + (Player.WearingVest > 0 ? VestSlots : 0);

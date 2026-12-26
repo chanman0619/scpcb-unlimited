@@ -79,11 +79,11 @@ public sealed class Scp020 : AnnexModule
         _meter = Kit.Readout(new Vector3(-2.05f, 1.7f, Lock - WallT / 2 - 0.02f), 180, 0.9f, 0.3f, new Color(0.5f, 1f, 0.6f), 36);
         Kit.Plate("SPORE COUNT\n(STAND HERE)", new Vector3(-2.05f, 2.15f, Lock - WallT / 2 - 0.004f), 180, 0.42f, AnnexPlates.Style.Steel);
         Model("desk", new Vector3(3.4f, 0, 1.0f), 180, true);   // knee side to the room, not the wall (user 2026-12-11)
-        Doc("Document SCP-020", DocText, new Vector3(2.8f, 0.78f, 0.9f));
-        Doc("BRA-12 Notice", Notice, new Vector3(4.1f, 0.78f, 0.85f));
+        Doc("Document SCP-020", DocText, new Vector3(2.85f, 0.78f, 1.22f));
+        Doc("BRA-12 Notice", Notice, new Vector3(3.95f, 0.78f, 1.2f));
         // the sealed-camera bank: the chambers, and the office
-        CamFeed(new Vector3(-hw + 0.4f, H + CamFlush, Lock + 0.5f), 200, 22, 20, new Vector3(2.9f, 0.78f, 1.25f), 0, 6);
-        CamFeed(new Vector3(hw - 0.35f, H + CamFlush, Office.Position.Y + 0.35f), 150, 28, 15, new Vector3(3.9f, 0.78f, 1.25f), 0, 6);
+        CamFeed(new Vector3(-hw + 0.4f, H + CamFlush, Lock + 0.5f), 200, 22, 20, new Vector3(3.012f, 0.78f, 0.82f), 0, 6);
+        CamFeed(new Vector3(hw - 0.35f, H + CamFlush, Office.Position.Y + 0.35f), 150, 28, 15, new Vector3(3.788f, 0.78f, 0.82f), 0, 6);
         Kit.Plate("BRA-12 CAMERAS", new Vector3(3.4f, 1.7f, WallT + 0.004f), 0, 0.5f, AnnexPlates.Style.Black);
 
         // the cultivation chambers: sealed glass boxes on plinths, robot feeder arms, broken seals

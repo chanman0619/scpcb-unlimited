@@ -138,7 +138,7 @@ public partial class GameRoot
                 // 2026-12-21: check every SCP against a joiner), and what it holds them to (forced walking, frozen, eye height, view)
                 w.Write(pc.NudgeStamina); w.Write(pc.NudgeYaw); w.Write(pc.NudgePitch); w.Write(pc.NudgeBlink); w.Write(pc.NudgeEyes);
                 w.Write(pc.NudgePos.X); w.Write(pc.NudgePos.Y); w.Write(pc.NudgePos.Z); w.Write(pc.PushEpoch); pc.ClearNudges();
-                w.Write(pc.ForceMove); w.Write(!pc.Playable && pc.KillTimer >= 0 && !pc.Lying); w.Write(pc.Playable ? pc.EyeOffset : 0f); w.Write(pc.FovOverride ?? -1f);
+                w.Write(pc.ForceMove); w.Write(!pc.Playable && pc.KillTimer >= 0 && !pc.Lying); w.Write(pc.Playable ? pc.EyeOffset - pc.SeatDrop : 0f); w.Write(pc.FovOverride ?? -1f);
                 // what the host's game did to them that their own machine plays out (user 2026-12-21: a joiner's health
                 // and afflictions stay theirs): the walking speed, eye drops / stamina items, irritated eyes, deafness,
                 // SCP-1025's diseases, a drink's blur and shaking (not the eye height: their machine's waking up sets that)

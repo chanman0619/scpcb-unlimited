@@ -31,6 +31,45 @@ public partial class GameRoot
         return $"floor {((Vector3)h["position"]).Y - at.Y:0.00} m [{own}]";
     }
 
+    /// <summary>Test (--tunnellook[=DIR]): the player stood at every spot below or above the floor in each place reached by an
+    /// elevator, without night vision: is the room drawn there? With DIR a picture of each (needs a window). --nofit = before the fix.</summary>
+    List<(RoomInstance r, Vector3 at)>? _tl; int _tlT, _tlBad;
+    void TunnelLookTick()
+    {
+        if (CmdArgs.All.FirstOrDefault(a => a.StartsWith("--tunnellook")) is not { } arg || _frames < 60) return;
+        if (_tl == null)
+        {
+            _tl = new();
+            foreach (var r in _facility.Layout.Rooms.Where(r => r.Template.Name is "room3storage" or "room049" or "room2tunnel"))
+            {
+                foreach (var w in r.Waypoints) if (Mathf.Abs(w.Y - r.Y) > 4) _tl.Add((r, new Vector3(w.X, w.Y, w.Z)));
+                foreach (var (k, o) in r.Objects) if (o.Y - r.Y < -10 && (r.Template.Name != "room3storage" || k is >= 1 and <= 16)) _tl.Add((r, Bz(o)));
+            }
+        }
+        int i = _tlT / 90, t = _tlT++ % 90;
+        if (i >= _tl.Count) { GD.Print($"[tunnellook] {_tl.Count} spots, {_tlBad} where the room isn't drawn"); GetTree().Quit(); return; }
+        var (room, at) = _tl[i];
+        if (t == 0)
+        {
+            var space = GetWorld3D().DirectSpaceState; var g = Units.FromBlitz(at.X, at.Y + 0.3f, at.Z);
+            // facing the longest way ahead
+            float best = -1, yaw = 0;
+            for (int k = 0; k < 16; k++)
+            {
+                float a = k * Mathf.Pi / 8; var h = space.IntersectRay(ScpcbD.Core.Ray.Q(g + Vector3.Up, g + Vector3.Up - new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * 40, 1u));
+                float d = h.Count == 0 ? 0 : ((Vector3)h["position"]).DistanceTo(g + Vector3.Up);
+                if (d > best) { best = d; yaw = a; }
+            }
+            _player.Teleport(g, yaw); _player.PitchDeg = -4;
+        }
+        _player.WearingNightVision = 0; _player.BlinkTimer = 500;
+        if (t != 80) return;
+        bool drawn = _facility.RoomNodes[room].Visible;
+        if (!drawn) _tlBad++;
+        GD.Print($"[tunnellook] {i:00} {room.Template.Name}#{room.Index} at {at:0.0}: {(drawn ? "drawn" : "NOT DRAWN")}, view {_player.Camera.Far:0} m");
+        if (arg.Contains('=')) GetViewport().GetTexture().GetImage().SavePng($"{arg[13..]}/{i:00}_{room.Template.Name}.png");
+    }
+
     void TunnelTestTick()
     {
         if (TunnelArg == null) return;

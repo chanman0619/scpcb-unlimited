@@ -78,6 +78,7 @@ public partial class ZoneMaps : Node3D
         if (r.Extra.TryGetValue("gate", out var gl) && gl is string gs && gs != "") return (Mark.Gate, "GATE " + gs);
         // a tram hub's four cells: one block on the map, labelled once (its first cell's)
         if (TramHubSpecs.Is(n)) return (Mark.Tram, TramHubSpecs.Parse(n).q == 0 ? "TRAM" : "");
+        if (HallRoomSpecs.Is(n) && HallRoomSpecs.Of(n).Map is { Length: > 0 } hm) return (Mark.None, hm);
         if (StorageRoomSpecs.IsArmory(n)) return (Mark.Armory, "ARMORY");
         if (StorageRoomSpecs.IsTramControl(n)) return (Mark.Control, "TRAM CONTROL");
         if (n.Equals("room2sl", System.StringComparison.OrdinalIgnoreCase)) return (Mark.Security, "SECURITY");

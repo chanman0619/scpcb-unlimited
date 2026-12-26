@@ -17,7 +17,8 @@ public sealed partial class MapGenerator
 {
     /// <summary>The layout the generator builds: 2 for new games, a save's own for a load.</summary>
     public static int LayoutVersion = CurrentLayout;
-    public const int CurrentLayout = 11;   // 11 (2026-12-25): SCP-125 to 129 and 131 to 135 have rooms (Annex.SinceLayout)
+    public const int CurrentLayout = 12;   // 12 (2026-12-26): SCP-136 to 145 have rooms (Annex.SinceLayout)
+    // 11 (2026-12-25): SCP-125 to 129 and 131 to 135 have rooms (Annex.SinceLayout)
     // 10 (2026-12-25): SCP-008 and the surveillance room never past the checkpoints they unlock
     // 9 (2026-12-23): SCP-114 to 122 and 124 have rooms (Annex.SinceLayout)
     // 8 (2026-12-22): SCP-101, 103, 104, 107, 109, 111, 113 and 123 have rooms (Annex.SinceLayout)

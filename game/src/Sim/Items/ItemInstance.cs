@@ -61,7 +61,7 @@ public sealed class ItemFactory
         else if (t.TempName == "clipboard" && invSlots == 0) { invSlots = 10; i.UseInvImg2 = true; }
         else if (t.TempName == "wallet" && invSlots == 0) invSlots = t.Name == "Trifold Wallet" ? 15 : 10;   // a third row of five
         else if (t.TempName == "medbag" && invSlots == 0) invSlots = 3;   // three first aid kits
-        else if (t.TempName is "vest" or "finevest" or "veryfinevest" && invSlots == 0) invSlots = 4;   // Inventory.VestSlots
+        else if (t.TempName is "vest" or "finevest" or "veryfinevest" or "armour143" && invSlots == 0) invSlots = 4;   // Inventory.VestSlots
         else if (t.TempName == "bandolier" && invSlots == 0) invSlots = 6;   // two rows of three ammunition pouches (user 2026-12-17)
         else if (t.TempName == "smartwallet" && invSlots == 0) invSlots = 1;   // the one card it reads (kept shut)
         else if (t.TempName == "storageclip" && invSlots == 0) invSlots = 400;   // one of every document (user 2026-12-19)

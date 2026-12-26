@@ -60,7 +60,7 @@ public static class AnnexModels14b
             case "candyfigure124": CandyFigure(r); return true;
             case "fly124": Fly(r); return true;
         }
-        return AnnexModels15.Make(name, r);
+        if (AnnexModels15.Make(name, r)) return true; if (!AnnexModels16.Make(name, r)) return false; AnnexModels17.Detail(name, r); return true;
     }
 
     // ------------------------------------------------------------------ SCP-119

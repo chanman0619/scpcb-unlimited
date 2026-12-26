@@ -150,7 +150,7 @@ public sealed class Scp128 : AnnexModule
         float d = Mathf.Clamp(0.3f + mass * 0.22f, 0.3f, 1.3f) * Mathf.Clamp(speed / 16, 0.3f, 1.2f);
         if (n != null) { n.Hurt(d * 48); n.Fear = Mathf.Max(n.Fear, 90); Sfx.Play3D(n, "SFX\\General\\BulletHit.ogg", 10); if (Log) GD.Print($"[128] hit {n.DisplayName} {mass:0.0} kg {speed:0} m/s"); return; }
         if (p == null) return; using var __f = Players.FocusOn(p);
-        p.Injuries += d * (p.WearingVest > 0 ? 0.4f : 1); p.CameraShake = Mathf.Max(p.CameraShake, 3 + mass); p.HurtBy(DeathKind.Default, at); Sfx.Play2D(p, $"SFX\\Character\\D9341\\Damage{Rand(1, 9)}.ogg", 0.8f); if (Log) GD.Print($"[128] hit player {p.Slot} {mass:0.0} kg {speed:0} m/s injuries {p.Injuries:0.0}");
+        p.Injuries += d * p.Through(0.4f); p.CameraShake = Mathf.Max(p.CameraShake, 3 + mass); p.HurtBy(DeathKind.Default, at); Sfx.Play2D(p, $"SFX\\Character\\D9341\\Damage{Rand(1, 9)}.ogg", 0.8f); if (Log) GD.Print($"[128] hit player {p.Slot} {mass:0.0} kg {speed:0} m/s injuries {p.Injuries:0.0}");
         if (p.Injuries > 4) p.KillAs(DeathKind.Default, at, "\"Cause of death of Subject D-9341: a coffee mug, travelling at 60 metres a second. See SCP-128.\"");
     }
 

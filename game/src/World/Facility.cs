@@ -199,6 +199,7 @@ public partial class Facility : Node3D
             if (probs.Count > 0) { bad++; GD.Print($"mzcheck {seed}: {zones}: {string.Join("; ", probs)}"); }
             else if (list) GD.Print($"mzcheck {seed}: {zones}: ok, {layout.Rooms.Count} rooms, {layout.Width}x{layout.Height}");
             if (dumpDir != null) DumpLayout(layout, System.IO.Path.Combine(dumpDir, seed + ".png"));
+            if (list) GD.Print("hallhist: " + string.Join(" ", layout.Rooms.Where(r => HallRoomSpecs.Is(r.Template.Name)).GroupBy(r => r.Template.Name[HallRoomSpecs.Prefix.Length..]).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")));
             if (list) GD.Print("mzhist: " + string.Join(", ", layout.Rooms.GroupBy(r => r.Template.Name).OrderByDescending(g => g.Count()).Take(18).Select(g => $"{g.Key} {g.Count()}")));
         }
         GD.Print($"mzcheck: {count} seeds, {bad} with problems; audit swapped {auditFixed}; {rooms / System.Math.Max(1, count)} rooms per map; annex {unplaced} unplaced, {overlaps} overlaps; tram hubs {hubs} ({hubs / (float)System.Math.Max(1, count):0.00} per map, {hubLoot / (float)System.Math.Max(1, hubs):0.0} items each); {sw.ElapsedMilliseconds / System.Math.Max(1, count)} ms per map; layout {MapGenerator.LayoutVersion}; SHZ spill {shzSpill / (float)System.Math.Max(1, count):0.0} per map, SHZ doors {shzDoors / (float)System.Math.Max(1, count):0.0} per map; dead ends routed {deRouted / (float)System.Math.Max(1, count):0.0}, kept {deKept / (float)System.Math.Max(1, count):0.0} per map; ROOM1s {rooms1 / (float)System.Math.Max(1, count):0.0} per map");
@@ -379,6 +380,7 @@ public partial class Facility : Node3D
             var swA = Stopwatch.StartNew();
             var templates = RoomTemplate.LoadAll(ini, out _);
             long tLoad = swA.ElapsedMilliseconds; BenchTemplatesMs += tLoad;
+            if (MapGenerator.LayoutVersion >= 12) HallRoomSpecs.AddTemplates(templates);   // the alternate halls, junctions and living quarters (World/HallRooms.cs)
             StorageRoomSpecs.AddTemplates(templates);   // the procedural storage rooms (World/StorageRooms.cs)
             Templates = templates;
             var gen = new MapGenerator(templates, Extents) { IntroEnabled = intro, AnnexSalt = extra == null ? attempt : attempt - boostAt, MultiZone = MapGenerator.MultiZoneDefault, ExtraRegions = extra };
@@ -393,11 +395,11 @@ public partial class Facility : Node3D
             if (gen.AnnexSpecs.Count == 0) return Fit((gen, filler, layout));
             // layout 4+: room clashes the third check (MapGenerator.Audit.cs) could not swap away count too
             int score = gen.AnnexUnplaced.Count * 10 + gen.AnnexProblemCount() + (MapGenerator.LayoutVersion >= 4 ? gen.AuditLeft * 5 : 0)
-                + (MapGenerator.LayoutVersion >= 9 && gen.OfficeUnplaced != null && attempt < 6 ? 1 : 0);   // layout 9: no room for the office in front of SCP-106: a few more tries
+                + (MapGenerator.LayoutVersion >= 9 && gen.OfficeUnplaced != null && attempt < (MapGenerator.LayoutVersion >= 12 ? 5 : 6) ? 1 : 0);   // layout 9: no room for the office in front of SCP-106: a few more tries
             if (MapGenerator.LayoutVersion >= 10) score += gen.LockedOut().Count * 20;   // a lockdown lifted only from beyond it: never such a map (the overlap checks may move a room after it's placed)
             if (MapGenerator.LayoutVersion >= 11) score += gen.NamedUnplaced.Count * 20;   // a map without one of CB's own rooms (SCP-895's coffin): try again
             if (score < bestScore) { bestScore = score; best = (gen, filler, layout, templates); }
-            if (System.Environment.GetEnvironmentVariable("OVERLAPLOG") == "1") GD.Print($"annex attempt {attempt}: score {score} unplaced {gen.AnnexUnplaced.Count} audit left {gen.AuditLeft} [{string.Join("; ", gen.MapOverlaps().Where(o => o.Kind != "room/room").Select(o => $"{o.Kind} {o.A} x {o.B}"))}] audit [{string.Join("; ", gen.AuditHits)}]");
+            if (System.Environment.GetEnvironmentVariable("OVERLAPLOG") == "1") GD.Print($"annex attempt {attempt}: score {score} named [{string.Join(",", gen.NamedUnplaced.Concat(gen.LockedOut()))}] unplaced {gen.AnnexUnplaced.Count} audit left {gen.AuditLeft} [{string.Join("; ", gen.MapOverlaps().Where(o => o.Kind != "room/room").Select(o => $"{o.Kind} {o.A} x {o.B}"))}] audit [{string.Join("; ", gen.AuditHits)}]");
             if (score == 0) break;
         }
         var b = best!.Value;
@@ -512,6 +514,8 @@ public partial class Facility : Node3D
             ItemFactory.Items.RemoveAll(it => it.Room == r && Inside(it.X, it.Y, it.Z));
             r.Waypoints.RemoveAll(w => Inside(w.X, w.Y, w.Z));
         }
+        var kinds = RoomNodes.GroupBy(k => k.Value).ToDictionary(g => g.Key, g => g.First().Key.Template.Name);
+        using (ScpcbD.Core.LoadProf.T("Fac.FitBig")) Streamer.FitBig(n => kinds.GetValueOrDefault(n));   // the rooms are complete: the big ones by their real bounds
         ScpcbD.Core.LoadTimer.Mark($"rooms[load {tProto * 1000 / Stopwatch.Frequency} (parse {ParseTicks * 1000 / Stopwatch.Frequency}) copy {tDup * 1000 / Stopwatch.Frequency}]");
         Lights = new LightStreamer { Name = "LightStreamer", Root = rooms };
         using (ScpcbD.Core.LoadProf.T("Fac.Lights")) AddChild(Lights);
@@ -585,6 +589,7 @@ public partial class Facility : Node3D
     IReadOnlyList<(System.Numerics.Vector3, System.Numerics.Vector3, System.Numerics.Vector3)>? TemplateTris(RoomTemplate rt)
     {
         if (_tris.TryGetValue(rt.Name, out var t)) return t;
+        if (HallRoomSpecs.Is(rt.Name)) return _tris[rt.Name] = HallRoomSpecs.FloorTris(rt.Name);
         if (StorageRoomSpecs.Is(rt.Name)) return _tris[rt.Name] = StorageRoomSpecs.FloorTris();
         if (TramHubSpecs.Is(rt.Name)) return _tris[rt.Name] = TramHubSpecs.FloorTris();
         if (MapGenerator.IsAnnex(rt) || GetRMesh(rt) is not { } m) return _tris[rt.Name] = null;
@@ -601,6 +606,7 @@ public partial class Facility : Node3D
     (System.Numerics.Vector3 min, System.Numerics.Vector3 max)? Extents(RoomTemplate rt)
     {
         if (_extents.TryGetValue(rt.Name, out var e)) return e;
+        if (HallRoomSpecs.Is(rt.Name)) return _extents[rt.Name] = HallRoomSpecs.Extents(rt.Name);
         if (StorageRoomSpecs.Is(rt.Name)) return _extents[rt.Name] = StorageRoomSpecs.Extents();
         if (TramHubSpecs.Is(rt.Name)) return _extents[rt.Name] = TramHubSpecs.Extents();
         var m = GetRMesh(rt);
@@ -615,7 +621,7 @@ public partial class Facility : Node3D
     /// <summary>Layout 3: the kind of region a room stands in (SHZ rooms get ShzSkin's iron and metal, LQZ rooms and hubs
     /// green-striped office walls).</summary>
     int KindOf(RoomInstance r) => r.Region >= 0 && r.Region < Layout.Regions.Count ? Layout.Regions[r.Region].Kind : MapGenerator.KindNormal;
-    static bool IsCbRoom(RoomInstance r) => !MapGenerator.IsAnnex(r.Template) && !StorageRoomSpecs.Is(r.Template.Name) && !TramHubSpecs.Is(r.Template.Name);
+    static bool IsCbRoom(RoomInstance r) => !MapGenerator.IsAnnex(r.Template) && !StorageRoomSpecs.Is(r.Template.Name) && !TramHubSpecs.Is(r.Template.Name) && !HallRoomSpecs.Is(r.Template.Name);
     readonly Dictionary<(string, int), Node3D?> _skinProtos = new();
     Node3D? GetSkinProto(RoomTemplate rt, int kind)
     {
@@ -632,6 +638,7 @@ public partial class Facility : Node3D
     {
         if (_protos.TryGetValue(rt.Name, out var p)) return p;
         if (MapGenerator.IsAnnex(rt)) return _protos[rt.Name] = null!; // built by the annex (ScpcbD.Annex)
+        if (HallRoomSpecs.Is(rt.Name)) { using var __ph = ScpcbD.Core.LoadProf.T("Proto.Hall"); return _protos[rt.Name] = HallRooms.Build(rt.Name); }
         if (StorageRoomSpecs.Is(rt.Name)) { using var __ps = ScpcbD.Core.LoadProf.T("Proto.Storage"); return _protos[rt.Name] = StorageRooms.Build(rt.Name); }
         if (TramHubSpecs.Is(rt.Name)) { using var __pt = ScpcbD.Core.LoadProf.T("Proto.Tram"); return _protos[rt.Name] = TramHub.Build(rt.Name); }   // the hall hangs off its first cell
         RMesh? m; using (ScpcbD.Core.LoadProf.T("Proto.GetRMesh")) m = GetRMesh(rt);

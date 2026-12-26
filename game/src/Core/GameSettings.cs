@@ -1,3 +1,4 @@
+using System.Linq;
 using Godot;
 
 namespace ScpcbD.Core;
@@ -131,6 +132,31 @@ public static class GameSettings
         while (AudioServer.BusCount > 1) AudioServer.RemoveBus(AudioServer.BusCount - 1);
         AudioServer.AddBus(1); AudioServer.SetBusName(1, "Sfx"); AudioServer.SetBusSend(1, "Master");
         AudioServer.AddBus(2); AudioServer.SetBusName(2, "Music"); AudioServer.SetBusSend(2, "Master");
+        // everything meets on bus 0: several loud sounds at once went past full scale and were cut flat there, which is heard as
+        // crackle (user 2026-12-25: "audio seems to be staticy")
+        if (!CmdArgs.All.Contains("--nolimiter")) AudioServer.AddBusEffect(0, new AudioEffectHardLimiter { CeilingDb = -0.5f, PreGainDb = 0, Release = 0.12f });
+        if (CmdArgs.All.Contains("--audiopeak") && Engine.GetMainLoop() is SceneTree st) Meter(st);
+    }
+
+    /// <summary>Test (--audiopeak): each second's loudest level on every bus, and what was playing at the loudest moment.</summary>
+    static void Meter(SceneTree st)
+    {
+        var top = new float[3]; string at = ""; ulong next = 0;
+        st.ProcessFrame += () =>
+        {
+            for (int i = 0; i < 3 && i < AudioServer.BusCount; i++)
+            {
+                float p = Mathf.Max(AudioServer.GetBusPeakVolumeLeftDb(i, 0), AudioServer.GetBusPeakVolumeRightDb(i, 0));
+                if (p <= top[i]) continue;
+                top[i] = p;
+                if (i == 1 && p > -3) at = string.Join(", ", st.Root.FindChildren("*", "AudioStreamPlayer*", true, false).Where(n => n is AudioStreamPlayer { Playing: true } or AudioStreamPlayer3D { Playing: true })
+                    .Select(n => (n is AudioStreamPlayer a ? a.Stream : ((AudioStreamPlayer3D)n).Stream)?.ResourcePath is { Length: > 0 } r ? r.GetFile() : n.GetParent()?.Name.ToString()).Take(12));
+            }
+            if (Time.GetTicksMsec() < next) return;
+            next = Time.GetTicksMsec() + 1000;
+            GD.Print($"[peak] out {top[0]:0.0} sfx {top[1]:0.0} music {top[2]:0.0} dB {at}");
+            at = ""; System.Array.Fill(top, -200);
+        };
     }
 
     /// <summary>SceneTree.NodeAdded: any sound player left on the default "Master" bus goes to "Sfx" (meta "direct"

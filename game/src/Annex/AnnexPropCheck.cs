@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using ScpcbD.World;
 
 namespace ScpcbD.Annex;
 
@@ -29,8 +30,12 @@ public partial class Annex
         ["monitor"] = (1, PropKind.OnDesk), ["keyboard"] = (1, PropKind.OnDesk),   // CB monitor.x: screen toward +z
     };
 
+    /// <summary>Tag props with their model's name: the second desk in a room has none of its own (Godot calls it @Node3D@123).</summary>
+    public static readonly bool NameProps = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--annex-propcheck") >= 0;
+
     static string BaseName(Node n)
     {
+        if (n.HasMeta("prop") && n.GetMeta("prop").AsString() is var tag && PropRules.ContainsKey(tag)) return tag;
         var s = n.Name.ToString().TrimStart('@');
         int at = s.IndexOf('@'); if (at > 0) s = s[..at];
         if (PropRules.ContainsKey(s)) return s;
@@ -98,6 +103,30 @@ public partial class Annex
                 GD.Print($"propcheck SCP-{m.Number} {BaseName(p)} at ({l.X:0.0}, {l.Y:0.00}, {l.Z:0.0}) yaw {Mathf.RadToDeg(p.GlobalRotation.Y) - Mathf.RadToDeg(m.Root.GlobalRotation.Y):0}: {why}");
             }
             var work = props.Where(p => PropRules[BaseName(p)].kind == PropKind.Work).ToList();
+            // what stands on a desk stands wholly on it, neither sunk into the top nor above it (user 2026-12-25: "make sure
+            // monitors are not spilling off of tables"). --propcheck-list prints every desk, seat and thing on a desk.
+            bool list = Args.Contains("--propcheck-list");
+            if (list) foreach (var p in props) { var b = LocalBox(p); GD.Print($"prop SCP-{m.Number} {BaseName(p)} at {m.L(p.GlobalPosition).ToString("0.00")} yaw {Mathf.RadToDeg(p.GlobalRotation.Y - m.Root.GlobalRotation.Y):0} box {b.Position.ToString("0.00")} size {b.Size.ToString("0.00")}"); }
+            var screens = SecurityCam.All.Where(c => GodotObject.IsInstanceValid(c) && c.ScreenHolder is { } h && GodotObject.IsInstanceValid(h) && m.Root.IsAncestorOf(h)).Select(c => c.ScreenHolder!).ToList();
+            var onDesk = screens.Concat(m.Root.GetChildren().OfType<Node3D>().Where(n => n is not Label3D && !work.Contains(n) && !screens.Any(h => n.IsAncestorOf(h)))).ToList();
+            foreach (var n in onDesk)
+            {
+                bool screen = screens.Contains(n);
+                if (!screen && n is MeshInstance3D { Mesh: QuadMesh } or Light3D or CollisionObject3D) continue;
+                Aabb Box(Node3D rel) { Aabb? box = null; var inv = rel.GlobalTransform.AffineInverse(); foreach (var mi in n.FindChildren("*", "MeshInstance3D", true, false).Cast<MeshInstance3D>().Concat(n is MeshInstance3D me ? new[] { me } : System.Array.Empty<MeshInstance3D>())) { if (mi.Mesh == null) continue; var b = inv * mi.GlobalTransform * mi.Mesh.GetAabb(); box = box is { } a ? a.Merge(b) : b; } return box ?? new Aabb(new Vector3(0, -99, 0), Vector3.Zero); }
+                bool found = false;
+                foreach (var d in work.Where(d => BaseName(d) == "desk"))
+                {
+                    var b = Box(d); var c = b.GetCenter();
+                    if (Mathf.Abs(c.X) > 1.1f || Mathf.Abs(c.Z) > 0.6f || b.Position.Y < 0.7f || b.Position.Y > 1.0f || b.Size.X > 1.5f) continue;
+                    found = true;
+                    float ox = Mathf.Max(b.End.X, -b.Position.X) - 0.8f, oz = Mathf.Max(b.End.Z, -b.Position.Z) - 0.4f, gap = b.Position.Y - 0.78f;
+                    if (list) GD.Print($"  on desk SCP-{m.Number} {(screen ? "camera monitor" : n.Name)} desk-local {b.Position.ToString("0.00")}..{b.End.ToString("0.00")}");
+                    if (ox > 0.005f || oz > 0.005f) Flag(d, $"{(screen ? "the monitor" : n.Name)} hangs {Mathf.Max(ox, oz):0.00} m over its edge");
+                    if (screen && Mathf.Abs(gap) > 0.012f) Flag(d, $"the monitor stands {gap:0.000} m off its top");
+                }
+                if (screen && !found && list) GD.Print($"  camera monitor SCP-{m.Number} at {m.L(n.GlobalPosition).ToString("0.00")}: not on a desk");
+            }
             foreach (var p in props)
             {
                 seen++;

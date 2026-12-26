@@ -778,7 +778,7 @@ public sealed partial class Scp070 : AnnexModule
             var at = _body.GlobalPosition + Vector3.Up * (_fig.Position.Y + 1.0f);
             if (Player.KillTimer >= 0 && Player.GlobalPosition.DistanceTo(at) < LashR && Player.GlobalPosition.DistanceTo(_atkAim) < 2.2f)
             {
-                float k = Player.WearingVest > 0 ? 0.5f : 1f;
+                float k = Player.Through(0.5f);
                 Player.HurtBy(DeathKind.Default, at);
                 Player.Injuries += 2.6f * k; Player.Bloodloss += 35 * k;
                 Player.Shake = 4;

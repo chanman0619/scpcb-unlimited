@@ -1641,6 +1641,13 @@ public partial class GameRoot : Node3D
         if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--aircheck")) is { } acf) AirCheck(acf.Length > 11 ? acf[11..] : "");
         if (_frames == 120 && ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--floorprobe=")) is { } fpr) { FloorProbe(fpr[13..]); ScpcbD.Core.FastExit.Quit(GetTree()); }
         if (_frames == 90 && ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--roomnav=")) is { } rnv) RoomNav(rnv[10..]);
+        TunnelLookTick(); HallTourTick(); HallWalkTick();
+        if (_frames == 120 && ScpcbD.Core.CmdArgs.All.Contains("--streamcheck"))
+        {
+            var bad = _facility.Streamer.Audit();
+            GD.Print($"streamcheck '{_facility.Layout.Seed}': {_facility.Streamer.Total} streamed, {bad.Count} reach further than they are drawn");
+            foreach (var b in bad) GD.Print("streamcheck BAD " + b);
+        }
         if (ScpcbD.Core.CmdArgs.All.Contains("--gundoor")) GunDoorTest();
         if (_dblSlot >= 0 && _frames >= 10 && _frames <= 90 && (_frames >= 20 || ScpcbD.Core.CmdArgs.All.Contains("--sortfirst"))) DoubleClickTest();
         if (_frames == 4 && (_gotoItem != null || _gotoDoor >= 0)) GotoTest();

@@ -252,6 +252,7 @@ public sealed partial class MapGenerator
             && !StorageRoomSpecs.IsShz(r.Template.Name) && !TramHubSpecs.Is(r.Template.Name) && r.Template.Name != HallName;
         foreach (var r1 in _map.Rooms.Where(r => r != r106 && r.Y == 0 && r.Zone == r106.Zone && r.Template.Shape == RoomShape.Room1 && Free(r)
                      && r.Region >= 0 && r.Region < _regions.Count && _regions[r.Region].Kind != KindShz)
+                     .Where(r => LayoutVersion < 12 || Clear106(r.GridX, r.GridY))
                      .OrderBy(r => MathF.Abs(r.X - r106.X) + MathF.Abs(r.Z - r106.Z)).Take(40).ToList())
         {
             if (FrontOf(r1.GridX, r1.GridY) is not { } f || !at.TryGetValue(f, out var r2) || r2 == off || r2.Template.Shape != RoomShape.Room2 || !Free(r2)) continue;

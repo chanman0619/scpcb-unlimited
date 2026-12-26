@@ -22,12 +22,12 @@ public partial class Annex
         public int Visible;        // open Kit quads: +1/-1 the lit (room) side relative to N
     }
 
-    void ZFightReport()
+    void ZFightReport(Node3D? only = null)
     {
         var tris = new List<ZTri>();
         var owners = new List<string>();
         var solidIds = new Dictionary<Node, int>();
-        foreach (var n in FindChildren("*", "MeshInstance3D", true, false))
+        foreach (var n in (only ?? this).FindChildren("*", "MeshInstance3D", true, false))
         {
             var mi = (MeshInstance3D)n;
             if (mi.Mesh == null || !mi.Visible) continue;
@@ -61,16 +61,17 @@ public partial class Annex
                 string bstr = mod != null ? $"{(mod.Root.GlobalTransform.AffineInverse() * GlobalTransform * bb).Position.ToString("0.00")}+{(mod.Root.GlobalTransform.AffineInverse() * GlobalTransform * bb).Size.ToString("0.00")}" : $"{bb.Position.ToString("0.00")}+{bb.Size.ToString("0.00")}";
                 owners.Add(Describe(mi) + " {" + bstr + "}");
             }
-            int owner = owners.Count - 1;
+            int owner = owners.Count - 1; bool fine = mi.Name.ToString().Contains("Fine");
             for (int i = 0; i + 2 < faces.Length; i += 3)
             {
                 Vector3 a = xf * faces[i], b = xf * faces[i + 1], c = xf * faces[i + 2];
                 var nn = (b - a).Cross(c - a);
                 if (nn.LengthSquared() < 1e-12f) continue;
-                nn = nn.Normalized();
+                nn = nn.Normalized(); var front = -nn;   // (clockwise from outside)
                 if (nn.X < -1e-4f || (Mathf.Abs(nn.X) <= 1e-4f && (nn.Y < -1e-4f || (Mathf.Abs(nn.Y) <= 1e-4f && nn.Z < 0)))) nn = -nn;
                 int outward = 0, visible = quadN is { } qn ? (qn.Dot(nn) >= 0 ? 1 : -1) : 0;
-                if (center is { } cc) outward = nn.Dot((a + b + c) / 3 - cc) >= 0 ? 1 : -1;
+                if (fine) outward = nn.Dot(front) >= 0 ? 1 : -1;   // AnnexModels17's merged parts: no one middle to judge by
+                else if (center is { } cc) outward = nn.Dot((a + b + c) / 3 - cc) >= 0 ? 1 : -1;
                 // bottoms of things standing on the floor are never seen
                 if (outward != 0 && Mathf.Abs(nn.Y) > 0.99f && (nn * outward).Y < 0 && Mathf.Abs(a.Y) < 0.004f && Mathf.Abs(b.Y) < 0.004f) continue;
                 tris.Add(new ZTri { A = a, B = b, C = c, N = nn, D = nn.Dot(a), Solid = sid, Outward = outward, Owner = owner, Translucent = translucent, Visible = visible });
@@ -85,7 +86,7 @@ public partial class Annex
             if (!buckets.TryGetValue(k, out var l)) buckets[k] = l = new List<int>();
             l.Add(i);
         }
-        var pairs = new Dictionary<(int, int), (float area, Vector3 at)>();
+        var pairs = new Dictionary<(int, int), (float area, Vector3 at, float gap)>();
         var hits = new List<(int i, int j, float area)>();
         var normals = new Dictionary<(int, int), Vector3>();
         var sides = new Dictionary<int, int>(); // open triangle -> bitmask of the outward sides of solids fighting it
@@ -118,18 +119,18 @@ public partial class Annex
             if ((sides.TryGetValue(i, out int mi) && mi == 3) || (sides.TryGetValue(j, out int mj) && mj == 3)) continue;
             var t = tris[i]; var u = tris[j];
             var key = t.Owner < u.Owner ? (t.Owner, u.Owner) : (u.Owner, t.Owner);
-            pairs.TryGetValue(key, out var acc);
-            pairs[key] = (acc.area + area, (t.A + t.B + t.C) / 3);
+            if (!pairs.TryGetValue(key, out var acc)) acc.gap = 1;
+            float gap = Mathf.Abs(t.D - u.D); pairs[key] = (acc.area + area, gap < acc.gap ? (t.A + t.B + t.C) / 3 : acc.at, Mathf.Min(acc.gap, gap));
             normals[key] = t.N;
         }
         GD.Print($"zfight: {tris.Count} triangles, {pairs.Count} fighting pairs");
-        foreach (var kv in pairs.OrderByDescending(p => p.Value.area).Take(400))
+        foreach (var kv in pairs.OrderByDescending(p => p.Value.area).Take(1500))
         {
             var g = ToGlobal(kv.Value.at);
             var mod = Modules.Find(m => { var l = m.Root.ToLocal(g); return l.X > -m.Width / 2 - 0.5f && l.X < m.Width / 2 + 0.5f && l.Z > -0.5f && l.Z < m.Depth + 0.5f; });
             string loc = mod != null ? $"{mod.Number} local {mod.Root.ToLocal(g).ToString("0.00")}" : $"annex {kv.Value.at.ToString("0.00")}";
             var nl = mod != null ? (mod.Root.GlobalBasis.Inverse() * normals[kv.Key]) : normals[kv.Key];
-            GD.Print($"zfight {kv.Value.area * 1e4f,8:0.0} cm2  {owners[kv.Key.Item1]}  <>  {owners[kv.Key.Item2]}  at {loc} n {nl.ToString("0.0")}");
+            GD.Print($"zfight {kv.Value.area * 1e4f,8:0.0} cm2  {owners[kv.Key.Item1]}  <>  {owners[kv.Key.Item2]}  at {loc} n {nl.ToString("0.0")} gap {kv.Value.gap * 1000:0.00} mm");
         }
         GetTree().Quit();
     }

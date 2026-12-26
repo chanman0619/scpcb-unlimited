@@ -478,5 +478,5 @@ public static class StorageRooms
     /// <summary>Merges the room's static box meshes into one per material and vertex format (a room is a few
     /// thousand faces in a few hundred nodes otherwise; it's duplicated for every placement). Works on the
     /// prototype outside the scene tree, so transforms are accumulated by hand.</summary>
-    internal static void Merge(Node3D root) => ScpcbD.Annex.AnnexMesh.MergeStatic(root);   // the bake's fast arrays (load time 2026-12-19)
+    internal static void Merge(Node3D root) => ScpcbD.Annex.AnnexMesh.MergeStatic(root, prune: true);   // the bake's fast arrays (load time 2026-12-19)
 }

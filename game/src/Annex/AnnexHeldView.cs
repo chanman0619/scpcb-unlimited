@@ -155,6 +155,39 @@ public partial class AnnexHeldView : Node
             Curl = new[] { new[] { 40f, 50f, 30f }, new[] { 52f, 60f, 36f }, new[] { 58f, 62f, 38f }, new[] { 62f, 62f, 38f } }, ThumbDir = new Vector3(-s * 0.55f, 0.45f, -0.7f), ThumbCurl = 24, Elbow = new Vector3(s * 0.34f, -0.24f, 0.45f), Left = s < 0,
         };
         Specs["rc115"] = new Spec { Model = "rc115", Pos = new Vector3(0, -0.27f, -0.42f), Rot = new Vector3(26, 0, 0), Scale = 1.15f, Hand = Rc(1), Hand2 = Rc(-1) };
+        // the 2026-12-25 batch (136-145): the sword by its grip, the bottle by its waist, the rest lying or standing on the palm
+        // the sword as it is held in kendo (chudan: user 2026-12-25, "think kendo holding technique"): both hands on the grip, the right
+        // under the guard and the left at the end, palms from either side, the point at the other one's throat
+        ViewHands.Grip Hilt(int s, float z)
+        {
+            var n = new Vector3(-s * 0.86f, -0.5f, 0).Normalized(); var d = new Vector3(0, -0.62f, -0.78f); d = (d - n * d.Dot(n)).Normalized();
+            return new()
+            {
+                Palm = -n * 0.0165f + new Vector3(0, 0.003f, z), Dir = d, Across = s > 0 ? d.Cross(n) : n.Cross(d), Normal = n, Left = s < 0,
+                Curl = new[] { new[] { 70f, 84f, 48f }, new[] { 78f, 84f, 50f }, new[] { 84f, 84f, 50f }, new[] { 88f, 82f, 50f } },
+                ThumbDir = new Vector3(-s * 0.42f, -0.3f, -0.86f), ThumbCurl = 48, Elbow = new Vector3(s * 0.3f, -0.3f, 0.36f),
+            };
+        }
+        Specs["sword143"] = new Spec { Model = "sword143", Pos = KenAt, Rot = KenRot, Scale = 1f, Hand = Hilt(1, -0.078f), Hand2 = Hilt(-1, 0.092f) };
+        Specs["oxygen144"] = new Spec { Model = "oxygen144", Pos = new Vector3(0.17f, -0.36f, -0.44f), Rot = new Vector3(6, 14, 4), Scale = 0.95f, Hand = new ViewHands.Grip
+        {
+            Palm = new Vector3(0.052f, 0.15f, 0.014f), Dir = new Vector3(0, 0.1f, -1).Normalized(), Across = new Vector3(0, 1, 0.1f).Normalized(), Normal = Vector3.Left,
+            Curl = new[] { new[] { 48f, 50f, 30f }, new[] { 48f, 50f, 30f }, new[] { 48f, 50f, 30f }, new[] { 50f, 50f, 30f } },
+            ThumbDir = new Vector3(-0.8f, 0.45f, 0.25f), ThumbCurl = 22, Elbow = new Vector3(0.2f, -0.25f, 0.42f),
+        } };
+        Specs["knife"] = new Spec { Model = "knife141", Pos = new Vector3(0.17f, -0.21f, -0.4f), Rot = new Vector3(18, 12, 80), Scale = 1.05f, Hand = Lay(-0.002f, 0.03f, 1.1f) };
+        Specs["bag138"] = new Spec { Model = "bag138", Pos = new Vector3(0.15f, -0.22f, -0.4f), Rot = new Vector3(24, 14, 0), Scale = 1.1f, Hand = Lay(-0.002f, 0.03f, 0.9f) };
+        Specs["copy140"] = new Spec { Model = "copy140", Pos = new Vector3(0.14f, -0.24f, -0.44f), Rot = new Vector3(26, 10, 0), Scale = 0.95f, Hand = Lay(-0.002f, 0.04f, 0.5f) };
+        Specs["page140"] = Specs["blank140"] = new Spec { Model = "page140", Pos = new Vector3(0.13f, -0.2f, -0.4f), Rot = new Vector3(42, 10, 0), Scale = 0.9f, Hand = Lay(-0.024f, 0.075f, 0f, 0.05f) };
+        // SCP-093's revolver and the lavender for SCP-049: both are used from the hand and could not be held at all until 2026-12-25
+        Specs["revolver093"] = new Spec { Model = "revolver093", Pos = new Vector3(0.15f, -0.16f, -0.42f), Rot = new Vector3(2, 4, 0), Scale = 1.3f, Hand = new ViewHands.Grip
+        {
+            Palm = new Vector3(0.02f, -0.04f, 0.066f), Dir = new Vector3(0, -0.15f, -1).Normalized(), Across = new Vector3(0, 1, -0.15f).Normalized(), Normal = Vector3.Left,
+            Curl = new[] { new[] { 42f, 60f, 30f }, new[] { 74f, 84f, 50f }, new[] { 78f, 84f, 50f }, new[] { 80f, 84f, 50f } },
+            ThumbDir = new Vector3(-0.5f, 0.45f, -0.7f), ThumbCurl = 24, Elbow = new Vector3(0.16f, -0.24f, 0.42f),
+        } };
+        Specs["lavender049"] = new Spec { Model = "lavender049", Pos = new Vector3(0.13f, -0.2f, -0.4f), Rot = new Vector3(34, 14, 0), Scale = 1.3f, Hand = Lay(-0.002f, 0.05f, 1.1f) };
+        foreach (var t in new[] { "toybear137", "toysoldier137", "toytrain137", "toyduck137", "toyprincess137" }) Specs[t] = new Spec { Model = t, Pos = new Vector3(0.15f, -0.27f, -0.44f), Rot = new Vector3(8, 24, 0), Scale = 0.95f, Hand = Lay(-0.002f, 0.03f, 0.8f) };
         // SCP-109: the canteen by its shoulder in the right hand; the left comes for the cork
         Specs["canteen109"] = new Spec
         {
@@ -269,6 +302,7 @@ public partial class AnnexHeldView : Node
     void OwnMoves(float dt)
     {
         bool click = Player.UseHit && Time.GetTicksMsec() - Inventory.HandsBusyMs > 300 && Inventory.ClosestItem == null;
+        if (click && _shown == "sword143" && _ken < 0) Slash(Player);
         if (_own < 0 && click && (_shown is "canteen109" or "ball104" or "hole123"))
         { _own = 0; _ownMove = _shown != "canteen109" ? "windup" : Player.Crouch ? "pour" : "drink"; }
         if (_own < 0) return;
@@ -394,6 +428,45 @@ public partial class AnnexHeldView : Node
     bool _detached;
 
     /// <summary>Play the held item's thrust (SCP-034's cut).</summary>
+    /// <summary>Whether this is seen in the hand when it is used.</summary>
+    public static bool Shows(string temp) => Specs.ContainsKey(temp);
+    // ---- the sword: a raise, the cut, a held finish, and back to the guard
+
+    static readonly Vector3 KenAt = new(0.12f, -0.265f, -0.44f), KenRot = new(26, 10, -13);   // (a little to the right, turned in: dead ahead the blade was a line)
+    /// <summary>Seconds into a cut when the blade starts down, and when it lands.</summary>
+    public const float Raised = 0.18f, Lands = 0.27f; const float KenHeld = 0.37f, KenEnd = 0.64f;
+    float _ken = -1; int _kenKind, _kenN; Node3D? _arm2;
+    /// <summary>A cut with the sword, by turns straight down, from the right shoulder and from the left; or a parry.</summary>
+    public static void Slash(PlayerController p, bool parry = false) { if (_live is not { } l || !p.IsLocal) return; l._ken = 0; l._kenKind = parry ? 3 : l._kenN++ % 3; }
+    static readonly (Vector3 up, Vector3 upRot, Vector3 cut, Vector3 cutRot)[] Cuts =
+    {
+        (new(0.0f, 0.03f, -0.4f), new(84, 0, 0), new(0.0f, -0.25f, -0.58f), new(-9, 0, 0)),          // men: straight down
+        (new(0.13f, 0.0f, -0.4f), new(80, -14, -32), new(-0.11f, -0.27f, -0.54f), new(-10, 30, -40)),   // kesa: from the right shoulder down to the left
+        (new(-0.13f, 0.0f, -0.4f), new(80, 14, 32), new(0.12f, -0.27f, -0.54f), new(-10, -30, 40)),    // and the other way
+        (new(0.02f, -0.24f, -0.42f), new(40, -8, 0), new(0.05f, -0.13f, -0.46f), new(58, 24, 22)),    // a parry: up and across
+    };
+    static readonly string? KenTest = System.Array.Find(ScpcbD.Core.CmdArgs.All, x => x.StartsWith("--heldcut="))?[10..];   // kind,seconds: held there (screenshots)
+
+    static readonly (int, float)[] KenSteps = { (0, 0), (0, 0.1f), (0, 0.18f), (0, 0.23f), (0, 0.3f), (1, 0.18f), (1, 0.23f), (1, 0.3f), (2, 0.18f), (2, 0.3f), (3, 0.3f) };   // one to a screenshot
+
+    void Kendo(float dt)
+    {
+        if (KenTest == "step") { var (sk, st) = KenSteps[Annex.ShotsTaken % KenSteps.Length]; _kenKind = sk; _ken = st; dt = 0; }
+        else if (KenTest?.Split(',') is { Length: 2 } kt) { _kenKind = int.Parse(kt[0]); _ken = float.Parse(kt[1], System.Globalization.CultureInfo.InvariantCulture); dt = 0; }
+        static Quaternion Q(Vector3 d) => Basis.FromEuler(d * (Mathf.Pi / 180)).GetRotationQuaternion();
+        float ms = Time.GetTicksMsec() / 1000f; var at = KenAt + new Vector3(0, Mathf.Sin(ms * 1.5f) * 0.003f + Mathf.Sin(ms * 6.25f) * Player.CurrSpeed * 0.2f, 0); var q = Q(KenRot);
+        _raise = Mathf.MoveToward(_raise, 0, 0.06f); at.Y -= _raise * _raise * 0.3f;
+        if (_ken >= 0)
+        {
+            var c = Cuts[_kenKind]; float up = S(0, Raised, _ken), dn = Mathf.Clamp((_ken - Raised) / (Lands - Raised), 0, 1), back = S(KenHeld, KenEnd, _ken); dn = dn * dn * (3 - 2 * dn);
+            var p = at.Lerp(c.up, up).Lerp(c.cut, dn); var w = q.Slerp(Q(c.upRot), up).Slerp(Q(c.cutRot), dn); at = p.Lerp(at, back); q = w.Slerp(q, back);
+            _ken += dt; if (_ken > KenEnd) _ken = -1;
+        }
+        _view.Position = at; _view.Quaternion = q;
+        // the forearms come from the body whatever the blade does
+        Lean(_arm, new Vector3(0.36f, -0.62f, -0.06f), 1); Lean(_arm2, new Vector3(-0.2f, -0.64f, -0.04f), 1);
+    }
+
     public static void Swing() { if (_live != null) _live._swing = 1; }
     /// <summary>Set each tick while something is being scrubbed (SCP-063): the hand works back and forth.</summary>
     public static float Scrubbing;
@@ -437,6 +510,7 @@ public partial class AnnexHeldView : Node
         var s = Specs[want];
         if (_move is "drink" or "pour" && want == "canteen109") { _raise = 0; Canteen(_move, _moveT); return; }
         if (want == "canteen109") Canteen("drink", 0);
+        if (want == "sword143") { Kendo((float)delta); return; } _ken = -1;
         float wind = _move == "windup" ? Mathf.Sin(Mathf.Clamp(_moveT / AnnexWindup.Secs, 0, 1) * Mathf.Pi / 2) : 0;
         _raise = Mathf.MoveToward(_raise, 0, 0.08f);
         float k = _swing > 0.5f ? (1 - _swing) * 2 : _swing * 2;   // out and back
@@ -479,10 +553,10 @@ public partial class AnnexHeldView : Node
         _view.AddChild(holder);
         if (AnnexModels.Make(s.Model) is { } model) { model.SetMeta("held_item", true); holder.AddChild(model); }
         ToViewModel(holder);
-        _aux = _arm = null; _corkAt = null; _poured = false;
+        _aux = _arm = _arm2 = null; _ken = -1; _corkAt = null; _poured = false;
         bool glove = s.Gloves && AnnexGloves.On(Player, Inventory);
         if (s.Hand != null) { s.Hand.Glove = glove; _arm = ViewHands.Build(holder, TestGrip(s.Hand)); }
-        if (s.Hand2 != null) ViewHands.Build(holder, s.Hand2);
+        if (s.Hand2 != null) _arm2 = ViewHands.Build(holder, s.Hand2);
         if (s.Aux != null) { _aux = new Node3D { Visible = false }; holder.AddChild(_aux); ViewHands.Build(_aux, s.Aux); }
         _raise = 1;
         OwnLayer(_view);

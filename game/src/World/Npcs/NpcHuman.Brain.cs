@@ -112,7 +112,7 @@ public partial class NpcHuman
     static bool PlayerPassesAsStaff => PlayerDisguise is HumanRole.Guard or HumanRole.Scientist;
     /// <summary>SCP-034 (user 2026-12-12: "allow the player or npc pass by groups or other factions that would normally be
     /// hostile to them"): while the player wears a face, nobody who'd be hostile picks them out - until they attack.</summary>
-    public static bool PlayerDisguised => (PlayerDisguise != null || Me?.NewFace == true) && Time.GetTicksMsec() - PlayerLastAttackMs > 3000;
+    public static bool PlayerDisguised => (PlayerDisguise != null || Me?.NewFace == true || ScpcbD.Annex.Scp141.Innocent(Me)) && Time.GetTicksMsec() - PlayerLastAttackMs > 3000;
 
     /// <summary>An NPC wearing a face cut with SCP-034: how everyone else reads it (its real role still drives its own
     /// choices and its group).</summary>
@@ -163,7 +163,7 @@ public partial class NpcHuman
     public static void Noise(Vector3 at, float loudMetres) { Noises.Add((at, loudMetres, Time.GetTicksMsec())); if (Noises.Count > 32) Noises.RemoveAt(0); }
 
     /// <summary>Item temp names guards treat as weapons in a Class-D's hands, and keycards they won't tolerate.</summary>
-    public static readonly HashSet<string> WeaponItems = new() { "scp034", "knife", "scalpel", "usp", "gun", "scp1123", ScpcbD.World.Guns.P90 };
+    public static readonly HashSet<string> WeaponItems = new() { "scp034", "knife", "scalpel", "usp", "gun", "scp1123", "sword143", ScpcbD.World.Guns.P90 };
 
     /// <summary>The gun in its pack (a P90), or null.</summary>
     public ItemNode? Gun { get { foreach (var i in Pack) if (ScpcbD.World.Guns.IsGun(i.Data.TempName)) return i; return null; } }
