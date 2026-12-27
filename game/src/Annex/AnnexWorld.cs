@@ -39,13 +39,22 @@ public static class AnnexWorld
     /// <summary>The nearest living thing to 'from' within 'max' metres (same floor), or null.</summary>
     public static Prey? Nearest(Annex a, Vector3 from, float max, System.Func<Prey, bool>? ok = null)
     {
+        // (perf 2026-12-27: how far first, from the tick's own copy of where they are, and only then everything that has to be
+        // asked of the engine or the caller: SCP-150's lice alone asked it all of 140 people, every tick, each)
         Prey? best = null; float bd = max;
-        foreach (var p in Living(a))
+        float Off(Vector3 p) => Mathf.Abs(p.Y - from.Y) > 3 ? float.MaxValue : new Vector2(p.X - from.X, p.Z - from.Z).Length();
+        if (a.Player.KillTimer >= 0)
         {
-            if (Mathf.Abs(p.At.Y - from.Y) > 3) continue;
-            if (ok != null && !ok(p)) continue;
-            float d = new Vector2(p.At.X - from.X, p.At.Z - from.Z).Length();
-            if (d < bd) { bd = d; best = p; }
+            var p = new Prey(a.Player.GlobalPosition, null); float d = Off(p.At);
+            if (d < bd && !SafeAt(p.At) && (ok == null || ok(p))) { bd = d; best = p; }
+        }
+        foreach (var h in NpcHuman.All)
+        {
+            if (!GodotObject.IsInstanceValid(h) || h.IsDead) continue;
+            var at = h.At; float d = Off(at);
+            if (d >= bd || !h.Visible || !h.IsInsideTree() || SafeAt(at)) continue;
+            var p = new Prey(at, h);
+            if (ok == null || ok(p)) { bd = d; best = p; }
         }
         return best;
     }
@@ -112,6 +121,7 @@ public static class AnnexWorld
     {
         Index(a);
         float sum = 0;
+        sum += 0.6f * AnnexUvLamp.On(at);
         if (UvAt is { } uv && uv.DistanceTo(at) < 4f) { float f = 1 - uv.DistanceTo(at) / 4f; sum += 0.8f * f * f; }
         if (!_lamps.TryGetValue((Mathf.FloorToInt(at.X / Cell), Mathf.FloorToInt(at.Z / Cell)), out var list)) return sum;
         foreach (var l in list)

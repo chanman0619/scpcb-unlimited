@@ -126,6 +126,8 @@ public partial class AnnexHeldView : Node
             Curl = new[] { new[] { 88f, 78f, 44f }, new[] { 90f, 80f, 46f }, new[] { 92f, 80f, 46f }, new[] { 94f, 80f, 46f } },
             ThumbDir = new Vector3(-0.28f, 0.55f, -0.78f), ThumbCurl = 24, Elbow = new Vector3(0.2f, -0.2f, 0.34f),
         } };
+        // the UV lamp: the same hold; "Glow" is its lens when it's on
+        Specs[AnnexUvLamp.Temp] = new Spec { Model = "uvlamp030", Pos = new Vector3(0.17f, -0.2f, -0.42f), Rot = new Vector3(5, 7, 0), Scale = 1.25f, Hand = Specs["lamp125"].Hand };
         // held up to be read (user 2026-12-25: the fingers came through it): flat fingers behind the sheet, the thumb round its right edge onto the margin
         Specs["holes133"] = new Spec { Model = "holes133", Pos = new Vector3(0.15f, -0.14f, -0.4f), Rot = new Vector3(58, 14, 4), Scale = 0.95f, Hand = new ViewHands.Grip
         {
@@ -177,14 +179,23 @@ public partial class AnnexHeldView : Node
         } };
         // the 2026-12-26 batch (146-155): the picture under both hands, the bottle as SCP-144's, the tin in a fist, and SCP-154 on the arm
         Specs["oxygen151"] = Specs["oxygen144"];
-        Specs["painting151"] = new Spec { Model = "wrapped151", Pos = new Vector3(0f, -0.36f, -0.62f), Rot = new Vector3(62, 0, 0), Scale = 0.62f, Hand = Arm(1), Hand2 = Arm(-1) };
+        // a board by its edges: palms on the sides, fingers round the back, thumbs on the front
+        ViewHands.Grip Board(int s) => new()
+        {
+            Palm = new Vector3(s * 0.238f, 0.03f, 0.03f), Dir = new Vector3(-s * 0.1f, -0.7f, -0.7f).Normalized(), Across = new Vector3(0, 0.7f, -0.7f).Normalized(), Normal = new Vector3(-s, 0.07f, 0.07f).Normalized(),
+            Curl = new[] { new[] { 34f, 62f, 36f }, new[] { 34f, 64f, 38f }, new[] { 36f, 64f, 38f }, new[] { 40f, 64f, 38f } }, ThumbDir = new Vector3(-s * 0.75f, 0.45f, -0.45f), ThumbCurl = 14, Elbow = new Vector3(s * 0.4f, 0.08f, 0.52f), Left = s < 0,
+        };
+        Specs["painting151"] = new Spec { Model = "held151", Pos = new Vector3(0f, -0.36f, -0.62f), Rot = new Vector3(62, 0, 0), Scale = 1f, Hand = Board(1), Hand2 = Board(-1) };
         ViewHands.Grip Fist(float r, float y) => new()
         {
             Palm = new Vector3(r, y, 0.014f), Dir = new Vector3(0, 0.1f, -1).Normalized(), Across = new Vector3(0, 1, 0.1f).Normalized(), Normal = Vector3.Left,
             Curl = new[] { new[] { 58f, 66f, 38f }, new[] { 60f, 66f, 40f }, new[] { 62f, 66f, 40f }, new[] { 64f, 64f, 40f } }, ThumbDir = new Vector3(-0.7f, 0.5f, -0.2f), ThumbCurl = 30, Elbow = new Vector3(0.2f, -0.25f, 0.42f)
         };
         Specs["spray149"] = new Spec { Model = "spray149", Pos = new Vector3(0.17f, -0.3f, -0.42f), Rot = new Vector3(4, 8, 3), Scale = 1f, Hand = Fist(0.034f, 0.12f) };
-        Specs["scp154"] = new Spec { Model = "hold154", Pos = new Vector3(0.14f, -0.17f, -0.52f), Rot = new Vector3(0, 6, 8), Scale = 1f, Hand = Fist(0.022f, 0f) };
+        // both hoops on the left arm (its room says so: not your writing arm), the bow in that fist, and the right hand (Aux) drawing it (BowMove)
+        Specs["scp154"] = new Spec { Model = "hold154", Pos = BowIdle, Rot = BowIdleRot, Scale = 1f,
+            Hand = new ViewHands.Grip { Left = true, Palm = new Vector3(-0.022f, 0, 0.014f), Dir = new Vector3(0, 0.1f, -1).Normalized(), Across = new Vector3(0, 1, 0.1f).Normalized(), Normal = Vector3.Right, Curl = new[] { new[] { 58f, 66f, 38f }, new[] { 60f, 66f, 40f }, new[] { 62f, 66f, 40f }, new[] { 64f, 64f, 40f } }, ThumbDir = new Vector3(0.7f, 0.5f, -0.2f), ThumbCurl = 30, Elbow = AnnexModels18.Elbow154 },
+            Aux = new ViewHands.Grip { Palm = new Vector3(0.02f, 0, 0.012f), Dir = new Vector3(-0.35f, 0.12f, -1).Normalized(), Across = new Vector3(0, 1, 0.1f).Normalized(), Normal = new Vector3(-1, 0, 0.35f).Normalized(), Curl = new[] { new[] { 48f, 82f, 40f }, new[] { 50f, 84f, 42f }, new[] { 56f, 84f, 44f }, new[] { 74f, 84f, 50f } }, ThumbDir = new Vector3(-0.6f, 0.35f, -0.5f), ThumbCurl = 34, Elbow = new Vector3(0.3f, -0.2f, 0.32f) } };
         Specs["knife"] = new Spec { Model = "knife141", Pos = new Vector3(0.17f, -0.21f, -0.4f), Rot = new Vector3(18, 12, 80), Scale = 1.05f, Hand = Lay(-0.002f, 0.03f, 1.1f) };
         Specs["bag138"] = new Spec { Model = "bag138", Pos = new Vector3(0.15f, -0.22f, -0.4f), Rot = new Vector3(24, 14, 0), Scale = 1.1f, Hand = Lay(-0.002f, 0.03f, 0.9f) };
         Specs["copy140"] = new Spec { Model = "copy140", Pos = new Vector3(0.14f, -0.24f, -0.44f), Rot = new Vector3(26, 10, 0), Scale = 0.95f, Hand = Lay(-0.002f, 0.04f, 0.5f) };
@@ -455,6 +466,72 @@ public partial class AnnexHeldView : Node
         (new(-0.13f, 0.0f, -0.4f), new(80, 14, 32), new(0.12f, -0.27f, -0.54f), new(-10, -30, 40)),    // and the other way
         (new(0.02f, -0.24f, -0.42f), new(40, -8, 0), new(0.05f, -0.13f, -0.46f), new(58, 24, 22)),    // a parry: up and across
     };
+    // ---- SCP-154: raised, the bow comes, the draw; the shot and the arm that hangs; and the arm coming back, on the same side
+
+    static readonly Vector3 BowIdle = new(-0.2f, -0.25f, -0.47f), BowIdleRot = new(6, -8, -6), BowAim = new(-0.05f, -0.142f, -0.58f), BowAimRot = new(0.4f, -0.2f, 13);   // (aimed: its shaft runs at the middle of the screen, the limb leans clear of it)
+    /// <summary>Seconds after the shot that the arm is still in view, and that it takes to come back into it (after Scp154.Numb).</summary>
+    static readonly Vector3 BowAnchor = new(0.066f, -0.012f, 0.235f);
+    const float ShotSecs = 1.25f, BackSecs = 2.1f;
+    float _shot = -1, _ownDraw, _bowMs;
+    /// <summary>SCP-154's arm is on the screen with nothing selected (the shot, or the arm coming back): no other arm is drawn there.</summary>
+    /// <summary>Something is held (or carried in both arms) and has its own hands.</summary>
+    public static bool HandsShown => _live is { _shown: not null };
+    public static bool BowArmShown => _live is { _shown: "scp154" };
+    public static void BowShot(PlayerController p) { if (_live != null && p.IsLocal) _live._shot = 0; }
+    static readonly (float q, float shot)[] BowSteps = { (0, -1), (0.25f, -1), (0.5f, -1), (1, -1), (1, 0.03f), (1, 0.09f), (1, 0.2f), (1, 0.45f), (1, 0.7f), (0, 10.3f), (0, 10.8f), (0, 11.4f) };   // one to a screenshot (--heldcut=bow)
+
+    /// <summary>The clocks: how far it's drawn, how long since it was shot. True while the arm is to be seen with nothing selected.</summary>
+    bool BowClock(float dt, bool held)
+    {
+        if (ScpcbD.Game.GameRoot.NetPuppet)   // (a joined player's machine: its own clock, from the same button)
+        {
+            if (held && Player.UseDown && _shot < 0 && Player.Injuries < 4 - Scp154.Cost) _ownDraw += dt;
+            else { if (held && _ownDraw >= Scp154.DrawTime) _shot = 0; _ownDraw = 0; }
+        }
+        if (_shot < 0) return false; if (Player.KillTimer < 0) { _shot = -1; return false; }
+        _shot += dt; if (!ScpcbD.Game.GameRoot.NetPuppet) { if (Scp154.ArmOut) _shot = Mathf.Min(_shot, Scp154.Numb); else if (_shot > ShotSecs && _shot < Scp154.Numb) _shot = Scp154.Numb; }   // (cured early: back early)
+        if (_shot > Scp154.Numb + BackSecs) _shot = -1; return _shot is >= 0 and < ShotSecs || _shot > Scp154.Numb;
+    }
+
+    void BowMove(float dt, bool held)
+    {
+        float q = ScpcbD.Game.GameRoot.NetPuppet ? Mathf.Clamp(_ownDraw / Scp154.DrawTime, 0, 1) : Scp154.Drawn, t = held ? -1 : _shot;
+        if (KenTest == "bow") (q, t) = BowSteps[Annex.ShotsTaken % BowSteps.Length];
+        static Quaternion Q(Vector3 d) => Basis.FromEuler(d * (Mathf.Pi / 180)).GetRotationQuaternion();
+        _bowMs += dt; float ms = _bowMs, bob = Mathf.Sin(ms * 6.25f) * Player.CurrSpeed * 0.2f; _raise = Mathf.MoveToward(_raise, 0, 0.06f);
+        Vector3 at, hand; Quaternion rot; float grow, bend, power, rings, side, shaft = -1; bool aux;
+        if (t < 0)
+        {
+            // raised in the first third, the bow growing out of the fist as it goes; then the pull, slower the further it is; at the end of it the arm shakes
+            float up = S(0, 0.36f, q), pull = S(0.3f, 1, q); float tr = pull * pull * 0.0016f; at = BowIdle.Lerp(BowAim, up) + new Vector3(Mathf.Sin(ms * 41) * tr, Mathf.Sin(ms * 53) * tr + bob * (1 - 0.6f * up) - _raise * _raise * 0.3f + Mathf.Sin(ms * 1.5f) * 0.003f, 0.02f * pull);
+            rot = Q(BowIdleRot).Slerp(Q(BowAimRot), up); grow = S(0.08f, 0.46f, q); bend = pull; power = grow * (0.75f + 0.75f * pull); rings = 0.25f * up + 1.5f * pull;
+            aux = q > 0.02f; hand = new Vector3(0.3f, -0.26f, 0.2f).Lerp(new Vector3(0.036f, 0.004f, 0.075f), S(0.02f, 0.34f, q)).Lerp(BowAnchor, pull); side = 0;
+            shaft = pull; if (held) { Annex.Current?.Ui.Reticle(q, Scp154.Mutation >= 2 ? 1 : 0); Player.CameraZoom = Mathf.Max(Player.CameraZoom, 40 * pull); }
+        }
+        else if (t < ShotSecs)
+        {
+            // gone: the limbs snap past straight and ring, everything flares and goes out; the arm is thrown up and back, and then there's nothing in it to hold it up
+            float kick = S(0, 0.035f, t) * Mathf.Exp(-Mathf.Max(0, t - 0.035f) * 9), limp = S(0.22f, 0.8f, t); limp *= limp; float sway = Mathf.Sin(t * 13) * Mathf.Exp(-t * 3) * limp;
+            at = BowAim.Lerp(new Vector3(-0.23f, -0.62f, -0.4f), limp) + new Vector3(-0.015f * kick + sway * 0.03f, 0.045f * kick, 0.13f * kick);
+            rot = Q(BowAimRot + new Vector3(17 * kick, 5 * kick, 5 * kick)).Slerp(Q(new Vector3(-78, -6, 14)), limp); grow = 1 + 0.35f * S(0, 0.2f, t); bend = Mathf.Exp(-t * 13) * Mathf.Cos(t * 62); power = 1.5f + 3.2f * Mathf.Exp(-t * 26); power *= 1 - S(0.05f, 0.24f, t); rings = 1.75f + 2.5f * Mathf.Exp(-t * 14); rings *= 1 - S(0.1f, 0.6f, t);
+            aux = t < 0.7f; float fly = S(0, 0.1f, t); hand = BowAnchor.Lerp(new Vector3(0.23f, 0.03f, 0.27f), fly).Lerp(new Vector3(0.36f, -0.4f, 0.3f), S(0.22f, 0.6f, t)); side = sway * 12;
+        }
+        else
+        {
+            // back: up from the same side it went down on, the hand turned over and looked at, a shiver running out of it, and down
+            float b = t - Scp154.Numb, up = S(0, 0.55f, b), dn = S(1.5f, BackSecs, b), sh = Mathf.Exp(-b * 2.4f) * up; at = new Vector3(-0.24f, -0.62f, -0.38f).Lerp(new Vector3(-0.14f, -0.17f, -0.47f), up).Lerp(new Vector3(-0.22f, -0.62f, -0.42f), dn) + new Vector3(Mathf.Sin(ms * 47), Mathf.Sin(ms * 59), 0) * sh * 0.005f;
+            rot = Q(new Vector3(-70, -6, 10)).Slerp(Q(new Vector3(20, 12, 4)), up).Slerp(Q(new Vector3(-50, -6, 0)), dn); side = 34 * Mathf.Sin(S(0.45f, 1.5f, b) * Mathf.Pi * 2) * (1 - dn); grow = bend = power = 0; rings = 1.4f * S(0, 0.3f, b) * (1 - S(0.5f, 1.4f, b)); aux = false; hand = Vector3.Zero;
+        }
+        _view.Position = at; _view.Quaternion = rot * new Quaternion(Vector3.Forward, Mathf.DegToRad(side));
+        if (_aux != null) { _aux.Visible = aux; _aux.Position = hand; }
+        if (_view.FindChild("Bow", true, false) is Node3D bow)
+        {
+            bow.Visible = power > 0.01f; if (bow.Visible) { bow.Scale = new Vector3(1, Mathf.Max(0.05f, grow), Mathf.Max(0.05f, grow)); foreach (int s in new[] { -1, 1 }) if (bow.FindChild(s > 0 ? "Up" : "Down", false, false) is Node3D l) { l.RotationDegrees = new Vector3(s * 13 * bend, 0, 0); l.Scale = new Vector3(1, 1 - 0.07f * bend, 1 + 0.45f * bend); } Power(bow, power); if (bow.FindChild("Shaft", false, false) is Node3D sf) { sf.Visible = shaft > 0.01f; sf.Position = new Vector3(0.02f, 0.066f, Mathf.Lerp(0.05f, 0.215f, shaft)) / new Vector3(1, bow.Scale.Y, bow.Scale.Z); sf.Scale = new Vector3(1, 1, Mathf.Min(1, 0.3f + shaft * 1.4f)); } }
+        }
+        if (_view.FindChild("Rings", true, false) is Node3D rg) foreach (var m in rg.FindChildren("*", "MeshInstance3D", true, false)) if (((MeshInstance3D)m).MaterialOverride is ShaderMaterial sm) sm.SetShaderParameter("fill", 0.3f + rings);
+    }
+    static void Power(Node n, float k) { foreach (var m in n.FindChildren("*", "MeshInstance3D", true, false)) if (((MeshInstance3D)m).MaterialOverride is ShaderMaterial sm) sm.SetShaderParameter("power", (float)sm.GetShaderParameter("base") * k); }
+
     static readonly string? KenTest = System.Array.Find(ScpcbD.Core.CmdArgs.All, x => x.StartsWith("--heldcut="))?[10..];   // kind,seconds: held there (screenshots)
 
     static readonly (int, float)[] KenSteps = { (0, 0), (0, 0.1f), (0, 0.18f), (0, 0.23f), (0, 0.3f), (1, 0.18f), (1, 0.23f), (1, 0.3f), (2, 0.18f), (2, 0.3f), (3, 0.3f) };   // one to a screenshot
@@ -497,6 +574,7 @@ public partial class AnnexHeldView : Node
         PerchTick((float)delta);
         if (--_carryFor > 0 && _carried != null && Player.KillTimer >= 0 && !Inventory.InvOpen) want = _carried;
         if (_detached) return;
+        bool held154 = want == "scp154"; if (BowClock((float)delta, held154) && want == null && !Inventory.InvOpen) want = "scp154";
         if (ScpcbD.Game.GameRoot.NetPuppet)
         {
             OwnMoves((float)delta);
@@ -520,7 +598,8 @@ public partial class AnnexHeldView : Node
         var s = Specs[want];
         if (_move is "drink" or "pour" && want == "canteen109") { _raise = 0; Canteen(_move, _moveT); return; }
         if (want == "canteen109") Canteen("drink", 0);
-        if (want == "scp154" && _view.FindChild("Bow", true, false) is Node3D bw) { float q = Scp154.Drawn; bw.Visible = q > 0; bw.Scale = new Vector3(1, 0.4f + 0.6f * q, 1 + 0.5f * q); }
+        if (want == "scp154") { BowMove((float)delta, held154); return; }
+        if (want == AnnexUvLamp.Temp && _view.FindChild("Glow", true, false) is Node3D uv) uv.Visible = sel!.Data.State == 0;
         if (want == "sword143") { Kendo((float)delta); return; } _ken = -1;
         float wind = _move == "windup" ? Mathf.Sin(Mathf.Clamp(_moveT / AnnexWindup.Secs, 0, 1) * Mathf.Pi / 2) : 0;
         _raise = Mathf.MoveToward(_raise, 0, 0.08f);

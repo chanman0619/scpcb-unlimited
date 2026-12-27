@@ -169,12 +169,10 @@ public sealed class Scp030 : AnnexModule
         return AnnexWorld.LightAt(A, Player.GlobalPosition + Vector3.Up) > 0.05f;
     }
 
-    bool HasUv() => Inv.Slots.Any(s => s?.Data.TempName == "uvlamp030");
+    bool HasUv() => AnnexUvLamp.Carried(Player);
 
     public override void Tick(float ft)
     {
-        // the UV lamp lights the annex's dark (SCP-017 shies from it)
-        AnnexWorld.UvAt = HasUv() ? Player.GlobalPosition + Vector3.Up : null;
         if (_held != null && !Inv.Slots.Contains(_held))
         {
             // dropped: no longer a doll-sized item - Ariel stands up where it landed, its real size (user 2026-12-11)
@@ -290,7 +288,7 @@ public sealed class Scp030 : AnnexModule
             OpenExchange();
             return true;
         }
-        if (t == "uvlamp030") { Say("Ariel's lamp. It throws a dim violet glow, and the light it really gives off you can't see.", 5); Inv.SelectedItem = null; return true; }
+        if (t == "uvlamp030") { Say("Ariel's lamp. It throws a dim violet glow, and the light it really gives off you can't see. Click to switch it off or on.", 5); Inv.SelectedItem = item; return true; }
         return false;
     }
 

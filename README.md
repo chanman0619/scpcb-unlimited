@@ -13,7 +13,7 @@
 
 ### Installer (recommended)
 
-1. **Download** `SCPCB-Unlimited-Setup-0.23.1.exe` from the [Releases](https://github.com/chanman0619/scpcb-unlimited/releases) page.
+1. **Download** `SCPCB-Unlimited-Setup-0.24.exe` from the [Releases](https://github.com/chanman0619/scpcb-unlimited/releases) page.
 2. **Run it.** It installs everything the game needs:
    - the game
    - its .NET runtime
@@ -206,6 +206,15 @@ New games take about 10 to 15 seconds to load on the test machine. Allow longer 
 | SCP-143 | The Bladewood Grove |
 | SCP-144 | Tibetan Rope to Heaven |
 | SCP-145 | Man-Absorbing Phone |
+| SCP-146 | Bronze Head of Shame |
+| SCP-147 | Anachronistic Television |
+| SCP-149 | The Blood Flies |
+| SCP-150 | Ship of Theseus |
+| SCP-151 | The Painting |
+| SCP-152 | Book of Endings |
+| SCP-153 | Drain Worms |
+| SCP-154 | Offensive Bracelets |
+| SCP-155 | Infinite Speed Computer |
 
 </details>
 

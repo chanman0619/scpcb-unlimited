@@ -327,6 +327,7 @@ public sealed class Scp022 : AnnexModule
 
     // ---------------------------------------------------------------- SCP-022-1
 
+    int _panelWas = -1;   // the igniter panel as it was last drawn
     public override void Tick(float ft)
     {
         // the breaker lever: pushing it up resets the breaker; a trip (or a test) throws it back down
@@ -339,9 +340,14 @@ public sealed class Scp022 : AnnexModule
         if (_beaconT > 0) { _beaconT -= ft / 70f; _beaconLight.LightEnergy = _beaconT > 0 && Mathf.PosMod(_beaconT, 0.5f) > 0.25f ? 3f : 0; }
         _leverWasOn = _lever.On;
         _breakerWas = _breaker;
-        _lamp.MaterialOverride = AnnexKit.Flat(_breaker ? new Color(0.2f, 0.9f, 0.3f) : new Color(0.6f, 0.1f, 0.1f), true);
-        _readout.Text = !_breaker ? "IGNITER FAULT" : _armed ? "ARMED" : "READY - DISARMED";
-        _readout.Modulate = !_breaker ? new Color(1f, 0.4f, 0.3f) : _armed ? new Color(1f, 0.7f, 0.2f) : new Color(0.5f, 1f, 0.6f);
+        int panel = !_breaker ? 0 : _armed ? 2 : 1;
+        if (panel != _panelWas)
+        {
+            _panelWas = panel;
+            _lamp.MaterialOverride = AnnexKit.Flat(_breaker ? new Color(0.2f, 0.9f, 0.3f) : new Color(0.6f, 0.1f, 0.1f), true);
+            _readout.Text = !_breaker ? "IGNITER FAULT" : _armed ? "ARMED" : "READY - DISARMED";
+            _readout.Modulate = !_breaker ? new Color(1f, 0.4f, 0.3f) : _armed ? new Color(1f, 0.7f, 0.2f) : new Color(0.5f, 1f, 0.6f);
+        }
         if (_burnT > 0)
         {
             _burnT -= ft;

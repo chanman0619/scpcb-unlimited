@@ -115,6 +115,10 @@ public static class NavWaypoints
     public static string SaveLocal() => Global ? Save(_stashWp) : Save();
     public static string SaveLocalInk() => Global ? SaveInk(_stashInk) : SaveInk();
 
+    /// <summary>Waypoints handed over by something else (SCP-155's door codes): onto my own map, in place of any of the same name.</summary>
+    public static string PackList(List<Waypoint> wp) => Save(wp);
+    public static void Give(string packed) { var got = new List<Waypoint>(); Parse(packed, got); var mine = Global ? _stashWp : All; mine.RemoveAll(w => got.Any(g => g.Name == w.Name)); mine.AddRange(got); }
+
     static readonly System.Globalization.CultureInfo Ci = System.Globalization.CultureInfo.InvariantCulture;
     static string F(float v) => v.ToString("0.#", Ci);
 

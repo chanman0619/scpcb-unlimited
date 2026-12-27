@@ -207,7 +207,7 @@ public sealed class Scp028 : AnnexModule
     /// <summary>A room as a person would name it, with its zone: "the server room in Heavy Containment".</summary>
     internal static string Place(Sim.Map.RoomInstance r)
     {
-        string zone = r.Zone switch { 0 => "Light Containment", 1 => "Heavy Containment", 2 => "the Entrance Zone", _ => "the facility" };
+        string zone = r.Zone switch { 1 => "Light Containment", 2 => "Heavy Containment", 3 => "the Entrance Zone", _ => "the facility" };
         string n = r.Template.Name;
         string room = n switch
         {

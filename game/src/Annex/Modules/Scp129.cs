@@ -38,7 +38,7 @@ public sealed class Scp129 : AnnexModule
     sealed class Case { public NpcHuman H = null!; public float T, Cough = 5; }
     readonly Dictionary<NpcHuman, Case> _sick = new(); readonly Dictionary<NpcHuman, float> _exposed = new();
     sealed class Cloud { public Node3D N = null!; public CpuParticles3D P = null!; public Vector3 At; public float T; }
-    readonly List<Cloud> _clouds = new(); readonly List<Node3D> _mounds = new(); NpcHuman? _p1, _p2; DoorNode _b1 = null!, _b2 = null!, _back = null!; bool _out; float _t, _slow; CpuParticles3D _shower = null!; float _wash = -1;
+    readonly List<Cloud> _clouds = new(); readonly List<Node3D> _mounds = new(); List<(Node3D? n, float x)>? _breathing; NpcHuman? _p1, _p2; DoorNode _b1 = null!, _b2 = null!, _back = null!; bool _out; float _t, _slow; CpuParticles3D _shower = null!; float _wash = -1;
     static readonly Vector3 ShowerAt = new(-3.9f, 0, 2.6f);
 
     public override (Vector3 eye, Vector3 at) Photo => (new Vector3(-3.3f, -0.15f, 1.35f), new Vector3(-3.3f, 1.12f, 0.1f));
@@ -146,7 +146,7 @@ public sealed class Scp129 : AnnexModule
     public override void Tick(float ft)
     {
         float dt = ft / 70f; _t += dt; if (Annex.PhotoMode) return;
-        foreach (var m in _mounds) if (m.FindChild("Breathe", true, false) is Node3D b) b.Scale = Vector3.One * (1 + 0.025f * Mathf.Sin(_t * 1.1f + m.Position.X));
+        _breathing ??= _mounds.Select(m => (m.FindChild("Breathe", true, false) as Node3D, m.Position.X)).ToList(); foreach (var (b, x) in _breathing) if (b != null) b.Scale = Vector3.One * (1 + 0.025f * Mathf.Sin(_t * 1.1f + x));
         if (_wash >= 0 && (_wash += dt) > 6) { _wash = -1; _shower.Emitting = false; }
         for (int i = _clouds.Count - 1; i >= 0; i--) { var c = _clouds[i]; c.T += dt; if (c.T > 35 && c.P.Emitting) c.P.Emitting = false; if (c.T > 42) { AnnexRoomSync.Spawned.Remove(c.N); c.N.QueueFree(); _clouds.RemoveAt(i); } }
         if (!_out && (_b1.Open || _b2.Open)) Loose();

@@ -377,6 +377,8 @@ public partial class PlayerController : CharacterBody3D
     public float LiePitch = 1.5f;
     float _lieT;
     AudioStreamPlayer? _breath;
+    /// <summary>Out of breath, and heard to be.</summary>
+    public bool Panting => _breath != null && IsInstanceValid(_breath) && _breath.Playing;
     static readonly System.Random Rng = new();
     static float Rnd(float a, float b) => a + (float)Rng.NextDouble() * (b - a);
     static int Rand(int a, int b) => Rng.Next(a, b + 1);

@@ -159,7 +159,7 @@ public sealed class Scp137 : AnnexModule
         if (_f is 0 or 4 && _cd <= 0 && NpcHuman.RecentNoises().Any(n => Time.GetTicksMsec() - n.ms < 250 && n.loud > 9 && n.at.DistanceTo(at) < 9)) { Startle(); return; }
         var near = AnnexWorld.Nearest(A, at, 14); _alone = near == null ? _alone + dt : Mathf.Max(0, _alone - dt * 2); if (_calm <= 0 && _alone > (_f == 0 ? 170 : 75)) { _alone = 0; if (Jump(false)) return; }
         switch (_f) { case 0: Wander(dt, ft, f, 2.6f); if (near is { Npc: null } n0 && n0.At.DistanceTo(at) < 4 && (_said -= dt) < 0) { _said = Rnd(14, 26); SayNear(_body, $"Princess Blossom: \"{Lines[Rng.Next(Lines.Length)]}\"", 4); } break; case 4: Wander(dt, ft, f, 5); if ((_said -= dt) < 0) { _said = Rnd(6, 14); Sfx.Play3D(_body, AnnexMesh.AssetPath("squeak137.wav"), 10, 0.7f); } break; case 1: Bear(dt, ft, f); break; case 2: Soldier(dt, ft, f); break; case 3 or Truck: Train(dt, ft); break; }
-        foreach (var d in Facility.Doors) if (!d.Open && GodotObject.IsInstanceValid(d) && CanOpen(d) && d.GlobalPosition.DistanceTo(_body.GlobalPosition) < 1.6f) { d.Open = true; Sfx.Play3D(d, "SFX\\Door\\DoorOpenFast.ogg", 14, 1); }
+        foreach (var d in AnnexAble.NearDoors(A, _body.GlobalPosition, 1.6f)) if (!d.Open && CanOpen(d) && d.GlobalPosition.DistanceTo(_body.GlobalPosition) < 1.6f) { d.Open = true; Sfx.Play3D(d, "SFX\\Door\\DoorOpenFast.ogg", 14, 1); }
         Pose(dt, _body.GlobalPosition.DistanceTo(at) / Mathf.Max(dt, 0.001f));
     }
 

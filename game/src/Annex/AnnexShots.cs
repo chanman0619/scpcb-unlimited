@@ -15,6 +15,8 @@ public partial class Annex
     public static int ShotsTaken; int _shotIdx, _shotWait; readonly Dictionary<string, float> _shotFov = new();   // (below 0: a loading-screen picture)
     Camera3D? _shotCam;
 
+    /// <summary>--shotcost: a list of shots measures instead of taking pictures: the drawing time at the player's own view distance.</summary>
+    static readonly bool ShotCost = Args.Contains("--shotcost"); readonly System.Collections.Generic.List<(double cpu, double gpu)> _cost = new();
     void ShotsTick()
     {
         if (_shots == null)
@@ -89,12 +91,24 @@ public partial class Annex
             _shotCam!.GlobalPosition = s.pos;
             _shotCam.LookAt(s.look, Vector3.Up);
             float fv = _shotFov.GetValueOrDefault(s.file, 74); _shotCam.Fov = Mathf.Abs(fv); if (fv < 0) LoadShotLighting(s.look, s.pos);
+            if (ShotCost) _shotCam.Far = Player.Camera.Far;
             _shotCam.MakeCurrent();
             if (!Args.Contains("--shotstay")) Player.Teleport(s.pos with { Y = s.pos.Y - 1.4f }, 0);
             _shotWait = 12;
             return;
         }
+        if (ShotCost && _shotWait <= 9)
+        {
+            var vp = GetViewport().GetViewportRid(); RenderingServer.ViewportSetMeasureRenderTime(vp, true);
+            _cost.Add((RenderingServer.ViewportGetMeasuredRenderTimeCpu(vp) + RenderingServer.GetFrameSetupTimeCpu(), RenderingServer.ViewportGetMeasuredRenderTimeGpu(vp)));
+        }
         if (--_shotWait > 0) return;
+        if (ShotCost)   // what drawing this room costs, and no picture
+        {
+            _cost.Sort((a, b) => a.cpu.CompareTo(b.cpu)); var mid = _cost.Count > 0 ? _cost[_cost.Count / 2] : default; float worst = _cost.Count > 0 ? (float)_cost[^1].cpu : 0;
+            GD.Print($"[cost] {System.IO.Path.GetFileNameWithoutExtension(s.file)} cpu {mid.cpu:0.00} gpu {mid.gpu:0.00} worst {worst:0.0} draws {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} prims {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalPrimitivesInFrame)} vram {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.VideoMemUsed) / 1048576} MB"); _cost.Clear();
+        }
+        else
         GetViewport().GetTexture().GetImage().SavePng(s.file);
         GD.Print($"shot {s.file}"); ShotsTaken++;
         if (own) foreach (var c in GetTree().Root.FindChildren("*", "CanvasLayer", true, false)) ((CanvasLayer)c).Visible = false;

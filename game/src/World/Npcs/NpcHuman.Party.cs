@@ -161,7 +161,7 @@ public partial class NpcHuman
     /// <summary>Moves this NPC to stand at <paramref name="feet"/> (the tram: user 2026-12-17), its route dropped.</summary>
     public void WarpTo(Vector3 feet)
     {
-        GlobalPosition = feet + Vector3.Up * ((Type == Kind.Guard ? 0.2f : 0.32f) * Units.BlitzToMeters);
+        _pKept = false; GlobalPosition = feet + Vector3.Up * ((Type == Kind.Guard ? 0.2f : 0.32f) * Units.BlitzToMeters);
         Velocity = Vector3.Zero;
         _route.Clear();
     }
@@ -351,7 +351,7 @@ public partial class NpcHuman
         if (best is not { } bp) return false;
         var to = bp + Vector3.Up * 0.3f;
         if (PartyLog) GD.Print($"[PARTY] {Name} catches up: {P.DistanceTo(pp):0} m behind, out of sight to {to.ToString("0.0")} ({bestD:0.0} m from the player)");
-        GlobalPosition = to; Velocity = Vector3.Zero;
+        _pKept = false; GlobalPosition = to; Velocity = Vector3.Zero;
         _route.Clear(); _stuckTimer = 0; _pSettled = false; _lastPos = to;
         return true;
     }

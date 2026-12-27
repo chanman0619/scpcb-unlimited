@@ -3,6 +3,26 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.24 (2026-12-27)
+Save files from v0.21 to v0.23.1 are compatible with this version. In multiplayer, every player needs v0.24.
+
+- Added SCP-146 ("Bronze Head of Shame").
+- Added SCP-147 ("Anachronistic Television").
+- Added SCP-149 ("The Blood Flies").
+- Added SCP-150 ("Ship of Theseus").
+- Added SCP-151 ("The Painting").
+- Added SCP-152 ("Book of Endings").
+- Added SCP-153 ("Drain Worms").
+- Added SCP-154 ("Offensive Bracelets").
+- Added SCP-155 ("Infinite Speed Computer").
+- SCP-146 to SCP-155 are part of the facility map in new games. Older saves keep their map.
+- Carrying SCP-148 now weakens SCPs that affect the mind. Carried for too long, it takes away the ability to understand and speak to people.
+- Every debuff now has sounds of the player's own body, which get louder and more frequent as it builds up.
+- The game uses about 0.7 GB less memory, and the facility takes less work to run.
+
+BugFixes:
+- Fixed SCP-026 and SCP-028 naming the wrong zone when they describe where something is.
+
 v0.23.1 (2026-12-26)
 Save files from v0.21 to v0.23 are compatible with this version. In multiplayer, every player needs v0.23.1.
 

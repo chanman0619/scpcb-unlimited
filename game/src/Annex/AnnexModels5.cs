@@ -362,12 +362,22 @@ public static class AnnexModels5
         }
     }
 
-    /// <summary>The UV lamp Ariel makes: a battery strapped to a violet glass bead in copper wire.</summary>
+    /// <summary>The UV lamp, a hand torch (user 2026-12-27; it was a bead on a battery): a steel barrel wound with copper wire over the cell,
+    /// knurled bands, a slide switch, a finned head, and a violet crystal in a polished dish behind a wire guard. Points along -z. "Glow": lit.</summary>
     static void UvLamp(Node3D r)
     {
-        Box(r, new Vector3(0, 0.012f, 0.02f), new Vector3(0.026f, 0.024f, 0.048f), Solid(new Color(0.15f, 0.15f, 0.15f), 0.6f));
-        Ball(r, new Vector3(0, 0.03f, -0.025f), 0.02f, Solid(new Color(0.55f, 0.2f, 1f), 0.2f, 0, 1.2f));
-        Torus(r, new Vector3(0, 0.03f, -0.025f), 0.021f, 0.003f, Solid(new Color(0.75f, 0.42f, 0.2f), 0.5f, 0.6f), new Vector3(90, 0, 0));
+        const float Y = 0.03f; var o = new Vector3(0, Y, 0); var x90 = new Vector3(90, 0, 0); var body = Solid(new Color(0.21f, 0.23f, 0.25f), 0.5f, 0.35f); var dark = Solid(new Color(0.07f, 0.07f, 0.08f), 0.9f); var cu = Solid(new Color(0.62f, 0.33f, 0.15f), 0.42f, 0.4f); var steel = Solid(new Color(0.55f, 0.57f, 0.6f), 0.4f, 0.4f); Vector3 Z(float z) => new(0, Y, z);
+        Cyl(r, Z(0.035f), 0.0168f, 0.15f, body, x90, 40); foreach (var (a, b) in new[] { (-0.03f, -0.006f), (0.078f, 0.1f) }) for (float z = a; z <= b; z += 0.0044f) Torus(r, Z(z), 0.0169f, 0.0012f, dark, x90);
+        var coil = new System.Collections.Generic.List<Vector3>(); for (int i = 0; i <= 16 * 14; i++) { float a = i * Mathf.Tau / 16; coil.Add(Z(0.002f + 0.07f * i / 224f) + new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0) * 0.0176f); } Tube(r, coil, _ => 0.0014f, cu, 448, 6);   // the winding
+        Tube(r, new[] { Z(0.002f) + new Vector3(0.0176f, 0, 0), Z(-0.02f) + new Vector3(0.0215f, 0.004f, 0), Z(-0.05f) + new Vector3(0.0225f, 0.004f, 0), Z(-0.064f) + new Vector3(0.02f, 0.002f, 0) }, _ => 0.0014f, cu, 20, 6);
+        Cyl(r, Z(0.119f), 0.0186f, 0.022f, body, x90, 40); for (int i = 0; i < 12; i++) { float a = i * Mathf.Tau / 12; Box(r, Z(0.119f) + new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0) * 0.0187f, new Vector3(0.0022f, 0.0024f, 0.018f), dark, new Vector3(0, 0, Mathf.RadToDeg(a))); } Torus(r, Z(0.137f), 0.0078f, 0.0014f, steel, new Vector3(0, 0, 90));   // tail cap, a ring to hang it by
+        Box(r, o + new Vector3(0, 0.0182f, -0.018f), new Vector3(0.0115f, 0.004f, 0.027f), dark); Box(r, o + new Vector3(0, 0.0212f, -0.023f), new Vector3(0.0075f, 0.0035f, 0.0095f), Solid(new Color(0.45f, 0.2f, 0.72f), 0.6f));   // the switch
+        Cyl(r, Z(-0.046f), 0.0195f, 0.03f, body, x90, 40); for (int i = 0; i < 5; i++) Cyl(r, Z(-0.035f - i * 0.0055f), 0.0225f, 0.0021f, steel, x90, 40);   // cooling fins
+        Tube(r, new[] { Z(-0.058f), Z(-0.068f), Z(-0.08f), Z(-0.1f) }, t => t < 0.34f ? 0.021f : t < 0.67f ? 0.0265f : 0.0315f, body, 24, 40); Torus(r, Z(-0.104f), 0.0308f, 0.0026f, steel, x90); Torus(r, Z(-0.113f), 0.0295f, 0.0036f, dark, x90);
+        // the dish, the crystal, the lens and its guard
+        Cyl(r, Z(-0.1095f), 0.027f, 0.002f, Solid(new Color(0.34f, 0.32f, 0.42f), 0.25f, 0.5f), x90, 40); Torus(r, Z(-0.1108f), 0.0165f, 0.001f, steel, x90); Cyl(r, Z(-0.1125f), 0.0062f, 0.007f, Solid(new Color(0.42f, 0.18f, 0.85f), 0.2f, 0, 0.9f), x90, 6, 0.002f);
+        for (int i = 0; i < 3; i++) { float a = Mathf.DegToRad(30 + i * 60); var d = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0) * 0.0295f; Tube(r, new[] { Z(-0.1135f) + d, Z(-0.1215f), Z(-0.1135f) - d }, _ => 0.001f, steel, 16, 6); }
+        var g = new Node3D { Name = "Glow" }; r.AddChild(g); foreach (var (rad, z, p, c) in new[] { (0.0262f, -0.1112f, 0.75f, new Color(0.42f, 0.16f, 1f)), (0.0105f, -0.1135f, 1.3f, new Color(0.75f, 0.6f, 1f)) }) { var m = Ball(g, Z(z), rad, AnnexModels18.Glow154(p, c), new Vector3(1, 1, 0.22f)); m.SetMeta("own_mat", true); m.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; }
     }
 
     static void Tincture(Node3D r)

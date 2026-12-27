@@ -244,7 +244,7 @@ public sealed class Scp123 : AnnexModule
         var c = h.GlobalPosition;
         foreach (var it in Inv.WorldItems.ToList())
         {
-            if (!GodotObject.IsInstanceValid(it) || it == h || it.Data.Picked) continue;
+            if (!GodotObject.IsInstanceValid(it) || it == h || it.Data.Picked || it.At.DistanceSquaredTo(c) > 25) continue;   // (nearly all of them: from the tick's own copy)
             var to = c - it.GlobalPosition; float flat = new Vector2(to.X, to.Z).Length();
             if (flat > 3 || flat < R + 0.12f || Mathf.Abs(to.Y) > 1.2f || !it.Visible || it.Flying) continue;
             var next = it.GlobalPosition + (to with { Y = 0 }).Normalized() * t * (0.12f + (3 - flat) * 0.2f);

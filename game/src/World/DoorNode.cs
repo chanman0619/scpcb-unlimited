@@ -266,6 +266,11 @@ public partial class DoorNode : Node3D
     }
 
     public bool Moving => OpenState > 0 && OpenState < 180;
+    /// <summary>Extra ticks for a door on the move (SCP-150's arm helps it along). The leaves have to go with the timer:
+    /// OpenState set on its own leaves them short of their pockets.</summary>
+    public void Hurry(float ticks) { if (Moving && _body1 != null) Step(ticks); }
+    /// <summary>How far the first leaf has slid from shut (metres; the door checks).</summary>
+    public float Travel => _body1?.Position.Length() ?? 0;
 
     /// <summary>do\open = False : do\openstate = 0 (slammed shut instantly).</summary>
     /// <summary>Open fully at once (the start room's big door).</summary>

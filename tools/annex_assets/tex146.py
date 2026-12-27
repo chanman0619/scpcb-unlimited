@@ -103,5 +103,7 @@ def photos():   # the test shots of SCP-154: steel plates, holes with light in t
         if k == 3: d.rectangle([0, 0, W, H], fill=(28,) * 3); d.line([(30, 170), (392, 158)], fill=(255,) * 3, width=4); [d.arc([40, 60, 150, 270], 270 - q, 270 + q, fill=(200,) * 3, width=5) for q in (88,)]
         if k == 4: d.rectangle([30, 26, 390, 256], fill=(214,) * 3); d.line([(60, 40), (60, 230), (370, 230)], fill=(40,) * 3, width=3); d.line([(60, 220), (130, 210), (200, 176), (260, 120), (320, 60)], fill=(40,) * 3, width=4); d.line([(210, 40), (210, 230)], fill=(90,) * 3, width=2)
         im = film(im); d = ImageDraw.Draw(im); d.rectangle([0, 270, W, H], fill=(226, 222, 206)); d.text((10, 276), ["PLATE 3 - 8 mm STEEL", "GEL, 60 cm - IN AND OUT", "RECOVERED: 1-4", "1/50 000 s", "SHOTS / ELBOWS (COUNT)"][k], font=font, fill=(40, 40, 50)); save(im, f"photo154_{k}.png")
-for k, f in dict(mosaic=mosaic, sky=sky, garden=garden, wallpaper=wallpaper, street=street, under=under, shows=shows, photos=photos).items():
+def plaster():   # bare lime plaster, trowelled: no rail in it (CB's whitewall.jpg has one)
+    N = 512; a = noise(N, N, 170, 5, True); b = noise(N, N, 26, 3, True); v = 214 + 30 * (a - .5) + 13 * (b - .5) + rng.normal(0, 2.2, (N, N)); save(img(np.stack([v, v * .985, v * .955], 2)), "plaster146.png")
+for k, f in dict(plaster=plaster, mosaic=mosaic, sky=sky, garden=garden, wallpaper=wallpaper, street=street, under=under, shows=shows, photos=photos).items():
     if not _only or k in _only: f()

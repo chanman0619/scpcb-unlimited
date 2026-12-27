@@ -158,7 +158,7 @@ public partial class GameHud : CanvasLayer
 
     /// <summary>CB's HUD bars (DrawGUI, HUDenabled): blink meter at (80, H-95) and stamina at
     /// (80, H-55), 204x20 white outlines filled with 10px meter tiles, icons in 30x30 boxes.</summary>
-    partial class StatusBars : Control
+    internal partial class StatusBars : Control
     {
         public GameHud Hud = null!;
         Texture2D? _blinkMeter, _staminaMeter, _blinkIcon, _sprintIcon, _crouchIcon;
@@ -242,7 +242,10 @@ public partial class GameHud : CanvasLayer
         // build-up (user 2026-12-14): the icon's white outline is wrapped in blue, clockwise from the top, as the
         // affliction builds toward its worst (bleeding: blood lost; biohazard: the infection; paranoia: SCP-053's
         // dread; radiation: SCP-059 exposure, then the fungus once it has you)
-        void Afflictions(PlayerController p)
+        void Afflictions(PlayerController p) { if (p.KillTimer >= 0) BioLayers(p); Collect(p, _list); }
+
+        /// <summary>Everything wrong with the player just now, as the row shows it (DebuffVoice hears it from here too).</summary>
+        public static void Collect(PlayerController p, System.Collections.Generic.List<(string icon, string label, bool severe, float build)> _list)
         {
             _list.Clear();
             if (p.KillTimer < 0) return;
@@ -254,7 +257,6 @@ public partial class GameHud : CanvasLayer
             bool net = ScpcbD.Game.GameRoot.NetPuppet;   // a joined player: the annex's part comes from the host
             float contagion = net ? System.Linq.Enumerable.Aggregate(ScpcbD.Annex.AnnexEffects.NetBio, 0f, (m, b) => System.MathF.Max(m, b.severity)) : ScpcbD.Annex.AnnexEffects.Contagion();
             float bio = System.MathF.Max(p.Infect > 0 ? (p.Infect > 60 ? 1 : 0.3f) : 0, contagion);
-            BioLayers(p);
             if (bio > 0) _list.Add(("biohazard", "Biohazard", bio > 0.5f, 0));   // its outline: BioLayers, one colour per SCP
             if (!net && ScpcbD.Annex.Scp059.Radiation is { } rad) _list.Add(("radiation", "Radiation", rad.infected, rad.build));
             if (p.EyeIrritation > 0) _list.Add(("irritated", "Irritated eyes", false, NoBuild));

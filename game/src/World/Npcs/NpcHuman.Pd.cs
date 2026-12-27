@@ -34,7 +34,7 @@ public partial class NpcHuman
 
     void PdPut(float bx, float by, float bz)
     {
-        GlobalPosition = Units.FromBlitz(bx, by, bz);
+        _pKept = false; GlobalPosition = Units.FromBlitz(bx, by, bz);
         Velocity = Vector3.Zero; DropSpeed = 0; _pdBest = 1e9f; _pdStuck = 0; PdTimer = 0;
     }
 

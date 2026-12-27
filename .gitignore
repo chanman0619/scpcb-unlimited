@@ -21,3 +21,7 @@ tools/annex_assets/photos/old/
 # Exported game and installer output
 /build/
 screenshots/player/
+
+# Made by the game or by tools; crash reports describe the computer they were made on
+/crash reports/
+__pycache__/

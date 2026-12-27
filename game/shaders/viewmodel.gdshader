@@ -19,6 +19,8 @@ uniform float spec = 0.4;
 // skin: sample by position in the model's own space (triplanar) so fingers, palm and wrist share one texture scale
 uniform bool triplanar = false;
 uniform float tri_scale = 12.0;
+// the mesh's own painted colours (sRGB), instead of a texture
+uniform bool vcol = false;
 varying vec3 v_lp;
 varying vec3 v_ln;
 
@@ -45,6 +47,7 @@ void fragment() {
 		c = texture(albedo_tex, uv) * tint;
 		if (use_normal) { NORMAL_MAP = texture(normal_tex, uv).rgb; NORMAL_MAP_DEPTH = normal_depth; }
 	}
+	if (vcol) c.rgb *= pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
 	ALBEDO = c.rgb;
 	ROUGHNESS = rough;
 	METALLIC = metal;

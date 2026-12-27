@@ -237,6 +237,7 @@ public sealed class Scp131 : AnnexModule
     void Pose(Pod p, float dt, float sp, float climb)
     {
         p.N.GlobalRotation = new Vector3(0, p.Yaw + p.Spin * Mathf.Tau, 0);
+        if (Players.NearestDistance(p.P) > 45) return;   // nobody near: only where it is and which way it faces
         p.Wheel.RotateObjectLocal(Vector3.Right, -sp * dt / 0.05f);
         p.Body.Rotation = new Vector3(climb > 0 ? 1.2f * Mathf.Sin(Mathf.Clamp(p.ClimbT / 2.4f, 0, 1) * Mathf.Pi) : -Mathf.Clamp(sp * 0.05f, 0, 0.35f), 0, Mathf.Sin(_t * (3 + sp) + p.Name.Length + (p == _pods[0] ? 0 : 2)) * (0.04f + sp * 0.008f));
         p.Eye.Rotation = p.Watch != null ? Vector3.Zero : new Vector3(Mathf.Sin(_t * 0.7f) * 0.12f + (sp < 0.3f ? 0.25f : 0), Mathf.Sin(_t * 0.9f + (p == _pods[0] ? 0 : 1.7f)) * 0.2f, 0);

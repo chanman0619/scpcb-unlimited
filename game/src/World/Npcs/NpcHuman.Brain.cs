@@ -259,11 +259,14 @@ public partial class NpcHuman
     const float NearPlayer = 45f;   // metres: closer than this, full physics; else cheap travel
 
     Vector3 Home => new(HomeX, HomeY, HomeZ);
-    Vector3 P => GlobalPosition;
+    // (perf 2026-12-27: their own thinking reads this up to a hundred times a tick: read once as it starts, kept till they move
+    // themselves or are done thinking - BrainTick; anyone else asking in between gets the live one)
+    bool _pKept; Vector3 _pV;
+    Vector3 P => _pKept ? _pV : GlobalPosition;
     // perf 2026-12-24: where they were when this tick first asked, for everyone else's "who is near" (140 people asking after 140
     // others: one engine call each a tick, not thousands), and the engine's id for them (it never changes)
     ulong _atF = ulong.MaxValue; Vector3 _atV;
-    Vector3 At { get { ulong f = ScpcbD.Core.Tick.Frame; if (f != _atF) { _atF = f; _atV = GlobalPosition; } return _atV; } }
+    internal Vector3 At { get { ulong f = ScpcbD.Core.Tick.Frame; if (f != _atF) { _atF = f; _atV = GlobalPosition; } return _atV; } }
     ulong _iid; ulong Iid => _iid != 0 ? _iid : _iid = GetInstanceId();
     Vector3 PlayerPos => Player.GlobalPosition;
 
@@ -280,6 +283,12 @@ public partial class NpcHuman
 
     bool _coasted;   // this tick only coasted: far away and unseen
     void BrainTick(ref float move, float prev)
+    {
+        _pV = GlobalPosition; _pKept = true;
+        try { BrainBody(ref move, prev); } finally { _pKept = false; }
+    }
+
+    void BrainBody(ref float move, float prev)
     {
         _coasted = false;
         long __g = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
@@ -1126,6 +1135,7 @@ public partial class NpcHuman
         // underneath it at the old height (user 2026-12-14). Waypoints sit ~0.3 m under a standing body's origin.
         float wantY = next.Y + 0.3f, dy = wantY - GlobalPosition.Y;
         float climb = Mathf.Abs(dy) > 0.45f ? dy * Mathf.Min(1f, step / Mathf.Max(d.Length(), 0.01f)) : 0f;
+        _pKept = false;   // walked on: whatever asks after this reads it live
         if (d.Length() <= step) { GlobalPosition = new Vector3(next.X, GlobalPosition.Y + (Mathf.Abs(dy) > 0.45f ? dy : 0), next.Z); _route.RemoveAt(0); }
         else GlobalPosition += d.Normalized() * step + Vector3.Up * climb;
     }
@@ -1777,7 +1787,7 @@ public partial class NpcHuman
         {
             var away = P - fromPos; away.Y = 0;
             var to = P + away.Normalized() * 0.8f;
-            if (LineOfSight(P + Vector3.Up, to + Vector3.Up)) GlobalPosition = to;
+            if (LineOfSight(P + Vector3.Up, to + Vector3.Up)) { _pKept = false; GlobalPosition = to; }
         }
         if (Health <= 0) { Die(); return; }
         if (Health <= KnockoutAt && !Is035) { KnockOut(); return; }

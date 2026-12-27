@@ -217,7 +217,7 @@ public sealed class Scp128 : AnnexModule
             else _goal = W(new Vector3(Rnd(-4, 4), 1.2f, Rnd(6, 14)));
         }
         var feet = at with { Y = AnnexWorld.Floor(A, at + Vector3.Down * 0.6f) }; var nx = _walk.Advance(A, feet, AnnexWorld.Via(this, feet, _goal, new Vector2(DoorAt.X, Zw)), speed * dt, ft);
-        foreach (var d in Facility.Doors) if (GodotObject.IsInstanceValid(d) && !d.Open && !d.Locked && d.Data.Code == "" && d.Data.KeyCard is >= 0 and <= 3 && d.IsElevatorDoor == 0 && d.GlobalPosition.DistanceTo(feet) < 1.5f) { d.Open = true; Sfx.Play3D(d, "SFX\\Door\\DoorOpenFast.ogg", 14, 1); }
+        foreach (var d in AnnexAble.NearDoors(A, feet, 1.5f)) if (!d.Open && !d.Locked && d.Data.Code == "" && d.Data.KeyCard is >= 0 and <= 3 && d.IsElevatorDoor == 0 && d.GlobalPosition.DistanceTo(feet) < 1.5f) { d.Open = true; Sfx.Play3D(d, "SFX\\Door\\DoorOpenFast.ogg", 14, 1); }
         _ent.GlobalPosition = nx with { Y = nx.Y + 1.2f + Mathf.Sin(_t * 1.3f) * 0.12f };
     }
 

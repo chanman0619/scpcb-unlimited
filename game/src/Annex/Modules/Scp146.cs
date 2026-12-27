@@ -42,7 +42,7 @@ public sealed class Scp146 : AnnexModule
 
     public override void Build()
     {
-        AnnexModels18.PreloadHead(); Sins.Clear(); Mates.Clear(); float hw = Width / 2; var plaster = AnnexKit.Mat("whitewall.jpg", new Color(0.98f, 0.88f, 0.68f)); var red = AnnexKit.Mat("whitewall.jpg", new Color(0.62f, 0.2f, 0.14f)); var dado = AnnexKit.Mat("whitewall.jpg", new Color(0.16f, 0.13f, 0.12f)); var band = AnnexKit.Mat("whitewall.jpg", new Color(0.86f, 0.68f, 0.34f)); var tess = AnnexMesh.Tex("mosaic146.png", 1, 0.9f);
+        AnnexModels18.PreloadHead(); Sins.Clear(); Mates.Clear(); float hw = Width / 2; var plaster = Plaster(new Color(0.98f, 0.88f, 0.68f)); var red = Plaster(new Color(0.62f, 0.2f, 0.14f)); var dado = Plaster(new Color(0.16f, 0.13f, 0.12f)); var band = Plaster(new Color(0.86f, 0.68f, 0.34f)); var tess = AnnexMesh.Tex("mosaic146.png", 1, 0.9f);
         Shell(tess, plaster, AnnexMesh.Tex("sky146.png", 1, 1), H); for (int i = 0; i < 2; i++) for (int s = -1; s <= 1; s += 2) Kit.Light(new Vector3(s * 1.7f, H - 0.35f, 2.6f + i * 4.2f), new Color(1f, 0.96f, 0.86f), 3.3f, 8.5f, false, false);
         // painted walls: a black dado, red panels in yellow frames, a cornice; half columns between them
         void Panels(float x, float z0, float z1, int s, int n) { Kit.Box(new Vector3(x - s * 0.008f, 0.362f, (z0 + z1) / 2), new Vector3(0.016f, 0.48f, z1 - z0), dado, 1f, false); Kit.Box(new Vector3(x - s * 0.01f, 0.64f, (z0 + z1) / 2), new Vector3(0.02f, 0.07f, z1 - z0), band, 1f, false); float w = (z1 - z0) / n; for (int i = 0; i < n; i++) { float z = z0 + (i + 0.5f) * w; Kit.Box(new Vector3(x - s * 0.006f, 1.75f, z), new Vector3(0.012f, 1.9f, w - 0.72f), band, 1f, false); Kit.Box(new Vector3(x - s * 0.013f, 1.75f, z), new Vector3(0.014f, 1.8f, w - 0.82f), red, 1f, false); } Kit.Box(new Vector3(x - s * 0.05f, H - 0.09f, (z0 + z1) / 2), new Vector3(0.1f, 0.17f, z1 - z0), plaster, 1f, false); }
@@ -57,6 +57,7 @@ public sealed class Scp146 : AnnexModule
         NpcHuman.OnDied += Died; AnnexEffects.CuredAll += () => _shame = 0; AnnexEffects.Debuffs.Add(() => _shame < 12 ? null : ("guilt", "Shame", _shame > 66, _shame / 100));
     }
 
+    static StandardMaterial3D Plaster(Color c) => AnnexMesh.Tex("plaster146.png", 1, 0.9f, 0, c);
     static void Died(NpcHuman h) { if (ScpAttack.NumberOf(h) != null) return; string who = h.DisplayName; if (h.HurtByPlayer) Add(who, "by your hand"); else if (h.InParty) Add(who, "who was following you"); }
     static void Add(string who, string how) { string s = who + "|" + how; if (Sins.Any(x => x.StartsWith(who + "|"))) return; Sins.Add(s); if (Sins.Count > 40) Sins.RemoveAt(0); if (Log) GD.Print($"[146] sin {Sins.Count}: {s}"); }
     /// <summary>How much there is to answer for: 0.06 for nothing at all, 1 for five people or more.</summary>

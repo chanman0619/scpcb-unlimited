@@ -32,7 +32,7 @@ public sealed class Scp140 : AnnexModule
     static bool Log => Array.IndexOf(CmdArgs.All, "--annexlog") >= 0;
 
     float _years, _t, _sec, _seal, _spawn, _burn = -1, _shut = -1, _told; int _stage; bool _burnt, _priestDone; PlayerController? _burner, _shutter; ItemNode? _fuel; string _why = "";
-    Label3D _count = null!, _state = null!; Node3D _relics = null!, _lid = null!, _fire = null!, _bookN = null!; readonly Node3D[] _carv = new Node3D[2]; readonly List<Warrior> _men = new(); DoorNode _vault = null!;
+    Label3D _count = null!, _state = null!; Node3D? _cables; Node3D _relics = null!, _lid = null!, _fire = null!, _bookN = null!; readonly Node3D[] _carv = new Node3D[2]; readonly List<Warrior> _men = new(); DoorNode _vault = null!;
 
     public override (Vector3 eye, Vector3 at) Photo => (new Vector3(-0.65f, -0.2f, Book.Z - 1.15f), Book + new Vector3(0, 0.84f, 0));
     public override float? PhotoFov => 40;
@@ -78,7 +78,7 @@ public sealed class Scp140 : AnnexModule
     void Feed(float y, string why) { if (y <= 0) return; _years = Mathf.Min(_years + y, 900); _why = why; }
     public override void Tick(float ft)
     {
-        float dt = ft / 70f; _t += dt; if (_lid.FindChild("Cables", true, false) is Node3D cb) cb.Scale = new Vector3(1, H - 0.01f - _lid.Position.Y - 0.34f, 1); if (Annex.PhotoMode) return; var book = W(Book + Vector3.Up);
+        float dt = ft / 70f; _t += dt; if ((_cables ??= _lid.FindChild("Cables", true, false) as Node3D) is { } cb) cb.Scale = new Vector3(1, H - 0.01f - _lid.Position.Y - 0.34f, 1); if (Annex.PhotoMode) return; var book = W(Book + Vector3.Up);
         if (_shut >= 0 && _shutter is { } p) { using var __f = Players.FocusOn(p); _shut += dt; A.Ui.Progress("SHUTTING THE CASE", Mathf.Clamp(_shut / 2.5f, 0, 1)); if (p.KillTimer < 0 || L(p.GlobalPosition).DistanceTo(Book) > 2.8f) _shut = -1; else if (_shut >= 2.5f) { _shut = -1; _seal = _stage >= 3 ? 150 : 300; Sound("SFX\\Door\\DoorClose1.ogg", Book + Vector3.Up, 10); Say("The lid goes down. Something underneath turns a page.", 5); if (Log) GD.Print("[140] sealed"); } }
         if (_burn >= 0 && _burner is { } b)
         {

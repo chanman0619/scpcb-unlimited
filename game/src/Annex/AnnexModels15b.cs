@@ -312,10 +312,17 @@ public static class AnnexModels15b
         Inst(AnnexMeshX.RoundBox(V(0.36f, 0.36f, 0.12f), 0.055f), th, r, V(-0.58f, 0.62f, 0.03f), V(18, -14, 8));
     }
 
+    static Color MoundSkin => C(0.5f, 0.32f, 0.27f, 0.75f).AlbedoColor; static Color MoundTop => C(0.58f, 0.54f, 0.42f, 1).AlbedoColor; static Color MoundVein => C(0.36f, 0.2f, 0.2f, 0.8f).AlbedoColor;
+    static System.Collections.Generic.List<(Vector3, Vector3, Color)> MoundLumps(Func<float> F)
+    {
+        var lumps = new System.Collections.Generic.List<(Vector3, Vector3, Color)>(); for (int i = 0; i < 17; i++) { float a = i * 2.4f, d = 0.2f + F() * 0.42f, q = 0.1f + F() * 0.1f; lumps.Add((V(Mathf.Cos(a) * d, 0.12f + (0.62f - d) * 0.5f, Mathf.Sin(a) * d * 0.9f), V(q * 1.2f, q * 0.8f, q), i % 3 == 0 ? MoundTop : i % 3 == 1 ? MoundSkin : MoundVein)); }
+        return lumps;
+    }
+    internal static void PreloadMound() { var rng = new Random(1295); AnnexModels15.PreloadMound(MoundLumps(() => (float)rng.NextDouble()), MoundSkin, MoundTop); }
     static void Mound(Node3D r)
     {
         var b = Sub(r, "Breathe", V(0, 0, 0)); var fl = C(0.5f, 0.32f, 0.27f, 0.75f); var fu = C(0.58f, 0.54f, 0.42f, 1); var ve = C(0.36f, 0.2f, 0.2f, 0.8f); var cap = C(0.63f, 0.48f, 0.3f, 0.9f); var rng = new Random(1295); float F() => (float)rng.NextDouble();
-        var lumps = new System.Collections.Generic.List<(Vector3, Vector3, Color)>(); for (int i = 0; i < 17; i++) { float a = i * 2.4f, d = 0.2f + F() * 0.42f, q = 0.1f + F() * 0.1f; lumps.Add((V(Mathf.Cos(a) * d, 0.12f + (0.62f - d) * 0.5f, Mathf.Sin(a) * d * 0.9f), V(q * 1.2f, q * 0.8f, q), (i % 3 == 0 ? fu : i % 3 == 1 ? fl : ve).AlbedoColor)); }
+        var lumps = MoundLumps(F);
         Inst(AnnexModels15.Mass(V(0, 0.17f, 0), V(0.62f, 0.33f, 0.54f), lumps, fl.AlbedoColor, fu.AlbedoColor, 1290, 0.028f, 0.018f), AnnexModels15.MassMat(), b);
         for (int i = 0; i < 12; i++) { float a = i * 0.55f; Tube(b, new[] { V(Mathf.Cos(a) * 0.08f, 0.5f, Mathf.Sin(a) * 0.08f), V(Mathf.Cos(a + 0.14f) * 0.32f, 0.465f, Mathf.Sin(a + 0.14f) * 0.28f), V(Mathf.Cos(a + 0.24f) * 0.52f, 0.33f, Mathf.Sin(a + 0.24f) * 0.45f), V(Mathf.Cos(a + 0.3f) * 0.64f, 0.12f, Mathf.Sin(a + 0.3f) * 0.56f) }, t => 0.015f - 0.009f * t, ve, 18, 7); }
         for (int i = 0; i < 24; i++) { float a = F() * 6.28f, d = 0.15f + F() * 0.6f; var p = V(Mathf.Cos(a) * d, 0.52f - d * 0.52f, Mathf.Sin(a) * d * 0.9f); float h = 0.07f + F() * 0.12f; Tube(b, new[] { p, p + V(0.01f, h * 0.6f, 0), p + V(Mathf.Cos(a) * 0.03f, h, Mathf.Sin(a) * 0.03f) }, _ => 0.006f, fu, 8, 6); Ball(b, p + V(Mathf.Cos(a) * 0.03f, h, Mathf.Sin(a) * 0.03f), 0.016f + F() * 0.012f, cap, V(1, 0.7f, 1)); }

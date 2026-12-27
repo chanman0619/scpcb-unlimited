@@ -219,6 +219,13 @@ void fragment(){
         _dialog.Visible = true;
     }
 
+    /// <summary>Waypoints onto the navigator of whoever the code is about (SCP-155's cradle).</summary>
+    public void NavGive(string packed) { if (ForOther("NavGive", packed)) return; ScpcbD.Game.NavWaypoints.Give(packed); GD.Print($"[nav] {packed.Split('|').Length} waypoints given, {ScpcbD.Game.NavWaypoints.All.Count} on the map"); }
+
+    /// <summary>SCP-150's arm, in front of whoever the code is about; and one of its own small movements.</summary>
+    public void ShellArm(bool on, bool look) { if (ForOther("ShellArm", on, look)) return; ShellArmView.Set(on, look); }
+    public void ShellFidget(int which) { if (ForOther("ShellFidget", which)) return; ShellArmView.Fidget(which); }
+
     public void CloseDialog() { _dialog.Visible = false; _onPick = null; }
 
     TextureRect? _docPage;
@@ -464,6 +471,9 @@ void fragment(){
     }
 
     /// <summary>Request a full-screen tint for this tick; the strongest request wins.</summary>
+    Reticle154? _reticle;
+    /// <summary>SCP-154's sight (called every tick it's in the hand): 0 slack to 1 drawn, and how far the arm shakes.</summary>
+    public void Reticle(float drawn, float shake) { if (_reticle == null) { _reticle = new Reticle154 { Name = "Reticle154" }; AddChild(_reticle); MoveChild(_reticle, 0); } _reticle.Set(drawn, shake); }
     EyeDots? _eyeDots;
     /// <summary>SCP-125 in the eye, 0..1 (called every tick it's there).</summary>
     public void Dots125(float amount) { if (ForOther("Dots125", amount)) return; if (_eyeDots == null) { _eyeDots = new EyeDots { Name = "EyeDots" }; AddChild(_eyeDots); MoveChild(_eyeDots, 0); } _eyeDots.Set(amount); }
@@ -760,6 +770,21 @@ public partial class AnnexPageMarks : Control
         var font = ThemeDB.FallbackFont;
         var tsz = font.GetStringSize(txt, HorizontalAlignment.Left, -1, 18);
         DrawString(font, new Vector2(r.GetCenter().X - tsz.X / 2, r.End.Y + 19), txt, HorizontalAlignment.Left, -1, 18, new Color(0.9f, 0.9f, 0.88f));
+    }
+}
+
+/// <summary>SCP-154's sight: a dot, and four arcs that close on it as the bow is drawn; shut and bright, it's ready.</summary>
+public partial class Reticle154 : Control
+{
+    float _k, _shake; double _keep, _t, _full; public void Set(float k, float shake) { _k = k; _shake = shake; _keep = 0.08; }
+    public override void _Ready() { MouseFilter = MouseFilterEnum.Ignore; SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); }
+    public override void _Process(double delta) { _t += delta; _full = _k >= 1 ? _full + delta : 0; bool on = (_keep -= delta) > 0; if (on || Visible) QueueRedraw(); Visible = on; }
+    public override void _Draw()
+    {
+        var size = GetViewportRect().Size; float s = size.Y / 720f, k = Mathf.SmoothStep(0, 1, _k), pop = Mathf.Exp(-(float)_full * 9) * (_k >= 1 ? 1 : 0); var c = size / 2 - GlobalPosition; if (_shake > 0) c += new Vector2(Mathf.Sin((float)_t * 5.1f), Mathf.Cos((float)_t * 3.7f)) * 5 * s * k;
+        var gold = new Color(1f, 0.8f, 0.42f); var ink = new Color(0, 0, 0, 0.45f); float dot = _k >= 1 ? 2.3f : 1.7f; DrawCircle(c, (dot + 1.1f) * s, ink, true, -1, true); DrawCircle(c, dot * s, gold with { A = 0.55f + 0.45f * k }, true, -1, true); if (_k < 0.02f) return;
+        float r = (Mathf.Lerp(46, 13, k) + 7 * pop) * s, half = Mathf.DegToRad(Mathf.Lerp(16, 33, k)); for (int i = 0; i < 4; i++) { float a = Mathf.Pi / 4 + i * Mathf.Pi / 2; DrawArc(c, r, a - half, a + half, 20, ink, 4.2f * s, true); DrawArc(c, r, a - half, a + half, 20, gold with { A = 0.3f + 0.7f * k }, 2 * s, true); }
+        if (_k < 1) return; foreach (var d in new[] { Vector2.Left, Vector2.Right, Vector2.Down }) { DrawLine(c + d * (r + 4 * s), c + d * (r + 11 * s), ink, 4.2f * s, true); DrawLine(c + d * (r + 4 * s), c + d * (r + 11 * s), gold, 2 * s, true); }
     }
 }
 

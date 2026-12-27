@@ -42,8 +42,8 @@ public sealed class Scp147 : AnnexModule
 
     public override void Build()
     {
-        float hw = Width / 2; var paper = AnnexMesh.Tex("wallpaper147.png", 1, 0.95f); var wood = AnnexKit.Mat("wood.jpg", new Color(0.62f, 0.44f, 0.3f)); var white = AnnexKit.Mat("whitewall.jpg", new Color(0.95f, 0.92f, 0.84f)); Shell(AnnexKit.Mat("wood.jpg", new Color(0.7f, 0.5f, 0.34f)), paper, white, H);
-        Partition(new Vector3(-hw, 0, Z1), new Vector3(hw, 0, Z1), H, paper, new AnnexKit.Hole(hw - Annex.DoorHoleW / 2, Annex.DoorHoleW, 0, Annex.DoorHoleH)); _inner = Door(new Vector3(0, 0, Z1), 0, 0); Kit.Light(new Vector3(0, H - 0.12f, 1.5f), new Color(1f, 0.86f, 0.62f), 1.7f, 5.6f); Kit.Light(new Vector3(-0.9f, H - 0.12f, 5.4f), new Color(1f, 0.84f, 0.58f), 1.8f, 7f);
+        float hw = Width / 2; var paper = AnnexMesh.Tex("wallpaper147.png", 1, 0.95f); var wood = AnnexKit.Mat("wood.jpg", new Color(0.62f, 0.44f, 0.3f)); var white = AnnexMesh.Tex("plaster146.png", 1, 0.9f, 0, new Color(0.95f, 0.92f, 0.84f)); Shell(AnnexKit.Mat("wood.jpg", new Color(0.7f, 0.5f, 0.34f)), paper, white, H);
+        Partition(new Vector3(-hw, 0, Z1), new Vector3(hw, 0, Z1), H, paper, new AnnexKit.Hole(hw - Annex.DoorHoleW / 2, Annex.DoorHoleW, 0, Annex.DoorHoleH)); _inner = Door(new Vector3(0, 0, Z1), 0, 0); Kit.Light(new Vector3(0, H - 0.3f, 1.5f), new Color(1f, 0.86f, 0.62f), 2.1f, 6f, false, false); Model("dome147", new Vector3(0, H, 1.5f), 0); Kit.Light(new Vector3(-0.6f, H - 0.3f, 6.0f), new Color(1f, 0.84f, 0.58f), 2.7f, 8f, false, false); Model("dome147", new Vector3(-0.6f, H, 6.0f), 0);
         // a picture rail, all the way round both rooms
         foreach (var (z0, z1) in new[] { (0.27f, Z1 - 0.14f), (Z1 + 0.14f, Depth - 0.01f) }) foreach (int s in new[] { -1, 1 }) Kit.Box(new Vector3(s * (hw - 0.015f), 2.2f, (z0 + z1) / 2), new Vector3(0.03f, 0.045f, z1 - z0), wood, 1f, false); Kit.Box(new Vector3(0, 2.2f, Depth - 0.015f), new Vector3(Width - 0.07f, 0.045f, 0.03f), wood, 1f, false);
         // the hall: what you leave, and what you put on

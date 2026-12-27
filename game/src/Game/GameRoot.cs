@@ -275,6 +275,7 @@ public partial class GameRoot : Node3D
         var hud = new GameHud { Name = "Hud", Interaction = _interaction, Inventory = _inventory, Player = _player, Camera = _player.Camera, ProcessMode = ProcessModeEnum.Always };
         ScpcbD.Core.LoadTimer.Mark("~Hud");
         AddChild(hud);
+        AddChild(new DebuffVoice { Name = "DebuffVoice", Player = _player, ProcessMode = ProcessModeEnum.Pausable });
         var radio = new Radio { Name = "Radio", Inv = _inventory, Facility = _facility, ProcessMode = ProcessModeEnum.Pausable };
         ScpcbD.Core.LoadTimer.Mark("~Radio");
         AddChild(radio);

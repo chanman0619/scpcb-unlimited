@@ -380,10 +380,8 @@ public static class AnnexModels15
     {
         var rng = new Random(135); float F() => (float)rng.NextDouble();
         var bark = C(0.24f, 0.17f, 0.1f, 1); var burl = C(0.34f, 0.24f, 0.14f, 1); var moss = C(0.19f, 0.26f, 0.09f, 1); var flesh = C(0.52f, 0.38f, 0.27f, 0.85f); var cap = C(0.55f, 0.33f, 0.16f, 0.85f); var pale = C(0.74f, 0.68f, 0.53f, 0.95f); var mold = C(0.42f, 0.46f, 0.4f, 1); var leaf = C(0.16f, 0.3f, 0.08f, 0.95f);
-        var mats = new[] { bark, burl, moss, bark, flesh, burl, mold };
         Vector3 On(float a, float e, float d) => V(Mathf.Cos(a) * Mathf.Cos(e) * d, 0.42f + Mathf.Sin(e) * d * 0.92f, Mathf.Sin(a) * Mathf.Cos(e) * d);
-        var lumps = new System.Collections.Generic.List<(Vector3, Vector3, Color)>();
-        for (int i = 0; i < 40; i++) { float a = i * 2.39996f, e = Mathf.Asin(Mathf.Clamp(1 - (i + 0.5f) / 40 * 1.75f, -0.75f, 1)); var p = On(a, e, 0.36f + F() * 0.05f); float s = 0.07f + F() * 0.09f; lumps.Add((p with { Y = Mathf.Max(p.Y, 0.06f) }, V(s * (1 + F() * 0.35f), s * (0.8f + F() * 0.3f), s * (1 + F() * 0.35f)), mats[i % mats.Length].AlbedoColor)); }
+        var lumps = GrowthLumps(F);
         Inst(Mass(V(0, 0.42f, 0), V(0.43f, 0.39f, 0.43f), lumps, bark.AlbedoColor, moss.AlbedoColor, 135, 0.03f), MassMat(), r);
         for (int i = 0; i < 26; i++)            // shelf fungus and toadstools
         {
@@ -407,9 +405,30 @@ public static class AnnexModels15
         float L(int a, int b) => Mathf.Lerp(Hash(x, y + a, z + b, s), Hash(x + 1, y + a, z + b, s), fx);
         return Mathf.Lerp(Mathf.Lerp(L(0, 0), L(1, 0), fy), Mathf.Lerp(L(0, 1), L(1, 1), fy), fz);
     }
+    static System.Collections.Generic.List<(Vector3, Vector3, Color)> GrowthLumps(Func<float> F)
+    {
+        // (the materials' colours, not these numbers: Solid shifts them to suit its texture)
+        Color bark = C(0.24f, 0.17f, 0.1f, 1).AlbedoColor, burl = C(0.34f, 0.24f, 0.14f, 1).AlbedoColor, moss = C(0.19f, 0.26f, 0.09f, 1).AlbedoColor, flesh = C(0.52f, 0.38f, 0.27f, 0.85f).AlbedoColor, mold = C(0.42f, 0.46f, 0.4f, 1).AlbedoColor; var mats = new[] { bark, burl, moss, bark, flesh, burl, mold };
+        Vector3 On(float a, float e, float d) => V(Mathf.Cos(a) * Mathf.Cos(e) * d, 0.42f + Mathf.Sin(e) * d * 0.92f, Mathf.Sin(a) * Mathf.Cos(e) * d);
+        var lumps = new System.Collections.Generic.List<(Vector3, Vector3, Color)>();
+        for (int i = 0; i < 40; i++) { float a = i * 2.39996f, e = Mathf.Asin(Mathf.Clamp(1 - (i + 0.5f) / 40 * 1.75f, -0.75f, 1)); var p = On(a, e, 0.36f + F() * 0.05f); float s = 0.07f + F() * 0.09f; lumps.Add((p with { Y = Mathf.Max(p.Y, 0.06f) }, V(s * (1 + F() * 0.35f), s * (0.8f + F() * 0.3f), s * (1 + F() * 0.35f)), mats[i % mats.Length])); }
+        return lumps;
+    }
+    // the masses take 0.1-0.2 s each to shape, and it is all plain arithmetic: started while the map is generated (Annex.Specs), by seed
+    static readonly System.Collections.Generic.Dictionary<int, System.Threading.Tasks.Task<AnnexSdf.Data>> Early = new();
+    internal static void PreloadGrowth()
+    {
+        if (Early.ContainsKey(135)) return; var rng = new Random(135); var lumps = GrowthLumps(() => (float)rng.NextDouble()); var skin = C(0.24f, 0.17f, 0.1f, 1).AlbedoColor; var top = C(0.19f, 0.26f, 0.09f, 1).AlbedoColor;
+        Early[135] = System.Threading.Tasks.Task.Run(() => MassData(V(0, 0.42f, 0), V(0.43f, 0.39f, 0.43f), lumps, skin, top, 135, 0.03f, 0.014f));
+    }
+    internal static void PreloadMound(System.Collections.Generic.List<(Vector3, Vector3, Color)> lumps, Color skin, Color top)
+    { if (!Early.ContainsKey(1290)) Early[1290] = System.Threading.Tasks.Task.Run(() => MassData(V(0, 0.17f, 0), V(0.62f, 0.33f, 0.54f), lumps, skin, top, 1290, 0.028f, 0.018f)); }
+
     internal static StandardMaterial3D MassMat() => new() { VertexColorUseAsAlbedo = true, VertexColorIsSrgb = true, Roughness = 0.95f, MetallicSpecular = 0.2f };
     /// <summary>One grown-together lump of living stuff: a core and its swellings melted into each other, wrinkled bark over it, dark in the folds and mossy where it faces up.</summary>
-    internal static ArrayMesh Mass(Vector3 c, Vector3 r, System.Collections.Generic.List<(Vector3 c, Vector3 r, Color col)> lumps, Color skin, Color top, int seed, float wrinkle, float cell = 0.014f)
+    internal static ArrayMesh Mass(Vector3 c, Vector3 r, System.Collections.Generic.List<(Vector3 c, Vector3 r, Color col)> lumps, Color skin, Color top, int seed, float wrinkle, float cell = 0.014f) =>
+        AnnexSdf.Build(Early.TryGetValue(seed, out var early) ? early.Result : MassData(c, r, lumps, skin, top, seed, wrinkle, cell));
+    static AnnexSdf.Data MassData(Vector3 c, Vector3 r, System.Collections.Generic.List<(Vector3 c, Vector3 r, Color col)> lumps, Color skin, Color top, int seed, float wrinkle, float cell)
     {
         var ls = lumps.ToArray();
         float Smooth(Vector3 p) { float d = AnnexSdf.Ellipsoid(p, c, r); foreach (var l in ls) if ((p - l.c).Length() < l.r.X + 0.2f) d = AnnexSdf.SMin(d, AnnexSdf.Ellipsoid(p, l.c, l.r), 0.045f); return d; }
@@ -422,7 +441,7 @@ public static class AnnexModels15
             float f = Mathf.Clamp(Fold(p) * 2.6f, 0, 1); q *= Mathf.Lerp(0.28f, 1.08f, f) * (0.8f + 0.4f * Noise(p * 45, seed + 3)); q.A = 1; return q.Clamp();
         }
         var lo = c - r; var hi = c + r; foreach (var l in ls) { lo = lo.Min(l.c - l.r); hi = hi.Max(l.c + l.r); }
-        var m = Vector3.One * (wrinkle + 0.06f); return AnnexSdf.Mesh(Sdf, Col, new Aabb(lo - m, hi - lo + m * 2), cell);
+        var m = Vector3.One * (wrinkle + 0.06f); return AnnexSdf.Compute(Sdf, Col, new Aabb(lo - m, hi - lo + m * 2), cell);
     }
 
     /// <summary>A harvesting vat: a steel pot with a glass band, stirrer, valves, a hose. 0.9 m across.</summary>

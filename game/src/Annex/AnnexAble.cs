@@ -413,7 +413,7 @@ public static partial class AnnexAble
 
     static float _collarCheck; static bool _collarFail;
     /// <summary>The doors within r of a point, from the population's door grid (all of them before it's built).</summary>
-    static System.Collections.Generic.IEnumerable<DoorNode> NearDoors(Annex a, Vector3 at, float r)
+    internal static System.Collections.Generic.IEnumerable<DoorNode> NearDoors(Annex a, Vector3 at, float r)
     {
         if (!ScpcbD.World.Npcs.Population.HasDoorGrid) { foreach (var d in a.Facility.Doors) if (GodotObject.IsInstanceValid(d)) yield return d; yield break; }
         foreach (int i in ScpcbD.World.Npcs.Population.DoorsNear(at, at, r).ToArray())   // the list is reused: copied

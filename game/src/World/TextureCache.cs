@@ -47,6 +47,7 @@ public static class TextureCache
                 tex = ImageTexture.CreateFromImage(img);
                 tex.ResourceName = Path.GetFileName(absPath);
                 NetAssets.Tag(tex, "t:" + absPath);
+                img.Dispose();   // (now, not whenever .NET next cleans up: megabytes each, and it only sees a few bytes; 2026-12-27)
             }
             else GD.PushWarning($"Could not decode texture {absPath}");
         }
@@ -72,8 +73,8 @@ public static class TextureCache
             var data = img.GetData();
             for (int i = 0; i < data.Length; i += 4)
                 if (data[i] == mr && data[i + 1] == mg && data[i + 2] == mb) data[i] = data[i + 1] = data[i + 2] = data[i + 3] = 0;
-            img = Image.CreateFromData(img.GetWidth(), img.GetHeight(), false, Image.Format.Rgba8, data);
-            t = ImageTexture.CreateFromImage(img);
+            var masked = Image.CreateFromData(img.GetWidth(), img.GetHeight(), false, Image.Format.Rgba8, data); img.Dispose();
+            t = ImageTexture.CreateFromImage(masked); masked.Dispose();
             NetAssets.Tag(t, $"tm:{absPath}|{mr},{mg},{mb}");
         }
         return MaskedCache[key] = t;
@@ -123,6 +124,7 @@ public static class TextureCache
             tex.ResourceName = Path.GetFileName(todo[i]);
             NetAssets.Tag(tex, "t:" + todo[i]);
             Cache[todo[i]] = tex;
+            img.Dispose();
         }
     }
 
@@ -176,7 +178,9 @@ public static class TextureCache
     /// runs used, up to PrefetchMax. Decodes this load never asked for are dropped.</summary>
     public static void SavePrefetchList()
     {
-        Pending.Clear();   // the images go once their tasks finish
+        // the images go as their tasks finish (left to .NET they stayed for the whole game: up to half a gigabyte; 2026-12-27)
+        foreach (var task in Pending.Values) task.ContinueWith(t => { if (t.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) t.Result?.Dispose(); });
+        Pending.Clear();
         if (Used.Count == 0) return;
         try
         {

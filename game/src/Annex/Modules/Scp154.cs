@@ -13,7 +13,7 @@ namespace ScpcbD.Annex;
 /// <summary>
 /// SCP-154 "Offensive Bracelets" (Kain Pathos Crow). User-approved card 2026-12-22. LCZ Level 3, Weapon Locker 8. Two bronze hoops worn on
 /// one arm: hold fire to draw a bow that isn't there, let go, and a bone of that arm leaves it at three hundred metres a second. Silent, and it
-/// goes through people. Each shot costs health and the use of the arm for ten seconds; use it too often and the arm grows back wrong.
+/// goes through people (its own note, and a sound for all it meets: user 2026-12-27). Each shot costs health and the use of the arm for ten seconds; use it too often and the arm grows back wrong.
 /// Starting numbers from the user's own Breach server: 30 a minute, 20 hp a shot, 10 back after ten seconds. No gore: a flash and a pale dart.
 /// </summary>
 public sealed class Scp154 : AnnexModule
@@ -26,9 +26,9 @@ public sealed class Scp154 : AnnexModule
     public override float Depth => 13.5f;
     public override int EntranceKey => 3;   // the article names no clearance ("the required request forms"): Euclid class default, Level 3
 
-    public const string Temp = "scp154"; const float H = 2.9f, Z1 = 4.6f, DrawTime = 0.9f, Numb = 10, Cost = 1.0f, Back = 0.5f;
+    public const string Temp = "scp154"; const float H = 2.9f, Z1 = 4.6f, Back = 0.5f; internal const float DrawTime = 0.9f, Numb = 10, Cost = 1.0f;
     static readonly Vector3 Stand = new(0.35f, 0, 3.6f), Butt = new(0, 0, 12.7f); static bool Log => Array.IndexOf(CmdArgs.All, "--annexlog") >= 0; static Scp154? _me;
-    float _t; Node3D _case = null!; readonly List<(Node3D n, float t)> _stuck = new();
+    float _t; int _met; Node3D _case = null!; readonly List<(Node3D n, float t)> _stuck = new();
     // each player's own
     float _draw = -1, _arm, _back, _use, _bite, _tell; int _mut; bool _held;
     public override string[] Afflictions => new[] { "_arm", "_back", "_use", "_mut" };
@@ -42,15 +42,16 @@ public sealed class Scp154 : AnnexModule
 
     public override void Build()
     {
-        _me = this; float hw = Width / 2; var con = AnnexKit.Mat("concretewall.jpg"); Shell(AnnexKit.Mat("concretefloor.jpg"), con, AnnexKit.Mat("concrete.jpg"), H); foreach (var (x, z) in new[] { (-1.5f, 2.0f), (1.5f, 2.0f), (0f, 6.6f), (0f, 11.6f) }) Kit.Light(new Vector3(x, H - 0.12f, z), new Color(0.95f, 0.96f, 1f), z > 11 ? 2.4f : 1.7f, 7f);
+        _me = this; float hw = Width / 2; var con = AnnexKit.Mat("concretewall.jpg"); Shell(AnnexKit.Mat("concretefloor.jpg"), con, AnnexKit.Mat("concrete.jpg"), H); foreach (var (x, z) in new[] { (-1.5f, 2.0f), (1.5f, 2.0f), (0f, 6.6f), (0f, 11.6f) }) Kit.Light(new Vector3(x, H - 0.12f, z), new Color(0.95f, 0.96f, 1f), z > 6 ? 3.0f : 2.0f, 8f);
         // the armoury: racks, a caged table, a counter across the mouth of the lane
         Model("gunrack154", new Vector3(-hw + 0.004f, 0, 1.75f), -90); Kit.Collider(new Vector3(-hw + 0.16f, 1.0f, 1.75f), new Vector3(0.3f, 1.6f, 1.5f)); Model("gunrack154", new Vector3(-hw + 0.004f, 0, 3.45f), -90); Kit.Collider(new Vector3(-hw + 0.16f, 1.0f, 3.45f), new Vector3(0.3f, 1.6f, 1.5f));
-        Kit.Box(Stand + new Vector3(0, 0.42f, 0), new Vector3(0.78f, 0.84f, 0.5f), AnnexKit.Mat("metal3.jpg", new Color(0.62f, 0.66f, 0.64f)), 1f, true); Kit.Box(Stand + new Vector3(0, 0.85f, 0), new Vector3(0.84f, 0.03f, 0.56f), AnnexKit.Mat("wood.jpg"), 1f, false); Model("stand154", Stand + new Vector3(0, 0.866f, 0), 0); Cage(); { var it = Item("SCP-154", Temp, Stand + new Vector3(0, 1.011f, 0)); Sent(it); }
+        Kit.Box(Stand + new Vector3(0, 0.42f, 0), new Vector3(0.78f, 0.84f, 0.5f), AnnexKit.Mat("metal3.jpg", new Color(0.62f, 0.66f, 0.64f)), 1f, true); Kit.Box(Stand + new Vector3(0, 0.85f, 0), new Vector3(0.84f, 0.03f, 0.56f), AnnexKit.Mat("wood.jpg"), 1f, false); Model("stand154", Stand + new Vector3(0, 0.866f, 0), 0); Kit.Collider(Stand + new Vector3(0, 0.899f, 0), new Vector3(0.28f, 0.066f, 0.18f)); Cage(); { var it = Item("SCP-154", Temp, Stand + new Vector3(0, 0.945f, 0)); Sent(it); }
         Model("desk", new Vector3(hw - 0.55f, 0, 1.6f), 90, true); Kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(hw - 1.4f, 0, 1.6f), -88, 1f, true); Turn(Doc("Document SCP-154", DocText, new Vector3(hw - 0.62f, 0.79f, 2.0f)), -84); Turn(Doc("Range Notes 154", Notes, new Vector3(hw - 0.6f, 0.79f, 1.45f)), -95);
+        Model("bin125", new Vector3(hw - 0.32f, 0, 2.75f), 90, true); Model("extinguisher", new Vector3(hw - 0.25f, 0, 0.55f), 90);
         // the lane: kerbs, markings, the butt and what's behind it
         foreach (int s in new[] { -1, 1 }) { Kit.Box(new Vector3(s * 1.45f, 0.55f, (Z1 + Depth) / 2 + 0.3f), new Vector3(0.12f, 1.1f, Depth - Z1 - 0.62f), AnnexKit.Mat("concrete.jpg", new Color(0.8f, 0.8f, 0.8f)), 1f, true); } for (int i = 1; i < 4; i++) Kit.Box(new Vector3(0, 0.003f, Z1 + i * 2f), new Vector3(2.7f, 0.006f, 0.06f), AnnexMesh.Solid(new Color(0.75f, 0.62f, 0.12f), 0.9f), 1f, false); Kit.Box(new Vector3(0, H / 2, Depth - 0.07f), new Vector3(2.9f, H - 0.02f, 0.12f), AnnexKit.Mat("metalpanels.jpg"), 1.4f, true); Model("target154", Butt, 0, true);
         foreach (int s in new[] { -1, 1 }) Kit.Box(new Vector3(s * 2.45f, 0.5f, Z1 + 0.3f), new Vector3(1.88f, 1.0f, 0.4f), AnnexKit.Mat("metal3.jpg", new Color(0.7f, 0.75f, 0.72f)), 1f, true); foreach (int s in new[] { -1, 1 }) Kit.Box(new Vector3(s * 2.45f, 1.02f, Z1 + 0.3f), new Vector3(1.9f, 0.04f, 0.5f), AnnexKit.Mat("wood.jpg"), 1f, false);
-        WallMount(Model("photos154", new Vector3(hw - 0.004f, 1.6f, 3.5f), 90), "154 photos"); WallMount(Kit.Plate("WEAPON LOCKER 8\nBOTH ON ONE ARM. NOT YOUR WRITING ARM.", new Vector3(1.9f, 1.8f, WallT + 0.004f), 0, 0.95f, AnnexPlates.Style.Steel), "154 plate"); WallMount(Kit.Plate("ONE SHOT, THEN SIT DOWN.\nTHREE SHOTS, THEN SEE THE DOCTOR.", new Vector3(hw - 0.004f, 1.7f, 6.4f), -90, 0.9f, AnnexPlates.Style.Danger), "154 danger");
+        WallMount(Model("photos154", new Vector3(hw - 0.004f, 1.6f, 3.5f), 90), "154 photos"); WallMount(Kit.Plate("WEAPON LOCKER 8\nSIGNED OUT BY THE PAIR, NOT SINGLY.", new Vector3(1.9f, 1.8f, WallT + 0.004f), 0, 0.95f, AnnexPlates.Style.Steel), "154 plate"); WallMount(Kit.Plate("RANGE IS LIVE.\nNOBODY PAST THE COUNTER.", new Vector3(hw - 0.004f, 1.7f, 6.4f), -90, 0.9f, AnnexPlates.Style.Danger), "154 danger");
         AnnexEffects.CuredAll += () => { if (_mut > 0 || _arm > 0) Say("Your arm is your arm again. You count the elbows, to be sure.", 6); _mut = 0; _use = 0; _arm = 0; }; AnnexEffects.Debuffs.Add(() => _arm > 0 ? ("arm", "Arm useless", true, _arm / Numb) : _mut > 0 ? ("arm", new[] { "", "Discoloured arm", "Unsteady arm", "Snake arm", "Unstable bone" }[_mut], _mut > 2, Mathf.Clamp(_use / 12, 0, 1)) : null);
         var old = PlayerGate.Gate; PlayerGate.Gate = (what, act) => _me == this && _arm > 0 && what != "talk" ? Refuse(what) : old?.Invoke(what, act) == true;
     }
@@ -70,7 +71,7 @@ public sealed class Scp154 : AnnexModule
         if (_arm > 0) { _arm -= dt; if (Inv.SelectedItem != null) Inv.SelectedItem = null; if (_arm <= 0) Grow(); }
         if (_mut == 3 && (_bite -= dt) < 0) { _bite = 9; Bite(); } bool on = Inv.SelectedItem?.Data.TempName == Temp && !Inv.InvOpen && _arm <= 0; bool down = on && (Player.UseDown || PlayerController.TestHold);
         if (!on) { _draw = -1; _held = false; return; }
-        if (down && !_held && _draw < 0) { if (Player.Injuries >= 4 - Cost + 0.01f) { _held = true; Say("The bow flickers and goes out. There isn't enough of you left to shoot with.", 5); return; } _held = true; _draw = 0; Sfx.Play3D(Player, AnnexMesh.AssetPath("draw154.wav"), 5, 0.7f); }
+        if (down && !_held && _draw < 0) { if (Player.Injuries >= 4 - Cost + 0.01f) { _held = true; Say("The bow flickers and goes out.", 5); return; } _held = true; _draw = 0; Sfx.Play3D(Player, AnnexMesh.AssetPath("draw154.wav"), 5, 0.7f); }
         else if (down && _draw >= 0) { _draw += dt; Player.Stamina = Mathf.Max(0, Player.Stamina - dt * 4); AnnexEffects.SpeedThisTick(0.75f); }
         else if (!down) { if (_draw >= DrawTime) Loose(); else if (_draw > 0.1f) Say("It comes apart in your hand. It wants to be drawn all the way.", 3); _draw = -1; _held = false; }
     }
@@ -88,22 +89,34 @@ public sealed class Scp154 : AnnexModule
 
     void Loose()
     {
-        var cam = Player.Camera; var from = cam.GlobalPosition; float sp = _mut >= 2 ? 0.07f : 0.004f; var dir = (-cam.GlobalBasis.Z + cam.GlobalBasis.X * Rnd(-sp, sp) + cam.GlobalBasis.Y * Rnd(-sp, sp)).Normalized(); var hit = A.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(from, from + dir * 70, 1 | DoorNode.DoorLayer)); float wall = hit.Count > 0 ? from.DistanceTo((Vector3)hit["position"]) : 70; _use++; bool boom = _mut == 4; int n = 0;
-        void At(Node3D b, float feet, float tall, Action act) { var a = b.GlobalPosition with { Y = feet + 0.25f }; var z = b.GlobalPosition with { Y = feet + tall }; var pts = Geometry3D.GetClosestPointsBetweenSegments(from, from + dir * wall, a, z); if (pts[0].DistanceTo(pts[1]) > 0.36f) return; act(); n++; }
+        var cam = Player.Camera; var from = cam.GlobalPosition; float sp = _mut >= 2 ? 0.07f : 0.004f; var dir = (-cam.GlobalBasis.Z + cam.GlobalBasis.X * Rnd(-sp, sp) + cam.GlobalBasis.Y * Rnd(-sp, sp)).Normalized(); var hit = A.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(from, from + dir * 70, 1 | DoorNode.DoorLayer)); float wall = hit.Count > 0 ? from.DistanceTo((Vector3)hit["position"]) : 70; var ends = new List<(float d, Vector3 at, bool thru)>(); _use++; bool boom = _mut == 4; int n = 0;
+        void At(Node3D b, float feet, float tall, Action act) { var a = b.GlobalPosition with { Y = feet + 0.25f }; var z = b.GlobalPosition with { Y = feet + tall }; var pts = Geometry3D.GetClosestPointsBetweenSegments(from, from + dir * wall, a, z); if (pts[0].DistanceTo(pts[1]) > 0.36f) return; int had = n; act(); n++; ends.Add((from.DistanceTo(pts[0]), pts[0], n > had)); }
         foreach (var h in NpcHuman.All.ToList()) if (GodotObject.IsInstanceValid(h) && !h.IsDead && !h.Vanished && VisualStreamer.VisibleInTree(h)) At(h, h.GlobalPosition.Y - 0.7f, 1.7f, () => { if (ScpAttack.Immune(h)) { ScpAttack.Attempt(ScpAttack.NumberOf(h) ?? ""); n--; return; } h.TakeBullet(110, true); });
         foreach (var m in NpcMtf.All.ToList()) if (GodotObject.IsInstanceValid(m) && !m.IsDead) At(m, m.GlobalPosition.Y - 0.5f, 1.7f, () => m.TakeBullet(95));
         foreach (var c in IMeleeable.All.ToList()) if (c.Body is { } b && GodotObject.IsInstanceValid(b) && c.Alive && c is IShootable sh && ScpAttack.Allows(c.ScpNumber) && VisualStreamer.VisibleInTree(b)) At(b, b.GlobalPosition.Y, 1.5f, () => sh.Shot(110));
-        Player.Injuries += Cost; _back = Numb; _arm = Numb; Inv.SelectedItem = null; Player.CameraShake = Mathf.Max(Player.CameraShake, 5); Player.HurtBy(DeathKind.Default, from); A.Ui.Vignette(new Color(1f, 0.85f, 0.5f), 0.8f); NpcHuman.PlayerLastAttackMs = Time.GetTicksMsec();   // (seen, it's an attack; it makes no noise to be heard by)
-        var end = from + dir * (wall - 0.09f); Fx("dart", from.X + cam.GlobalBasis.X.X * 0.12f, from.Y - 0.12f, from.Z + cam.GlobalBasis.X.Z * 0.12f, end.X, end.Y, end.Z); Say(n == 0 ? "A flash, and no sound at all. Your arm drops to your side, and stays there." : n == 1 ? "A flash, and no sound at all. It goes in one side of them and out of the other, and on." : $"A flash, and no sound at all. It goes through {n} of them.", 5); if (Log) GD.Print($"[154] shot {_use:0.0}: hits {n} injuries {Player.Injuries:0.0}");
+        Player.Injuries += Cost; _back = Numb; _arm = Numb; Inv.SelectedItem = null; AnnexHeldView.BowShot(Player); Player.CameraShake = Mathf.Max(Player.CameraShake, 5); Player.HurtBy(DeathKind.Default, from); A.Ui.Vignette(new Color(1f, 0.85f, 0.5f), 0.8f); NpcHuman.PlayerLastAttackMs = Time.GetTicksMsec();   // (seen, it's an attack; it makes no noise to be heard by)
+        // what it met, in order, each heard where it is: through somebody, or into something (a door rings)
+        if (hit.Count > 0) { bool door = hit["collider"].As<Node>() is { } cn && (cn is CollisionObject3D { CollisionLayer: var cl } && (cl & DoorNode.DoorLayer) != 0); ends.Add((wall, from + dir * wall, false)); int k = 0; foreach (var (d, at, thru) in ends.OrderBy(e => e.d).Take(8)) { Fx("met", at.X, at.Y, at.Z, thru ? 2 : door && d == wall ? 1 : 0, 0.05f + d / 300 + 0.075f * k); k++; } } else foreach (var (d, at, thru) in ends) Fx("met", at.X, at.Y, at.Z, thru ? 2 : 0, 0.05f + d / 300);
+        var end = from + dir * (wall - 0.09f); Fx("dart", from.X - cam.GlobalBasis.X.X * 0.1f, from.Y - 0.12f, from.Z - cam.GlobalBasis.X.Z * 0.1f, end.X, end.Y, end.Z); Say(n == 0 ? "A flash, and a note like a very big glass being struck. Your arm drops to your side, and stays there." : n == 1 ? "It goes in one side of them and out of the other, and on." : $"It goes through {n} of them, one after another.", 5); if (Log) GD.Print($"[154] shot {_use:0.0}: hits {n} injuries {Player.Injuries:0.0}");
         if (boom) { _mut = 1; _use = 2; Fx("boom", end.X, end.Y, end.Z); foreach (var h in NpcHuman.All.ToList()) if (GodotObject.IsInstanceValid(h) && !h.IsDead && !ScpAttack.Immune(h) && h.GlobalPosition.DistanceTo(end) < 4) h.TakeBullet(120 * (1 - h.GlobalPosition.DistanceTo(end) / 5), true); foreach (var p in Players.All) if (p.GlobalPosition.DistanceTo(end) is < 4 and var d) { p.Injuries += 2.6f * (1 - d / 4.5f); p.CameraShake = 14; } NpcHuman.Noise(end, 40); AnnexNoise.Draw(A, end, 40); Say("The bone goes off like a grenade where it lands. So that was what the fizzing was.", 6); }
         if (Player.Injuries >= 4.4f) Player.KillAs(DeathKind.Default, null, "\"Subject D-9341 was found with one arm considerably shorter than the other. SCP-154 has been returned to Weapon Locker 8. The request form was not filled in.\"");
     }
     public override void PlayFx(string fx, float[] a)
     {
         if (fx == "boom") { var at = new Vector3(a[0], a[1], a[2]); var n = new Node3D(); A.AddChild(n); n.GlobalPosition = at; Sfx.Play3D(n, AnnexMesh.AssetPath("burst129.wav"), 50); var l = new OmniLight3D { LightColor = new Color(1, 0.8f, 0.5f), LightEnergy = 9, OmniRange = 8 }; n.AddChild(l); var tw0 = n.CreateTween(); tw0.TweenProperty(l, "light_energy", 0.0f, 0.5f); tw0.TweenCallback(Callable.From(n.QueueFree)).SetDelay(2); return; }
-        if (fx != "dart") return; var f = new Vector3(a[0], a[1], a[2]); var t = new Vector3(a[3], a[4], a[5]); var d = AnnexModels.Make("dart154")!; A.AddChild(d); d.GlobalPosition = f; if (f.DistanceTo(t) > 0.2f) { d.LookAt(t, Mathf.Abs((t - f).Normalized().Y) > 0.98f ? Vector3.Right : Vector3.Up); d.RotateObjectLocal(Vector3.Up, Mathf.Pi); } var lt = new OmniLight3D { LightColor = new Color(1, 0.86f, 0.55f), LightEnergy = 4, OmniRange = 5 }; d.AddChild(lt); var tw = d.CreateTween(); tw.TweenProperty(d, "global_position", t, Mathf.Clamp(f.DistanceTo(t) / 300f, 0.03f, 0.2f)); tw.Parallel().TweenProperty(lt, "light_energy", 0.0f, 0.25f); Sfx.Play3D(d, AnnexMesh.AssetPath("dart154.wav"), 7, 0.6f); _stuck.Add((d, _t + 90)); if (_stuck.Count > 12) { if (GodotObject.IsInstanceValid(_stuck[0].n)) _stuck[0].n.QueueFree(); _stuck.RemoveAt(0); }
+        if (fx == "met")
+        {
+            var n = new Node3D(); A.AddChild(n); n.GlobalPosition = new Vector3(a[0], a[1], a[2]); int kind = (int)a[3]; _met++; var tw1 = n.CreateTween(); tw1.TweenInterval(a[4]); tw1.TweenCallback(Callable.From(() => Sfx.Play3D(n, AnnexMesh.AssetPath(kind switch { 2 => $"thru154_{Rng.Next(3)}.wav", 1 => "hit154_m.wav", _ => $"hit154_{Rng.Next(2)}.wav" }), kind == 2 ? 14 : 18))); tw1.TweenInterval(2.5f); tw1.TweenCallback(Callable.From(n.QueueFree)); return;
+        }
+        if (fx != "dart") return; var f = new Vector3(a[0], a[1], a[2]); var t = new Vector3(a[3], a[4], a[5]); var d = AnnexModels.Make("dart154")!; A.AddChild(d); d.GlobalPosition = f; Streak(f, t); if (f.DistanceTo(t) > 0.2f) { d.LookAt(t, Mathf.Abs((t - f).Normalized().Y) > 0.98f ? Vector3.Right : Vector3.Up); d.RotateObjectLocal(Vector3.Up, Mathf.Pi); } var lt = new OmniLight3D { LightColor = new Color(1, 0.86f, 0.55f), LightEnergy = 4, OmniRange = 5 }; d.AddChild(lt); var tw = d.CreateTween(); tw.TweenProperty(d, "global_position", t, Mathf.Clamp(f.DistanceTo(t) / 300f, 0.03f, 0.2f)); tw.Parallel().TweenProperty(lt, "light_energy", 0.0f, 0.25f); { var bow = new Node3D(); A.AddChild(bow); bow.GlobalPosition = f; Sfx.Play3D(bow, AnnexMesh.AssetPath("loose154.wav"), 14); var tb = bow.CreateTween(); tb.TweenInterval(3); tb.TweenCallback(Callable.From(bow.QueueFree)); } _stuck.Add((d, _t + 90)); if (_stuck.Count > 12) { if (GodotObject.IsInstanceValid(_stuck[0].n)) _stuck[0].n.QueueFree(); _stuck.RemoveAt(0); }
     }
-    public override string Describe() => $"draw {_draw:0.00} arm {_arm:0.0} back {_back:0.0} use {_use:0.0} mutation {_mut} injuries {Player.Injuries:0.00} held {Inv.SelectedItem?.Data.TempName ?? "-"} kill {Player.KillTimer:0}";
+    /// <summary>The line it went along, for a moment: it's too quick to be seen going.</summary>
+    void Streak(Vector3 f, Vector3 t)
+    {
+        float l = f.DistanceTo(t); if (l < 0.6f) return; var m = new StandardMaterial3D { AlbedoColor = new Color(1f, 0.86f, 0.55f, 0.55f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, BlendMode = BaseMaterial3D.BlendModeEnum.Add }; var n = new Node3D(); A.AddChild(n); var dir = (t - f) / l; n.GlobalPosition = f.Lerp(t, 0.5f) + dir * 0.2f; n.LookAt(t, Mathf.Abs(dir.Y) > 0.98f ? Vector3.Right : Vector3.Up);
+        var c = AnnexMesh.Cyl(n, Vector3.Zero, 0.009f, l - 0.4f, m, new Vector3(-90, 0, 0), 8, 0.004f); c.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; var tw = n.CreateTween(); tw.TweenProperty(m, "albedo_color:a", 0f, 0.32f); tw.Parallel().TweenProperty(c, "scale", new Vector3(0.2f, 1, 0.2f), 0.32f); tw.TweenCallback(Callable.From(n.QueueFree));
+    }
+    public override string Describe() => $"draw {_draw:0.00} arm {_arm:0.0} back {_back:0.0} use {_use:0.0} mutation {_mut} injuries {Player.Injuries:0.00} held {Inv.SelectedItem?.Data.TempName ?? "-"} arm in view {AnnexHeldView.BowArmShown} met {_met} kill {Player.KillTimer:0}";
 
     int _tst; readonly List<NpcHuman> _tn = new(); public override int StepTest => 30;
     public override void Test(string arg)
@@ -126,31 +139,25 @@ Object Class: Euclid
 
 Special Containment Procedures: SCP-154 is kept in Weapon Locker 8. Staff who wish to study it or use it must hand in the forms. Anybody who removes it without the forms is to be shot.
 
-Description: SCP-154 is a pair of plain bronze bracelets: copper, tin, a little arsenic.
+Description: SCP-154 is a pair of bronze bracelets: copper, tin, a little arsenic.
 
 Put both on one arm. Hold that arm straight out, and bring the other hand up to its elbow, as an archer would. Concentrate. The bracelets glow, and there's a bow in your hand. It isn't there, in any way we can measure, and it can be drawn.
 
-There is no string and there are no arrows. When you let go, the bones of the outstretched arm leave it, in a straight line, at over 300 metres per second.
+There is no string and there are no arrows. When you let go, something leaves the bow, in a straight line, at over 300 metres per second. It goes through what's in front of it, and through what's behind that.
 
-They grow back. It takes some minutes, or here, for reasons we don't follow, some seconds. It hurts both times.
+There is no report, as a gun has. There is one note, like a large glass being struck, and people two rooms off have not looked up at it.
 
-The bracelets repair only what the bracelets did.
-
-Those who have fired it once don't as a rule ask to fire it again. Those who do should be watched.";
+[The rest of this page has been removed. Apply to Weapon Locker 8.]";
 
     const string Notes = @"RANGE NOTES, LOCKER 8
 
-- No report, no flash you'd see from the side. It went through the plate, the gel, the second gel and Dr. Hume's lunch.
+- No bang. A note, rather a nice one, and then whatever it hit. It went through the plate, the gel, the second gel and Dr. Hume's lunch.
 
-- D-7720, four shots in six minutes. Arm came back blue. Subject pleased.
+- It has to be drawn all the way. Let go early and it simply comes apart.
 
-- D-7720, two more. Arm came back with an extra elbow. Groupings are terrible.
+- It shoots where you look. There's no drop to allow for: we've measured the lane, and it ran out of lane.
 
-- D-7720, two more. We don't have a word for it so we've written 'snake'. It bit the range officer.
+- Three people have asked for it as a side arm. All three forms are in the tray. The tray is where they'll stay.
 
-- D-7720, one more, at his own request. The new bone was not bone. It was something that goes off. We'd like it noted that we're a long way behind the red line now, and that the red line has been moved.
-
-- A red pill puts the arm right. Give it time in between and you won't need one.
-
-- With less than a fifth of your health it won't form at all. This is the only safety catch it has.";
+(The lower half of the sheet has been torn off, neatly, along a ruler.)";
 }

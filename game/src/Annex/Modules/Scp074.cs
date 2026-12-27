@@ -522,6 +522,7 @@ public sealed class Scp074 : AnnexModule
     {
         _idle += ft / 70f;
         _gaitAmp = Mathf.MoveToward(_gaitAmp, 0, 0.02f * ft);   // decays when Animate stops being called
+        if (Players.NearestDistance(_louse.GlobalPosition) > 45) return;   // nobody near enough to see its legs
         for (int i = 0; i < _legs.Count; i++)
         {
             int pair = i / 2, sd = i % 2 == 0 ? -1 : 1;

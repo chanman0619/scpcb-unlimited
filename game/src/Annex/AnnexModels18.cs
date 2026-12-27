@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using Godot;
@@ -36,6 +37,7 @@ public static class AnnexModels18
             case "rug147": Rug(r); return true;
             case "table147": Table(r); return true;
             case "lamp147": Lamp(r); return true;
+            case "dome147": Dome(r); return true;
             case "coats147": Coats(r); return true;
             case "tray147": Tray(r); return true;
             case "window147": Window(r); return true;
@@ -43,6 +45,7 @@ public static class AnnexModels18
             case "painting151": Painting(r); return true;
             case "cover151": Cover(r); return true;
             case "wrapped151": Wrapped(r); return true;
+            case "held151": { var n = Sub(r, "", Vector3.Zero); n.Scale = Vector3.One * 0.62f; Wrapped(n); return true; }   // (in the hands: smaller, or it is all there is to see)
             case "cabinet151": Cabinet(r); return true;
             case "names151": Names(r); return true;
             case "book152": Book(r); return true;
@@ -187,6 +190,8 @@ public static class AnnexModels18
     {
         var br = Brass; Inst(Lathe(new[] { new Vector2(0.001f, 0), new Vector2(0.15f, 0), new Vector2(0.15f, 0.015f), new Vector2(0.05f, 0.03f), new Vector2(0.02f, 0.05f) }, 40), br, r); Rod(r, V(0, 0.04f, 0), V(0, 1.42f, 0), 0.011f, br); Inst(Lathe(new[] { new Vector2(0.24f, 1.3f), new Vector2(0.235f, 1.31f), new Vector2(0.14f, 1.6f), new Vector2(0.135f, 1.6f) }, 40), C(0.86f, 0.74f, 0.5f, 1f, 0, 0.55f), r); foreach (var (y, k) in new[] { (1.302f, 0.241f), (1.6f, 0.139f) }) Torus(r, V(0, y, 0), k, 0.004f, br); Ball(r, V(0, 1.45f, 0), 0.04f, C(1, 0.92f, 0.7f, 0.5f, 0, 1.6f)); Rod(r, V(0.05f, 1.3f, 0), V(0.05f, 1.17f, 0), 0.0015f, br); Ball(r, V(0.05f, 1.165f, 0), 0.007f, br);
     }
+    /// <summary>A 1950s ceiling light: an opal bowl on a brass gallery, hanging from the origin.</summary>
+    static void Dome(Node3D r) { Inst(Lathe(new[] { new Vector2(0.001f, -0.001f), new Vector2(0.19f, -0.001f), new Vector2(0.2f, -0.02f), new Vector2(0.185f, -0.045f), new Vector2(0.001f, -0.045f) }, 48), Brass, r); Inst(Lathe(new[] { new Vector2(0.176f, -0.044f), new Vector2(0.182f, -0.07f), new Vector2(0.165f, -0.11f), new Vector2(0.115f, -0.145f), new Vector2(0.05f, -0.16f), new Vector2(0.001f, -0.162f) }, 48), C(1f, 0.93f, 0.78f, 0.6f, 0, 1.1f), r); Ball(r, V(0, -0.168f, 0), 0.012f, Brass); foreach (var g in r.FindChildren("*", "GeometryInstance3D", true, false)) ((GeometryInstance3D)g).CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; }
     static void Coats(Node3D r)
     {
         var w = Walnut; RBox(r, V(0, 1.62f, -0.012f), V(1.5f, 0.13f, 0.024f), 0.006f, w); Box(r, V(0, 1.86f, -0.12f), V(1.5f, 0.022f, 0.24f), w); foreach (int s in new[] { -1, 1 }) RBox(r, V(s * 0.66f, 1.78f, -0.07f), V(0.022f, 0.15f, 0.12f), 0.004f, w);
@@ -213,7 +218,7 @@ public static class AnnexModels18
 
     static void Easel(Node3D r)
     {
-        var w = AnnexKit.Mat("wood.jpg"); foreach (int s in new[] { -1, 1 }) RBox(r, V(s * 0.3f, 0.98f, 0.02f), V(0.045f, 1.98f, 0.03f), 0.005f, w, V(-7, 0, s * 4)); RBox(r, V(0, 0.95f, 0.36f), V(0.045f, 1.92f, 0.03f), 0.005f, w, V(14, 0, 0)); RBox(r, V(0, 0.72f, -0.045f), V(1.06f, 0.05f, 0.09f), 0.006f, w); RBox(r, V(0, 0.76f, -0.085f), V(1.06f, 0.035f, 0.014f), 0.004f, w); RBox(r, V(0, 1.76f, 0.09f), V(0.54f, 0.06f, 0.026f), 0.005f, w); foreach (float y in new[] { 0.35f, 1.3f }) RBox(r, V(0, y, y * 0.12f - 0.08f), V(0.62f, 0.05f, 0.022f), 0.005f, w); foreach (int s in new[] { -1, 1 }) Cyl(r, V(s * 0.3f, 0.72f, -0.004f), 0.018f, 0.05f, Brass, V(90, 0, 0), 14);
+        var w = AnnexKit.Mat("wood.jpg"); foreach (int s in new[] { -1, 1 }) RBox(r, V(s * 0.3f, 0.98f, 0.02f), V(0.045f, 1.98f, 0.03f), 0.005f, w, V(7, 0, s * 4)); RBox(r, V(0, 0.95f, 0.37f), V(0.045f, 1.92f, 0.03f), 0.005f, w, V(-14, 0, 0)); RBox(r, V(0, 0.675f, -0.07f), V(1.06f, 0.05f, 0.1f), 0.006f, w); RBox(r, V(0, 0.708f, -0.114f), V(1.06f, 0.035f, 0.014f), 0.004f, w); RBox(r, V(0, 1.76f, 0.146f), V(0.54f, 0.06f, 0.026f), 0.005f, w); foreach (float y in new[] { 0.35f, 1.3f }) RBox(r, V(0, y, y * 0.12f - 0.08f), V(0.62f, 0.05f, 0.022f), 0.005f, w); foreach (int s in new[] { -1, 1 }) Cyl(r, V(s * 0.3f, 0.6f, -0.05f), 0.018f, 0.05f, Brass, V(90, 0, 0), 14);
     }
     /// <summary>The canvas, 1 m by 1.3 m, its middle at the origin, facing -z (the picture hangs or stands).</summary>
     static void Painting(Node3D r)
@@ -241,9 +246,9 @@ public static class AnnexModels18
     {
         // open at the last page: nearly everything lies on the left, one leaf on the right
         var l = C(0.23f, 0.12f, 0.07f, 0.8f); var v = C(0.8f, 0.74f, 0.6f, 0.95f); foreach (int s in new[] { -1, 1 }) RBox(r, V(s * 0.172f, 0.006f, 0), V(0.336f, 0.012f, 0.47f), 0.005f, l); RBox(r, V(0, 0.01f, 0), V(0.09f, 0.018f, 0.47f), 0.008f, l);
-        void Block(int s, float th, float edge) { var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles); const int N = 26; float Y(float u) => 0.013f + th * Mathf.Min(1, Mathf.Sqrt(Mathf.Clamp(u / 0.13f, 0, 1)) * 1.12f - 0.12f * Mathf.Clamp(u / 0.4f, 0, 1)); Vector3 T(int i, float z) { float u = i / (float)N; return V(s * (0.004f + u * 0.318f), Y(u), z); } void Q(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n) { foreach (var p in new[] { a, b, c, a, c, d }) { st.SetNormal(n); st.SetUV(new Vector2(p.X * 3, p.Z * 3)); st.AddVertex(p); } } for (int i = 0; i < N; i++) { var a = T(i, -0.222f); var b = T(i + 1, -0.222f); var c = b with { Z = 0.222f }; var d = a with { Z = 0.222f }; var n = V(-(b.Y - a.Y) * s, Mathf.Abs(b.X - a.X), 0).Normalized(); Q(a, b, c, d, n); foreach (int z in new[] { -1, 1 }) { var e = (z < 0 ? a : d); var f = (z < 0 ? b : c); Q(e, f, f with { Y = 0.013f }, e with { Y = 0.013f }, V(0, 0, z)); } } var o = T(N, -0.222f); Q(o, o with { Z = 0.222f }, new Vector3(o.X, 0.013f, 0.222f), new Vector3(o.X, 0.013f, -0.222f), V(s, 0, 0)); var m = (StandardMaterial3D)v.Duplicate(); m.CullMode = BaseMaterial3D.CullModeEnum.Disabled; Inst(st.Commit(), m, r); for (int i = 1; i < (int)(th / 0.0045f); i++) { Box(r, V(s * 0.3223f, 0.013f + i * 0.0045f, 0), V(0.0016f, 0.0009f, 0.43f), C(0.6f, 0.52f, 0.38f, 1f)); Box(r, V(s * 0.17f, 0.013f + i * 0.0045f, -0.2225f), V(0.27f, 0.0009f, 0.0016f), C(0.6f, 0.52f, 0.38f, 1f)); } }
+        void Block(int s, float th, float edge) { var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles); const int N = 26; float Y(float u) => 0.013f + th * Mathf.Min(1, Mathf.Sqrt(Mathf.Clamp(u / 0.13f, 0, 1)) * 1.12f - 0.12f * Mathf.Clamp(u / 0.4f, 0, 1)); Vector3 T(int i, float z) { float u = i / (float)N; return V(s * (0.004f + u * 0.318f), Y(u), z); } void Q(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n) { foreach (var p in (b - a).Cross(c - a).Dot(n) > 0 ? new[] { a, c, b, a, d, c } : new[] { a, b, c, a, c, d }) { st.SetNormal(n); st.SetUV(new Vector2(p.X * 3, p.Z * 3)); st.AddVertex(p); } } for (int i = 0; i < N; i++) { var a = T(i, -0.222f); var b = T(i + 1, -0.222f); var c = b with { Z = 0.222f }; var d = a with { Z = 0.222f }; var n = V(-(b.Y - a.Y) * s, Mathf.Abs(b.X - a.X), 0).Normalized(); Q(a, b, c, d, n); foreach (int z in new[] { -1, 1 }) { var e = (z < 0 ? a : d); var f = (z < 0 ? b : c); Q(e, f, f with { Y = 0.013f }, e with { Y = 0.013f }, V(0, 0, z)); } } var o = T(N, -0.222f); Q(o, o with { Z = 0.222f }, new Vector3(o.X, 0.013f, 0.222f), new Vector3(o.X, 0.013f, -0.222f), V(s, 0, 0)); var m = (StandardMaterial3D)v.Duplicate(); m.CullMode = BaseMaterial3D.CullModeEnum.Disabled; Inst(st.Commit(), m, r); for (int i = 1; i < (int)(th / 0.0045f); i++) { Box(r, V(s * 0.3223f, 0.013f + i * 0.0045f, 0), V(0.0016f, 0.0009f, 0.43f), C(0.6f, 0.52f, 0.38f, 1f)); Box(r, V(s * 0.17f, 0.013f + i * 0.0045f, -0.2225f), V(0.27f, 0.0009f, 0.0016f), C(0.6f, 0.52f, 0.38f, 1f)); } }
         Block(1, 0.062f, 1); Block(-1, 0.007f, 1); var ink = C(0.09f, 0.08f, 0.08f, 1f);   // (facing -z the reader stands on the -z side: their left is +x)
-        LinesFlat(r, V(0.2f, 0.0755f, -0.165f), 0.2f, 17, 0.021f, ink, 152); LinesFlat(r, V(-0.19f, 0.0205f, -0.165f), 0.2f, 11, 0.021f, ink, 251); Tube(r, new[] { V(0.02f, 0.071f, 0.2f), V(0.012f, 0.045f, -0.1f), V(0.015f, 0.016f, -0.24f), V(0.03f, 0.006f, -0.29f) }, _ => 0.0035f, C(0.4f, 0.07f, 0.07f, 0.9f), 22, 6); foreach (int s in new[] { -1, 1 }) foreach (int t in new[] { -1, 1 }) RBox(r, V(s * 0.322f, 0.006f, t * 0.218f), V(0.044f, 0.016f, 0.044f), 0.004f, Brass);
+        var tx = Sub(r, "", Vector3.Zero); tx.RotationDegrees = V(0, 180, 0); LinesFlat(tx, V(-0.19f, 0.0755f, -0.17f), 0.22f, 17, 0.021f, ink, 152); LinesFlat(tx, V(0.18f, 0.0205f, -0.05f), 0.22f, 11, 0.021f, ink, 251); Tube(r, new[] { V(0.02f, 0.071f, 0.2f), V(0.012f, 0.045f, -0.1f), V(0.015f, 0.016f, -0.24f), V(0.03f, 0.006f, -0.29f) }, _ => 0.0035f, C(0.4f, 0.07f, 0.07f, 0.9f), 22, 6); foreach (int s in new[] { -1, 1 }) foreach (int t in new[] { -1, 1 }) RBox(r, V(s * 0.322f, 0.006f, t * 0.218f), V(0.044f, 0.016f, 0.044f), 0.004f, Brass);
     }
     static void Pendant(Node3D r) { Rod(r, V(0, 0, 0), V(0, -0.72f, 0), 0.004f, Dark); Cyl(r, V(0, -0.012f, 0), 0.05f, 0.024f, C(0.1f, 0.13f, 0.11f, 0.6f), null, 24); var g = C(0.09f, 0.2f, 0.15f, 0.45f); Inst(Lathe(new[] { new Vector2(0.03f, -0.7f), new Vector2(0.045f, -0.74f), new Vector2(0.06f, -0.765f), new Vector2(0.2f, -0.85f), new Vector2(0.21f, -0.87f), new Vector2(0.2f, -0.866f), new Vector2(0.055f, -0.78f) }, 40), g, r); Ball(r, V(0, -0.825f, 0), 0.036f, C(1, 0.9f, 0.68f, 0.5f, 0, 2.2f), V(1, 1.2f, 1)); }
     static void Printer(Node3D r)
@@ -253,13 +258,29 @@ public static class AnnexModels18
 
     // ---------------------------------------------------------------- 154
 
+    /// <summary>One of the pair: a broad hammered band, half as high again as it was. A twisted-wire edge top and bottom, a chased
+    /// zigzag between two scored lines with a boss in every tooth, green in the grooves, and the riveted lap where it was closed.</summary>
     static void Ring154(Node3D r, Vector3 at, float rad, Vector3? rot = null)
     {
-        // plain hoops, hammered: a faint waist, two scored lines
-        var n = Sub(r, "", at); if (rot is { } q) n.RotationDegrees = q; var b = C(0.6f, 0.4f, 0.18f, 0.42f, 0.4f); Inst(Lathe(new[] { new Vector2(rad - 0.0035f, -0.0085f), new Vector2(rad, -0.0095f), new Vector2(rad + 0.0045f, -0.0065f), new Vector2(rad + 0.0032f, 0), new Vector2(rad + 0.0045f, 0.0065f), new Vector2(rad, 0.0095f), new Vector2(rad - 0.0035f, 0.0085f), new Vector2(rad - 0.0042f, 0), new Vector2(rad - 0.0035f, -0.0085f) }, 56), b, n); foreach (float y in new[] { -0.0042f, 0.0042f }) Torus(n, V(0, y, 0), rad + 0.0042f, 0.0009f, C(0.24f, 0.3f, 0.2f, 0.8f, 0.1f));
+        const float HH = 0.0125f; const int Seg = 72, Teeth = 14; var n = Sub(r, "Ring", at); if (rot is { } q) n.RotationDegrees = q;
+        var b = C(0.4f, 0.27f, 0.145f, 0.44f, 0.4f); var hi = C(0.56f, 0.41f, 0.23f, 0.36f, 0.45f); var green = C(0.15f, 0.25f, 0.2f, 0.95f);
+        // the band: a section swept round, its outside dented by the hammer
+        Vector2[] sec = { new(0.0008f, -HH), new(0.0042f, -HH), new(0.0052f, -HH * 0.72f), new(0.0036f, -HH * 0.6f), new(0.0042f, -HH * 0.3f), new(0.0046f, 0), new(0.0042f, HH * 0.3f), new(0.0036f, HH * 0.6f), new(0.0052f, HH * 0.72f), new(0.0042f, HH), new(0.0008f, HH), new(-0.0006f, 0) };
+        Vector3 P(int i, int k) { i %= Seg; k %= sec.Length; float a = i * Mathf.Tau / Seg, dent = k is > 2 and < 8 ? 0.00045f * Mathf.Sin(i * 2.7f + k * 1.9f) * Mathf.Sin(i * 1.3f + k) : 0; return V(Mathf.Cos(a) * (rad + sec[k].X + dent), sec[k].Y, Mathf.Sin(a) * (rad + sec[k].X + dent)); }
+        var st = new SurfaceTool(); st.Begin(Mesh.PrimitiveType.Triangles); for (int i = 0; i < Seg; i++) for (int k = 0; k < sec.Length; k++) foreach (var (x, y) in new[] { (i, k), (i + 1, k), (i, k + 1), (i + 1, k), (i + 1, k + 1), (i, k + 1) }) st.AddVertex(P(x, y)); st.GenerateNormals(); Inst(st.Commit(), b, n);
+        void Loop(Func<float, Vector3> f, float k, Material m, int steps) { var p = new List<Vector3>(); for (int i = 0; i <= steps; i++) p.Add(f(i * Mathf.Tau / steps)); Tube(n, p, _ => k, m, steps, 6); }
+        foreach (int s in new[] { -1, 1 })
+        {
+            foreach (float ph in new[] { 0f, Mathf.Pi }) Loop(a => { float w = a * 26 + ph, e = rad + 0.0046f + 0.0011f * Mathf.Cos(w); return V(Mathf.Cos(a) * e, s * (HH - 0.0002f) + 0.0011f * Mathf.Sin(w), Mathf.Sin(a) * e); }, 0.00115f, hi, 260);
+            Loop(a => V(Mathf.Cos(a) * (rad + 0.0037f), s * HH * 0.6f, Mathf.Sin(a) * (rad + 0.0037f)), 0.0007f, green, 72);
+        }
+        Loop(a => { float w = a * Teeth / Mathf.Tau; w = Mathf.Abs(w - Mathf.Floor(w) - 0.5f) * 4 - 1; return V(Mathf.Cos(a) * (rad + 0.0045f), w * HH * 0.4f, Mathf.Sin(a) * (rad + 0.0045f)); }, 0.0008f, green, Teeth * 8);
+        for (int i = 0; i < Teeth * 2; i++) { float a = (i + 0.5f) * Mathf.Tau / (Teeth * 2) - Mathf.Tau / (Teeth * 4); Ball(n, V(Mathf.Cos(a) * (rad + 0.0044f), (i % 2 == 0 ? -1 : 1) * HH * 0.18f, Mathf.Sin(a) * (rad + 0.0044f)), 0.0013f, hi); }
+        // the lap: a plate over the join, two rivets
+        var lap = Sub(n, "", V(0, 0, 0)); lap.RotationDegrees = V(0, 200, 0); RBox(lap, V(rad + 0.0052f, 0, 0), V(0.0026f, HH * 1.75f, 0.011f), 0.001f, b); foreach (int s in new[] { -1, 1 }) Ball(lap, V(rad + 0.0066f, s * HH * 0.5f, 0), 0.0019f, hi, V(0.6f, 1, 1));
     }
-    static void Bracelets(Node3D r) { Ring154(r, V(-0.036f, 0.0095f, 0), 0.04f); Ring154(r, V(0.026f, 0.021f, 0.008f), 0.04f, V(0, 0, -17)); }
-    static void Stand(Node3D r) { var f = Cloth(new Color(0.22f, 0.3f, 0.5f)); RBox(r, V(0, 0.012f, 0), V(0.28f, 0.024f, 0.18f), 0.005f, Walnut); RBox(r, V(0, 0.029f, 0), V(0.25f, 0.012f, 0.15f), 0.005f, f); foreach (int s in new[] { -1, 1 }) RBox(r, V(s * 0.1f, 0.085f, 0), V(0.016f, 0.11f, 0.03f), 0.005f, Walnut); Cyl(r, V(0, 0.13f, 0), 0.03f, 0.2f, f, V(0, 0, 90), 28); RBox(r, V(0, 0.032f, -0.083f), V(0.09f, 0.018f, 0.004f), 0.002f, Brass, V(-20, 0, 0)); }
+    static void Bracelets(Node3D r) { Ring154(r, V(-0.036f, 0.0138f, 0), 0.04f); Ring154(r, V(0.028f, 0.0312f, 0.008f), 0.04f, V(0, 0, -22)); }
+    static void Stand(Node3D r) { var f = Cloth(new Color(0.22f, 0.3f, 0.5f)); RBox(r, V(0, 0.012f, 0), V(0.28f, 0.024f, 0.18f), 0.005f, Walnut); RBox(r, V(0, 0.044f, 0.004f), V(0.25f, 0.044f, 0.15f), 0.014f, f); RBox(r, V(0, 0.032f, -0.083f), V(0.09f, 0.018f, 0.004f), 0.002f, Brass, V(-20, 0, 0)); }
     static void Target(Node3D r)
     {
         var st = AnnexKit.Mat("metal3.jpg", new Color(0.62f, 0.62f, 0.62f)); foreach (int s in new[] { -1, 1 }) { RBox(r, V(s * 0.42f, 0.95f, 0.04f), V(0.06f, 1.9f, 0.06f), 0.006f, Dark); RBox(r, V(s * 0.42f, 0.02f, 0.1f), V(0.09f, 0.04f, 0.6f), 0.008f, Dark); Rod(r, V(s * 0.42f, 1.3f, 0.06f), V(s * 0.42f, 0.04f, 0.38f), 0.018f, Dark); } RBox(r, V(0, 1.22f, 0), V(0.78f, 1.16f, 0.045f), 0.006f, st); foreach (int s in new[] { -1, 1 }) foreach (float y in new[] { 0.72f, 1.72f }) BoltZ(r, V(s * 0.34f, y, -0.027f), 0.016f, Dark);
@@ -268,15 +289,42 @@ public static class AnnexModels18
     /// <summary>A pale dart as long as a forearm: a bone, or what a bone would be if it were meant for this. Flies toward +z.</summary>
     static void Dart(Node3D r) { var b = C(0.8f, 0.76f, 0.64f, 0.7f); Tube(r, new[] { V(0, 0, -0.12f), V(0, 0.002f, 0), V(0, 0, 0.16f) }, t => t < 0.12f ? 0.009f : Mathf.Lerp(0.0065f, 0.001f, Mathf.Max(0, t - 0.5f) * 2), b, 18, 10); foreach (int s in new[] { -1, 1 }) Ball(r, V(s * 0.006f, 0, -0.121f), 0.009f, b); }
     static void GunRack(Node3D r) { var g = C(0.2f, 0.23f, 0.21f, 0.8f); RBox(r, V(0, 1.0f, -0.02f), V(1.5f, 1.5f, 0.04f), 0.006f, g); foreach (var (y, d) in new[] { (0.4f, 0.24f), (1.05f, 0.16f) }) RBox(r, V(0, y, -0.04f - d / 2), V(1.5f, 0.06f, d), 0.006f, g); for (int i = 0; i < 6; i++) { float x = -0.6f + i * 0.24f; foreach (int s in new[] { -1, 1 }) RBox(r, V(x + s * 0.045f, 1.12f, -0.17f), V(0.02f, 0.09f, 0.05f), 0.005f, Dark); if (i is 1 or 4 or 5) { var p = Sub(r, "", V(x, 0.44f, -0.15f)); RBox(p, V(0, 0.13f, 0), V(0.045f, 0.26f, 0.12f), 0.012f, Walnut, V(7, 0, 0)); RBox(p, V(0, 0.36f, 0.02f), V(0.04f, 0.24f, 0.07f), 0.008f, Dark); RBox(p, V(0, 0.55f, 0.018f), V(0.036f, 0.2f, 0.05f), 0.01f, Walnut); Rod(p, V(0, 0.45f, 0.02f), V(0, 0.98f, 0.02f), 0.009f, Dark); RBox(p, V(0, 0.32f, -0.055f), V(0.022f, 0.14f, 0.05f), 0.006f, Dark, V(14, 0, 0)); } else { Box(r, V(x, 1.42f, -0.043f), V(0.09f, 0.05f, 0.004f), Paper); Lines(r, V(x, 1.42f, -0.0465f), 0.06f, 2, 0.016f, Dark, i, 0.001f); } } }
-    static void Photos(Node3D r) { Box(r, V(0, 0, -0.008f), V(0.9f, 0.6f, 0.016f), Tex("cork026.png", 1.5f, 1)); foreach (int s in new[] { -1, 1 }) { RBox(r, V(s * 0.46f, 0, -0.014f), V(0.03f, 0.66f, 0.028f), 0.005f, Walnut); RBox(r, V(0, s * 0.315f, -0.014f), V(0.92f, 0.03f, 0.028f), 0.005f, Walnut); } int k = 0; foreach (var (x, y, a) in new[] { (-0.28f, 0.12f, 3f), (0.02f, 0.13f, -2f), (0.3f, 0.1f, 4f), (-0.22f, -0.15f, -4f), (0.12f, -0.15f, 2f) }) { var p = Sub(r, "", V(x, y, -0.021f)); p.RotationDegrees = V(0, 0, a); Box(p, V(0, 0, 0), V(0.23f, 0.19f, 0.0016f), Paper); Inst(new QuadMesh { Size = new Vector2(0.21f, 0.15f) }, Tex($"photo154_{k++}.png", 1, 0.8f), p, V(0, 0.01f, -0.0052f), V(0, 180, 0)); Ball(p, V(0, 0.085f, -0.006f), 0.006f, C(0.6f, 0.12f, 0.1f, 0.4f)); } }
-    /// <summary>What forms in the hand: not quite a bow. Its grip at the origin, it shoots toward -z.</summary>
-    /// <summary>As it's worn: both hoops on the right forearm, and the bow in that fist (Bow, shown while it's drawn).</summary>
+    static void Photos(Node3D r) { Box(r, V(0, 0, -0.008f), V(0.9f, 0.6f, 0.016f), Tex("cork026.png", 1.5f, 1)); foreach (int s in new[] { -1, 1 }) { RBox(r, V(s * 0.46f, 0, -0.014f), V(0.03f, 0.66f, 0.028f), 0.005f, Walnut); RBox(r, V(0, s * 0.315f, -0.014f), V(0.92f, 0.03f, 0.028f), 0.005f, Walnut); } int k = 0; foreach (var (x, y, a) in new[] { (-0.28f, 0.12f, 3f), (0.02f, 0.13f, -2f), (0.3f, 0.1f, 4f), (-0.05f, -0.15f, -2f) }) { var p = Sub(r, "", V(x, y, -0.021f)); p.RotationDegrees = V(0, 0, a); Box(p, V(0, 0, 0), V(0.23f, 0.19f, 0.0016f), Paper); Inst(new QuadMesh { Size = new Vector2(0.21f, 0.15f) }, Tex($"photo154_{k++}.png", 1, 0.8f), p, V(0, 0.01f, -0.0052f), V(0, 180, 0)); Ball(p, V(0, 0.085f, -0.006f), 0.006f, C(0.6f, 0.12f, 0.1f, 0.4f)); } }
+    /// <summary>As it's worn: both hoops on the left forearm ("Rings"), and the bow in that fist (Bow, while it's drawn).</summary>
     static void Hold(Node3D r)
     {
-        var b = Sub(r, "Bow", V(0, 0, 0)); Bow(b); var d = V(0.35f, -0.49f, 0.8f).Normalized(); foreach (float t in new[] { 0.105f, 0.135f }) { var h = Sub(r, "", V(0.022f, 0, 0.014f) + d * t); var x = d.Cross(Vector3.Up).Normalized(); h.Basis = new Basis(x, d, x.Cross(d)); Ring154(h, V(0, 0, 0), 0.037f, V(t > 0.12f ? 7 : -4, 0, 0)); }
+        Bow(Sub(r, "Bow", V(0, 0, 0))); var g = Sub(r, "Rings", V(0, 0, 0)); var wrist = V(-0.035f, -0.006f, 0.074f); var d = (Elbow154 - wrist).Normalized();
+        foreach (float t in new[] { 0.098f, 0.137f }) { var h = Sub(g, "", wrist + d * t); /* (over the sleeve: that is 0.04-0.05 thick) */ var x = d.Cross(Vector3.Up).Normalized(); h.Basis = new Basis(x, d, x.Cross(d)); Ring154(h, V(0, 0, 0), 0.0436f, V(t > 0.12f ? 6 : -4, t * 900, 0)); }
     }
+    /// <summary>Where the bow arm's elbow is, in the bow's own space (the held view builds the arm to it).</summary>
+    public static readonly Vector3 Elbow154 = new(-0.13f, -0.2f, 0.43f);
+
+    internal static ShaderMaterial Glow154(float power, Color c) { var m = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/bow154.gdshader") }; m.SetShaderParameter("power", power); m.SetShaderParameter("base", power); m.SetShaderParameter("tint", c); return m; }
+    /// <summary>What forms in the hand: not quite a bow. Its grip at the origin, it shoots toward -z. "Up" and "Down" are the limbs,
+    /// pivoted at the grip so they can be bent; every part is light (bow154.gdshader), brighter at its middle than at its edge.</summary>
     static void Bow(Node3D r)
     {
-        var m = new StandardMaterial3D { AlbedoColor = new Color(1f, 0.82f, 0.45f, 0.34f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, BlendMode = BaseMaterial3D.BlendModeEnum.Add, CullMode = BaseMaterial3D.CullModeEnum.Disabled }; foreach (int s in new[] { -1, 1 }) { Vector3[] p = { V(0, 0, 0), V(0, s * 0.18f, -0.035f), V(0, s * 0.42f, 0.0f), V(0, s * 0.62f, 0.13f), V(0, s * 0.7f, 0.115f) }; foreach (var (k, w) in new[] { (0.011f, 1), (0.02f, 2), (0.034f, 3) }) Tube(r, p, t => k * (1 - 0.7f * t), m, 26, 12); }
+        Color gold = new(1f, 0.74f, 0.34f), pale = new(1f, 0.93f, 0.74f); void Lit(MeshInstance3D m) { m.SetMeta("own_mat", true); m.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; }
+        // the grip: swelling above and below the fist, a rest for an arrow nobody has
+        foreach (int s in new[] { -1, 1 }) { Lit(Tube(r, new[] { V(0, 0, 0), V(0, s * 0.03f, 0), V(0, s * 0.052f, -0.002f), V(0, s * 0.072f, -0.006f) }, t => 0.011f + 0.007f * Mathf.Exp(-Mathf.Pow((t - 0.74f) * 7, 2)), Glow154(0.55f, gold), 20, 14)); Lit(Torus(r, V(0, s * 0.053f, -0.002f), 0.0185f, 0.0022f, Glow154(0.9f, pale))); Lit(Torus(r, V(0, s * 0.062f, -0.004f), 0.0165f, 0.0014f, Glow154(0.8f, pale))); }
+        Lit(Tube(r, new[] { V(0.01f, 0.058f, -0.004f), V(0.024f, 0.06f, -0.012f), V(0.028f, 0.066f, -0.024f) }, t => 0.0035f * (1 - 0.6f * t), Glow154(0.8f, pale), 10, 8));
+        // what is drawn: a shaft of light from the fingers, over the rest and past it, with a head and three vanes ("Shaft": its nock at the origin)
+        var sh = Sub(r, "Shaft", V(0.02f, 0.066f, 0.06f)); Lit(Tube(sh, new[] { V(0, 0, 0), V(0, 0, -0.3f), V(0, 0, -0.6f) }, t => 0.0042f, Glow154(1.7f, pale), 12, 12)); Lit(Tube(sh, new[] { V(0, 0, 0.004f), V(0, 0, -0.3f), V(0, 0, -0.61f) }, t => 0.0085f * (0.5f + 0.5f * t), Glow154(0.55f, gold), 12, 16)); Lit(Tube(sh, new[] { V(0, 0, -0.595f), V(0, 0, -0.61f), V(0, 0, -0.665f) }, t => t < 0.35f ? 0.009f * t / 0.35f + 0.001f : 0.0101f * (1 - (t - 0.35f) / 0.65f) + 0.0004f, Glow154(1.2f, pale), 20, 12));
+        for (int i = 0; i < 3; i++) { float a = Mathf.DegToRad(90 + i * 120); var o = V(Mathf.Cos(a), Mathf.Sin(a), 0); Lit(Tube(sh, new[] { o * 0.003f + V(0, 0, -0.02f), o * 0.013f + V(0, 0, -0.018f), o * 0.012f + V(0, 0, -0.045f), o * 0.003f + V(0, 0, -0.085f) }, t => 0.0022f, Glow154(0.8f, gold), 14, 6)); } foreach (var m in sh.GetChildren().OfType<MeshInstance3D>()) ((ShaderMaterial)m.MaterialOverride).SetShaderParameter("along", 1f);
+        Vector3[] key = { V(0, 0.05f, 0), V(0, 0.115f, -0.03f), V(0, 0.2f, -0.05f), V(0, 0.29f, -0.034f), V(0, 0.36f, 0.018f), V(0, 0.405f, 0.052f), V(0, 0.432f, 0.044f), V(0, 0.436f, 0.02f) };
+        Vector3 On(float t) { float u = Mathf.Clamp(t, 0, 1) * (key.Length - 1); int i = Mathf.Min((int)u, key.Length - 2); var a = key[Mathf.Max(0, i - 1)]; var d = key[Mathf.Min(key.Length - 1, i + 2)]; return key[i].CubicInterpolate(key[i + 1], a, d, u - i); }
+        Vector3 Along(float t) => (On(t + 0.01f) - On(t - 0.01f)).Normalized();
+        foreach (int s in new[] { -1, 1 })
+        {
+            var l = Sub(r, s > 0 ? "Up" : "Down", V(0, 0, 0)); Vector3 M(Vector3 v) => V(v.X, v.Y * s, v.Z);
+            MeshInstance3D Limb(Func<float, Vector3> f, Func<float, float> k, ShaderMaterial m, int seg) { var p = new List<Vector3>(); for (int i = 0; i <= 40; i++) p.Add(M(f(i / 40f))); var x = Tube(l, p, k, m, 60, seg); Lit(x); return x; }
+            Limb(On, t => 0.0062f * (1 - 0.72f * t), Glow154(1.1f, pale), 10);
+            Limb(On, t => 0.021f * (1 - 0.7f * t) * Mathf.Min(1, 0.6f + t * 4), Glow154(0.16f, gold), 14);
+            // two strands wound round the core, closing on it toward the tip
+            for (int j = 0; j < 2; j++) { float ph = j * Mathf.Pi; Limb(t => { var d = Along(t); var n = Vector3.Right.Cross(d).Normalized(); float w = t * 26 + ph, q = 0.0125f * (1 - 0.72f * t); return On(t) + (Vector3.Right * Mathf.Cos(w) + n * Mathf.Sin(w)) * q; }, t => 0.0023f * (1 - 0.55f * t), Glow154(0.75f, gold), 7); }
+            // bindings, and the horn at the end with nothing tied to it
+            foreach (float t in new[] { 0.09f, 0.115f, 0.34f, 0.365f, 0.6f, 0.8f }) { var d = Along(t); var h = Sub(l, "", M(On(t))); h.RotationDegrees = V(Mathf.RadToDeg(Mathf.Atan2(d.Z, d.Y)) * s, 0, 0); Lit(Torus(h, V(0, 0, 0), 0.0155f * (1 - 0.68f * t), 0.0016f, Glow154(0.9f, pale))); }
+            Lit(Ball(l, M(On(1)), 0.0042f, Glow154(1.2f, pale)));
+        }
     }
 }

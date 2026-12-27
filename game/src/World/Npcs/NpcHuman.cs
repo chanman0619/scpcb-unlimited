@@ -184,7 +184,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     }
     public Vector3 B { get { var g = GlobalPosition; return new(g.X / K, g.Y / K, -g.Z / K); } }   // one engine call, not three
     Vector3 PB { get { var g = Player.GlobalPosition; return new(g.X / K, g.Y / K, -g.Z / K); } }
-    public void PlaceAt(Vector3 b) { GlobalPosition = new Vector3(b.X, b.Y, -b.Z) * K; Velocity = Vector3.Zero; DropSpeed = 0; }
+    public void PlaceAt(Vector3 b) { _pKept = false; GlobalPosition = new Vector3(b.X, b.Y, -b.Z) * K; Velocity = Vector3.Zero; DropSpeed = 0; }
 
     static readonly System.Collections.Generic.List<NpcHuman> _all = new();
     static readonly System.Collections.Generic.List<NpcHuman> _prey = new();
@@ -708,7 +708,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
         // a driven body (an annex host, a collared guard) that dies still falls down (user 2026-12-11: SCP-027's
         // host stayed standing)
         else if (State == 99 && IsDead && !Autonomous) { Gravity = true; if (Type == Kind.Guard) { if (Frame < 288) { Animate(249, 287, 0.3f, false); if (Frame >= 286.9f) SetFrame(288); } } else Animate(1, 19, 0.25f, false); }
-        else if (Autonomous) { BrainTick(ref move, prev); if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("(npc brain)", __b); if (!IsDead) { uint cl = KnockedOut > 0 ? 0u : 8u, cm = KnockedOut > 0 ? 1u : 1u | DoorNode.DoorLayer | 4; if (CollisionLayer != cl) CollisionLayer = cl; if (CollisionMask != cm) CollisionMask = cm; } }
+        else if (Autonomous) { BrainTick(ref move, prev); if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("(npc brain)", __b); if (!IsDead) { uint cl = KnockedOut > 0 ? 0u : 8u, cm = KnockedOut > 0 ? 1u : 1u | DoorNode.DoorLayer | 4; if (cl != _clWas || cm != _cmWas || ((ScpcbD.Core.Tick.Frame + Iid) & 7) == 0) { _clWas = cl; _cmWas = cm; if (CollisionLayer != cl) CollisionLayer = cl; if (CollisionMask != cm) CollisionMask = cm; } } }
         else if (Type == Kind.Guard) UpdateGuard(ref move, prev);
         else UpdateD(ref move, prev);
         // coasting (CoastTick has walked it on): on its feet, nothing pushing it, it has nothing more to do till its next full tick
@@ -759,6 +759,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
 
     /// <summary>The model in the body: lowered to the floor and turned to face the way it walks (also for a co-op
     /// joiner's puppet, which never runs its own tick: one made after the joiner loaded floated, facing backwards).</summary>
+    uint _clWas = uint.MaxValue, _cmWas = uint.MaxValue;   // what they were last set to (looked at again every eighth tick, in case something else changed them)
     void PlaceModel()
     {
         if (_obj == null) return;

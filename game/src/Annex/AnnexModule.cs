@@ -446,6 +446,8 @@ public abstract class AnnexModule
     /// outer face and the doorway's depth wear it, so the door matches the corridor it opens onto).</summary>
     public Material? OutsideMat;
 
+    /// <summary>A lamp whose own shade would otherwise throw a hard black disc on the ceiling.</summary>
+    protected static Node3D NoShadow(Node3D n) { foreach (var g in n.FindChildren("*", "GeometryInstance3D", true, false)) ((GeometryInstance3D)g).CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; return n; }
     protected void Shell(Material floor, Material wall, Material ceil, float h, AnnexKit.Openings? open = null, bool ceiling = true)
     {
         using var __lp = ScpcbD.Core.LoadProf.T("Mod.Shell");
@@ -907,6 +909,21 @@ public abstract class AnnexModule
     public readonly record struct Sfx3D(Node3D Node, AudioStreamPlayer3D? Player);
 
     /// <summary>A looping 3D sound at a local spot (returns the player so modules can fade it).</summary>
+    /// <summary>A looping sound heard through walls: behind a wall or a shut door it loses 20 dB and its edge (each machine for its own
+    /// ears, so Tick and JoinerTick both call Hear). Db is how loud it is in the open; change it as you like.</summary>
+    protected sealed class Heard
+    {
+        public readonly AudioStreamPlayer3D? S; public float Db; public bool Behind { get; private set; } float _w = -1, _t; bool _near;   // (_near: in the same chamber, on the other side of its window or inner door: heard, but softer)
+        public Heard(AudioStreamPlayer3D? s, float db) { S = s; Db = db; }
+        public void Play(bool on) { if (S == null || S.Playing == on) return; if (on) S.Play(); else S.Stop(); }
+        public void Hear(AnnexModule m, float dt)
+        {
+            if (S == null || !S.Playing) { _w = -1; return; } if ((_t -= dt) < 0 || _w < 0) { _t = 0.2f; Behind = m.WallBetween(S.GlobalPosition); _near = m.Root.GetViewport()?.GetCamera3D() is { } c && m.InsideLocal(m.L(c.GlobalPosition)); }
+            float to = Behind ? _near ? 0.3f : 1 : 0; _w = _w < 0 ? to : Mathf.MoveToward(_w, to, dt * 4); S.VolumeDb = Db - 20 * _w; S.AttenuationFilterCutoffHz = Mathf.Lerp(5000, 600, _w);
+        }
+    }
+    /// <summary>A wall or a shut door between this machine's listener and a spot.</summary>
+    protected bool WallBetween(Vector3 at) => Root.GetViewport()?.GetCamera3D() is { } c && A.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(c.GlobalPosition, at, 1 | DoorNode.DoorLayer)).Count > 0;
     public AudioStreamPlayer3D? Loop(string cbPath, Vector3 local, float rangeBlitz = 10f, float volumeDb = 0)
     {
         var stream = Sfx.Get(cbPath);
