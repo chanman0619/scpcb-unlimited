@@ -18,7 +18,7 @@ namespace ScpcbD.Annex;
 /// Counters: lure it into the burn chamber and fire the CO2 jets; a fire extinguisher (several blasts). Put down, it's
 /// dust; later a new sample is cut from the sapling. Only one at a time.
 /// </summary>
-public sealed class Scp060 : AnnexModule
+public sealed partial class Scp060 : AnnexModule
 {
     public override string Number => "060";
     public override Node3D? Prowler => _skel;
@@ -331,7 +331,7 @@ public sealed class Scp060 : AnnexModule
         if (Log) GD.Print($"[060] ignited: {why}");
     }
 
-    void Rise()
+    void Rise(bool quiet = false)
     {
         _state = State.Loose; _stateT = 0; _hits = 0; _damage = 0; _playerHelped = false; _glow.LightEnergy = 1.4f;
         _log.Visible = false;
@@ -340,7 +340,7 @@ public sealed class Scp060 : AnnexModule
         _skel.GlobalPosition = W(GrateAt + new Vector3(0, 0, -0.6f));
         _skel.Visible = true; _flames.Emitting = true; _body.CollisionLayer = 8;
         _lastTrail = _skel.GlobalPosition;
-        Sound("SFX\\Horror\\Horror" + Rand(0, 16) + ".ogg", GrateAt + Vector3.Up, 20);
+        if (!quiet) Sound("SFX\\Horror\\Horror" + Rand(0, 16) + ".ogg", GrateAt + Vector3.Up, 20);
     }
 
     void Hunt(float ft)

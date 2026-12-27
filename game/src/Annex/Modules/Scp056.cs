@@ -17,7 +17,7 @@ namespace ScpcbD.Annex;
 /// takes their faction and joins them; after a while the group turns on itself, each with whatever they have - guns,
 /// knives, fists - and it walks away as someone else (user addition, 2026-12-13).
 /// </summary>
-public sealed class Scp056 : AnnexModule
+public sealed partial class Scp056 : AnnexModule
 {
     public override string Number => "056";
     public override Node3D? Prowler => _walker;

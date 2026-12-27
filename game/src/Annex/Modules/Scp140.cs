@@ -17,7 +17,7 @@ namespace ScpcbD.Annex;
 /// warriors walk out into the halls; then their priest. Against it: bandage up, keep fights away, shut the case, and once only, burn a safe
 /// copy beside it. The empire is invented, and stays so.
 /// </summary>
-public sealed class Scp140 : AnnexModule
+public sealed partial class Scp140 : AnnexModule
 {
     public override string Number => "140";
     public override string Title => "An Incomplete Chronicle";
@@ -132,6 +132,9 @@ public sealed class Scp140 : AnnexModule
         }
         static bool Can(DoorNode d) => !d.Locked && d.Data.Code == "" && d.IsElevatorDoor == 0 && d.Data.KeyCard <= 4;
         public void Rise(Vector3 at) { Out = true; _fall = -1; _hp = _boss ? 620 : 150; _cd = 2.5f; N.GlobalPosition = _goal = at; N.Visible = true; N.Rotation = Vector3.Zero; _yaw = Mathf.DegToRad(M.RootYawDeg); if (Log) GD.Print($"[140] {(_boss ? "priest" : "warrior " + I)} rises"); }
+        public bool Down => _fall >= 0;
+        public string Save() => Live.Of(I, N.GlobalPosition, _hp, _yaw);
+        public void Back(Live.Got g) { Out = true; _fall = -1; _cd = 2.5f; N.GlobalPosition = _goal = g.V(1); _hp = g.F(2); _yaw = g.F(3); N.Visible = true; N.Rotation = new Vector3(0, _yaw, 0); }
         void Hit(float d) { if (!Out || _fall >= 0) return; _hp -= d; Sfx.Play3D(N, "SFX\\General\\BulletHit.ogg", 8); if (_hp <= 0) Fall("shot"); }
         public void Fall(string why)
         {
@@ -178,8 +181,8 @@ public sealed class Scp140 : AnnexModule
 
     public override bool CanBreach => _stage < 3;
     public override bool ForceBreach() { if (_stage >= 3) return false; _seal = 0; _years = Risen + 5; _spawn = 0; _vault.Open = true; return true; }
-    public override void SaveLive(Dictionary<string, string> into) => into["Annex140.s"] = FormattableString.Invariant($"{_years:0.0};{_seal:0};{(_burnt ? 1 : 0)};{(_priestDone ? 1 : 0)};{_men.Count(m => m.Out && m.I < 4)}");
-    public override void LoadLive(Dictionary<string, string> from) { if (!from.TryGetValue("Annex140.s", out var s) || s.Split(';') is not { Length: 5 } f) return; float N(int i) => float.Parse(f[i], System.Globalization.CultureInfo.InvariantCulture); _years = N(0); _seal = N(1); _burnt = N(2) > 0; _priestDone = N(3) > 0; _stage = StageOf(); _spawn = 8; }
+    public override void SaveLive(Dictionary<string, string> into) { SaveMen(into); into["Annex140.s"] = FormattableString.Invariant($"{_years:0.0};{_seal:0};{(_burnt ? 1 : 0)};{(_priestDone ? 1 : 0)};{_men.Count(m => m.Out && m.I < 4)}"); }
+    public override void LoadLive(Dictionary<string, string> from) { if (!from.TryGetValue("Annex140.s", out var s) || s.Split(';') is not { Length: 5 } f) return; float N(int i) => float.Parse(f[i], System.Globalization.CultureInfo.InvariantCulture); _years = N(0); _seal = N(1); _burnt = N(2) > 0; _priestDone = N(3) > 0; _stage = StageOf(); _spawn = 8; LoadMen(from); }
     public override string Describe() => $"year {YearNow} ({_years:0}) stage {_stage} seal {_seal:0} burnt {_burnt} why {_why} men {string.Join(" ", _men.Select(m => m.S))} injuries {Player.Injuries:0.0} blood {Player.Bloodloss:0}";
 
     int _tst; NpcHuman? _tn;

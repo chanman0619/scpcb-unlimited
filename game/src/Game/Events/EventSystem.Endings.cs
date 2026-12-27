@@ -59,7 +59,8 @@ public partial class EventSystem
             imgs.Add(img);
         }
         var cube = new Cubemap();
-        if (cube.CreateFromImages(imgs) != Error.Ok) return null;
+        var made = cube.CreateFromImages(imgs); System.GC.KeepAlive(imgs);   // (else the GC may free it mid-call: Core/MeshArrays.cs)
+        if (made != Error.Ok) return null;
         var shader = new Shader { Code = "shader_type sky;\nuniform samplerCube cube : source_color;\nvoid sky() { COLOR = texture(cube, EYEDIR).rgb; }\n" };
         var mat = new ShaderMaterial { Shader = shader };
         mat.SetShaderParameter("cube", cube);

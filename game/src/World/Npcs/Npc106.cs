@@ -39,6 +39,9 @@ public partial class Npc106 : Node3D
     public bool ChasesPlayer;
     /// <summary>He came up for an NPC far from the player (saved with the game).</summary>
     public bool OutForNpc;
+    /// <summary>Who he came up for (saved with the game: a load carries on after that one; user 2026-12-27).</summary>
+    public string After = "";
+    NpcHuman? _afterOf;
     /// <summary>What was left of his wait for the player when he came up for an NPC instead (0: none; saved with the game).</summary>
     public float Wait;
     public float PlayerDistance = 9999;
@@ -315,11 +318,18 @@ public partial class Npc106 : Node3D
             // still under the floor: whoever is nearest across the floor (it comes up under them)
             // (at the height of the one he's after: they were looked for at the player's, so anyone on another level was
             // dropped at once and he came up under the player instead; user report 2026-12-22)
+            if (OutForNpc && _prey.Prey == null && _afterOf == null && After != "")
+            {
+                // just loaded: the same one again, if they're still about
+                _prey.Prey = NpcHuman.All.FirstOrDefault(h => IsInstanceValid(h) && !h.IsDead && h.Name.ToString() == After);
+                After = "";
+            }
             float floorY = _prey.Prey is { } at && IsInstanceValid(at) ? at.B.Y : pl.Y;
             bool under = me.Y < floorY - 5;
             var from = under ? new Vector3(me.X, floorY, me.Z) : me;
             float pd = under ? new Vector2(me.X - pl.X, me.Z - pl.Z).Length() : playerDist;
             prey = _prey.Pick(from, _prey.Prey != null && under ? 9999 : pd, 14);
+            if (prey != _afterOf) { _afterOf = prey; After = prey?.Name.ToString() ?? ""; }
             if (prey != null) { pl = prey.B + new Vector3(0, 0.3f, 0); dist = me.DistanceTo(pl); }
             else if (OutForNpc)
             {

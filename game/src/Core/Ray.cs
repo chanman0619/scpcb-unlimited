@@ -18,7 +18,7 @@ public static class Ray
     {
         var q = _q ??= new PhysicsRayQueryParameters3D();
         q.From = from; q.To = to; q.CollisionMask = collisionMask;
-        if (exclude != null) { q.Exclude = exclude; _excluding = true; }
+        if (exclude != null) { q.Exclude = exclude; System.GC.KeepAlive(exclude); _excluding = true; }   // (kept: Core/MeshArrays.cs)
         else if (_excluding) { q.Exclude = NoExclude; _excluding = false; }
         return q;
     }

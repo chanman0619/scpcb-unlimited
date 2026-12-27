@@ -20,7 +20,7 @@ namespace ScpcbD.Annex;
 /// (user-approved): if the player dies with SCP-069 close and nobody else about, once per game it becomes D-9341 and play
 /// goes on - the inventory stays on the old body, the S-NAV map memory is lost, and SCP-069 is no longer a companion.
 /// </summary>
-public sealed class Scp069 : AnnexModule
+public sealed partial class Scp069 : AnnexModule
 {
     public override string Number => "069";
     public override string Title => "Second Chance";

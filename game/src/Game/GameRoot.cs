@@ -2904,9 +2904,10 @@ public partial class GameRoot : Node3D
         // loading saves seemed to bring NPCs/SCPs back twice; their playtest slowed 48 -> 20 fps over repeated loads)
         if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--loadchain=")) is { } lch)
         {
+            int lcAt = CmdArgs.All.FirstOrDefault(a => a.StartsWith("--lcat=")) is { } lca ? int.Parse(lca[7..]) : 840;   // --lcat=N: save on that tick instead
             if (_frames > 490) { _lcPhys += Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess); _lcProc += Performance.GetMonitor(Performance.Monitor.TimeProcess); _lcN++; }
             // --lcset=103._power=0.4;113.Switched=true : fields of annex modules set just before the first save, for the --statedump diff
-            if (_frames == 838 && _reloads == 0 && CmdArgs.All.FirstOrDefault(a => a.StartsWith("--lcset=")) is { } lset)
+            if (_frames == lcAt - 2 && _reloads == 0 && CmdArgs.All.FirstOrDefault(a => a.StartsWith("--lcset=")) is { } lset)
                 foreach (var kv in lset[8..].Split(';'))
                 {
                     var q = kv.Split('.', 2); var e = q[1].Split('=', 2);
@@ -2915,7 +2916,7 @@ public partial class GameRoot : Node3D
                     if (fi == null) { GD.Print($"lcset: no {kv}"); continue; }
                     fi.SetValue(m, fi.FieldType.IsEnum ? System.Enum.Parse(fi.FieldType, e[1]) : System.Convert.ChangeType(e[1], fi.FieldType, System.Globalization.CultureInfo.InvariantCulture));
                 }
-            if (_frames == 840)
+            if (_frames == lcAt)
             {
                 var all = GetTree().Root.FindChildren("*", "", true, false);
                 var npcs = all.OfType<Node3D>().Where(n => n.GetType().Namespace == "ScpcbD.World.Npcs" && !n.IsQueuedForDeletion()).ToList();

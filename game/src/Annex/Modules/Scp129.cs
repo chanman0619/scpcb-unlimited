@@ -18,7 +18,7 @@ namespace ScpcbD.Annex;
 /// 5 swelling, and after a few minutes an end in a cloud of spores. Antifungals cure it up to stage 3, after that only SCP-500 or 006.
 /// People and players run through the same stages.
 /// </summary>
-public sealed class Scp129 : AnnexModule
+public sealed partial class Scp129 : AnnexModule
 {
     public const string Pill = "antifungal129";
     public override string Number => "129";
@@ -214,7 +214,7 @@ public sealed class Scp129 : AnnexModule
     public override string[] PerPlayer => new[] { "_inf", "_exp", "_cough", "_said", "_told" };
     public override void SaveLive(Dictionary<string, string> into)
     {
-        into["Annex129.out"] = _out ? "1" : "0";
+        into["Annex129.out"] = _out ? "1" : "0"; SavePatients(into);
         into["Annex129.sick"] = string.Join("|", _sick.Values.Where(c => GodotObject.IsInstanceValid(c.H) && c.H != _p1 && c.H != _p2).Select(c => { var p = c.H.GlobalPosition; return FormattableString.Invariant($"{p.X:0.00};{p.Y:0.00};{p.Z:0.00};{c.T:0}"); }));
     }
     public override void LoadLive(Dictionary<string, string> from)

@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using ScpcbD.Core;
 using static ScpcbD.Annex.AnnexMesh;
 using static ScpcbD.Annex.AnnexModels14;
 
@@ -125,7 +126,7 @@ public static class AnnexModels16b
             if (_petal != null && GodotObject.IsInstanceValid(_petal)) return _petal;
             var v = new[] { V(0, 0, -0.026f), V(0.012f, 0.003f, 0), V(0, -0.001f, 0.02f), V(-0.012f, 0.003f, 0) }; var n = new Vector3[8]; var vs = new Vector3[8]; for (int i = 0; i < 4; i++) { vs[i] = vs[i + 4] = v[i]; n[i] = Vector3.Up; n[i + 4] = Vector3.Down; }
             var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = vs; a[(int)Mesh.ArrayType.Normal] = n; a[(int)Mesh.ArrayType.TexUV] = new Vector2[8]; a[(int)Mesh.ArrayType.Index] = new[] { 0, 1, 2, 0, 2, 3, 6, 5, 4, 7, 6, 4 };
-            _petal = new ArrayMesh(); _petal.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a); return _petal;
+            _petal = new ArrayMesh(); _petal.AddArrays(Mesh.PrimitiveType.Triangles, a); return _petal;
         }
     }
     public static StandardMaterial3D PetalMat(int i) => C(i % 2 == 0 ? 0.72f : 0.58f, i % 2 == 0 ? 0.4f : 0.24f, i % 2 == 0 ? 0.47f : 0.32f, 0.55f, 0.1f);

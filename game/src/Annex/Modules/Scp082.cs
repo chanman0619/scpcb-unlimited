@@ -20,7 +20,7 @@ namespace ScpcbD.Annex;
 /// or his television switched on near him (he stops to watch), calms him. Guards who shoot him become his meal; the
 /// scientists know the ruse and bow.
 /// </summary>
-public sealed class Scp082 : AnnexModule
+public sealed partial class Scp082 : AnnexModule
 {
     public override string Number => "082";
     public override Node3D? Prowler => _f;

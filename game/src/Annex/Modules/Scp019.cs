@@ -139,7 +139,7 @@ public sealed partial class Scp019 : AnnexModule
 
     void Spawn()
     {
-        var c = new Critter { Owner = this, Name = "Scp019-2", CollisionLayer = 8, CollisionMask = 0 };
+        var c = new Critter { Owner = this, Name = $"Scp019-2_{Engine.GetPhysicsFrames()}_{GD.Randi() % 100000}", CollisionLayer = 8, CollisionMask = 0 };
         c.P = VaseAt + new Vector3(Rnd(-0.15f, 0.15f), 1.15f, Rnd(-0.15f, 0.15f));
         c.Vel = new Vector3(Rnd(-2, 2), 2.5f, Rnd(-2, 2));
         c.Life = 70 * Rnd(150, 240);

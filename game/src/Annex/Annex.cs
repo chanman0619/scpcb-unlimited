@@ -1024,6 +1024,9 @@ public partial class Annex : Node3D
         if (_frame > 60 && Args.Contains("--annex-useaudit")) UseAudit();
         if (_frame == 62 && Args.Contains("--annex-doorcheck")) DoorCheck();
         if (_frame == 70 && Args.Contains("--annex-platecheck")) PlateCheck();
+        if (OutLog && _frame % 700 == 0 && ScpcbD.Net.CoopNet.Active) OutReport($"host{_frame}");
+        if (OutLog && _frame == 210) { OutReport("3s"); if (_loaded && !ScpcbD.Net.CoopNet.Active) GetTree().Quit(); }
+        if (_frame == 420 && Args.Contains("--outall") && !_loaded) OutAll();
         if (_frame == TestAt)
             foreach (var t in Args.Where(a => a.StartsWith("--annex-test=")))
             {
@@ -1197,6 +1200,7 @@ public partial class Annex : Node3D
         }
         if (_frame == 4) AnnexSeat.Run(this);
         AnnexScp079.JoinerTick(this, 1);
+        if (OutLog && _frame % 700 == 0) OutReport($"joiner{_frame}");
         if (_frame % 140 == 0 && Args.Contains("--netloose")) foreach (var h in ScpcbD.World.Npcs.NpcHuman.All.Where(h => IsInstanceValid(h) && h.IsInsideTree() && h.DisplayName.Contains("Agent"))) GD.Print($"[netguard] t{Time.GetUnixTimeFromSystem() % 1000:0.0} {h.DisplayName} {h.GlobalPosition:0.0} frame {h.Frame:0} {(h.IsVisibleInTree() ? "shown" : "hidden")}");
         LooseLog(); if (_frame % 350 == 0 && Args.Contains("--netloose")) GD.Print($"[netloose] own view: carried {AnnexHeldView.JoinerCarried} ticks, on the shoulder {AnnexHeldView.JoinerPerched} ticks");
         AnnexRoomSync.DropLocal();

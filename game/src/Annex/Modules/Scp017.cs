@@ -17,7 +17,7 @@ namespace ScpcbD.Annex;
 /// spare lamps from the crate (hold one and click a dead lamp); with the cell lit again the light
 /// drives it back into its cage.
 /// </summary>
-public sealed class Scp017 : AnnexModule
+public sealed partial class Scp017 : AnnexModule
 {
     public override string Number => "017";
     public override string ObjectClass => "Keter";

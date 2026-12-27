@@ -19,7 +19,7 @@ namespace ScpcbD.Annex;
 /// asleep where they stand; in about one run in ten one scientist is immune. Feeding it: leave a recruited Class-D waiting
 /// in its room - they're gone, it settles for a long while, and your nightmares lift.
 /// </summary>
-public sealed class Scp080 : AnnexModule
+public sealed partial class Scp080 : AnnexModule
 {
     public override string Number => "080";
     public override string Title => "Dark Form";

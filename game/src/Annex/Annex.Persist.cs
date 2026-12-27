@@ -9,8 +9,8 @@ namespace ScpcbD.Annex;
 /// <summary>
 /// Annex state a save carries besides the player's afflictions (user 2026-12-19, after the save/load state dump showed
 /// loose SCPs back in their cells and breach timers re-rolled on every load):
-///  - which SCPs were out: a module that was loose when saved is broken out again on load (ForceBreach: it leaves its
-///    cell again rather than standing where it was saved);
+///  - which SCPs were out, and where (Modules/Kept.cs, or the module's own SaveLive; user 2026-12-27). From a save older than
+///    that, a module that was loose is broken out again on load (ForceBreach: it leaves its cell again);
 ///  - their schedules: breach, escape and event timers, so a reload neither brings a breach forward nor puts it off.
 /// The module's own randomness is seeded from the map seed (Annex.BuildInGrid), so everything else a module rolls when it
 /// builds (codes, hats, which way things start) comes out the same on a load as in the new game.
@@ -36,6 +36,8 @@ public partial class Annex
         ["075"] = m => E(m, "_st") is "Awake",
         ["088"] = m => E(m, "_s") is "Rising" or "Roam",
     };
+
+    bool _loaded;   // this annex came from a save
 
     /// <summary>Schedule fields (plain numbers) carried across a load.</summary>
     static readonly Dictionary<string, string[]> Schedules = new()
@@ -87,6 +89,7 @@ public partial class Annex
                 if (f.GetValue(m) is { } v) into[$"AnnexS.{m.Number}.{name}"] = Convert.ToString(v, c) ?? "";
             }
         }
+        OutReport("save");
         GD.Print($"[annex] save: {into.Count - n0} state values ({Modules.Count} modules)");
     }
 
@@ -95,6 +98,7 @@ public partial class Annex
     {
         var c = CultureInfo.InvariantCulture;
         int restored = 0, broken = 0;
+        _loaded = true;
         AnnexAble.LoadState(from);
         AnnexScp079.LoadState(from);
         foreach (var m in Modules)
@@ -106,8 +110,8 @@ public partial class Annex
                     try { f.SetValue(m, Convert.ChangeType(v, f.FieldType, c)); restored++; }
                     catch (Exception e) { GD.PushWarning($"[annex] load: SCP-{m.Number}.{name}: {e.Message}"); }
                 }
-            // breached when saved: out again (ForceBreach after the schedules, which it would otherwise be overwritten by)
-            if (from.ContainsKey($"AnnexOut.{m.Number}") && OutNow.TryGetValue(m.Number, out var isOut) && !isOut(m) && m.CanBreach && m.ForceBreach()) broken++;
+            // breached when saved (a save from before SCPs kept their place, Modules/Kept.cs): out again (ForceBreach after the schedules, which it would otherwise be overwritten by)
+            if (from.ContainsKey($"AnnexOut.{m.Number}") && !from.ContainsKey(Live.Key(m.Number)) && OutNow.TryGetValue(m.Number, out var isOut) && !isOut(m) && m.CanBreach && m.ForceBreach()) broken++;
             try { m.LoadLive(from); }
             catch (Exception e) { GD.PushWarning($"[annex] load: SCP-{m.Number} live state: {e.Message}"); }
         }
@@ -122,6 +126,59 @@ public partial class Annex
             try { m.LoadPeople(from, items); }
             catch (Exception e) { GD.PushWarning($"[annex] load: SCP-{m.Number}'s people: {e}"); }
         }
+        OutReport("load");
+    }
+
+    // ---------------------------------------------------------------- the check (--outall --loadchain=1 --lcat=N)
+
+    static readonly bool OutLog = Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--outcheck") >= 0 || Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--outall") >= 0;
+
+    /// <summary>--outall: every SCP out of its cell (once, 6 s in; not after a load), its doors open.</summary>
+    void OutAll()
+    {
+        ScpcbD.Player.PlayerController.GodMode = true;
+        foreach (var m in Modules)
+        {
+            if (m.Entrance != null) { m.Entrance.Locked = false; m.Entrance.Open = true; }
+            try { if (m.CanBreach) m.ForceBreach(); m.OutTest(); } catch (Exception e) { GD.PushWarning($"[out] SCP-{m.Number}: {e}"); }
+        }
+        if (InGrid) OutBase();
+    }
+
+    /// <summary>The game's own: the ones that sit in their rooms put out in corridors, the ones an event brings brought.</summary>
+    void OutBase()
+    {
+        if (ScpcbD.Game.Events.EventSystem.Current is not { } ev) return;
+        var outside = Modules.Where((_, i) => i % 9 == 4).Select(m => m.W(new Vector3(0, 0.4f, -2.5f))).ToList();
+        Vector3 At(int i) => outside[i % outside.Count];
+        Vector3 Bz(Vector3 g) => AnnexModule.ToBlitz(g);
+        ev.Spawn049Public(Bz(At(0))); ev.SpawnZombiePublic(Bz(At(1)));
+        ev.SpawnNpc<ScpcbD.World.Npcs.Npc966>(Bz(At(2)), "SCP-966"); ev.SpawnNpc<ScpcbD.World.Npcs.Npc008>(Bz(At(3)), "SCP-008-1");
+        foreach (var n in GetTree().Root.FindChildren("*", "", true, false).OfType<Node3D>())
+        {
+            if (n is ScpcbD.World.Npcs.Npc096) n.GlobalPosition = At(4);
+            if (n is ScpcbD.World.Npcs.Npc173) n.GlobalPosition = At(5);
+        }
+    }
+
+    /// <summary>Where every SCP is and what it's doing: one line each at the save, right after the load and 3 s on.</summary>
+    void OutReport(string tag)
+    {
+        if (!OutLog) return;
+        var c = CultureInfo.InvariantCulture;
+        var seen = new Dictionary<string, int>();
+        void P(string key, Vector3 p, string what)
+        {
+            int k = seen.TryGetValue(key, out var q) ? q + 1 : 0; seen[key] = k;
+            var home = Modules.Find(m => key.Contains(m.Number));
+            GD.Print(string.Create(c, $"[out] {tag}|{key}#{k}|{p.X:0.0},{p.Y:0.0},{p.Z:0.0}|{(home != null ? home.InsideLocal(home.L(p), 0.3f) ? "in" : "out" : "-")}|{what}"));
+        }
+        foreach (var t in ScpcbD.World.Npcs.NpcHuman.AnnexThreats.Where(t => GodotObject.IsInstanceValid(t.Node) && t.Node.IsInsideTree())) P("scp " + t.Label, t.Node.GlobalPosition, t.IsActive ? "active" : "idle");
+        foreach (var (n, l) in ScpcbD.World.Npcs.NavMarks.Shown()) P("mark " + l, n.GlobalPosition, "");
+        foreach (var h in ScpcbD.World.Npcs.NpcHuman.All.Where(h => GodotObject.IsInstanceValid(h) && (h.ScpTag != "" || h.DisplayName.StartsWith("SCP-") || h.DisplayName.StartsWith("Patient 129")))) P($"person {(h.ScpTag != "" ? h.ScpTag : h.DisplayName)}", h.GlobalPosition, h.IsDead ? "dead" : "alive");
+        foreach (var n in ScpcbD.Game.NpcSaves.AllDeep(GetTree().Root).Where(n => n is not ScpcbD.World.Npcs.NpcHuman)) P(n.GetType().Name, n.GlobalPosition, n.GetType().GetField("State")?.GetValue(n)?.ToString() ?? "");
+        foreach (var n in GetTree().Root.FindChildren("*", "", true, false).OfType<Node3D>().Where(n => n.GetType().Name is "Npc173" or "Npc106")) P(n.GetType().Name, n.GlobalPosition, "");
+        foreach (var m in Modules) try { GD.Print($"[out] {tag}|state {m.Number}|||{m.Describe()}"); } catch (ObjectDisposedException) { }   // (a joined player: a body the host has replaced)
     }
 
     /// <summary>The seed for one module's randomness: the map seed and the SCP's number (stable across runs, unlike

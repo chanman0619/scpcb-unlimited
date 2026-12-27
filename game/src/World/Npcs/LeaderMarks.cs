@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using ScpcbD.Core;
 
 namespace ScpcbD.World.Npcs;
 
@@ -709,7 +710,7 @@ public sealed class LeaderMarks
         arr[(int)Mesh.ArrayType.Bones] = outB.ToArray();
         arr[(int)Mesh.ArrayType.Weights] = outW.ToArray();
         var am = new ArrayMesh();
-        am.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
+        am.AddArrays(Mesh.PrimitiveType.Triangles, arr);
         if (ScpcbD.Core.CmdArgs.All.Contains("--leaderlog")) GD.Print($"leader shell {style}: {outV.Count / 3} triangles");
         return am;
     }

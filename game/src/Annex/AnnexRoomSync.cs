@@ -125,7 +125,7 @@ public static class AnnexRoomSync
     {
         if (Spawned.Count == 0) return;
         foreach (var n in Spawned)
-            if (GodotObject.IsInstanceValid(n)) { n.Visible = false; n.ProcessMode = Node.ProcessModeEnum.Disabled; if (Log) GD.Print($"[roomsync] {n.Name} made here: the host's is shown instead"); }
+            if (GodotObject.IsInstanceValid(n)) { n.Visible = false; n.ProcessMode = Node.ProcessModeEnum.Disabled; ScpcbD.World.Npcs.NavMarks.Drop(n); if (Log) GD.Print($"[roomsync] {n.Name} made here: the host's is shown instead"); }
         Spawned.Clear();
     }
 

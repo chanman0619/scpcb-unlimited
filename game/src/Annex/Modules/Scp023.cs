@@ -26,7 +26,7 @@ namespace ScpcbD.Annex;
 /// happens - and if D-9341 gets out, the ending notes someone in the family found dead that way.
 /// SCP-006 lifts it; SCP-500 does not.
 /// </summary>
-public sealed class Scp023 : AnnexModule
+public sealed partial class Scp023 : AnnexModule
 {
     public override string Number => "023";
     public override Node3D? Prowler => _dog;
@@ -333,7 +333,7 @@ public sealed class Scp023 : AnnexModule
         _headYaw += (want - _headYaw) * Mathf.Min(1, 0.012f * ft);
     }
 
-    void Loose()
+    void Loose(bool quiet = false)
     {
         _loose = true; _insertsOut = 2; _inserts[0].Visible = false;
         if ((Node)Kit.Sphere(L(_dog.GlobalPosition) + new Vector3(-0.7f, 0.06f, 0.5f), 0.06f, AnnexMesh.Solid(new Color(0.16f, 0.15f, 0.15f), 0.95f)) is Node3D ins) Sent(ins);
@@ -351,7 +351,7 @@ public sealed class Scp023 : AnnexModule
         foreach (var r in fours.Except(_cross).OrderBy(r => Units.FromBlitz(r.X, r.Y, r.Z).DistanceTo(Root.GlobalPosition)))
         { if (_cross.Count >= 4) break; _cross.Add(r); }
         GD.Print($"[023] the second insert falls out: SCP-023 gets up ({_cross.Count} crossroads it knows)");
-        if (PlayerInside || DistTo(L(_dog.GlobalPosition)) < 10) AnnexModule.Say("Something small and hard drops onto the concrete and rolls. The black dog gets up.", 4);
+        if (!quiet && (PlayerInside || DistTo(L(_dog.GlobalPosition)) < 10)) AnnexModule.Say("Something small and hard drops onto the concrete and rolls. The black dog gets up.", 4);
         NextCrossroads();
         _restT = 70 * 3;
     }

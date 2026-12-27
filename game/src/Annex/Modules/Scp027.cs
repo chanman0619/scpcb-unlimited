@@ -93,7 +93,7 @@ public sealed partial class Scp027 : AnnexModule
         _host = Human(NpcHuman.Kind.Guard, new Vector3(0.6f, 0.2f, 7.5f), 180, "SCP-027-02");
         _host.State = 99;
         _host.NoGun = true;   // ex-security, and nobody would hand him a gun
-        AttachSwarm(_host);
+        AttachSwarm(_host); _own = _host;
         _route.Clear();
         AnnexEffects.CuredAll += Cure;
     }

@@ -18,7 +18,7 @@ namespace ScpcbD.Annex;
 /// happens to whoever did it (the player, people, SCPs). Plants wither near him (SCP-060's sapling dies and can't grow a
 /// new sample while he's close). He keeps away from SCP-076.
 /// </summary>
-public sealed class Scp073 : AnnexModule
+public sealed partial class Scp073 : AnnexModule
 {
     public override string Number => "073";
     public override string Title => "\"Cain\"";

@@ -142,6 +142,8 @@ public abstract class AnnexModule
     public virtual bool ForceBreach() => false;
     /// <summary>ForceBreach would start something now.</summary>
     public virtual bool CanBreach => false;
+    /// <summary>--outall: out of its cell now, for one ForceBreach doesn't let out (or only later).</summary>
+    public virtual void OutTest() { }
 
     /// <summary>Extra state for the debug HUD line.</summary>
     public virtual string Describe() => "";

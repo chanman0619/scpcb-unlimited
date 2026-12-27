@@ -18,7 +18,7 @@ namespace ScpcbD.Annex;
 /// touch, far too heavy to get past - it blocks corridors - and now and then it tunnels up to 3 m through a wall; anyone
 /// near it who isn't a host takes light radiation. No recapture (user).
 /// </summary>
-public sealed class Scp074 : AnnexModule
+public sealed partial class Scp074 : AnnexModule
 {
     public override string Number => "074";
     public override string Title => "Quantum Woodlouse";

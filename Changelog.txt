@@ -3,6 +3,15 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.24.1 (2026-12-27)
+Save files from v0.21 to v0.24 are compatible with this version. In multiplayer, every player needs v0.24.1.
+
+BugFixes:
+- Fixed SCPs returning to their chambers when a saved game was loaded after they had breached. They now stay where they were, in the state they were in. This applies to games saved in this version.
+- Fixed SCP-106 forgetting which NPC he was after when a saved game was loaded.
+- Fixed SCP-019's creatures not showing on a joined player's S-NAV Ultimate.
+- Fixed a crash that could happen while a game was loading. The same fault could also leave parts of a room out.
+
 v0.24 (2026-12-27)
 Save files from v0.21 to v0.23.1 are compatible with this version. In multiplayer, every player needs v0.24.
 

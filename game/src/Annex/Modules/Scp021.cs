@@ -108,7 +108,7 @@ public sealed class Scp021 : AnnexModule
                 var mat = am.SurfaceGetMaterial(si);
                 var vs = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
                 var uvVar = arr[(int)Mesh.ArrayType.TexUV];
-                if (uvVar.VariantType == Variant.Type.Nil) { copy.AddSurfaceFromArrays(am.SurfaceGetPrimitiveType(si), arr); if (mat != null) copy.SurfaceSetMaterial(si, mat); continue; }
+                if (uvVar.VariantType == Variant.Type.Nil) { copy.AddArrays(am.SurfaceGetPrimitiveType(si), arr); if (mat != null) copy.SurfaceSetMaterial(si, mat); continue; }
                 var uv = uvVar.AsVector2Array();
                 bool Sleeve(Vector2 t) { float x = t.X * 1024, y = t.Y * 1024; return y < 720 && x < 420 && (x < 82 || x > 338); }
                 bool Arm(Vector2 t) { float x = t.X * 1024, y = t.Y * 1024; return y > 470 && y < 700 && x > 380 && x < 1000; }
@@ -172,7 +172,7 @@ public sealed class Scp021 : AnnexModule
                     }
                     arr[(int)Mesh.ArrayType.Vertex] = vs;
                 }
-                copy.AddSurfaceFromArrays(am.SurfaceGetPrimitiveType(si), arr);
+                copy.AddArrays(am.SurfaceGetPrimitiveType(si), arr);
                 if (mat != null) copy.SurfaceSetMaterial(si, mat);
             }
             var overrides = Enumerable.Range(0, am.GetSurfaceCount()).Select(mi.GetSurfaceOverrideMaterial).ToArray();

@@ -20,7 +20,7 @@ namespace ScpcbD.Annex;
 /// - breach: once the facility's breached her line comes loose and she wanders a little way out; guards and Class-D who
 ///   stay near her too long turn on each other.
 /// </summary>
-public sealed class Scp053 : AnnexModule
+public sealed partial class Scp053 : AnnexModule
 {
     public override string Number => "053";
     public override string Title => "Young Girl";

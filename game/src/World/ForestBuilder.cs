@@ -238,7 +238,7 @@ public sealed class ForestBuilder
             if (withColor) arr[(int)Mesh.ArrayType.Color] = cols;
             arr[(int)Mesh.ArrayType.Index] = idx.ToArray();
             var m = new ArrayMesh();
-            m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
+            m.AddArrays(Mesh.PrimitiveType.Triangles, arr);
             return m;
         }
         var shape = new HeightMapShape3D { MapWidth = x + 1, MapDepth = y + 1, MapData = heights };

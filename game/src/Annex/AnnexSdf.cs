@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using ScpcbD.Core;
 
 namespace ScpcbD.Annex;
 
@@ -64,7 +65,7 @@ public static class AnnexSdf
         arr[(int)Godot.Mesh.ArrayType.TexUV] = d.Uvs;
         arr[(int)Godot.Mesh.ArrayType.Index] = d.Indices;
         var m = new ArrayMesh();
-        m.AddSurfaceFromArrays(Godot.Mesh.PrimitiveType.Triangles, arr);
+        m.AddArrays(Godot.Mesh.PrimitiveType.Triangles, arr);
         return m;
     }
 

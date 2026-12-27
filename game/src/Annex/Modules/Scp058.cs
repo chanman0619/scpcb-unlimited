@@ -17,7 +17,7 @@ namespace ScpcbD.Annex;
 /// spits fluid that bursts into fire. Guns barely slow it. A heavy or blast door dropped on it pins it for a while;
 /// feeding it through the airlock draws it home and calms it for a while. No warhead countdown (user 2026-12-13).
 /// </summary>
-public sealed class Scp058 : AnnexModule
+public sealed partial class Scp058 : AnnexModule
 {
     public override string Number => "058";
     public override Node3D? Prowler => _beast;
@@ -364,6 +364,7 @@ public sealed class Scp058 : AnnexModule
     public override void SaveLive(System.Collections.Generic.Dictionary<string, string> into)
     {
         var at = Foot;
+        into["Annex058.doors"] = Live.Doors(A, Burn.Melted);
         into["Annex058.s"] = string.Create(Ci, $"{_state};{_stateT:0};{_cows};{at.X:0.###};{at.Y:0.###};{at.Z:0.###};{_beast.Rotation.Y:0.###};{_slow:0}");
     }
     public override void LoadLive(System.Collections.Generic.Dictionary<string, string> from)

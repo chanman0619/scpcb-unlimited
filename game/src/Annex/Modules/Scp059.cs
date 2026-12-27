@@ -19,7 +19,7 @@ namespace ScpcbD.Annex;
 /// Counters: the fungicide sprayer clears patches (and holds your own growth back); fire burns patches away (SCP-031's
 /// flame projector, any fire); griseofulvin cures you - with a 90% chance it kills you first.
 /// </summary>
-public sealed class Scp059 : AnnexModule
+public sealed partial class Scp059 : AnnexModule
 {
     public override string Number => "059";
     public override string Title => "Radioactive Mineral";
@@ -111,11 +111,12 @@ public sealed class Scp059 : AnnexModule
         Grow(ft);
     }
 
-    void Breach()
+    void Breach(bool quiet = false)
     {
         _breached = true;
         _glow.Scale = Vector3.One * 1.4f;
         _light.OmniRange = 9;
+        if (quiet) return;
         SayNear(W(BoxAt), "A crack of metal from the lead room. Blue light spills under the door.", 4, 25);
         AddPatch(W(BoxAt + new Vector3(1.2f, 0, 1.0f)));
         AddPatch(W(BoxAt + new Vector3(-1.4f, 0, -0.6f)));
@@ -216,12 +217,12 @@ public sealed class Scp059 : AnnexModule
         }
     }
 
-    void Infect(NpcHuman h)
+    void Infect(NpcHuman h, bool quiet = false)
     {
         _hosts.Add(h);
         h.NoGroup = true;
         h.AddChild(new OmniLight3D { Position = new Vector3(0, 1.2f, 0), LightColor = new Color(0.35f, 0.55f, 1f), LightEnergy = 0.6f, OmniRange = 2.5f });
-        SayNear(h, $"{h.DisplayName} stops, smiles, and wanders off humming. There's blue on their hands.", 4);
+        if (!quiet) SayNear(h, $"{h.DisplayName} stops, smiles, and wanders off humming. There's blue on their hands.", 4);
         if (Log) GD.Print($"[059] {h.Name} infected");
     }
 

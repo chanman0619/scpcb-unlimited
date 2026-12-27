@@ -16,7 +16,7 @@ namespace ScpcbD.Annex;
 /// gel spread at your feet - and then it is a ball you can pick up. Throw it (use it) and it starts
 /// over, and it can come back at you.
 /// </summary>
-public sealed class Scp018 : AnnexModule
+public sealed partial class Scp018 : AnnexModule
 {
     public override string Number => "018";
     public override string ObjectClass => "Keter";

@@ -20,7 +20,7 @@ namespace ScpcbD.Annex;
 /// the igniter, and the nozzle burns the next one as it comes out. Stepping into the morgue is
 /// death. Anything left inside turns up in the storeroom above 183 seconds later, decayed.
 /// </summary>
-public sealed class Scp022 : AnnexModule
+public sealed partial class Scp022 : AnnexModule
 {
     public override string Number => "022";
     public override string Title => "The Morgue";
@@ -634,11 +634,16 @@ public sealed class Scp022 : AnnexModule
     }
 
     /// <summary>On its feet: it walks for the vault door, which opens for it.</summary>
-    void Release(NpcHuman n)
+    /// <summary>On its feet: solid, its shambling walk, who it counts as.</summary>
+    void Up(NpcHuman n)
     {
         n.State = 0; n.Gravity = true; n.CollisionLayer = 8; n.CollisionMask = 1u | DoorNode.DoorLayer | 4;
-        n.SpeedScale = 0.55f; n.PoseHook = Shamble;
+        n.SpeedScale = 0.55f; n.PoseHook = Shamble; n.Undying = true;
         n.Role = HumanRole.ClassD; n.KeyLevel = 0; n.NoKeyDoors = true; n.NoGroup = true; n.ScpTag = "022-1";   // the dead work buttons, not readers or scanners
+    }
+
+    void LeadOut(NpcHuman n)
+    {
         // round the autopsy table, not into it (user 2026-12-11: they got stuck on it walking straight for the vault):
         // the table is x -0.05..0.85, z 10.55..12.65
         var pts = new List<Vector3>();
@@ -647,6 +652,11 @@ public sealed class Scp022 : AnnexModule
         else if (at.X > -0.4f && at.Z > 10.2f) pts.Add(new Vector3(-0.8f, 0, Mathf.Max(at.Z, 13.2f)));   // behind it: across to its west side first
         pts.Add(VaultAt + new Vector3(0, 0, 0.8f)); pts.Add(VaultAt + new Vector3(0, 0, -1.6f));
         n.GoVia(pts.Select(W).Append(W(AnnexWorld.DoorInside)).Append(W(AnnexWorld.DoorOutside)).ToArray());
+    }
+
+    void Release(NpcHuman n)
+    {
+        Up(n); LeadOut(n);
         GD.Print($"[022] SCP-022-1 #{_walkers.Count + 1} is up and walking");
         _walkers.Add(new Walker { N = n, Life = _shortLife ? 70 * 3 : 70 * Rnd(200, 320) });
         _vault.Locked = false;

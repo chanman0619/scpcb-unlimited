@@ -61,6 +61,7 @@ public sealed partial class Scp070
 
     public override void SaveLive(System.Collections.Generic.Dictionary<string, string> into)
     {
+        SaveOut(into);
         if (Iron >= FullIron) return;
         var p = _body.GlobalPosition;
         into["Annex070.wings"] = System.FormattableString.Invariant($"{Iron}|{p.X}|{p.Y}|{p.Z}|{_body.GlobalRotation.Y}");
@@ -68,6 +69,7 @@ public sealed partial class Scp070
 
     public override void LoadLive(System.Collections.Generic.Dictionary<string, string> from)
     {
+        LoadOut(from);
         if (!from.TryGetValue("Annex070.wings", out var s)) return;
         var p = s.Split('|');
         float F(int i) => float.Parse(p[i], System.Globalization.CultureInfo.InvariantCulture);

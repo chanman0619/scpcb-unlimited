@@ -72,7 +72,7 @@ public static class RMeshBuilder
             arrays[(int)Mesh.ArrayType.TexUV2] = uv2.ToArray();
             arrays[(int)Mesh.ArrayType.Color] = col.ToArray();
             arrays[(int)Mesh.ArrayType.Index] = idx.ToArray();
-            arrayMesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            arrayMesh.AddArrays(Mesh.PrimitiveType.Triangles, arrays);
             arrayMesh.SurfaceSetMaterial(arrayMesh.GetSurfaceCount() - 1, mat);
         }
         root.AddChild(new MeshInstance3D { Name = "Visual", Mesh = arrayMesh });

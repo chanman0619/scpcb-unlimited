@@ -113,7 +113,7 @@ Dr. Keane ....... L2 ........ 18:20 .. ----- ....
         var q = ScpcbD.Core.Ray.Q(cam.GlobalPosition, w, 1);
         var ex = new Godot.Collections.Array<Rid>();
         if (_barrier != null && GodotObject.IsInstanceValid(_barrier)) ex.Add(_barrier.GetRid());
-        q.Exclude = ex;
+        q.Exclude = ex; System.GC.KeepAlive(ex);   // (else the GC may free it mid-call: Core/MeshArrays.cs)
         var hit = cam.GetWorld3D().DirectSpaceState.IntersectRay(q);
         return hit.Count == 0 || ((Vector3)hit["position"]).DistanceTo(w) < 0.4f;
     }

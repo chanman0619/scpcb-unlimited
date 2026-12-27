@@ -326,7 +326,7 @@ public static class ModelBuilder
             if (col.Count > 0) arrays[(int)Mesh.ArrayType.Color] = col.ToArray();
             arrays[(int)Mesh.ArrayType.Index] = idx.ToArray();
             if (boneIdx != null) { arrays[(int)Mesh.ArrayType.Bones] = sb.ToArray(); arrays[(int)Mesh.ArrayType.Weights] = sw.ToArray(); }
-            am.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+            am.AddArrays(Mesh.PrimitiveType.Triangles, arrays);
             CpuSurfaces.GetOrCreateValue(am).Add((pos.ToArray(), idx.ToArray()));
             var mat = s.MaterialId >= 0 && s.MaterialId < mats.Length ? mats[s.MaterialId] : null;
             am.SurfaceSetMaterial(am.GetSurfaceCount() - 1, mat ?? DefaultMaterial);

@@ -17,7 +17,7 @@ namespace ScpcbD.Annex;
 /// creature. A fragment can be taken: carried, wounds and bleeding heal fast while the meter keeps rising. SCP-500 (or the
 /// screening room's scanner) clears it. The rover puzzle was dropped (user).
 /// </summary>
-public sealed class Scp065 : AnnexModule
+public sealed partial class Scp065 : AnnexModule
 {
     public override string Number => "065";
     public override Node3D? Prowler => _crawler;

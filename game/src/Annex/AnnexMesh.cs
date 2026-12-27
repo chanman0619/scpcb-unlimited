@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Godot;
+using ScpcbD.Core;
 
 namespace ScpcbD.Annex;
 
@@ -163,7 +164,7 @@ public static class AnnexMesh
         var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max);
         arr[(int)Mesh.ArrayType.Vertex] = v; arr[(int)Mesh.ArrayType.Normal] = n; arr[(int)Mesh.ArrayType.TexUV] = uv;
         if (plain) { var t = new float[v.Length * 4]; for (int i = 0; i < t.Length; i += 4) t[i] = t[i + 3] = 1; arr[(int)Mesh.ArrayType.Tangent] = t; }
-        if (plain && !index) { var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); Cpu.AddOrUpdate(m, arr); return m; }
+        if (plain && !index) { var m = new ArrayMesh(); m.AddArrays(Mesh.PrimitiveType.Triangles, arr); Cpu.AddOrUpdate(m, arr); return m; }
         var st = new SurfaceTool(); st.CreateFromArrays(arr); if (index) st.Index(); if (!plain) st.GenerateTangents();
         return Keep(st);
     }
@@ -507,7 +508,7 @@ public static class AnnexMesh
         var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max);
         arr[(int)Mesh.ArrayType.Vertex] = verts; arr[(int)Mesh.ArrayType.Normal] = normals; arr[(int)Mesh.ArrayType.TexUV] = uvs; arr[(int)Mesh.ArrayType.Index] = idx;
         var m = new ArrayMesh();
-        m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
+        m.AddArrays(Mesh.PrimitiveType.Triangles, arr);
         Cpu.AddOrUpdate(m, arr);
         return m;
     }
@@ -517,7 +518,7 @@ public static class AnnexMesh
     {
         var arr = st.CommitToArrays();
         var m = new ArrayMesh();
-        m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
+        m.AddArrays(Mesh.PrimitiveType.Triangles, arr);
         Cpu.AddOrUpdate(m, arr);
         return m;
     }
@@ -854,7 +855,7 @@ public static class AnnexMesh
             if (Has(Mesh.ArrayType.TexUV)) a[(int)Mesh.ArrayType.TexUV] = _uv.ToArray();
             if (Has(Mesh.ArrayType.TexUV2)) a[(int)Mesh.ArrayType.TexUV2] = _uv2.ToArray();
             if (Has(Mesh.ArrayType.Index)) a[(int)Mesh.ArrayType.Index] = _i.ToArray();
-            target.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a);
+            target.AddArrays(Mesh.PrimitiveType.Triangles, a);
             Verts += _v.Count;
             return target.GetSurfaceCount() - 1;
         }
@@ -871,7 +872,7 @@ public static class AnnexMesh
             if (Has(Mesh.ArrayType.Index)) a[(int)Mesh.ArrayType.Index] = _i.ToArray();
             long tc0 = System.Diagnostics.Stopwatch.GetTimestamp();
             var m = new ArrayMesh();
-            m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a);
+            m.AddArrays(Mesh.PrimitiveType.Triangles, a);
             AddTicks += System.Diagnostics.Stopwatch.GetTimestamp() - tc0; Verts += _v.Count;
             return m;
         }

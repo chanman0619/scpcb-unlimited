@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Godot;
+using ScpcbD.Core;
 
 namespace ScpcbD.World.Npcs;
 
@@ -68,7 +69,7 @@ public partial class Scp035Mask : Node3D
                     arr[(int)Mesh.ArrayType.Bones] = default;
                     arr[(int)Mesh.ArrayType.Weights] = default;
                     mask = new ArrayMesh();
-                    mask.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
+                    mask.AddArrays(Mesh.PrimitiveType.Triangles, arr);
                     mat = sm;
                     break;
                 }

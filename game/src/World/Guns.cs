@@ -157,7 +157,7 @@ public static class Guns
                     if (uvs != null) a[(int)Mesh.ArrayType.TexUV] = uvs;
                     if (idx != null) a[(int)Mesh.ArrayType.Index] = idx;
                     _mesh = new ArrayMesh();
-                    _mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, a);
+                    _mesh.AddArrays(Mesh.PrimitiveType.Triangles, a);
                     if (mat is StandardMaterial3D std)
                     {
                         var m2 = (StandardMaterial3D)std.Duplicate();

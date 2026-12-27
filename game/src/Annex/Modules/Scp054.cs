@@ -311,16 +311,17 @@ public sealed partial class Scp054 : AnnexModule
         var kept = new List<Vector3>();
         foreach (var p in pts) { if (kept.All(k => k.DistanceTo(p) > 6)) kept.Add(p); if (kept.Count >= 10) break; }
         int seed = 540;
-        foreach (var p in kept)
-        {
-            var at = new Vector3(p.X, AnnexWorld.Floor(A, p), p.Z);
-            var n = new Node3D { Position = at + new Vector3(0, 0.006f, 0), Rotation = new Vector3(0, Rnd(0, Mathf.Tau), 0) };
-            A.AddChild(n);
-            n.AddChild(new MeshInstance3D { Mesh = AnnexMeshX.Puddle(Rnd(0.7f, 1.1f), seed++, 32, 0.01f), MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.2f, 0.28f, 0.3f, 0.55f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = 0.02f, MetallicSpecular = 1f } });
-            _pools.Add((at, n)); AnnexRoomSync.Spawned.Add(n);
-            AnnexWater.Spots.Add((at, 0.8f));
-        }
+        foreach (var p in kept) AddPool(new Vector3(p.X, AnnexWorld.Floor(A, p), p.Z), seed++);
         if (Log) GD.Print($"[054] breach: climate failed, {_pools.Count} puddles");
+    }
+
+    void AddPool(Vector3 at, int seed)
+    {
+        var n = new Node3D { Position = at + new Vector3(0, 0.006f, 0), Rotation = new Vector3(0, Rnd(0, Mathf.Tau), 0) };
+        A.AddChild(n);
+        n.AddChild(new MeshInstance3D { Mesh = AnnexMeshX.Puddle(Rnd(0.7f, 1.1f), seed, 32, 0.01f), MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.2f, 0.28f, 0.3f, 0.55f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = 0.02f, MetallicSpecular = 1f } });
+        _pools.Add((at, n)); AnnexRoomSync.Spawned.Add(n);
+        AnnexWater.Spots.Add((at, 0.8f));
     }
 
     void Leave()

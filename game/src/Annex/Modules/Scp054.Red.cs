@@ -420,6 +420,7 @@ public sealed partial class Scp054
 
     public override void SaveLive(Dictionary<string, string> into)
     {
+        SaveOut(into);
         if (!_tainted && !_carries && !_red && !_fountainRed && !_lamps && !_melted && !_iced && !_drained) return;
         int B(bool b) => b ? 1 : 0;
         into["Annex054.red"] = System.FormattableString.Invariant($"{B(_tainted)}|{_taintT}|{B(_carries)}|{B(_red)}|{B(_fountainRed)}|{B(_lamps)}|{B(_melted)}|{B(_iced)}|{B(_state == State.Frozen)}|{_pos.X}|{_pos.Y}|{_pos.Z}|{_level}|{B(_drained)}");
@@ -427,6 +428,7 @@ public sealed partial class Scp054
 
     public override void LoadLive(Dictionary<string, string> from)
     {
+        LoadOut(from);
         if (!from.TryGetValue("Annex054.red", out var s)) return;
         var p = s.Split('|');
         float F(int i) => float.Parse(p[i], System.Globalization.CultureInfo.InvariantCulture);
