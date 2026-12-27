@@ -50,7 +50,7 @@ public partial class GameRoot : Node3D
         // game's heap) stalled loading and the first frames; background collection instead (--gcdefault: the old mode)
         // the window's title (user 2026-12-18); the project keeps its name, which is also its save folder's (user://)
         if (DisplayServer.GetName() != "headless") DisplayServer.WindowSetTitle("SCP - Containment Breach Unlimited");
-        if (!ScpcbD.Core.CmdArgs.All.Contains("--gcdefault")) System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
+        if (!ScpcbD.Core.CmdArgs.All.Contains("--gcdefault") && !(ScpcbD.Core.CmdArgs.All.Contains("--holdgc") && _reloads > 0)) System.Runtime.GCSettings.LatencyMode = System.Runtime.GCLatencyMode.SustainedLowLatency;
         GetTree().AutoAcceptQuit = false;   // closing the window goes through _Notification
         // a named handler, taken off again in _ExitTree: the lambda this was kept every game scene alive after it left
         // (its facility, events, meshes: +43 MB managed per load in one window, user 2026-12-17)
@@ -678,6 +678,16 @@ public partial class GameRoot : Node3D
         await Frames(3);
         _loadScreen!.Percent = 20; await Frames(2);
         _loadScreen.Percent = 40; await Frames(2);
+        // The map before this one: its nodes are gone, but its models live until the garbage collector lets go of them, and one
+        // map takes half of what the renderer can hold (MeshCensus). Without this, a load that got ahead of the collector ran
+        // out, and models came out broken (user 2026-12-27: "the snail on my shoulder turned into coloured flat boards").
+        MeshCensus.Counts("old map gone");
+        if (Performance.GetMonitor(Performance.Monitor.ObjectCount) > 20000 && !CmdArgs.All.Contains("--nocleanload"))
+        {
+            for (int i = 0; i < 2; i++) { System.GC.Collect(); System.GC.WaitForPendingFinalizers(); await Frames(1); }
+            MeshCensus.Counts("cleaned");
+        }
+        if (CmdArgs.All.Contains("--holdgc") && _reloads > 0) try { GD.Print($"[mesh] collector held: {System.GC.TryStartNoGCRegion(6L << 30, true)}"); } catch (System.Exception e) { GD.Print("[mesh] can't hold it: " + e.Message); }
         _built = true;
         _earlyLoad = ScpcbD.Net.CoopNet.IsClient && ScpcbD.Net.CoopNet.Early != null;
         _Ready(); // generate the facility and everything in it
@@ -708,7 +718,7 @@ public partial class GameRoot : Node3D
         _loadScreen = null;
         _loading = false;
     }
-    CbDecal? _testDecal;
+    CbDecal? _testDecal; int _kneelF;
     bool _intro, _chaosBreached;
 
     public override void _UnhandledInput(InputEvent e)
@@ -2890,7 +2900,8 @@ public partial class GameRoot : Node3D
         {
             GD.Print($"reloadtest {_reloads}: objects {Performance.GetMonitor(Performance.Monitor.ObjectCount)} resources {Performance.GetMonitor(Performance.Monitor.ObjectResourceCount)} nodes {Performance.GetMonitor(Performance.Monitor.ObjectNodeCount)} orphans {Performance.GetMonitor(Performance.Monitor.ObjectOrphanNodeCount)} vmem {Performance.GetMonitor(Performance.Monitor.RenderVideoMemUsed) / 1048576:0} MB");
             if (CmdArgs.All.Contains("--orphans")) Node.PrintOrphanNodes();
-            if (_reloads++ < int.Parse(rlt[13..])) GetTree().ReloadCurrentScene();
+            MeshCensus.Tree(GetTree().Root); MeshCensus.Counts("before gc"); if (MeshCensus.On) { System.GC.Collect(); System.GC.WaitForPendingFinalizers(); } MeshCensus.Counts("after gc");
+            if (_reloads++ < int.Parse(rlt[13..])) GetTree().ReloadCurrentScene(); else if (MeshCensus.On) GetTree().Quit();
         }
         // --levertest (with --loadchain=1): every lever flipped before the save; after the load, are they still flipped?
         if (ScpcbD.Core.CmdArgs.All.Contains("--levertest") && (_frames == 800 || _frames == 120))
@@ -3269,12 +3280,14 @@ public partial class GameRoot : Node3D
             {
                 { var pp = new Vector3(rb049.X, 0.5f, rb049.Z) + new Vector3(0, 0, -3f).Rotated(Vector3.Up, -Mathf.DegToRad(rb049.Angle)); _player.Teleport(Units.FromBlitz(pp.X, pp.Y, pp.Z)); }
                 var n = _events.Spawn049Public(new Vector3(rb049.X, 0.5f, rb049.Z)); n.State = 2;
-                var dead = ScpcbD.World.Npcs.NpcHuman.All.Where(h => h.Type == ScpcbD.World.Npcs.NpcHuman.Kind.ClassD && !h.IsDead && h.Autonomous).First();
-                float a049 = Mathf.DegToRad(rb049.Angle); var off = new Vector3(0, 0, 2.5f).Rotated(Vector3.Up, -a049);
+                var dead = ScpcbD.World.Npcs.NpcHuman.All.Where(h => h.Type == ScpcbD.World.Npcs.NpcHuman.Kind.ClassD && !h.IsDead && h.Autonomous && ScpcbD.Annex.Annex.Current?.Humans.Contains(h) != true).First();
+                float a049 = Mathf.DegToRad(rb049.Angle); var off = new Vector3(0, 0, 1.4f).Rotated(Vector3.Up, -a049);
                 dead.PlaceAt(new Vector3(rb049.X, 0.5f, rb049.Z) + off); dead.Die(); _dgGuard = dead;
             }
             if (_events.Scp049 is { } w049 && IsInstanceValid(w049))
             {
+                if (w049.Surgery > 0 && (_kneelF += 1) is 1 or 40 or 100 or 160 or 300 or 420 or 540 && CmdArgs.All.FirstOrDefault(a => a.StartsWith("--posedump=")) is { } pdm)
+                    ScpcbD.World.Npcs.Npc049.PoseDump($"{pdm[11..]}_{_kneelF}.txt", w049, _dgGuard as Node3D ?? w049);
                 if (_frames % 70 == 0) GD.Print($"049body t={_frames}: body {_dgGuard?.Name} dead {_dgGuard?.IsDead} vis {(_dgGuard as Node3D)?.Visible} {(_dgGuard is { } dg ? dg.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1) : default):0.0} surgery {w049.Surgery:0} at {w049.B:0.00} player {w049.B.DistanceTo(_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)):0.0} kill {_player.KillTimer:0} zombies {GetChildren().OfType<ScpcbD.World.Npcs.NpcZombie>().Count()}");
                 if (w049.Surgery > 0 && ScpcbD.Core.CmdArgs.All.Contains("--049crowd") && _frames % 140 == 0) { var c = w049.B + new Vector3(0.7f, 0.2f, 0); _player.Teleport(Units.FromBlitz(c.X, c.Y, c.Z)); }
             }

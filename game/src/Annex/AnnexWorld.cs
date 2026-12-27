@@ -36,6 +36,10 @@ public static class AnnexWorld
     /// <summary>The floor under someone's feet: the player's origin is 0.3 Blitz units + 5 cm up, an NPC's 0.64 m.</summary>
     public static float FeetY(Prey p) => p.Npc == null ? p.At.Y - 0.3f * K - 0.05f : p.At.Y - 0.64f;
 
+    /// <summary>For something loose in the corridors: not the staff shut in other SCPs' chambers (SCP-017 pressed at a wall after
+    /// Dr. Rossi in SCP-020's). The player counts wherever they are.</summary>
+    public static System.Func<Prey, bool> OutAndAbout(AnnexModule of) => p => p.Npc == null || !of.A.Modules.Any(m => m != of && m.InsideLocal(m.L(p.At)));
+
     /// <summary>The nearest living thing to 'from' within 'max' metres (same floor), or null.</summary>
     public static Prey? Nearest(Annex a, Vector3 from, float max, System.Func<Prey, bool>? ok = null)
     {
@@ -204,8 +208,58 @@ public static class AnnexWorld
         return true;
     }
 
+    static Waypoint? NearClear(Annex a, WaypointGraph g, Vector3 p)
+    {
+        var near = new List<(float d, Waypoint w)>();
+        foreach (var w in g.All) { if (Mathf.Abs(w.G3.Y - p.Y) > 3) continue; float d = w.G3.DistanceSquaredTo(p); if (d < 100) near.Add((d, w)); }
+        if (near.Count == 0) return null;
+        near.Sort((x, y) => x.d.CompareTo(y.d));
+        // on the same side of a chamber's walls as the thing itself, if there are any (someone in the corridor behind SCP-017's
+        // cell had it searching the cell for the way to them)
+        AnnexModule? In(Vector3 q) => a.Modules.Find(m => m.InsideLocal(m.L(q), 0f));
+        var home = In(p); var same = near.Where(x => In(x.w.G3) == home).Take(6).ToList(); if (same.Count > 0) near = same;
+        for (int i = 0; i < near.Count && i < 6; i++) if (near[i].d < 0.25f || Clear(a, p, near[i].w.G3 with { Y = p.Y })) return near[i].w;
+        return near[0].w;
+    }
+
+    /// <summary>Somewhere it can really get to from 'from' (over the waypoints, through doors that pass 'door'), between 'min' and
+    /// 'max' metres off by the way it walks: for an SCP out of its room with no one about, or no way to them. Null: shut in.</summary>
+    public static Vector3? Somewhere(Annex a, Vector3 from, System.Func<DoorNode, bool> door, float min = 8, float max = 45)
+    {
+        WaypointGraph g;
+        try { g = a.Facility.GetWaypointGraph(Space(a)); } catch { return null; }
+        var s = NearClear(a, g, from);
+        if (s == null) return null;
+        var cost = new Dictionary<Waypoint, float> { [s] = 0 }; var open = new PriorityQueue<Waypoint, float>(); open.Enqueue(s, 0);
+        var far = new List<Waypoint>(); var near = new List<Waypoint>(); var done = new HashSet<Waypoint>();
+        while (open.Count > 0)
+        {
+            var w = open.Dequeue(); if (!done.Add(w)) continue;
+            float at = cost[w] * K;
+            if (at > max) break;
+            if (at >= min) far.Add(w); else if (at > 2) near.Add(w);
+            for (int i = 0; i < Waypoint.MaxLinks; i++)
+            {
+                var c = w.Connected[i];
+                if (c == null || c.Door != null && a.Facility.DoorFor(c.Door) is { } dn && !door(dn)) continue;
+                float nc = cost[w] + w.Dist[i];
+                if (cost.TryGetValue(c, out var old) && old <= nc) continue;
+                cost[c] = nc; open.Enqueue(c, nc);
+            }
+        }
+        // the corridors and the map's own rooms: not another SCP's chamber, nor back into its own
+        bool Chamber(Waypoint w) => a.Modules.Any(m => m.InsideLocal(m.L(w.G3), 0.3f));
+        far.RemoveAll(Chamber); near.RemoveAll(Chamber);
+        var pick = far.Count > 0 ? far : near;
+        return pick.Count == 0 ? null : pick[System.Random.Shared.Next(pick.Count)].G3;
+    }
+
+    /// <summary>The last Route found no way (it gives the straight line then).</summary>
+    public static bool NoWay { get; private set; }
+
     public static List<Vector3> Route(Annex a, Vector3 from, Vector3 to, System.Func<DoorNode, bool> door)
     {
+        NoWay = false;
         var straight = new List<Vector3> { to };
         // close and nothing in the way: straight there. A rail, a pit edge or a wall between them (HCZ catwalks, user
         // 2026-12-16: 060-Alpha stuck against the guard rails) goes over the waypoints like any long walk
@@ -213,14 +267,11 @@ public static class AnnexWorld
         WaypointGraph g;
         try { g = a.Facility.GetWaypointGraph(Space(a)); } catch { return straight; }
         if (g.All.Count == 0) return straight;
-        Waypoint? Near(Vector3 p)
-        {
-            Waypoint? best = null; float bd = 10 * 10;
-            foreach (var w in g.All) { if (Mathf.Abs(w.G3.Y - p.Y) > 3) continue; float d = w.G3.DistanceSquaredTo(p); if (d < bd) { bd = d; best = w; } }
-            return best;
-        }
-        var s = Near(from); var e = Near(to);
-        if (s == null || e == null || s == e) return straight;
+        // it sets out from a point it can walk straight to: the nearest of all can be behind a wall (just outside its own front
+        // door SCP-019-2 turned back in for good; user 2026-12-27), and the same at the far end
+        var s = NearClear(a, g, from); var e = NearClear(a, g, to);
+        if (s == null || e == null) { NoWay = true; return straight; }
+        if (s == e) return straight;
         bool Pass(Waypoint w) => w.Door == null || a.Facility.DoorFor(w.Door) is not { } dn || door(dn);
         var cost = new Dictionary<Waypoint, float> { [s] = 0 };
         var parent = new Dictionary<Waypoint, Waypoint>();
@@ -244,7 +295,7 @@ public static class AnnexWorld
                 open.Enqueue(c, nc + c.G3.DistanceTo(e.G3) / K);
             }
         }
-        if (!parent.ContainsKey(e)) return straight;
+        if (!parent.ContainsKey(e)) { NoWay = true; return straight; }
         var path = new List<Vector3> { to };
         for (var w = e; w != s; w = parent[w]) path.Insert(0, w.G3);
         return path;
@@ -255,6 +306,8 @@ public static class AnnexWorld
     public sealed class Walker
     {
         public List<Vector3> Path = new();
+        /// <summary>Its last search found no way to the goal: it would only run at the wall in between.</summary>
+        public bool NoWay;
         float _replan;
         Vector3 _planned;
         public System.Func<DoorNode, bool> Door = d => d.Open;
@@ -278,7 +331,7 @@ public static class AnnexWorld
             else if (_replan <= 0 || Path.Count == 0 && !_failed || _planned.DistanceTo(goal) > 3)
             {
                 _planned = goal;
-                Path = Route(a, at, goal, Door);
+                Path = Route(a, at, goal, Door); NoWay = AnnexWorld.NoWay;
                 _failed = Path.Count == 0;
                 _replan = _failed ? 70 : 70 * 2;
             }

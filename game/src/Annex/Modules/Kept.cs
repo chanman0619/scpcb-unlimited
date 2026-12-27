@@ -64,7 +64,7 @@ static class Live
     public static bool Back(AnnexModule m, Dictionary<string, string> from, string part, ref NpcHuman? n, IReadOnlyDictionary<int, ItemNode> items)
     {
         if (!from.TryGetValue(Key(m.Number) + part, out var s) || !Here(n)) return false;
-        if (Person(s) is { } p) { NpcSaves.PersonIn(n!, p, items); return true; }
+        if (Person(s) is { } p) { NpcSaves.PersonIn(n!, p, items); m.A.KeptByScp.Add(n!); return true; }
         foreach (var it in n!.Pack.ToList()) if (GodotObject.IsInstanceValid(it)) m.A.Facility.RemoveItem(it);
         m.A.Humans.Remove(n); n.QueueFree(); n = null;
         return true;

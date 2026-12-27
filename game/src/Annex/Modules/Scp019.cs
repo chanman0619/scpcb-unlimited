@@ -45,11 +45,15 @@ public sealed partial class Scp019 : AnnexModule
         public readonly List<float> LegPhase = new();
         public bool Out;          // loose in the facility (G is then its global position)
         public Vector3 G;
-        public readonly AnnexWorld.Walker Walk = new();
-        public float Slot;   // the bearing it takes around its prey, so the pack surrounds rather than piles
+        public readonly AnnexWorld.Walker Walk = new() { Door = Works };
+        public float Astray, DoorT, Slot;   // the bearing it takes around its prey, so the pack surrounds rather than piles
         public void Shot(float dmg) { if (!Dead) Owner.Kill(this, "shot"); }
     }
     readonly List<Critter> _critters = new();
+    System.Func<AnnexWorld.Prey, bool>? _about;
+    /// <summary>They jump at the button of an ordinary door, one that isn't locked and wants no card or code.</summary>
+    static bool Works(DoorNode d) => d.Open || !d.Locked && d.Data.KeyCard == 0 && d.Data.Code == "" && d.IsElevatorDoor == 0;
+    Vector3? _packGoal; float _packT, _logT; int _packs, _doors;   // where the ones outside are off to when there's no one to chase
     DoorNode _cellDoor = null!;
     float _waveT = -1, _calm, _fire = -1, _temp = -4, _biteFlash, _bitT;
     int _batch;
@@ -252,12 +256,13 @@ public sealed partial class Scp019 : AnnexModule
         c.Life -= ft;
         if (c.Life <= 0) { Kill(c, "age"); return; }
         // the nearest living thing, the player or anyone else (map-wide, user request 2026-12-09)
-        var prey = AnnexWorld.Nearest(A, c.Out ? c.G : W(c.P), 30);
+        var prey = AnnexWorld.Nearest(A, c.Out ? c.G : W(c.P), 30, _about ??= AnnexWorld.OutAndAbout(this));
         if (c.Out) { MoveOutside(c, prey, ft); return; }
         Vector3? preyL = null;
         if (prey is { } pr0 && InsideLocal(L(pr0.At)) is var inside && inside) preyL = L(pr0.At);
         // prey outside and the way out open: make for the front door (through the cell door if need be)
-        bool leaving = preyL == null && prey != null && AnnexWorld.FrontOpen(this);
+        // (or no one near at all: they don't sit in an open cell; user 2026-12-27: "does not path once breached")
+        bool leaving = preyL == null && AnnexWorld.FrontOpen(this);
         var me = preyL ?? (leaving ? AnnexWorld.DoorInside : c.P);
         var to = new Vector3(me.X - c.P.X, 0, me.Z - c.P.Z);
         // they may only leave the cell by the door, and only while it's open
@@ -312,7 +317,7 @@ public sealed partial class Scp019 : AnnexModule
             c.Out = true;
             c.G = W(AnnexWorld.DoorOutside);
             c.G.Y = AnnexWorld.Floor(A, c.G);
-            if (PopLog) GD.Print($"[019] an instance left the cell after {(prey!.Value.Npc?.Name ?? "the player")}");
+            if (PopLog) GD.Print($"[019] an instance left the cell after {(prey is { } pw ? pw.Npc?.Name ?? "the player" : "no one")}");
         }
         // bites
         c.BiteCd -= ft;
@@ -327,7 +332,8 @@ public sealed partial class Scp019 : AnnexModule
     {
         float dt = ft / 70f;
         var from = c.G;
-        if (prey is { } pr)
+        if (c.Walk.NoWay && prey != null && c.Astray <= 0) c.Astray = 70 * 8;   // a shut door between them: on with the pack, and another look later
+        if (prey is { } pr && (c.Astray -= ft) <= 0)
         {
             var toP = new Vector3(pr.At.X - c.G.X, 0, pr.At.Z - c.G.Z);
             var ring = pr.At + new Vector3(Mathf.Sin(c.Slot), 0, Mathf.Cos(c.Slot)) * Mathf.Clamp(toP.Length() * 0.5f, 0.45f, 1.5f);
@@ -337,9 +343,21 @@ public sealed partial class Scp019 : AnnexModule
         }
         else
         {
-            // nobody about: nose around
-            var wander = c.G + new Vector3(Mathf.Sin(c.Life * 0.013f + c.Slot), 0, Mathf.Cos(c.Life * 0.011f + c.Slot));
-            c.G = AnnexWorld.Step(A, c.G, wander, 0.8f * dt);
+            // nobody about, or no way to them: the pack scurries on along the corridors together
+            if (_packGoal is not { } pg || (_packT -= ft) <= 0 || new Vector2(pg.X - c.G.X, pg.Z - c.G.Z).Length() < 1.5f)
+            { _packGoal = AnnexWorld.Somewhere(A, c.G, c.Walk.Door); _packT = 70 * 25 * 6; _packs++; }
+            if (_packGoal is { } go && !(c.Walk.NoWay && c.Walk.Path.Count <= 1))
+                c.G = c.Walk.Advance(A, c.G, go, 1.9f * dt * (0.85f + 0.3f * c.Slot / Mathf.Tau), ft);
+            else
+            {
+                if (c.Walk.NoWay && Rand(0, 200) == 0) { c.Walk.NoWay = false; c.Walk.Path.Clear(); _packGoal = null; }
+                c.G = AnnexWorld.Step(A, c.G, c.G + new Vector3(Mathf.Sin(c.Life * 0.013f + c.Slot), 0, Mathf.Cos(c.Life * 0.011f + c.Slot)), 0.8f * dt);
+            }
+        }
+        if ((c.DoorT -= ft) <= 0)
+        {
+            c.DoorT = 20;
+            foreach (var d in AnnexAble.NearDoors(A, c.G, 1.4f)) if (!d.Open && Works(d) && d.GlobalPosition.DistanceTo(c.G) < 1.4f) { d.Open = true; _doors++; Sfx.Play3D(d, "SFX\\Door\\DoorOpenFast.ogg", 14, 1); }
         }
         // keep apart from the others out here too
         foreach (var o in _critters)
@@ -423,6 +441,7 @@ public sealed partial class Scp019 : AnnexModule
 
     public override void Tick(float ft)
     {
+        if (PopLog && (_logT -= ft) <= 0) { _logT = 70 * 4; var o = _critters.Where(c => !c.Dead && c.Out && GodotObject.IsInstanceValid(c)).ToList(); GD.Print($"[019] {_critters.Count(c => !c.Dead)} alive, {o.Count} out, goals {_packs}, doors {_doors}, no way {o.Count(c => c.Walk.NoWay)}: {string.Join(" ", o.Take(3).Select(c => $"{L(c.G):0.0}->{(_packGoal is { } pq ? L(pq).ToString("0") : "-")} path {string.Join(" ", c.Walk.Path.Take(4).Select(q => L(q).ToString("0.0")))}"))}"); }
         bool inside = PlayerInside;
         if (inside && _waveT < 0) _waveT = 70 * 25; // the first pack not long after you arrive
         // the cell temperature: swinging wildly with the cooling out, steady with it on
@@ -488,7 +507,7 @@ public sealed partial class Scp019 : AnnexModule
 
     /// <summary>Chaos difficulty (and SCP-090 / --stress): out now.</summary>
     public override bool CanBreach => _waveT < 0 || _waveT > 70 * 5;
-    public override bool ForceBreach() { if (!CanBreach) return false; _waveT = 1; return true; }
+    public override bool ForceBreach() { if (!CanBreach) return false; _waveT = 1; _cellDoor.Open = true; if (Entrance != null) Entrance.Open = true; return true; }   // (both doors forced: shut in, they got nowhere)
     public override string Describe() => $"019-2 alive {_critters.Count(c => !c.Dead)} batch {_batch} next {(_calm > 0 ? "calm " + _calm / 70 : _waveT / 70):0}s temp {_temp:0} cooling {_cooling}{(_fire >= 0 ? " FIRE" : "")}";
 
     public override void Test(string arg)
@@ -497,6 +516,7 @@ public sealed partial class Scp019 : AnnexModule
         {
             case "wave": Wave(5); break;
             case "fire": Wave(5); Incinerate(); break;
+            case "breach": ForceBreach(); break;
             case "opendoor": Wave(5); _cellDoor.Locked = false; _cellDoor.Open = true; break;
             case "loose": Wave(6); _cellDoor.Locked = false; _cellDoor.Open = true; if (Entrance != null) { Entrance.Locked = false; Entrance.Open = true; } break;
         }

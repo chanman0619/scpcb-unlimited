@@ -12,7 +12,7 @@ public static class NavMarks
 {
     static readonly List<(Node3D n, string label, System.Func<bool>? on)> _all = new();
     /// <summary>What the host makes mid-game reaches a joined player as a prop named after it (EventPropSync): name part, label.</summary>
-    static readonly (string part, string label)[] FromHost = { ("Crawler065", "065"), ("Giant068", "068"), ("Copy068", "068"), ("Crab098", "098"), ("Scp019-2", "019-2") };
+    static readonly (string part, string label)[] FromHost = { ("Crawler065", "065"), ("Giant068", "068"), ("Copy068", "068"), ("Crab098", "098"), ("Scp019-2", "019-2"), ("Swarm027Roaming", "027"), ("Beast121", "121"), ("pod131", "131") };
 
     public static void Add(Node3D n, string label, System.Func<bool>? on = null)
     {

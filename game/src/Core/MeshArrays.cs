@@ -20,5 +20,6 @@ public static class MeshArrays
     {
         mesh.AddSurfaceFromArrays(kind, arrays, NoShapes, NoLods, flags);
         GC.KeepAlive(arrays); GC.KeepAlive(mesh);
+        if (MeshCensus.On) MeshCensus.Made();
     }
 }

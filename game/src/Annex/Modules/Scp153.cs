@@ -29,7 +29,7 @@ public sealed class Scp153 : AnnexModule
     const float H = 5.8f, TZ = 6.9f, TX = 4.9f, Deck = 3.1f, Every = 260, Fed = 90, Hold = 2.6f; const int Drains = 12, Maws = 5, Pulls = 6;
     static readonly Vector3 Valve = new(5.5f, 0, 8.2f); static Scp153? _me; static bool Log => Array.IndexOf(CmdArgs.All, "--annexlog") >= 0;
     sealed class Maw { public Node3D N = null!, Lid = null!, True = null!; public int At = -1; public bool Lit; public float Shut, Move; public readonly HashSet<ulong> Passed = new(); }
-    readonly List<(Vector3 at, Node3D n)> _drains = new(); readonly List<Maw> _maws = new(); readonly List<Swimmer> _worms = new(); bool _placed, _valve; float _t, _next = Every, _scan; Node3D _wheel = null!;
+    readonly List<(Vector3 at, Node3D n)> _drains = new(); readonly List<Maw> _maws = new(); readonly List<Swimmer> _worms = new(); bool _placed, _valve, _told; float _t, _next = Every, _scan; Node3D _wheel = null!;
     // each player's own
     float _grab = -1, _free; int _pull; bool _was; Maw? _by;
     public override string[] PerPlayer => new[] { "_grab", "_free", "_pull", "_was", "_by" };
@@ -59,19 +59,29 @@ public sealed class Scp153 : AnnexModule
         WallMount(Kit.Plate("PIPE 9\nNOT ON THE DRAWINGS.\nWHO OPENED THIS?", new Vector3(hw - 0.004f, 1.85f, Valve.Z - 0.6f), -90, 0.8f, AnnexPlates.Style.Caution), "153 pipe"); WallMount(Model("gauges153", new Vector3(-tw + 1.7f, 1.6f, TZ - 0.004f), 0), "153 gauges"); WallMount(Kit.Plate("READ EVERY 4 HOURS", new Vector3(-tw + 1.7f, 2.0f, TZ - 0.006f), 180, 0.6f, AnnexPlates.Style.Steel), "153 read"); WallMount(Kit.Plate("LOOK WHERE YOU STAND", new Vector3(-2.1f, 1.8f, WallT + 0.004f), 0, 0.8f, AnnexPlates.Style.Danger), "153 stand");
         Model("desk", new Vector3(-hw + 0.55f, 0, 2.6f), -90, true); Kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(-hw + 1.4f, 0, 2.6f), 88, 1f, true); Turn(Doc("Document SCP-153", DocText, new Vector3(-hw + 0.6f, 0.79f, 3.05f)), 84); Turn(Doc("Notes (Dr. Kovalanskaya)", Notes, new Vector3(-hw + 0.45f, 0.79f, 2.65f)), 97); CamFeed(new Vector3(hw - 0.4f, H - 1.1f, 0.6f), 140, 30, 0, new Vector3(-hw + 0.4f, 0.78f, 2.2f), 90); Item("UV Lamp", "uvlamp030", new Vector3(-hw + 0.8f, 0.79f, 1.98f)); Model("locker", new Vector3(-hw + 0.3f, 0, 0.95f), -90, true); Model("bench117", new Vector3(-hw + 0.42f, 0, 4.7f), -90, true); WallMount(Model("toolboard115", new Vector3(-hw + 0.02f, 1.6f, 4.7f), -90), "153 tools"); Model("mop116", new Vector3(-hw + 0.45f, 0, 6.2f), 0, true); foreach (float z in new[] { 12.9f, 13.65f }) Model("drum135", new Vector3(-hw + 0.45f, 0, z), z * 40, true); Model("drain153", new Vector3(-3.6f, 0.003f, 4.1f), 0).Visible = !Annex.PhotoMode; { var p = Model("maw153", new Vector3(-3.6f, 0.003f, 4.1f), 0); p.Visible = Annex.PhotoMode; ((Node3D)p.FindChild("True", true, false)!).Visible = true; ((Node3D)p.FindChild("Lid", true, false)!).Visible = false; }
         ClickBox(new Vector3(-tw + 1.7f, 1.6f, TZ - 0.1f), new Vector3(0.42f, 0.24f, 0.08f), 2f, () => Say(_valve ? "Level steady. Number of worms, by weight: four. It has been four for a while now." : "Level: falling slightly. Number of worms, by weight: one fewer than on the last sheet, and one fewer than on the sheet before that.", 6)); Loop("SFX\\Ambient\\Room ambience\\fuelpump.ogg", new Vector3(0, 1, TZ + 2), 12, -12);
-        for (int i = 0; i < Drains; i++) { var n = Model("drain153", new Vector3(-5 + i * 0.6f, -0.5f, 3), 0); n.Visible = false; _drains.Add((Vector3.Zero, n)); }
-        for (int i = 0; i < Maws; i++) { var n = Model("maw153", new Vector3(-5 + i * 0.6f, -0.5f, 4), 0); n.Visible = false; var m = new Maw { N = n, Lid = (Node3D)n.FindChild("Lid", true, false)!, True = (Node3D)n.FindChild("True", true, false)! }; _maws.Add(m); var t = NpcHuman.AddThreat(n, false, null, () => m.At >= 0); t.Label = "153"; t.Nav = true; }
+        for (int i = 0; i < Drains; i++) { var n = Model("drain153", new Vector3(-5 + i * 0.6f, -0.5f, 3), 0); AnnexMesh.MergeStatic(n, 2); Out(n); n.Visible = false; _drains.Add((Vector3.Zero, n)); }
+        for (int i = 0; i < Maws; i++) { var n = Model("maw153", new Vector3(-5 + i * 0.6f, -0.5f, 4), 0); Out(n); n.Visible = false; var m = new Maw { N = n, Lid = (Node3D)n.FindChild("Lid", true, false)!, True = (Node3D)n.FindChild("True", true, false)! }; _maws.Add(m); var t = NpcHuman.AddThreat(n, false, null, () => m.At >= 0); t.Label = "153"; t.Nav = true; }
     }
 
     // ---------------------------------------------------------------- the drains
 
+    /// <summary>Out of this room's node: it isn't drawn from far off, and the drains lie all over the site (user 2026-12-27: they didn't show).</summary>
+    void Out(Node3D n) { Root.RemoveChild(n); A.AddChild(n); n.GlobalPosition = W(new Vector3(0, -0.5f, 3)); AnnexRoomSync.Spawned.Add(n); }
+
     /// <summary>Twelve drains, round this chamber and a few in the washrooms further off: beside the way people walk, not on doorsteps.</summary>
     void Place()
     {
+        // (a plate or strip lying on the floor that isn't stood on: a drain there was half under it)
+        bool Bare(Vector3 q)
+        {
+            if (AnnexWorld.NearestRoom(A, q, 30) is not { } rm || !Facility.RoomNodes.TryGetValue(rm, out var rn)) return true;
+            foreach (var c in rn.GetChildren()) if (c is MeshInstance3D { Mesh: not null } m) { var bb = m.GlobalTransform * m.GetAabb(); if (bb.Size.Y < 0.2f && bb.End.Y > q.Y + 0.004f && bb.Position.Y < q.Y + 0.05f && bb.Grow(0.16f) is var g && q.X > g.Position.X && q.X < g.End.X && q.Z > g.Position.Z && q.Z < g.End.Z) return false; }
+            return true;
+        }
         _placed = true; var home = Root.GlobalPosition; var doors = Facility.Doors.Select(d => d.GlobalPosition).ToList(); var kept = new List<Vector3>(); bool Good(Vector3 p) => doors.All(d => new Vector2(d.X - p.X, d.Z - p.Z).Length() > 1.9f || Mathf.Abs(d.Y - p.Y) > 3) && kept.All(k => k.DistanceTo(p) > 5);
         var pts = Facility.Waypoints.Select(b => new Vector3(b.X * K, b.Y * K, -b.Z * K)).ToList(); var wash = pts.Where(p => AnnexWorld.NearestRoom(A, p, 9)?.Template.Name is "room2toilets").OrderBy(_ => Rng.Next()).Take(4); foreach (var p in wash.Concat(pts.Where(p => p.DistanceTo(home) is > 7 and < 60 && Mathf.Abs(p.Y - home.Y) < 2.5f).OrderBy(_ => Rng.Next())))
         {
-            if (kept.Count >= Drains) break; float a = Rnd(0, Mathf.Tau); for (int k = 0; k < 6; k++) { var q = p + new Vector3(Mathf.Cos(a + k), 0, Mathf.Sin(a + k)) * 0.75f; if (!Good(q) || !AnnexWorld.Clear(A, p + Vector3.Up * 0.5f, q + Vector3.Up * 0.5f)) continue; float f = AnnexWorld.Floor(A, q + Vector3.Up * 0.5f); if (Mathf.Abs(f - AnnexWorld.Floor(A, q + new Vector3(0.25f, 0.5f, 0))) > 0.01f || Mathf.Abs(f - AnnexWorld.Floor(A, q + new Vector3(-0.2f, 0.5f, 0.2f))) > 0.01f) continue; kept.Add(q with { Y = f }); break; }
+            if (kept.Count >= Drains) break; float a = Rnd(0, Mathf.Tau); for (int k = 0; k < 6; k++) { var q = p + new Vector3(Mathf.Cos(a + k), 0, Mathf.Sin(a + k)) * 0.75f; if (!Good(q) || !AnnexWorld.Clear(A, p + Vector3.Up * 0.5f, q + Vector3.Up * 0.5f)) continue; float f = AnnexWorld.Floor(A, q + Vector3.Up * 0.5f); if (Mathf.Abs(f - AnnexWorld.Floor(A, q + new Vector3(0.25f, 0.5f, 0))) > 0.01f || Mathf.Abs(f - AnnexWorld.Floor(A, q + new Vector3(-0.2f, 0.5f, 0.2f))) > 0.01f || !Bare(q with { Y = f })) continue; kept.Add(q with { Y = f }); break; }
         }
         // (the test wing, or a corner with nothing near it: this chamber's own floor and the hall outside)
         if (kept.Count < 4) foreach (var l in new[] { new Vector3(0.6f, 0, -1.6f), new Vector3(-4.2f, 0, -2.1f), new Vector3(1.2f, 0, 2.6f), new Vector3(5.6f, 0, -1.8f), new Vector3(-1.4f, 0, 5.0f), new Vector3(-9.5f, 0, -1.7f) }) { var q = W(l + Vector3.Up * 0.6f); if (kept.Any(k => k.DistanceTo(q) < 1.5f)) continue; float f = AnnexWorld.Floor(A, q); if (Mathf.Abs(f - Root.GlobalPosition.Y) < 0.3f) kept.Add(q with { Y = f }); }
@@ -149,6 +159,7 @@ public sealed class Scp153 : AnnexModule
     public override void Tick(float ft)
     {
         float dt = ft / 70f; _t += dt; Climb(); Tank(dt);
+        if (_placed && !_told && System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--drains153") >= 0 && _t > 6) { _told = true; DrainReport(); }
         if (Annex.PhotoMode) return; if (!_placed) { if (_t > 1.5f && Facility.Waypoints.Count > 0) Place(); return; } Look(Players.Local); if (!_valve && !_lead && (_next -= dt) < 0) { _next = Every; if (_maws.Any(m => m.At < 0) && _start > 0) Lead(true); }
         bool scan = (_scan -= dt) < 0; if (scan) _scan = 0.12f; foreach (var m in _maws)
         {
@@ -179,6 +190,24 @@ public sealed class Scp153 : AnnexModule
         if (!from.TryGetValue("Annex153.s", out var s) || s.Split(';') is not { Length: 4 } f) return; _valve = f[0] == "1"; _next = float.Parse(f[1], Ci); var ps = f[2].Split('|', StringSplitOptions.RemoveEmptyEntries); foreach (var m in _maws) { m.At = -1; m.N.Visible = false; } while (_drains.Count > ps.Length) { _drains[^1].n.Visible = false; _drains.RemoveAt(_drains.Count - 1); } for (int i = 0; i < _drains.Count; i++) { var v = ps[i].Split(',').Select(x => float.Parse(x, Ci)).ToArray(); var n = _drains[i].n; var at = new Vector3(v[0], v[1], v[2]); _drains[i] = (at, n); n.GlobalPosition = at + Vector3.Up * 0.003f; n.Visible = true; }
         _placed = true; _snap = true; _lead = false; int k = 0; foreach (var x in f[3].Split('|', StringSplitOptions.RemoveEmptyEntries)) { var v = x.Split(','); int at = int.Parse(v[0]); if (at >= _drains.Count || k >= _maws.Count) continue; Into(_maws[k], at); _maws[k++].Shut = float.Parse(v[1], Ci); }
     }
+    /// <summary>--drains153: each drain's place, its meshes, and the floor that is drawn there against the one stood on.</summary>
+    void DrainReport()
+    {
+        var all = GetTreeRoot().FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>().Where(m => m.Mesh != null).ToList();
+        for (int i = 0; i < _drains.Count; i++)
+        {
+            var (at, n) = _drains[i]; var maw = _maws.FirstOrDefault(m => m.At == i); var shown = maw?.N ?? n; float top = -999; string on = "none";
+            foreach (var m in all)
+            {
+                if (shown.IsAncestorOf(m)) continue; var bb = m.GlobalTransform * m.GetAabb(); if (!bb.Grow(0.05f).HasPoint(at with { Y = Mathf.Clamp(at.Y, bb.Position.Y, bb.End.Y) }) || bb.End.Y < at.Y - 1 || bb.Position.Y > at.Y + 0.5f) continue;
+                var inv = m.GlobalTransform.AffineInverse(); var h = m.Mesh.GenerateTriangleMesh()?.IntersectSegment(inv * (at + Vector3.Up * 0.5f), inv * (at + Vector3.Down * 1f));
+                if (h is { Count: > 0 } && (m.GlobalTransform * (Vector3)h["position"]).Y is var y && y > top) { top = y; on = $"{m.GetPath().ToString().Split('/').TakeLast(3).Aggregate((x, z) => x + "/" + z)} {m.MaterialOverride?.GetType().Name}"; }
+            }
+            int meshes = shown.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>().Count(m => m.Mesh != null && m.IsVisibleInTree());
+            GD.Print($"[drain] {i}{(maw != null ? " worm" : "")} in {AnnexWorld.NearestRoom(A, at, 9)?.Template.Name} {at.DistanceTo(Root.GlobalPosition):0} m off, y {at.Y:0.000} drawn floor {top - at.Y:+0.000;-0.000} on {on}; visible {shown.Visible} meshes drawn {meshes}/{shown.FindChildren("*", "MeshInstance3D", true, false).Count} under {shown.GetParent().Name}");
+        }
+    }
+    Node GetTreeRoot() => A.GetTree().Root;
     public override string Describe() => $"tank {_worms.Count(w => w.N.Visible)}/{InTank}{(_worms.FirstOrDefault(w => w.Going) is { } gw ? $" going {gw.Ix} at {gw.Head:0.0}{(gw.In ? " in" : "")}" : "")} drains {_drains.Count} occupied {string.Join(" ", _maws.Where(m => m.At >= 0).Select(m => $"{m.At}{(m.Shut > 0 ? $"(fed {m.Shut:0})" : "")}"))} valve {_valve} next {_next:0} grab {_grab:0.0} pulls {_pull} true seen {_maws.Count(m => m.At >= 0 && m.True.Visible)} injuries {Player.Injuries:0.0} kill {Player.KillTimer:0}";
 
     // test: from the middle of the floor round onto the ramp, up it and along the catwalk to the far end

@@ -50,7 +50,8 @@ public sealed partial class Scp017 : AnnexModule
     // after anyone alive, moving only through the dark; relighting the cell calls it home
     bool _roam;
     Vector3 _g;                        // its global position while roaming
-    readonly AnnexWorld.Walker _walk = new();
+    readonly AnnexWorld.Walker _walk = new() { Door = Slips };
+    static bool Slips(DoorNode d) => d.IsElevatorDoor == 0;   // under any door but a lift's
     const float DarkMax = 0.06f;       // brighter than this (a lamp's pool) it won't enter
     static readonly bool PopLog = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--poplog") >= 0;
     Label3D _readout = null!;
@@ -197,6 +198,7 @@ public sealed partial class Scp017 : AnnexModule
         bool inside = PlayerInside;
         if (inside && !_started) { _started = true; _failT = 70 * 20; }
         _wobble += ft;
+        if (PopLog && (_logT -= ft) <= 0) { _logT = 70 * 4; GD.Print($"[017] {Describe()} alone {_alone / 70:0}s local {L(_g):0.0} path {string.Join(" ", _walk.Path.Take(4).Select(q => L(q).ToString("0.0")))} goal {(_drift is { } dw ? $"wander {dw:0}" : AnnexWorld.Nearest(A, _g, 40, AnnexWorld.OutAndAbout(this)) is { } pw ? $"{pw.Npc?.Name ?? "player"} {L(pw.At):0.0} in {A.Modules.Find(m => m.InsideLocal(m.L(pw.At)))?.Number ?? "-"}" : "none")}"); }
         // the breach: lamps die one by one while anyone is around to watch
         if (_started && (_failT -= ft) <= 0)
         {
@@ -233,6 +235,22 @@ public sealed partial class Scp017 : AnnexModule
                     if (PopLog) GD.Print($"[017] left its cell after {pr.Npc?.Name ?? "the player"}");
                     return;
                 }
+            }
+            // nobody in here with it: out through the control room and under its own front door (user 2026-12-27: "does not path
+            // once breached": it kept to the dark side of a beam for good, or waited for a door that nobody opened)
+            _alone = Players.All.Any(p => GodotObject.IsInstanceValid(p) && p.KillTimer >= 0 && InsideLocal(L(p.GlobalPosition))) || prey is { } near && InsideLocal(L(near.At)) ? 0 : _alone + ft;
+            if (_alone > 70 * 6)
+            {
+                var way = _pos.Z > Wall + 0.1f && new Vector2(_pos.X + 4.5f, _pos.Z - Wall).Length() > 0.35f && !(Mathf.Abs(_pos.X + 4.5f) < 0.4f && _pos.Z < Wall + 0.8f) ? new Vector3(-4.5f, 1, Wall + 0.3f) : _pos.Z > Wall - 0.5f ? new Vector3(-4.5f, 1, Wall - 0.8f) : new Vector3(0, 1, 0.5f);
+                _pos = _pos.MoveToward(way, 1.1f * Slowed(LightAt(_pos)) * ft / 70f) with { Y = 1.0f + 0.05f * Mathf.Sin(_wobble * 0.05f) };
+                _shadow.Position = _pos + new Vector3(0, -0.05f, 0);
+                _black.AlbedoColor = new Color(0, 0, 0, 0.75f + 0.25f * Mathf.Sin(_wobble * 0.11f));
+                if (new Vector2(_pos.X, _pos.Z - 0.5f).Length() < 0.15f)
+                {
+                    _roam = true; _g = W(new Vector3(0, 0, -0.9f)); _g.Y = AnnexWorld.Floor(A, _g) + 1f; _alone = 0; _walk.Path.Clear();
+                    if (PopLog) GD.Print($"[017] slipped out under its front door");
+                }
+                return;
             }
             // drift after the player through the dark, never into a beam
             var to = new Vector3(me.X, 1.0f, me.Z) - _pos;
@@ -281,8 +299,12 @@ public sealed partial class Scp017 : AnnexModule
         }
     }
 
-    /// <summary>Out in the facility: after the nearest living thing along the corridors, keeping to
-    /// the dark; anyone it reaches is gone. With the cell relit it makes its way home.</summary>
+    System.Func<AnnexWorld.Prey, bool>? _about; float _logT, _alone, _slip, _stuckT, _astray; Vector3 _slipDir, _stuckAt; Vector3? _drift; int _slips;
+    static float Slowed(float light) => light < DarkMax ? 1 : Mathf.Lerp(0.8f, 0.45f, Mathf.Clamp(light / 0.8f, 0, 1));
+    Vector3? Somewhere() => AnnexWorld.Somewhere(A, _g + Vector3.Down, Slips);
+
+    /// <summary>Out in the facility: after the nearest living thing along the corridors, under the doors, slower
+    /// where it is lit; anyone it reaches is gone. With the cell relit it makes its way home.</summary>
     void Roam(float ft)
     {
         float dt = ft / 70f;
@@ -291,20 +313,64 @@ public sealed partial class Scp017 : AnnexModule
         if (home) goal = W(AnnexWorld.DoorOutside);
         else
         {
-            prey = AnnexWorld.Nearest(A, _g, 40);
-            goal = prey?.At ?? _g;
+            prey = AnnexWorld.Nearest(A, _g, 40, _about ??= AnnexWorld.OutAndAbout(this));
+            if (_walk.NoWay && prey != null && _astray <= 0) _astray = 70 * 12;
+            // no one near, or no way to them: off along the corridors to somewhere else
+            if (prey == null || (_astray -= ft) > 0)
+            {
+                prey = null;
+                if (_drift is not { } dr || new Vector2(dr.X - _g.X, dr.Z - _g.Z).Length() < 1.2f) _drift = Somewhere();
+                goal = _drift ?? _g;
+            }
+            else { goal = prey.Value.At; _drift = null; }
         }
-        bool Dark(Vector3 p) => AnnexWorld.LightAt(A, p + Vector3.Up * 0.5f) < DarkMax;
+        // the lamps of the corridors only slow it (nearly all of the facility is lit: kept to the dark it never got anywhere);
+        // it won't go into ultraviolet light at all
+        bool NoUv(Vector3 p) => AnnexUvLamp.On(p + Vector3.Up * 0.5f) <= 0.05f && !(AnnexWorld.UvAt is { } uv && uv.DistanceTo(p) < 2.5f);
         var feet = _g + Vector3.Down;
-        var next = _walk.Advance(A, feet, goal, 1.1f * dt, ft, Dark);
+        float pace = 1.1f * dt * Slowed(AnnexWorld.LightAt(A, _g + Vector3.Down * 0.5f));
+        Vector3 next;
+        if (_slip > 0)
+        {
+            // under a shut door: flat on the floor, straight through to the other side
+            _slip -= ft;
+            next = feet + _slipDir * 0.7f * dt; next.Y = feet.Y;
+        }
+        else
+        {
+            next = _walk.Advance(A, feet, goal, pace, ft, NoUv);
+            if (new Vector2(next.X - feet.X, next.Z - feet.Z).Length() < pace * 0.3f && _walk.Path.Count > 0)
+            {
+                var d = (_walk.Path[0] - feet) with { Y = 0 };
+                if (d.LengthSquared() > 0.01f && NoUv(feet + d.Normalized()))
+                {
+                    d = d.Normalized();
+                    var hit = Root.GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(feet + Vector3.Up * 0.3f, feet + Vector3.Up * 0.3f + d * 0.7f, DoorNode.DoorLayer));
+                    if (hit.Count > 0)
+                    {
+                        // straight through its leaf, not along the slant it came by
+                        var n = (Vector3)hit["normal"] with { Y = 0 }; if (n.LengthSquared() > 0.01f) d = -n.Normalized();
+                        _slip = 70 * 1.4f / 0.7f; _slipDir = d; _slips++;
+                        if (PopLog) GD.Print($"[017] slips under a door at {_g:0.0}");
+                    }
+                }
+            }
+        }
+        _shadow.Scale = _shadow.Scale.Lerp(_slip > 0 ? new Vector3(1.25f, 0.06f, 1.25f) : Vector3.One, Mathf.Min(1, 0.12f * ft));
         _g = next + Vector3.Up;
-        _shadow.GlobalPosition = _g + new Vector3(0, 0.05f * Mathf.Sin(_wobble * 0.05f) - 0.05f, 0);
+        // held up for a while (a rail, someone behind a wall it can't get round): somewhere else first, then back to the hunt
+        if ((_stuckT += ft) > 70 * 5)
+        {
+            if (_g.DistanceTo(_stuckAt) < 0.6f) { _drift = Somewhere(); _astray = 70 * 15; _walk.Path.Clear(); if (PopLog) GD.Print($"[017] held up at {_g:0.0}: off to {_drift:0.0}"); }
+            _stuckT = 0; _stuckAt = _g;
+        }
+        _shadow.GlobalPosition = _g + new Vector3(0, 0.05f * Mathf.Sin(_wobble * 0.05f) - 0.05f - 0.9f * (1 - _shadow.Scale.Y), 0);
         _black.AlbedoColor = new Color(0, 0, 0, 0.75f + 0.25f * Mathf.Sin(_wobble * 0.11f));
         if (home)
         {
             if (_g.DistanceTo(W(AnnexWorld.DoorOutside) + Vector3.Up) < 0.8f)
             {
-                _roam = false; _out = false; _pos = Cage; _walk.Path.Clear();
+                _roam = false; _out = false; _pos = Cage; _slip = 0; _shadow.Scale = Vector3.One; _walk.Path.Clear();
                 if (PopLog) GD.Print("[017] went back to its cage");
             }
             return;
@@ -339,7 +405,7 @@ public sealed partial class Scp017 : AnnexModule
         foreach (var l in _lamps.Where(l => l.On).ToList()) { if (Lit < Hold) break; SetLamp(l, false); }
         return true;
     }
-    public override string Describe() => _roam ? $"ROAMING at {_g.ToString("0.0")} light {AnnexWorld.LightAt(A, _g):0.00}" : Describe0();
+    public override string Describe() => _roam ? $"ROAMING at {_g.ToString("0.0")} slips {_slips} light {AnnexWorld.LightAt(A, _g):0.00}" : Describe0();
     string Describe0() => $"lamps {Lit}/{_lamps.Count} {(_out ? "OUT at " + _pos.ToString("0.0") : "caged")} light@it {LightAt(_out ? _pos : Cage):0.0}";
 
     public override void Test(string arg)
@@ -349,6 +415,7 @@ public sealed partial class Scp017 : AnnexModule
             case "dark": foreach (var l in _lamps.Take(4)) SetLamp(l, false); break;
             case "relight": foreach (var l in _lamps) SetLamp(l, true); break;
             case "loose": foreach (var l in _lamps) SetLamp(l, false); _out = true; if (Entrance != null) { Entrance.Locked = false; Entrance.Open = true; } break;
+            case "breach": ForceBreach(); break;   // as a real breach: its doors stay shut
             case "shadow": Player.Teleport(W((LampSpots[4] + Cage) / 2 - Vector3.Up * 0.9f), 0); break;
             case "lamp": Item("Arc Lamp", "lamp017", PlayerLocal + new Vector3(0, 0.3f, 0)); break;
         }

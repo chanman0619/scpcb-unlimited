@@ -90,7 +90,7 @@ public sealed class Scp145 : AnnexModule
 
 
     public override void SaveLive(Dictionary<string, string> into) => into["Annex145.s"] = FormattableString.Invariant($"{_said};{_lost};{(_man != null ? 1 : 0)}");
-    public override void LoadLive(Dictionary<string, string> from) { if (!from.TryGetValue("Annex145.s", out var s) || s.Split(';') is not { Length: 3 } f) return; _said = int.Parse(f[0]); _lost = int.Parse(f[1]); if (f[2] == "0" && _man != null) { _man.Vanish(); _man = null; } }
+    public override void LoadLive(Dictionary<string, string> from) { if (!from.TryGetValue("Annex145.s", out var s) || s.Split(';') is not { Length: 3 } f) return; _said = int.Parse(f[0]); _lost = int.Parse(f[1]); if (f[2] == "0" && _man != null) { if (!from.ContainsKey("Annex145.staff")) _man.Vanish(); _man = null; } }   // (his body, if it was left: the annex's LoadStaff)
     public override string Describe() => $"call {_call:0.0} live {_live:0} said {_said} lost {_lost} down {_down:0} man {(_man == null ? "gone" : $"{L(_man.GlobalPosition):0.0} {_manT:0.0}")} door {_inner.Open} kill {Player.KillTimer:0} line \"{_talk.LastOrDefault()}\"";
 
     int _tst;

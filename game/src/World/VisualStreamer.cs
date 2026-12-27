@@ -92,6 +92,17 @@ public partial class VisualStreamer : Node
     }
     /// <summary>A second camera the player is looking through (SCP-115's controller): what is round it is drawn and lit too.</summary>
     public static Vector3? RemoteEye;
+    /// <summary>Things that have left the place they still hang under (SCP-053, SCP-075, SCP-017's shadow...), by the node
+    /// streamed: with one in reach of the eye that place stays drawn, else it would vanish before the player's eyes
+    /// (user 2026-12-27, SCP-027's swarm and SCP-153's drains). Kept by the annex.</summary>
+    public readonly Dictionary<Node3D, List<Vector3>> Strays = new();
+    bool StrayNear(Node3D n, Vector3 eye, float far)
+    {
+        if (Strays.Count == 0 || !Strays.TryGetValue(n, out var l)) return false;
+        foreach (var p in l) if (p.DistanceSquaredTo(eye) < (far + 4) * (far + 4)) return true;
+        return false;
+    }
+
     readonly Dictionary<(int, int), List<Entry>> _grid = new();
     readonly List<Entry> _all = new();
     readonly HashSet<Entry> _shown = new();
@@ -143,7 +154,7 @@ public partial class VisualStreamer : Node
         foreach (var e in _shown)
         {
             bool near = false;
-            foreach (var f in _foci) if (Near(e, f, far + Hyst) || InRealm(e, f)) { near = true; break; }
+            foreach (var f in _foci) if (Near(e, f, far + Hyst) || InRealm(e, f) || StrayNear(e.N, f, far + Hyst)) { near = true; break; }
             if (!near) (off ??= new List<Entry>()).Add(e);
         }
         if (off != null) foreach (var e in off) { _shown.Remove(e); e.On = false; if (IsInstanceValid(e.N)) { e.N.Visible = false; StreamHidden.Add(e.N); } }
@@ -157,6 +168,11 @@ public partial class VisualStreamer : Node
             if (!e.On && IsInstanceValid(e.N))
                 foreach (var f in _foci)
                     if (Near(e, f, far + 0.3f)) { e.On = true; StreamHidden.Remove(e.N); e.N.Visible = true; _shown.Add(e); break; }
+        if (Strays.Count > 0)
+            foreach (var e in _all)
+                if (!e.On && Strays.ContainsKey(e.N) && IsInstanceValid(e.N))
+                    foreach (var f in _foci)
+                        if (StrayNear(e.N, f, far + 0.3f)) { e.On = true; StreamHidden.Remove(e.N); e.N.Visible = true; _shown.Add(e); break; }
         int r = (int)Mathf.Ceil(maxIn / Cell);
         foreach (var f in _foci)
         {

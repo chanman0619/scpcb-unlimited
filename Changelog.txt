@@ -3,6 +3,23 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.24.2 (2026-12-27)
+Save files from v0.21 to v0.24.1 are compatible with this version. In multiplayer, every player needs v0.24.2.
+
+- SCP-049 kneels down over a body while working on it, and stands up again when it is done.
+
+BugFixes:
+- Fixed SCP-027's swarm not showing on the S-NAV Ultimate while it has no host.
+- Fixed SCP-027's swarm being invisible to joined players while it has no host.
+- Fixed SCP-153's drains not showing on the floor away from its chamber, and some being half under floor plates.
+- Fixed escaped SCPs disappearing from view when they were far from their chamber.
+- Fixed guards and other staff in SCP chambers coming back to life when a saved game was loaded after they had died.
+- Fixed models breaking into flat coloured pieces after loading a game several times (the old map was still in memory while the new one was built).
+- Fixed SCP-017 not going anywhere once out of its cage. It leaves its cell by itself, slips under doors, is slowed by light and stopped only by ultraviolet light.
+- Fixed SCP-019-2 instances running on the spot outside their cell. The pack roams the corridors together and can open doors that need no card.
+- Fixed SCP-121 not showing on the S-NAV Ultimate while it is calm.
+- Fixed SCP-131 not showing on the S-NAV Ultimate.
+
 v0.24.1 (2026-12-27)
 Save files from v0.21 to v0.24 are compatible with this version. In multiplayer, every player needs v0.24.1.
 

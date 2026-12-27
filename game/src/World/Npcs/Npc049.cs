@@ -62,7 +62,41 @@ public partial class Npc049 : CharacterBody3D
         AddChild(_hum);
     }
 
-    public void SetFrame(float f) { Frame = f; _anim?.SetFrame(f); }
+    public void SetFrame(float f)
+    {
+        Frame = f;
+        if (f < KneelAt) { _anim?.SetFrame(f); return; }
+        _anim?.Invalidate(); _anim?.SetFrame(269); Kneel(f - KneelAt);
+    }
+
+    /// <summary>Test (--posedump=path): the posed figures as plain triangles, to be drawn without a window.</summary>
+    public static void PoseDump(string path, params Node3D[] who)
+    {
+        var sb = new System.Text.StringBuilder(); var ci = System.Globalization.CultureInfo.InvariantCulture;
+        for (int w = 0; w < who.Length; w++)
+            foreach (var mi in who[w].FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>().Where(m => m.IsVisibleInTree() || true))
+            {
+                if (mi.Mesh is not ArrayMesh am) continue;
+                var sk = mi.GetNodeOrNull<Skeleton3D>(mi.Skeleton); var skin = mi.Skin;
+                for (int s = 0; s < am.GetSurfaceCount(); s++)
+                {
+                    var arr = am.SurfaceGetArrays(s); var v = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array(); var idx = arr[(int)Mesh.ArrayType.Index].AsInt32Array();
+                    if (idx.Length == 0) idx = Enumerable.Range(0, v.Length).ToArray();
+                    var g = new Vector3[v.Length];
+                    if (sk != null && skin != null)
+                    {
+                        var bo = arr[(int)Mesh.ArrayType.Bones].AsInt32Array(); var we = arr[(int)Mesh.ArrayType.Weights].AsFloat32Array(); int per = bo.Length / v.Length;
+                        var m = Enumerable.Range(0, skin.GetBindCount()).Select(b => sk.GetBoneGlobalPose(skin.GetBindBone(b) is >= 0 and var bb ? bb : sk.FindBone(skin.GetBindName(b))) * skin.GetBindPose(b)).ToArray();
+                        for (int i = 0; i < v.Length; i++) { var q = Vector3.Zero; for (int k = 0; k < per; k++) q += m[bo[i * per + k]] * v[i] * we[i * per + k]; g[i] = sk.GlobalTransform * q; }
+                    }
+                    else for (int i = 0; i < v.Length; i++) g[i] = mi.GlobalTransform * v[i];
+                    foreach (int i in idx) sb.Append(string.Create(ci, $"{w} {g[i].X:0.0000} {g[i].Y:0.0000} {g[i].Z:0.0000}\n"));
+                }
+                if (sk != null && w == 0) for (int b = 0; b < sk.GetBoneCount(); b++) { var o = sk.GlobalTransform * sk.GetBoneGlobalPose(b).Origin; sb.Append(string.Create(ci, $"bone {b} {sk.GetBoneName(b)} {sk.GetBoneParent(b)} {o.X:0.000} {o.Y:0.000} {o.Z:0.000}\n")); }
+            }
+        System.IO.File.WriteAllText(path, sb.ToString()); GD.Print($"[pose] {path}");
+    }
+
 
     /// <summary>AnimateNPC.</summary>
     public void Animate(float start, float quit, float speed, bool loop = true)
@@ -152,7 +186,7 @@ public partial class Npc049 : CharacterBody3D
     public float Surgery;
     static readonly float SurgeryTime = 70 * (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--049surgery=")) is { } sg ? float.Parse(sg[13..], System.Globalization.CultureInfo.InvariantCulture) : 300);
     /// <summary>How far off a body in sight draws it (Blitz units), and how near it works.</summary>
-    const float BodySight = 6, BodyReach = 0.75f;
+    const float BodySight = 6, BodyReach = 0.45f;
     float _lookT, _bodyStuck; Vector3 _bodyAt;
     /// <summary>Bodies it couldn't get to.</summary>
     readonly System.Collections.Generic.HashSet<ulong> _cant = new();
@@ -217,11 +251,19 @@ public partial class Npc049 : CharacterBody3D
             if (_patient == null) Surgery = 0;
             _bodyStuck = 0; _bodyAt = me;
         }
+        if (Frame > KneelAt && Surgery <= 0)
+        {
+            // done with it: up on its feet again first
+            CurrSpeed = 0; float up = Mathf.Min(Frame, KneelAt + KneelDown) - 1.3f;
+            SetFrame(up > KneelAt ? up : 269);
+            return true;
+        }
         if (_patient is not { } p) return false;
         var b = BodyB(p);
         _yaw = CurveAngle(YawTo(me, b), _yaw, 10);
         PathStatus = 0; PathTimer = 0; State2 = 0;
-        if (Surgery <= 0 && new Vector2(b.X - me.X, b.Z - me.Z).Length() > BodyReach)
+        float gap = new Vector2(b.X - me.X, b.Z - me.Z).Length();
+        if (Surgery <= 0 && gap > BodyReach && !(gap < 0.75f && _bodyStuck > 50))   // (held up just short of it: from there, then)
         {
             CurrSpeed = Units.CurveValue(Speed, CurrSpeed, 20);
             move = CurrSpeed;
@@ -233,7 +275,7 @@ public partial class Npc049 : CharacterBody3D
         }
         _hum.Stop();
         CurrSpeed = 0;
-        Animate(269, 345, 0.2f);
+        SetFrame(Frame < KneelAt ? KneelAt : Frame + 1 >= KneelAt + KneelDown + KneelLoop ? KneelAt + KneelDown : Frame + 1);
         if (Surgery <= 0)
         {
             Surgery = SurgeryTime; PrevState = 1;

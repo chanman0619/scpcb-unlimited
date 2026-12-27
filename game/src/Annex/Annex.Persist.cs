@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Godot;
+using ScpcbD.World.Npcs;
 
 namespace ScpcbD.Annex;
 
@@ -81,6 +82,7 @@ public partial class Annex
         {
             if (OutNow.TryGetValue(m.Number, out var isOut) && isOut(m)) into[$"AnnexOut.{m.Number}"] = "1";
             m.SaveLive(into);
+            SaveStaff(m, into);
             if (!Schedules.TryGetValue(m.Number, out var fields)) continue;
             foreach (var name in fields)
             {
@@ -125,8 +127,68 @@ public partial class Annex
         {
             try { m.LoadPeople(from, items); }
             catch (Exception e) { GD.PushWarning($"[annex] load: SCP-{m.Number}'s people: {e}"); }
+            try { LoadStaff(m, from, items); }
+            catch (Exception e) { GD.PushWarning($"[annex] load: SCP-{m.Number}'s staff people: {e}"); }
         }
         OutReport("load");
+    }
+
+    // ---------------------------------------------------------------- the people each chamber starts with
+
+    // Made anew with their chamber on every load, so a guard killed in there stood at his post again (user 2026-12-27:
+    // SCP-124's). The ones who have died since, or are gone, are kept by their place in the chamber's list; the living are at
+    // their posts as they were made. A person their SCP's own code keeps (Live.Back) is left to it.
+    readonly List<(string number, ScpcbD.World.Npcs.NpcHuman n, bool alive)> _staff = new();
+    int _staffSeen;
+    internal readonly HashSet<ScpcbD.World.Npcs.NpcHuman> KeptByScp = new();
+
+    /// <summary>Straight after a chamber is built: whoever it made.</summary>
+    internal void Staffed(AnnexModule m)
+    {
+        for (; _staffSeen < Humans.Count; _staffSeen++) _staff.Add((m.Number, Humans[_staffSeen], !Humans[_staffSeen].IsDead));
+    }
+
+    void SaveStaff(AnnexModule m, Dictionary<string, string> into)
+    {
+        var list = new List<string>(); int i = -1;
+        foreach (var (num, n, alive) in _staff)
+        {
+            if (num != m.Number) continue;
+            i++;
+            bool gone = !Live.Here(n) || !Humans.Contains(n);   // (out of the list: a body SCP-049 took over, which the save's own people have)
+            if (gone || alive && n.IsDead) list.Add(Live.Of(i, gone ? "" : Live.Person(n)));
+        }
+        if (list.Count > 0) into[$"Annex{m.Number}.staff"] = string.Join("|", list);
+    }
+
+    void LoadStaff(AnnexModule m, Dictionary<string, string> from, IReadOnlyDictionary<int, ScpcbD.World.ItemNode> items)
+    {
+        if (!from.TryGetValue($"Annex{m.Number}.staff", out var s)) return;
+        var mine = _staff.Where(x => x.number == m.Number).Select(x => x.n).ToList();
+        foreach (var g in s.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(x => new Live.Got(x)))
+        {
+            if (g.Count < 2 || g.I(0) >= mine.Count || mine[g.I(0)] is not { } n || !Live.Here(n) || KeptByScp.Contains(n)) continue;
+            if (Live.Person(g.S(1)) is { } p) { ScpcbD.Game.NpcSaves.PersonIn(n, p, items); continue; }
+            foreach (var it in n.Pack.ToList()) if (IsInstanceValid(it)) Facility.RemoveItem(it);
+            Humans.Remove(n); n.QueueFree();
+        }
+    }
+
+    /// <summary>The check (--killstaff): how the chambers' people are.</summary>
+    void StaffReport(string tag)
+    {
+        var at = new Dictionary<string, int>();
+        foreach (var (num, n, alive) in _staff)
+        {
+            int k = at[num] = at.GetValueOrDefault(num, -1) + 1;
+            bool here = Live.Here(n);
+            GD.Print(here ? FormattableString.Invariant($"[staff] {tag}|{num}.{k} {n.DisplayName}|{(n.IsDead ? "dead" : "alive")}|{n.GlobalPosition.X:0.0},{n.GlobalPosition.Y:0.0},{n.GlobalPosition.Z:0.0}|pack {n.Pack.Count(IsInstanceValid)} st {n.State} fr {n.Frame:0}|{(alive ? "" : "made dead")}") : $"[staff] {tag}|{num}.{k}|gone|||");
+        }
+    }
+    static readonly bool KillLog = Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--killstaff") >= 0;
+    void KillStaff()
+    {
+        foreach (var (_, n, alive) in _staff.ToList()) if (alive && Live.Here(n)) { n.Hurt(999, false); if (!n.IsDead) n.Die(); }
     }
 
     // ---------------------------------------------------------------- the check (--outall --loadchain=1 --lcat=N)
@@ -164,6 +226,7 @@ public partial class Annex
     /// <summary>Where every SCP is and what it's doing: one line each at the save, right after the load and 3 s on.</summary>
     void OutReport(string tag)
     {
+        if (KillLog) StaffReport(tag);
         if (!OutLog) return;
         var c = CultureInfo.InvariantCulture;
         var seen = new Dictionary<string, int>();
@@ -178,7 +241,29 @@ public partial class Annex
         foreach (var h in ScpcbD.World.Npcs.NpcHuman.All.Where(h => GodotObject.IsInstanceValid(h) && (h.ScpTag != "" || h.DisplayName.StartsWith("SCP-") || h.DisplayName.StartsWith("Patient 129")))) P($"person {(h.ScpTag != "" ? h.ScpTag : h.DisplayName)}", h.GlobalPosition, h.IsDead ? "dead" : "alive");
         foreach (var n in ScpcbD.Game.NpcSaves.AllDeep(GetTree().Root).Where(n => n is not ScpcbD.World.Npcs.NpcHuman)) P(n.GetType().Name, n.GlobalPosition, n.GetType().GetField("State")?.GetValue(n)?.ToString() ?? "");
         foreach (var n in GetTree().Root.FindChildren("*", "", true, false).OfType<Node3D>().Where(n => n.GetType().Name is "Npc173" or "Npc106")) P(n.GetType().Name, n.GlobalPosition, "");
+        // out of its room but still under the room's node: not drawn once the room isn't
+        foreach (var (n, l) in NpcHuman.AnnexThreats.Where(t => t.IsActive).Select(t => (t.Node, t.Label)).Concat(NavMarks.Shown()))
+            if (GodotObject.IsInstanceValid(n) && n.IsInsideTree() && Modules.FirstOrDefault(m => m.Root.IsAncestorOf(n)) is { } home && home.Root.GlobalPosition.DistanceTo(n.GlobalPosition) is > 12 and var off) GD.Print($"[tied] {tag} {l} {n.Name} {off:0} m from its room, drawn {n.IsVisibleInTree()} eye {(GetViewport().GetCamera3D() is { } eye ? eye.GlobalPosition.DistanceTo(n.GlobalPosition) : -1):0} m");
         foreach (var m in Modules) try { GD.Print($"[out] {tag}|state {m.Number}|||{m.Describe()}"); } catch (ObjectDisposedException) { }   // (a joined player: a body the host has replaced)
+    }
+
+    /// <summary>The check (--straycheck): each SCP under its room's node is held 90 m from the room with the player beside it;
+    /// is the room (and so the SCP) drawn? --nostrays: as it was before VisualStreamer.Strays.</summary>
+    static readonly bool StrayLog = Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--straycheck") >= 0, NoStrays = Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--nostrays") >= 0;
+    List<(Node3D n, string label, AnnexModule m)>? _strayList;
+    void StrayCheck()
+    {
+        ScpcbD.Player.PlayerController.GodMode = true;
+        _strayList ??= NpcHuman.AnnexThreats.Select(t => (t.Node, t.Label)).Concat(NavMarks.Shown()).Where(t => IsInstanceValid(t.Item1) && t.Item1.IsInsideTree())
+            .Select(t => (t.Item1, t.Item2, Modules.FirstOrDefault(m => m.Root.IsAncestorOf(t.Item1))!)).Where(t => t.Item3 != null).DistinctBy(t => t.Item1).ToList();
+        int k = (_frame - 600) / 40, f = (_frame - 600) % 40;
+        if (k >= _strayList.Count) { GD.Print($"[stray] done {_strayList.Count}"); GetTree().Quit(); return; }
+        var (n, l, m) = _strayList[k];
+        if (!IsInstanceValid(n) || !n.IsInsideTree()) return;
+        var at = m.Root.GlobalPosition + new Vector3(90, 1, 0);
+        float back = n.GlobalPosition.DistanceTo(at);   // (large: its own code took it home again since the last frame)
+        Player.GlobalPosition = at; n.GlobalPosition = at + new Vector3(2, 0, 0);
+        if (f == 39) GD.Print($"[stray] {l} room drawn {m.Root.Visible} was {back:0} m off, under {n.GetParent().Name} far {GetViewport().GetCamera3D()?.Far:0} eye {GetViewport().GetCamera3D()?.GlobalPosition.DistanceTo(at):0.0}");
     }
 
     /// <summary>The seed for one module's randomness: the map seed and the SCP's number (stable across runs, unlike

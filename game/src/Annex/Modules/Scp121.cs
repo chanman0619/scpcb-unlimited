@@ -76,6 +76,7 @@ public sealed class Scp121 : AnnexModule
         var spot = new Node3D { Position = new Vector3(0, 1.0f, -0.7f) }; _beast.AddChild(spot);
         A.AddClickable(this, spot, 3f, () => { if (Inv.SelectedItem is { } it) Feed(it); else Say(Hostile ? "It doesn't want to be touched." : "You lay a hand on it. Under the wood something is going slowly up and down, like breathing.", 4); }, () => _awake && !_dead).Takes(Offered).Roams = true;
         var t = NpcHuman.AddThreat(_beast, true, _body, () => _awake && !_dead && Hostile); t.Label = "121"; t.Nav = true;
+        NavMarks.Add(_beast, "121", () => _beast.Visible && !_dead && !(_awake && Hostile));   // calm too: it gets about all the same (user 2026-12-27)
     }
 
     // ---------------------------------------------------------------- food

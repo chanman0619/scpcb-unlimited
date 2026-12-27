@@ -341,7 +341,7 @@ public partial class Annex : Node3D
                     m.MaybeShzCard(ModuleSeed(f.Layout.Seed, m.Number + "/shzcard"));
             }
             catch (Exception ex) { GD.PushError($"Annex SCP-{m.Number} build failed: {ex}"); }
-            finally { m.Building = false; }
+            finally { m.Building = false; a.Staffed(m); }
             using (ScpcbD.Core.LoadProf.T("BuildFront")) a.BuildFront(m);
             ScpcbD.Core.LoadTimer.Mark("~" + m.Number);
         }
@@ -359,7 +359,7 @@ public partial class Annex : Node3D
             AnnexModule.Reseed(ModuleSeed(f.Layout.Seed, "079"));
             try { m79.Build(); }
             catch (Exception ex) { GD.PushError($"Annex SCP-079 (room079) build failed: {ex}"); }
-            finally { m79.Building = false; }
+            finally { m79.Building = false; a.Staffed(m79); }
             a.BuildFront(m79);
             ScpcbD.World.Room079Annex.BuildFront(m79.Root);
             // CB's event finds SCP-079 by the room's object 0 (its speech when you come close): the annex computer
@@ -412,8 +412,28 @@ public partial class Annex : Node3D
     {
         var st = Facility?.Streamer;
         if (st == null || !IsInstanceValid(st)) { st = new ScpcbD.World.VisualStreamer { Name = "VisualStreamer" }; AddChild(st); }
-        foreach (var m in Modules) if (m.Root != null && IsInstanceValid(m.Root)) st.AddBounded(m.Root, m.Realm);
+        foreach (var m in Modules) if (m.Root != null && IsInstanceValid(m.Root)) { st.AddBounded(m.Root, m.Realm); _roots.Add(m.Root); }
+        _streamer = st;
         foreach (var h in Halls) if (h.Root != null && IsInstanceValid(h.Root)) st.AddBounded(h.Root);
+    }
+
+    ScpcbD.World.VisualStreamer? _streamer; readonly HashSet<Node> _roots = new();
+
+    /// <summary>Every few ticks (both machines): the SCPs away from their chamber but still under its node (VisualStreamer.Strays).</summary>
+    void Strays()
+    {
+        if (_streamer == null || !IsInstanceValid(_streamer) || _frame % 10 != 0 || NoStrays) return;
+        _streamer.Strays.Clear();
+        void See(Node3D n)
+        {
+            if (!IsInstanceValid(n) || !n.IsInsideTree()) return;
+            Node? p = n; while (p != null && p != this && !_roots.Contains(p)) p = p.GetParent();
+            if (p is not Node3D root || p == this || root.GlobalPosition.DistanceTo(n.GlobalPosition) < 12) return;
+            if (!_streamer.Strays.TryGetValue(root, out var l)) _streamer.Strays[root] = l = new();
+            l.Add(n.GlobalPosition);
+        }
+        foreach (var t in ScpcbD.World.Npcs.NpcHuman.AnnexThreats) See(t.Node);
+        foreach (var (n, _) in ScpcbD.World.Npcs.NavMarks.Shown()) See(n);
     }
 
     void BuildAll()
@@ -465,7 +485,7 @@ public partial class Annex : Node3D
             AnnexModule.Reseed(ModuleSeed(seed, m.Number));
             try { using var __lp = ScpcbD.Core.LoadProf.T("Mod.Build(own code)"); m.Build(); m.MaybeBioPill(); }
             catch (Exception ex) { GD.PushError($"Annex SCP-{m.Number} build failed: {ex}"); }
-            finally { m.Building = false; }
+            finally { m.Building = false; Staffed(m); }
             BuildFront(m);
         }
         // Bounds for "the player is in the annex" (local to the annex origin).
@@ -1024,9 +1044,12 @@ public partial class Annex : Node3D
         if (_frame > 60 && Args.Contains("--annex-useaudit")) UseAudit();
         if (_frame == 62 && Args.Contains("--annex-doorcheck")) DoorCheck();
         if (_frame == 70 && Args.Contains("--annex-platecheck")) PlateCheck();
+        Strays();
         if (OutLog && _frame % 700 == 0 && ScpcbD.Net.CoopNet.Active) OutReport($"host{_frame}");
         if (OutLog && _frame == 210) { OutReport("3s"); if (_loaded && !ScpcbD.Net.CoopNet.Active) GetTree().Quit(); }
         if (_frame == 420 && Args.Contains("--outall") && !_loaded) OutAll();
+        if (StrayLog && _frame >= 600) StrayCheck();
+        if (_frame == 420 && KillLog && !_loaded) KillStaff();
         if (_frame == TestAt)
             foreach (var t in Args.Where(a => a.StartsWith("--annex-test=")))
             {
@@ -1191,7 +1214,7 @@ public partial class Annex : Node3D
     /// joiner's early return): the plates and signs, the door readers seated, the annex shown.</summary>
     void JoinerAnnex()
     {
-        _frame++;
+        _frame++; Strays();
         if (_frame == 2 && _outside.Count > 0) HangOutsidePlates();
         if (_frame == 2 && Halls.Count > 0)
         {

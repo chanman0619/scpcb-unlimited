@@ -72,7 +72,7 @@ public sealed class Scp131 : AnnexModule
                 p.Roll = Sound131(p.N);
             }
             p.Wheel = (Node3D)p.N.FindChild("Wheel", true, false)!; p.Eye = (Node3D)p.N.FindChild("Eye", true, false)!; p.Body = (Node3D)p.N.FindChild("Body", true, false)!;
-            p.Yaw = p.N.GlobalRotation.Y; p.RestT = 4 + i * 2; p.Goal = p.P; p.Walk.Door = d => d.Open; _pods.Add(p);
+            p.Yaw = p.N.GlobalRotation.Y; p.RestT = 4 + i * 2; p.Goal = p.P; p.Walk.Door = d => d.Open; _pods.Add(p); NavMarks.Add(p.N, "131");   // (they get about: on the S-NAV Ultimate; user 2026-12-27)
         }
         var prev = Npc173.WatchedByOthers;
         Npc173.WatchedByOthers = s => prev?.Invoke(s) == true || _pods.Any(p => p.Watch == s);

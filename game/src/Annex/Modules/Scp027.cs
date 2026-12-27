@@ -335,12 +335,20 @@ public sealed partial class Scp027 : AnnexModule
     void StartRoam(Vector3 at)
     {
         _roam = new Node3D { Name = "Swarm027Roaming" };
-        Root.AddChild(_roam);
+        A.AddChild(_roam);   // (not the room's: it is out in the facility, and the room is hidden from far off)
         _roam.GlobalPosition = at with { Y = AnnexWorld.Floor(A, at + Vector3.Up * 0.3f) };
         AttachSwarm(_roam);
+        AnnexRoomSync.Spawned.Add(_roam); NavMarks.Add(_roam, "027");   // on the S-NAV with no host too (user 2026-12-27)
         if (_swarmNode != null) _swarmNode.Density = 0.7f;
         _roamPath.Clear(); _roamRepath = 0;
         if (Log) GD.Print("[027] the host is dead: the swarm roams");
+    }
+
+    /// <summary>Joined player: the host sends only where the roaming swarm is; its flies and vermin are made here.</summary>
+    public override void JoinerTick(float dt)
+    {
+        foreach (var r in ScpcbD.Game.Events.EventPropSync.Roots)
+            if (r.Name.ToString().Contains("Swarm027Roaming") && !r.HasMeta("flies")) { r.SetMeta("flies", true); r.AddChild(new Swarm { Name = "Swarm027", Density = 0.7f }); }
     }
 
     void RoamTick(float ft)
