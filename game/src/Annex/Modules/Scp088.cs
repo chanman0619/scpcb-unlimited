@@ -404,12 +404,9 @@ public sealed class Scp088 : AnnexModule
         SayNear(h.GlobalPosition, $"It catches {h.Name} by the face and leans in. They fold up on the floor, screaming, skin splitting into scales.", 5, 10);
         if (ScpcbD.Game.Events.EventSystem.Current?.SpawnZombiePublic(at) is { } z)
         {
-            z.Name = "SCP-088-1"; z.Tint = new Color(0.55f, 0.75f, 0.42f); z.Stoop = 0.88f; z.ApplyTint();
+            z.Name = "SCP-088-1";
             z.Passive = false; z.State = 1;
-            z.Leader = () => GodotObject.IsInstanceValid(_fig) && _s != S.Dormant
-                ? (new Vector3(_fig.GlobalPosition.X / K, _fig.GlobalPosition.Y / K + 0.3f, -_fig.GlobalPosition.Z / K), _s == S.Roam ? (Node?)_prey?.Npc ?? (_prey != null ? Player : null) : null)
-                : null;
-            _converts.Add(z);
+            Lead(z);
         }
         if (Log) GD.Print($"[088] converts {h.Name} ({_converts.Count} now)");
     }
@@ -799,8 +796,7 @@ public sealed class Scp088 : AnnexModule
         // away from home: the converts build the bier first
         if (!home && _stateT > 70 * 6 && _stateT - ft <= 70 * 6)
         {
-            var p = Model("pedestal088", L(_restAt with { Y = _restAt.Y - 0.5f }), Mathf.RadToDeg(_restYaw) - RootYawDeg);
-            var g = p.GlobalTransform; p.GetParent().RemoveChild(p); Root.GetParent().AddChild(p); p.GlobalTransform = g; Sent(p);
+            Bier();
             foreach (var z in _converts) if (GodotObject.IsInstanceValid(z)) z.Passive = true;
         }
         if (_stateT < 70 * 6) { _fig.SetFrame(778 + (_stateT * 0.1f) % 148); return; }
@@ -819,6 +815,62 @@ public sealed class Scp088 : AnnexModule
         }
     }
 
+    static readonly System.Globalization.CultureInfo Ci = System.Globalization.CultureInfo.InvariantCulture;
+    bool _bier;   // its followers have built it a place to lie, away from home
+    /// <summary>Up, or asleep somewhere else, it comes back where it was (user 2026-12-26: every load had it back in its case),
+    /// with the room's temperature, the breaker, and its converts behind it.</summary>
+    public override void SaveLive(Dictionary<string, string> into)
+    {
+        var at = _fig.GlobalPosition;
+        into["Annex088.s"] = string.Create(Ci, $"{_s};{_clock:0};{_temp:0.###};{(_breakerOn ? 1 : 0)};{(_tripped ? 1 : 0)};{(_case.Visible ? 0 : 1)};{at.X:0.###};{at.Y:0.###};{at.Z:0.###};{_fig.Rotation.Y:0.###};{_restAt.X:0.###};{_restAt.Y:0.###};{_restAt.Z:0.###};{_restYaw:0.###};{_coldT:0};{(_bier ? 1 : 0)}");
+    }
+    public override void LoadLive(Dictionary<string, string> from)
+    {
+        if (!from.TryGetValue("Annex088.s", out var t) || t.Split(';') is not { Length: 16 } f || !System.Enum.TryParse(f[0], out S st)) return;
+        float N(int i) => float.Parse(f[i], Ci);
+        _clock = N(1); _temp = N(2); _breakerOn = N(3) == 1; _tripped = N(4) == 1;
+        if (N(5) == 1) { _case.Visible = false; RemoveCaseCollider(); }
+        _s = S.Dormant;
+        if (st == S.Dormant) return;
+        bool home = L(new Vector3(N(10), N(11), N(12))).DistanceTo(_restLocal) < 0.1f;
+        if (_fig.GetParent() == Root) { Root.RemoveChild(_fig); Root.GetParent().AddChild(_fig); }
+        if (st == S.Hibernating)
+        {
+            _s = st; _restAt = new Vector3(N(10), N(11), N(12)); _restYaw = N(13);
+            _fig.GlobalPosition = _restAt; _fig.Rotation = new Vector3(0, _restYaw, 0); _fig.SetFrame(155);
+            if (N(15) == 1) Bier();
+        }
+        else
+        {
+            _s = st == S.Home || st == S.Settling && home ? S.Home : S.Roam;   // (lying down when it was saved: it does that again)
+            _coldT = N(14);
+            var at = new Vector3(N(6), N(7), N(8)); if (st is S.Rising) at = W(PlinthAt + new Vector3(0, 0, -1.6f)); if (st is S.Rising or S.Settling) at.Y = AnnexWorld.Floor(A, at);
+            _fig.GlobalPosition = at; _fig.Rotation = new Vector3(0, N(9), 0);
+            _goal = at; _body.CollisionLayer = 8; _frame = 778;
+        }
+        if (Log) GD.Print($"[088] loaded: {Describe()}");
+    }
+    /// <summary>Its converts are saved with the facility's people: they follow it again.</summary>
+    public override void LoadPeople(Dictionary<string, string> from, IReadOnlyDictionary<int, ItemNode> items)
+    {
+        foreach (var z in Root.GetTree().Root.FindChildren("*", "CharacterBody3D", true, false).OfType<NpcZombie>())
+            if (!z.IsQueuedForDeletion() && !z.IsDead && z.Name.ToString().Contains("088-1") && !_converts.Contains(z)) { Lead(z); if (_s == S.Hibernating) z.Passive = true; }
+    }
+    void Lead(NpcZombie z)
+    {
+        z.Tint = new Color(0.55f, 0.75f, 0.42f); z.Stoop = 0.88f; z.ApplyTint();
+        z.Leader = () => GodotObject.IsInstanceValid(_fig) && _s != S.Dormant
+            ? (new Vector3(_fig.GlobalPosition.X / K, _fig.GlobalPosition.Y / K + 0.3f, -_fig.GlobalPosition.Z / K), _s == S.Roam ? (Node?)_prey?.Npc ?? (_prey != null ? Player : null) : null)
+            : null;
+        _converts.Add(z);
+    }
+    void Bier()
+    {
+        _bier = true;
+        var p = Model("pedestal088", L(_restAt with { Y = _restAt.Y - 0.5f }), Mathf.RadToDeg(_restYaw) - RootYawDeg);
+        var g = p.GlobalTransform; p.GetParent().RemoveChild(p); Root.GetParent().AddChild(p); p.GlobalTransform = g; Sent(p);
+    }
+
     public override bool CanBreach => _s == S.Dormant;
     public override bool ForceBreach()
     {
@@ -830,6 +882,7 @@ public sealed class Scp088 : AnnexModule
     public override void Test(string arg)
     {
         var parts = arg.Split(':');
+        if (arg == "state") { GD.Print($"[cross] 088 state: {Describe()} world {_fig.GlobalPosition:0.0} converts {_converts.Count}"); return; }
         switch (parts[0])
         {
             case "trip": _tripAt = _clock + 1; break;

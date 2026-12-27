@@ -69,6 +69,7 @@ public static partial class AnnexIris105
         Photos.Clear(); _dropped.Clear(); _executions.Clear(); ShotQueue.Clear(); _grace.Clear(); _lastShotAt = null;
         if (_camProp != null && GodotObject.IsInstanceValid(_camProp)) _camProp.QueueFree();
         if (_print != null && GodotObject.IsInstanceValid(_print)) _print.QueueFree();
+        _ranks.Clear(); _listed = false;
         _cool = 0; _shootT = -1; _flash = 0; _flashLight = null; _camProp = null; _print = null;
     }
 
@@ -82,14 +83,54 @@ public static partial class AnnexIris105
 
     // ---------------------------------------------------------------- the key places
 
-    static readonly string[] Landmarks = { "checkpoint", "gatea", "gateb", "exit1", "offices", "cafeteria", "ccont", "room2sl", "lifts", "toilets", "lockroom", "archive", "servers", "tram", "scps2", "medibay", "room1123" };
+    static readonly string[] Landmarks = { "checkpoint", "gatea", "gateb", "exit1", "cafeteria", "ccont", "room2sl", "lifts", "servers", "tram", "scps2", "medibay", "room1123" };   // points of interest
 
-    /// <summary>A place worth a photograph: in an entrance zone, a junction (three or four ways) or a named landmark.</summary>
-    public static bool Key(Sim.Map.RoomInstance r) =>
-        r.Zone == 3 && (r.Template.Shape is Formats.RoomShape.Room3 or Formats.RoomShape.Room4 || Landmarks.Any(l => r.Template.Name.Contains(l)));
+    /// <summary>Places worth finding again, but a big map has dozens of each: with the three-way junctions, or her film goes on them.</summary>
+    static readonly string[] Common = { "offices", "toilets", "lockroom", "archive" };
+
+    /// <summary>How much she wants a photograph of a place (user 2026-12-26: "always prioritize pictures of 4-way branch
+    /// points, gates, checkpoint entrances, points of interest, and tram zones over other places"): 2 for those, 1 for a
+    /// three-way junction, 0 for the rest. Entrance zones, and the checkpoints that lead into them (a checkpoint counts
+    /// with the zone below).</summary>
+    public static int Rank(Sim.Map.RoomInstance r)
+    {
+        if (_ranks.TryGetValue(r, out int k)) return k;
+        string n = r.Template.Name;
+        bool cp = n.StartsWith("checkpoint");
+        if (r.Zone != 3 && !(cp && r.Adjacent.Any(x => x?.Zone == 3))) k = 0;
+        else if (cp || r.Template.Shape == Formats.RoomShape.Room4 || Hub(r) || r.Extra.ContainsKey("gate") || Landmarks.Any(l => n.Contains(l))) k = 2;
+        else k = r.Template.Shape == Formats.RoomShape.Room3 || Common.Any(l => n.Contains(l)) ? 1 : 0;
+        return _ranks[r] = k;
+    }
+    static readonly Dictionary<Sim.Map.RoomInstance, int> _ranks = new();
+    static bool Hub(Sim.Map.RoomInstance r) => Sim.Map.TramHubSpecs.Is(r.Template.Name);
+    /// <summary>The same place to her: the same room, or another quarter of the same tram hall.</summary>
+    static bool Same(Sim.Map.RoomInstance? p, Sim.Map.RoomInstance r) => p == r || (p != null && Hub(p) && Hub(r) && Mathf.Abs(p.X - r.X) < 12 && Mathf.Abs(p.Z - r.Z) < 12);
 
     /// <summary>A key place she'd photograph now: not in a photograph she holds, nor one she threw away lately.</summary>
-    public static bool Wanted(Sim.Map.RoomInstance r) => Key(r) && !_dropped.ContainsKey(r) && !Photos.Any(p => p.Room == r);
+    public static bool Wanted(Sim.Map.RoomInstance r) => Rank(r) > 0 && !_dropped.Keys.Any(k => Same(k, r)) && !Photos.Any(p => Same(p.Room, r));
+
+    /// <summary>Whether she takes one here now: a priority place always (giving up a junction's photograph if she has no
+    /// film left); a junction only when nothing better is left in its zone.</summary>
+    static bool Takes(Annex a, NpcHuman iris, Sim.Map.RoomInstance r)
+    {
+        if (!Wanted(r)) return false;
+        if (Rank(r) == 1) return Photos.Count < MaxPhotos && !a.Facility.Layout.Rooms.Any(o => o.Region == r.Region && Rank(o) == 2 && Wanted(o));
+        if (Photos.Count < MaxPhotos) return true;
+        if (Photos.Find(p => p.Room != null && Rank(p.Room) == 1 && !_hands.Any(h => h.From == p)) is not { } spare) return false;
+        Discard(a, iris, spare);
+        return true;
+    }
+
+    /// <summary>Test (--105places): every place she'd photograph, by priority.</summary>
+    static void ListPlaces(Annex a)
+    {
+        foreach (var g in a.Facility.Layout.Rooms.Where(r => Rank(r) > 0).GroupBy(r => (Rank(r), PlaceName(r))).OrderByDescending(g => g.Key.Item1).ThenBy(g => g.Key.Item2))
+            GD.Print($"[105] rank {g.Key.Item1}: {g.Count()} x {g.Key.Item2} ({string.Join(", ", g.Select(r => r.Template.Name).Distinct().Take(6))})");
+        var at = a.Facility.Layout.Rooms.First(r => Rank(r) == 1);
+        var list = AnnexOmega7.PatrolList(new Vector3(at.X, 0, at.Z));
+        GD.Print("[105] patrol order: " + string.Join(" ", list.Select(p => a.Facility.Layout.Rooms.Where(r => r.X == p.X && r.Z == p.Z).Select(Rank).DefaultIfEmpty(-1).Max())));
+    }
 
     public static string PlaceName(Sim.Map.RoomInstance? r)
     {
@@ -123,6 +164,7 @@ public static partial class AnnexIris105
         TickExecutions(a, ft);
         foreach (var p in Photos) FinishShot(p);
         var iris = Iris;
+        if (!_listed && iris != null && Log && System.Array.IndexOf(CmdArgs.All, "--105places") >= 0) { _listed = true; ListPlaces(a); }
         if (Log && Engine.GetPhysicsFrames() % 140 == 0 && iris != null) GD.Print($"[105] iris at {iris.GlobalPosition:0.0} yaw {iris.Yaw:0} photos {Photos.Count} hands {_hands.Count} player {a.Player.GlobalPosition:0.0} yaw {a.Player.YawDeg:0}");
         if (iris == null || AnnexAble.Rampage)
         {
@@ -153,8 +195,8 @@ public static partial class AnnexIris105
         }
         if (Engine.GetPhysicsFrames() % 6 == 0) Watch(a);
         // a key place, not yet photographed: she stops and takes it
-        if ((_cool -= ft) <= 0 && own && _shootT < 0 && Photos.Count < MaxPhotos && Engine.GetPhysicsFrames() % 20 == 0
-            && a.Facility.RoomAt(iris.GlobalPosition) is { } room && Key(room) && !_dropped.ContainsKey(room) && !Photos.Any(p => p.Room == room))
+        if ((_cool -= ft) <= 0 && own && _shootT < 0 && Engine.GetPhysicsFrames() % 20 == 0
+            && a.Facility.RoomAt(iris.GlobalPosition) is { } room && Takes(a, iris, room))
             StartShot(iris, room.Template.Name);
     }
 
@@ -166,6 +208,7 @@ public static partial class AnnexIris105
         _lookAt = lookAt;
         StartShot(iris, "test");
     }
+    static bool _listed;
     static Vector3? _lookAt, _lastShotAt;
     /// <summary>Photographs to take, one after another (the test wing: both ways along the corridor).</summary>
     public static readonly Queue<Vector3> ShotQueue = new();
@@ -875,7 +918,8 @@ void fragment() {
     // the nails (paler, pinker) a little glossy; skin soft
     float nail = step(0.955, COLOR.r) * step(0.79, COLOR.g);
     ROUGHNESS = mix(0.6, 0.3, nail);
-    SSS_STRENGTH = 0.35;
+    // no SSS_STRENGTH: it was the game's only use of it, and the first hand drawn made Godot compile its advanced
+    // version of every loaded shader on the spot (user 2026-12-26: a hard freeze of a few seconds)
     RIM = 0.15;
     RIM_TINT = 0.6;
     // the wrist fades out to nothing: the hand is all there is

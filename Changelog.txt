@@ -3,6 +3,19 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.23.1 (2026-12-26)
+Save files from v0.21 to v0.23 are compatible with this version. In multiplayer, every player needs v0.23.1.
+
+- SCP-105 now photographs four-way junctions, gates, checkpoints, tram halls and other notable places before ordinary junctions.
+- SCP-049 now stops at any dead body it sees and works on it for five minutes, whoever else is nearby. The body then rises as SCP-049-2.
+- When fewer than ten Class-D, guards or scientists are left alive, new ones now arrive in random rooms far from the players.
+
+BugFixes:
+- Fixed the game freezing for a few seconds the first time SCP-105's hand appeared.
+- Fixed SCP-035 getting stuck in his cell, or turning back into it, after being released.
+- Fixed SCP-058 and SCP-088 returning to their chambers when a saved game was loaded.
+- Fixed SCP-101's slots running off the screen when it looks like a bandolier.
+
 v0.23 (2026-12-26)
 Save files from v0.21 to v0.22 are compatible with this version. In multiplayer, every player needs v0.23.
 

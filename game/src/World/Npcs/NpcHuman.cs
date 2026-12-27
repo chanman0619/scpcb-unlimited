@@ -27,6 +27,8 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     int _grudgeT;
     int _retargetIn = System.Random.Shared.Next(8);   // co-op: whose player is nearest is looked at every 8 ticks (0.1 s), not every one (perf 2026-12-22)
     /// <summary>Co-op: a player hit it - it's about them (not whoever is nearest) for the next 20 s.</summary>
+    /// <summary>A player hurt this one a moment ago (or just before it died): whose doing it was (SCP-146, SCP-152).</summary>
+    public bool HurtByPlayer => _grudgeT > 0; public ScpcbD.Player.PlayerController? HurtBy => _pl;
     void HitByPlayer() { if (ScpcbD.Player.Players.Focus is { } p) { _pl = p; _grudgeT = 70 * 20; } }
     /// <summary>A Class-D following a player, or partying with one, stays with that player.</summary>
     bool RetargetPlayer => !(_leader == null && _goal is Goal.Comply or Goal.Follow or Goal.Party);
@@ -134,6 +136,8 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     float _bodyScale = 1f;
     ModelAnimator? _anim;
     string _model = "";
+    /// <summary>Wearing SCP-035's own model.</summary>
+    public bool Has035Body => _model.Contains("035");
     static readonly System.Random Rng = new();
     static int Rand(int a, int b = 1) { if (a > b) (a, b) = (b, a); return Rng.Next(a, b + 1); }
     static float Rnd(float a, float b) => a + (float)Rng.NextDouble() * (b - a);

@@ -19,6 +19,7 @@ public static class Messages
 
     public static void Show(string text, float ticks)
     {
+        text = ScpcbD.Annex.Telekill.Hear(ScpcbD.Player.Players.Focus ?? ScpcbD.Player.Players.Local, text);
         if (!ScpcbD.Player.Players.FocusIsLocal && ScpcbD.Player.Players.Focus is { } other)
         {
             ForOther?.Invoke(other, text, ticks);

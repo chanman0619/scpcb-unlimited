@@ -320,11 +320,33 @@ def burnt():
     return im
 
 
+def drown():      # two waves and the top of a head between them (SCP-151)
+    im, d = canvas(); d.ellipse([44, 18, 76, 50], fill=W)
+    for y in (58, 84):
+        pts = [(x, y + 7 * math.sin(x / 9.0)) for x in range(10, 111, 2)]; d.line(pts, fill=W, width=10)
+    return im
+
+
+def flies():      # a fly from above: body, two wings, legs (SCP-149)
+    im, d = canvas(); d.ellipse([50, 26, 70, 44], fill=W); d.ellipse([48, 44, 72, 96], fill=W)
+    for s in (-1, 1):
+        d.polygon([(60 + s * 10, 48), (60 + s * 46, 74), (60 + s * 40, 92), (60 + s * 14, 74)], fill=170)
+        for y, e in ((48, 26), (58, 44)): d.line([(60 + s * 10, y), (60 + s * 34, y - 12), (60 + s * 46, e - 8)], fill=W, width=5)
+    return im
+
+
+def shell():      # a clawed arm of plates (SCP-150)
+    im, d = canvas()
+    for i in range(5): d.ellipse([22 + i * 13, 66 - i * 9, 52 + i * 13, 96 - i * 9], fill=W, outline=0, width=3)
+    for a in (-10, 8, 26): d.line([(90, 38), (90 + 20 * math.cos(math.radians(a - 60)), 38 + 26 * math.sin(math.radians(a - 60)))], fill=W, width=8)
+    return im
+
+
 ICONS = dict(paranoid=paranoid, bleeding=bleeding, injured=injured, weak=weak, sickly=sickly, irritated=irritated, deafened=deafened,
              fatigued=fatigued, blurred=blurred, nauseous=nauseous, disease=disease, unnerved=unnerved, shaken=shaken,
              corroding=corroding, biohazard=biohazard, radiation=radiation,
              limp=limp, lump=lump, guilt=guilt, drowsy=drowsy, nightmare=nightmare, coals=coals,
-             lonely=lonely, arm=arm, burnt=burnt)
+             lonely=lonely, arm=arm, burnt=burnt, drown=drown, flies=flies, shell=shell)
 
 
 def finish(im, seed):

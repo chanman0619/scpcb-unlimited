@@ -155,8 +155,8 @@ public sealed class Scp078 : AnnexModule
         bool look = LookingAtSign();
         if (Exposed >= 0)
         {
-            Exposed += ft;
-            _view = look ? _view + ft : Mathf.Max(0, _view - ft * 2);
+            Exposed += ft * Telekill.Left(Player);
+            _view = look ? _view + ft * Telekill.Left(Player) : Mathf.Max(0, _view - ft * 2);
             if (_view > DeathLook)
                 Player.KillAs(DeathKind.Vanish, null, "Subject D-9341 found standing in front of SCP-078 in Light Containment, deceased. Cause of death undetermined. The subject's face was wet. Security footage shows the subject approach the sign slowly, as if to read it.");
             else if (look && _view < ft * 1.5f) Say("The pink letters swim. You know exactly what they say. You know exactly what you did.", 4);
@@ -164,7 +164,7 @@ public sealed class Scp078 : AnnexModule
             if (Stage <= 2) { Drinks.BlurTimer = Mathf.Max(0, Drinks.BlurTimer - ft); Scp053.Level = Mathf.Max(0, Scp053.Level - 0.05f * ft); }
             return;
         }
-        if (look) _view += ft; else _view = Mathf.Max(0, _view - ft * 0.5f);
+        if (look) _view += ft * Telekill.Left(Player); else _view = Mathf.Max(0, _view - ft * 0.5f);
         if (_view > 70 * 3 && _view - ft <= 70 * 3) Say("The sign's soft pink light is... pleasant. You find you don't want to look away.", 4);
         if (_view >= ExposeAt)
         {

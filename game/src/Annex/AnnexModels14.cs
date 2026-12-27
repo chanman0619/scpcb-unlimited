@@ -81,7 +81,7 @@ public static class AnnexModels14
     internal static StandardMaterial3D Paper => AnnexModels12.Paper;
     internal static StandardMaterial3D Wood => AnnexModels12.Wood;
     internal static MeshInstance3D RBox(Node3D r, Vector3 at, Vector3 size, float round, Material m, Vector3? rot = null) => Inst(AnnexMeshX.RoundBox(size, round), m, r, at, rot);
-    internal static Node3D Sub(Node3D r, string name, Vector3 at) { var n = new Node3D { Name = name, Position = at }; r.AddChild(n); return n; }
+    internal static Node3D Sub(Node3D r, string name, Vector3 at) { var n = new Node3D { Position = at }; if (name != "") n.Name = name; r.AddChild(n); return n; }
     /// <summary>A rod between two points.</summary>
     internal static MeshInstance3D Rod(Node3D r, Vector3 a, Vector3 b, float rad, Material m, float? end = null) => Tube(r, new[] { a, a.Lerp(b, 0.5f), b }, t => Mathf.Lerp(rad, end ?? rad, t), m, 2, 10);
     /// <summary>Four legs.</summary>

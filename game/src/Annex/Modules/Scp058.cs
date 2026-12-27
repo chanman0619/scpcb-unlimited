@@ -358,11 +358,38 @@ public sealed class Scp058 : AnnexModule
 
     public override string Describe() => $"{_state} timer {_timer / 70:0}s cows {_cows} prey {(_prey?.Npc?.Name ?? (_prey != null ? "player" : "-"))} ceiling {_ceiling}{(Burn.Target != null ? " burning a door" : "")} burnt {Burn.Melted.Count} at {L(_beast.GlobalPosition):0.0} inj {Player.Injuries:0.0}";
 
+    static readonly System.Globalization.CultureInfo Ci = System.Globalization.CultureInfo.InvariantCulture;
+    /// <summary>Loose, it comes back where it was, doing what it was doing (user 2026-12-26: it was back in its chamber,
+    /// breaking out again, after every load).</summary>
+    public override void SaveLive(System.Collections.Generic.Dictionary<string, string> into)
+    {
+        var at = Foot;
+        into["Annex058.s"] = string.Create(Ci, $"{_state};{_stateT:0};{_cows};{at.X:0.###};{at.Y:0.###};{at.Z:0.###};{_beast.Rotation.Y:0.###};{_slow:0}");
+    }
+    public override void LoadLive(System.Collections.Generic.Dictionary<string, string> from)
+    {
+        if (!from.TryGetValue("Annex058.s", out var t) || t.Split(';') is not { Length: 8 } f || !System.Enum.TryParse(f[0], out State st)) return;
+        float N(int i) => float.Parse(f[i], Ci);
+        _cows = (int)N(2);
+        if (st == State.Contained) return;
+        _timer = 0; _stateT = N(1); _slow = N(7); _ceiling = false;
+        _state = st == State.Breaking ? State.Hunting : st;
+        _beast.Visible = true; _body.CollisionLayer = 8;
+        _panel.Text = "CONTAINMENT FAILURE"; _panel.Modulate = new Color(1, 0.2f, 0.2f);
+        _cubeDoor.RotationDegrees = new Vector3(-85, 0, 0);
+        _blast.Open = true; _blast.Locked = false;
+        if (_beast.GetParent() == Root) { Root.RemoveChild(_beast); Root.GetParent().AddChild(_beast); }
+        _beast.GlobalPosition = new Vector3(N(3), N(4), N(5)); _beast.Rotation = new Vector3(0, N(6), 0);
+        _goal = _anchor = _beast.GlobalPosition; _groundY = _goal.Y;
+        if (Log) GD.Print($"[058] loaded: {_state} at {_goal:0.0}");
+    }
+
     public override bool CanBreach => _state == State.Contained;
     public override bool ForceBreach() { if (!CanBreach) return false; _timer = 1; return true; }
 
     public override void Test(string arg)
     {
+        if (arg == "state") { GD.Print($"[cross] 058 state: {Describe()} at {_beast.GlobalPosition:0.0}"); return; }
         switch (arg)
         {
             case "breach": _timer = 1; break;

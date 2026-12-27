@@ -69,6 +69,7 @@ public partial class NpcHuman
                 : "They don't seem to hear you.", 70 * 3);
             return true;
         }
+        if (ScpcbD.Annex.Telekill.Mute(pc)) { best.FaceTalker = 70 * 3; best.TurnTo(best.PlayerPos, 1); Messages.Show("You open your mouth. What comes out isn't a word. They wait, politely, for the rest of it. (It's the metal you're carrying.)", 70 * 5); return true; }
         var who = best;
         if (who.Role == HumanRole.ClassD && who.CustomTalk == null && ScpcbD.Player.PlayerGate.Stop("talk", who.Talk)) return true;   // SCP-078
         best.Talk();

@@ -212,6 +212,7 @@ public partial class EventSystem : Node3D
             Dementia008();
             return;
         }   // co-op client: the host runs the events (the tunnels' floor is built here too)
+        using (ScpcbD.Core.LoadProf.T("EV.TopUp")) Population.TopUp();
         if (Audio != null) Audio.EventMusic = -1;
         DoorNode.PlayerInRoom2Elevator = PlayerRoom?.Template.Name == "room2elevator";
         for (int i = _events.Count - 1; i >= 0; i--)

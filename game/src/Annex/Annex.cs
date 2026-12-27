@@ -59,18 +59,19 @@ public partial class Annex : Node3D
         new Scp101(), new Scp103(), new Scp104(), new Scp107(), new Scp109(), new Scp111(), new Scp113(), new Scp123(),
         new Scp114(), new Scp115(), new Scp116(), new Scp117(), new Scp118(), new Scp119(), new Scp120(), new Scp121(), new Scp122(), new Scp124(), new Scp125(), new Scp126(), new Scp127(), new Scp128(), new Scp129(), new Scp131(), new Scp132(), new Scp133(), new Scp134(), new Scp135(),
         new Scp136(), new Scp137(), new Scp138(), new Scp139(), new Scp140(), new Scp141(), new Scp142(), new Scp143(), new Scp144(), new Scp145(),
+        new Scp146(), new Scp147(), new Scp149(), new Scp150(), new Scp151(), new Scp152(), new Scp153(), new Scp154(), new Scp155(),
     };
 
     /// <summary>The batch under test: the --annex wing holds these (user 2026-12-09: the same test
     /// corridor as before, its rooms swapped for the SCPs being tested). --annex-set=all, or a list
     /// (002,005,...), picks others; a module named by --annex=NNN, --annex-photo, --annex-test or
     /// --annex-shots is always added.</summary>
-    public static readonly string[] TestBatch = { "136", "137", "138", "139", "140", "141", "142", "143", "144", "145" };   // 2026-12-25: 136-145;    // 2026-12-23: 125-135 (130 skipped); // 2026-12-23: the second round of the 101-200 batch (the first, 101-123, signed off 2026-12-22)   // 2026-12-22: the first round of the 101-200 batch (106 and 173 are CB changes)
+    public static readonly string[] TestBatch = { "146", "147", "149", "150", "151", "152", "153", "154", "155" };   // 2026-12-26: 146-155 (148 has no room);   // was: { "136", "137", "138", "139", "140", "141", "142", "143", "144", "145" };   // 2026-12-25: 136-145;    // 2026-12-23: 125-135 (130 skipped); // 2026-12-23: the second round of the 101-200 batch (the first, 101-123, signed off 2026-12-22)   // 2026-12-22: the first round of the 101-200 batch (106 and 173 are CB changes)
 
     /// <summary>Modules kept out of the generated map until the user has fully tested them in the annex test wing
     /// (user 2026-12-14: "until ive tested them fully in the annex do not add them to the map generator"). They are
     /// still built in --annex runs; remove a number here once the user has signed it off.</summary>
-    public static readonly HashSet<string> NotInMap = ScpcbD.Core.CmdArgs.All.Contains("--allannex") ? new() : new();   // (--allannex: a test map with those waiting in it)   // 136-145 signed off 2026-12-26 ("add the latest annex scps to the map generator")   // 125-129 and 131-135 signed off 2026-12-25 ("publish this version with these annex scps")   // 114-122 and 124 signed off 2026-12-23 ("go thru adding these scps into the map generator")   // 101, 103, 104, 107, 109, 111, 113, 123 signed off 2026-12-22 ("add these scps to the map generator")   // 091-099 signed off 2026-12-18 ("load these scps in to the map generator")   // 081-090 batch signed off 2026-12-17 ("load them into the map generator")   // 061-070 signed off 2026-12-15; 072-080 signed off 2026-12-16 ("add all scps to the map generator")
+    public static readonly HashSet<string> NotInMap = ScpcbD.Core.CmdArgs.All.Contains("--allannex") ? new() : new() { "146", "147", "149", "150", "151", "152", "153", "154", "155" };   // (--allannex: a test map with those waiting in it)   // 136-145 signed off 2026-12-26 ("add the latest annex scps to the map generator")   // 125-129 and 131-135 signed off 2026-12-25 ("publish this version with these annex scps")   // 114-122 and 124 signed off 2026-12-23 ("go thru adding these scps into the map generator")   // 101, 103, 104, 107, 109, 111, 113, 123 signed off 2026-12-22 ("add these scps to the map generator")   // 091-099 signed off 2026-12-18 ("load these scps in to the map generator")   // 081-090 batch signed off 2026-12-17 ("load them into the map generator")   // 061-070 signed off 2026-12-15; 072-080 signed off 2026-12-16 ("add all scps to the map generator")
 
     /// <summary>The SCPs a layout version brought into the map: a save made on an older layout is rebuilt from its seed without
     /// them, or its whole facility would come out differently. Every sign-off from here on needs a new
@@ -781,6 +782,8 @@ public partial class Annex : Node3D
     static readonly string[] Args = ScpcbD.Core.CmdArgs.All;
     static readonly float TimeScale = Args.FirstOrDefault(a => a.StartsWith("--annex-ft=")) is { } fa ? float.Parse(fa[11..], System.Globalization.CultureInfo.InvariantCulture) : 1f;
     static readonly bool Log = Args.Contains("--annexlog");
+    /// <summary>--annex-testas=joiner, on the host: the room tests run with the last player to join as the one doing things.</summary>
+    static PlayerController? TestPlayer() => Args.Contains("--annex-testas=joiner") && Players.All.Count > 1 ? Players.All[^1] : Players.Focus;
     /// <summary>--annex-testat=N: the tick the --annex-test ones begin (default 60; later for a joiner to be in the game first).</summary>
     static readonly int TestAt = int.Parse(Args.FirstOrDefault(a => a.StartsWith("--annex-testat="))?[15..] ?? "60");
     /// <summary>Taking a label photo: SCPs stay as they are under normal containment (no breaches).</summary>
@@ -1017,7 +1020,7 @@ public partial class Annex : Node3D
             {
                 var spec = t[13..]; int c = spec.IndexOf(':');
                 var mod = Modules.Find(m => m.Number == (c < 0 ? spec : spec[..c]));
-                if (mod != null) { GD.Print($"annex test SCP-{mod.Number}: {(c < 0 ? "" : spec[(c + 1)..])}"); mod.Test(c < 0 ? "" : spec[(c + 1)..]); }
+                if (mod != null) { GD.Print($"annex test SCP-{mod.Number}: {(c < 0 ? "" : spec[(c + 1)..])}"); using var __as = Players.FocusOn(TestPlayer()); mod.Test(c < 0 ? "" : spec[(c + 1)..]); }
             }
         // a test written in steps (AnnexModule.StepTest): called again every second; --annex-testquit ends the run after StepTest steps
         if (_frame > TestAt && (_frame - TestAt) % 70 == 0)
@@ -1025,7 +1028,7 @@ public partial class Annex : Node3D
             {
                 var spec = t[13..]; int c = spec.IndexOf(':'); int step = (_frame - TestAt) / 70;
                 if (Modules.Find(m => m.Number == (c < 0 ? spec : spec[..c])) is not { StepTest: > 0 } mod) continue;
-                if (step < mod.StepTest) mod.Test(c < 0 ? "" : spec[(c + 1)..]);
+                if (step < mod.StepTest) { using var __as = Players.FocusOn(TestPlayer()); mod.Test(c < 0 ? "" : spec[(c + 1)..]); }
                 else if (step == mod.StepTest && Args.Contains("--annex-testquit")) { GD.Print($"[cross] end {spec}: {mod.Describe()}"); GetTree().Quit(); }
             }
         if (Log && _frame % 70 == 0)

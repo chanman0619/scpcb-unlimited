@@ -1,3 +1,4 @@
+using System.Linq;
 using Godot;
 using ScpcbD.Core;
 using ScpcbD.Player;
@@ -145,9 +146,18 @@ public partial class Npc049 : CharacterBody3D
     /// <summary>Who it's after this tick: a person (NpcHuman), the player, or null. Its SCP-049-2 instances go for the same
     /// one (user 2026-12-16: "anyone 049 targets they will target as well").</summary>
     public Node3D? Target;
-    float _hesitate, _surgery;
+    float _hesitate;
+    /// <summary>Ticks left at the body it's working on (public: saved with it). Five minutes each (user 2026-12-26: "always stop
+    /// at a dead body and be occupied with it for 5 minutes as he will raise it back from the dead").</summary>
+    public float Surgery;
+    static readonly float SurgeryTime = 70 * (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--049surgery=")) is { } sg ? float.Parse(sg[13..], System.Globalization.CultureInfo.InvariantCulture) : 300);
+    /// <summary>How far off a body in sight draws it (Blitz units), and how near it works.</summary>
+    const float BodySight = 6, BodyReach = 0.75f;
+    float _lookT, _bodyStuck; Vector3 _bodyAt;
+    /// <summary>Bodies it couldn't get to.</summary>
+    readonly System.Collections.Generic.HashSet<ulong> _cant = new();
     bool _testLav = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--049lavender") >= 0;
-    NpcHuman? _patient;
+    Node3D? _patient;
 
     /// <summary>The Pestilence: the sick and the hurt look twice as near to it.</summary>
     static float Pestilence(NpcHuman h) => h.Sick || h.Health < h.MaxHealth * 0.6f ? 0.5f : 1f;
@@ -175,23 +185,67 @@ public partial class Npc049 : CharacterBody3D
         return true;
     }
 
-    /// <summary>Kneeling over its last patient; when it's done, the body gets up as SCP-049-2.</summary>
-    bool Surgery()
+    static Vector3 BodyB(Node3D n) => new(n.GlobalPosition.X / K, n.GlobalPosition.Y / K, -n.GlobalPosition.Z / K);
+    static bool IsBody(Node3D n) => IsInstanceValid(n) && !n.IsQueuedForDeletion() && n.Visible && n switch { NpcHuman h => h.IsDead && !h.Vanished, NpcMtf m => m.IsDead, _ => false };
+
+    /// <summary>The nearest body within <paramref name="range"/>, on its floor and in its sight. Not the annex rooms' own dead while they're in there:
+    /// their modules keep them.</summary>
+    Node3D? FindBody(Vector3 me, float range)
     {
-        if (_surgery <= 0) return false;
-        if (_patient == null || !IsInstanceValid(_patient)) { _surgery = 0; return false; }
-        if (B.DistanceTo(PB) < 2.2f && SeesPlayer() == 1) { _surgery = 0; return false; }   // interrupted
+        var ax = ScpcbD.Annex.Annex.Current;
+        Node3D? best = null;
+        // (NpcHuman.All leaves some out while an SCP is acting; the dead aren't among those)
+        foreach (var n in NpcHuman.All.Cast<Node3D>().Concat(NpcMtf.All))
+        {
+            if (!IsBody(n) || _cant.Contains(n.GetInstanceId()) || n is NpcHuman h && ax != null && ax.Humans.Contains(h) && Population.RoomAt(h.GlobalPosition)?.Template.Name.StartsWith("annex") != false) continue;
+            var b = BodyB(n); float d = me.DistanceTo(b);
+            if (d >= range || Mathf.Abs(b.Y - me.Y) > 0.8f || !Visible(me + new Vector3(0, 0.3f, 0), b + new Vector3(0, 0.25f, 0))) continue;
+            best = n; range = d;
+        }
+        return best;
+    }
+
+    /// <summary>A body in sight: it walks to it and works on it for five minutes, whoever else is about, and then the body
+    /// gets up as SCP-049-2.</summary>
+    bool Body(Vector3 me, ref float move, float prev)
+    {
+        if (_patient != null && !IsBody(_patient)) { _patient = null; Surgery = 0; }
+        if (_patient == null && (_lookT -= 1) <= 0)
+        {
+            _lookT = 20;
+            _patient = FindBody(me, Surgery > 0 ? 1.5f : BodySight);   // (a loaded game: the one it was at)
+            if (_patient == null) Surgery = 0;
+            _bodyStuck = 0; _bodyAt = me;
+        }
+        if (_patient is not { } p) return false;
+        var b = BodyB(p);
+        _yaw = CurveAngle(YawTo(me, b), _yaw, 10);
+        PathStatus = 0; PathTimer = 0; State2 = 0;
+        if (Surgery <= 0 && new Vector2(b.X - me.X, b.Z - me.Z).Length() > BodyReach)
+        {
+            CurrSpeed = Units.CurveValue(Speed, CurrSpeed, 20);
+            move = CurrSpeed;
+            Animate(Mathf.Max(Mathf.Min(Frame, 358), 346), 393, CurrSpeed * 38);
+            Step(prev);
+            if (me.DistanceTo(_bodyAt) > 0.3f) { _bodyAt = me; _bodyStuck = 0; }
+            else if ((_bodyStuck += 1) > 70 * 3) { _cant.Add(p.GetInstanceId()); _patient = null; }   // something in the way
+            return true;
+        }
+        _hum.Stop();
         CurrSpeed = 0;
         Animate(269, 345, 0.2f);
-        if ((_surgery -= 1) <= 0)
+        if (Surgery <= 0)
         {
-            var at = _patient.B;
-            _patient.Visible = false;
-            _patient.ProcessMode = ProcessModeEnum.Disabled;
-            if (ScpcbD.Game.Events.EventSystem.Current?.SpawnZombiePublic(at) is { } z) { z.Passive = true; z.State = 1; }
-            GD.Print($"[049] the cure: {_patient.Name} rises as 049-2");
-            _patient = null;
+            Surgery = SurgeryTime; PrevState = 1;
+            if (p is NpcHuman own) ScpcbD.Annex.Annex.Current?.Humans.Remove(own);   // (the annex's people are left out of saves: this body has to be there after a load)
+            if (!VoicePlaying) Say($"SFX\\SCP\\049\\Searching{Rand(1, 6)}.ogg");
+            GD.Print($"[049] at a body: {p.Name}");
         }
+        if ((Surgery -= 1) > 0) return true;
+        Surgery = 0; _patient = null;
+        p.Visible = false; p.ProcessMode = ProcessModeEnum.Disabled;
+        if (ScpcbD.Game.Events.EventSystem.Current?.SpawnZombiePublic(b with { Y = me.Y }) is { } z) { z.Passive = true; z.State = 1; }
+        GD.Print($"[049] the cure: {p.Name} rises as 049-2");
         return true;
     }
 
@@ -214,7 +268,7 @@ public partial class Npc049 : CharacterBody3D
             Say($"SFX\\SCP\\049\\Kidnap{Rand(1, 2)}.ogg");
             ScpPrey.Kill(prey, this, "SFX\\Horror\\Horror13.ogg", "touched by SCP-049");
             _prey.Prey = null; PrevState = 1;
-            if (Rand(1, 2) == 1) { _patient = prey; _surgery = 70 * 8; }   // it kneels over the body: the cure
+            _patient = prey; Surgery = 0; _bodyStuck = 0;   // and then the cure, always
             CurrSpeed = 0;
         }
         else
@@ -277,7 +331,7 @@ public partial class Npc049 : CharacterBody3D
                 break;
             case 2:
                 if (Idle == 0 && Lavender(me, dist)) break;
-                if (Idle == 0 && Surgery()) break;
+                if (Idle == 0 && Body(me, ref move, prev)) break;
                 if (Idle == 0 && HuntPrey(me, dist, ref move, prev)) break;
                 if (dist < HideDistance * 2 && Idle == 0 && PlayerReachable(true))
                 {

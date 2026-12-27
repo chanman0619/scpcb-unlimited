@@ -134,6 +134,16 @@ A = [
 ("143", "The Bladewood Grove", "Kain Pathos Crow", []),
 ("144", "Tibetan Rope to Heaven", "FritzWillie", []),
 ("145", "Man-Absorbing Phone", "Cinder", []),
+("146", "Bronze Head of Shame", "Skali Sharpnose", []),
+("147", "Anachronistic Television", "Eberstrom", []),
+("148", "The \"Telekill\" Alloy", "Lt Masipag", ["Akumeoy"]),
+("149", "The Blood Flies", "Arlecchino", []),
+("150", "Ship of Theseus", "The Raven, A Random Day and Decibelles", []),
+("151", "The Painting", "Agent Thornsmith", []),
+("152", "Book of Endings", "MalcolmMacLean", []),
+("153", "Drain Worms", "Quikngruvn", []),
+("154", "Offensive Bracelets", "Kain Pathos Crow", []),
+("155", "Infinite Speed Computer", "Aelanna", []),
 ]
 
 def entry(n, title, by, rw):

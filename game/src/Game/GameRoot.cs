@@ -404,6 +404,8 @@ public partial class GameRoot : Node3D
             ScpcbD.World.Npcs.Population.ScientistCount = ScpcbD.Core.GameSettings.PopScientists;
             if (ScpcbD.Core.CmdArgs.All.Contains("--stress"))   // the worst case: 90 people (the menu's maximum)
                 ScpcbD.World.Npcs.Population.ClassDCount = ScpcbD.World.Npcs.Population.GuardCount = ScpcbD.World.Npcs.Population.ScientistCount = ScpcbD.Core.GameSettings.PopMax;
+            if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--pop=")) is { } popArg)
+                ScpcbD.World.Npcs.Population.ClassDCount = ScpcbD.World.Npcs.Population.GuardCount = ScpcbD.World.Npcs.Population.ScientistCount = int.Parse(popArg[6..]);
             if (ScpcbD.Core.CmdArgs.All.Any(x => x.StartsWith("--groupscene="))) // only the staged parties (nav and exits still set up)
                 ScpcbD.World.Npcs.Population.ClassDCount = ScpcbD.World.Npcs.Population.GuardCount = ScpcbD.World.Npcs.Population.ScientistCount = 0;
             // co-op: the population is spawned once, on the host, by its lobby settings; a joining player gets the host's
@@ -1993,8 +1995,16 @@ public partial class GameRoot : Node3D
             var parts = l035[11..].Split('@');   // lever key @ frame, e.g. 13@300
             if (_frames == int.Parse(parts[1]) && _facility.LeverByObj.TryGetValue((r035, int.Parse(parts[0])), out var lv)) lv.Pitch = 80;
         }
+        // --035free: at the glass from the start, SCP-035 up, and the door release pulled at frame 400 (--035free=closet: with
+        // everything else as a player leaves it); with --log035 his walk out is logged
+        if (ScpcbD.Core.CmdArgs.All.Contains("--035free") && _facility.FindRoom("room035") is { } rf035 && _events.Find("room035") is { } ef035)
+        {
+            if (_frames == 20) { var g = rf035.Objects[3]; _player.Teleport(Units.FromBlitz(g.X, 0.4f, g.Z)); }
+            if (_frames == 200 && ef035.State == 1) ef035.State = 1.5f;
+            if (_frames == 400 && _facility.LeverByObj.TryGetValue((rf035, 1), out var lv035)) { lv035.Pitch = 80; lv035.Refresh(); }
+        }
         if (ScpcbD.Core.CmdArgs.All.Contains("--log035") && _frames % 140 == 0 && _events.Find("room035") is { } e035)
-            GD.Print($"035 t={_frames}: s {e035.State:0.0} s2 {e035.State2:0.00} s3 {e035.State3:0.0} sanity {_player.Sanity:0} injuries {_player.Injuries:0.00} room {_facility.PlayerRoom?.Template.Name}");
+            GD.Print($"035 t={_frames}: {_events.Describe035(e035)} s {e035.State:0.0} s2 {e035.State2:0.00} s3 {e035.State3:0.0} sanity {_player.Sanity:0} injuries {_player.Injuries:0.00} room {_facility.PlayerRoom?.Template.Name}");
         if (ScpcbD.Core.CmdArgs.All.Contains("--1123test") && _events.Find("room1123") is { } e1123)
         {
             if (_frames == 30) ScpcbD.Player.Inventory.Touch1123?.Invoke();
@@ -3247,6 +3257,24 @@ public partial class GameRoot : Node3D
                 var back = _player.GlobalBasis.Z.Normalized() * Units.BlitzToMeters;
                 foreach (float k in new[] { 2.5f, 4f })
                 { var g = _player.GlobalPosition + back * k; var z = _events.SpawnZombiePublic(new Vector3(g.X, g.Y, -g.Z) / Units.BlitzToMeters + new Vector3(0, 0.5f, 0)); z.State = 2; }
+            }
+        }
+        // --049body: SCP-049 hunting in the middle of a corridor room with a dead Class-D 4 units off; --049crowd: the player then
+        // stands in front of it while it works
+        if (ScpcbD.Core.CmdArgs.All.Contains("--049body") && _facility.Layout.Rooms.FirstOrDefault(r => r.Template.Name == "room2" || r.Template.Name == "room3") is { } rb049)
+        {
+            if (_frames == 30)
+            {
+                { var pp = new Vector3(rb049.X, 0.5f, rb049.Z) + new Vector3(0, 0, -3f).Rotated(Vector3.Up, -Mathf.DegToRad(rb049.Angle)); _player.Teleport(Units.FromBlitz(pp.X, pp.Y, pp.Z)); }
+                var n = _events.Spawn049Public(new Vector3(rb049.X, 0.5f, rb049.Z)); n.State = 2;
+                var dead = ScpcbD.World.Npcs.NpcHuman.All.Where(h => h.Type == ScpcbD.World.Npcs.NpcHuman.Kind.ClassD && !h.IsDead && h.Autonomous).First();
+                float a049 = Mathf.DegToRad(rb049.Angle); var off = new Vector3(0, 0, 2.5f).Rotated(Vector3.Up, -a049);
+                dead.PlaceAt(new Vector3(rb049.X, 0.5f, rb049.Z) + off); dead.Die(); _dgGuard = dead;
+            }
+            if (_events.Scp049 is { } w049 && IsInstanceValid(w049))
+            {
+                if (_frames % 70 == 0) GD.Print($"049body t={_frames}: body {_dgGuard?.Name} dead {_dgGuard?.IsDead} vis {(_dgGuard as Node3D)?.Visible} {(_dgGuard is { } dg ? dg.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1) : default):0.0} surgery {w049.Surgery:0} at {w049.B:0.00} player {w049.B.DistanceTo(_player.GlobalPosition / Units.BlitzToMeters * new Vector3(1, 1, -1)):0.0} kill {_player.KillTimer:0} zombies {GetChildren().OfType<ScpcbD.World.Npcs.NpcZombie>().Count()}");
+                if (w049.Surgery > 0 && ScpcbD.Core.CmdArgs.All.Contains("--049crowd") && _frames % 140 == 0) { var c = w049.B + new Vector3(0.7f, 0.2f, 0); _player.Teleport(Units.FromBlitz(c.X, c.Y, c.Z)); }
             }
         }
         // --deadguard: the nearest live guard is moved 2.6 m ahead and killed, then looked at

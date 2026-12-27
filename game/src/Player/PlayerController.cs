@@ -149,6 +149,13 @@ public partial class PlayerController : CharacterBody3D
     /// <summary>Annex slowness, this player's own (AnnexEffects.Slow / SpeedThisTick go to the focused player: co-op,
     /// user 2026-12-21 - they were one for the whole game, and slowed the host for what happened to a joiner).</summary>
     public float SlowTimerOwn, SlowFactorOwn = 1f, SpeedWantOwn = 1f;
+    /// <summary>Seconds SCP-148 has been carried without a break (Telekill).</summary>
+    public float TelekillT;
+    /// <summary>Faster legs (SCP-150), reset each tick.</summary>
+    public float SpeedUpOwn = 1f;
+    /// <summary>SCP-150: how much of this player is shell (3: bullets mostly don't matter), medicine that no longer works, and how steady
+    /// the gun arm is (times the spread). Set by its module every tick.</summary>
+    public int Shell150; public bool NoMedicine; public float Steady = 1f;
     /// <summary>Things that stop the player sprinting (SCP-098's cut tendon); annex modules add theirs, a new annex clears them.</summary>
     public static readonly System.Collections.Generic.List<System.Func<bool>> SprintBlocks = new();
     /// <summary>Wounds don't slow you (SCP-021's host: the dragon carries the pain).</summary>
@@ -232,6 +239,7 @@ public partial class PlayerController : CharacterBody3D
         if (KillTimer < 0) return;
         if (instaKill) { Kill(deathMsg); Sfx.Play2D(this, "SFX\\General\\BulletHit.ogg"); return; }
         if (Rnd(0, 1) > hitProb) { if (missFrom is { } f) BulletMiss(f); return; }
+        if (ScpcbD.Annex.Scp150.Deflects(this)) { Sfx.Play3D(this, ScpcbD.Annex.AnnexMesh.AssetPath("shell150.wav"), 10, 0.7f); if (Messages.Timer < 64 * 4) Messages.Show("A bullet cracks off your shoulder. It leaves a mark, and then the mark goes.", 70 * 4); return; }
         if (Bladewood) { ScpcbD.Annex.Scp143.BulletOn(this, deathMsg); return; }
         string msg = "";
         if (WearingVest > 0)
@@ -454,7 +462,7 @@ public partial class PlayerController : CharacterBody3D
     public bool UseHit { get; private set; }
     bool _useWas;
     /// <summary>Test hook: the local use button is down (headless there is no mouse to press).</summary>
-    public static bool TestHold;
+    public static bool TestHold, TestWalk;
     void UpdateUse()
     {
         bool down = IsLocal
@@ -503,7 +511,7 @@ public partial class PlayerController : CharacterBody3D
         Camera.Fov = FovOverride ?? Mathf.RadToDeg(2 * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(ScpcbD.Core.GameSettings.Fov / 2)) / zoom));   // options: field of view (CB 74)
         CameraZoom = Mathf.Max(CameraZoom - 1, 0);
         bool sprintKey = IsLocal ? ScpcbD.Core.KeyBinds.Held(ActSprint) : Cmd.Sprint;
-        var input = !Playable || (IsLocal && ScpcbD.Core.Menus.Paused(GetTree())) ? Vector2.Zero : IsLocal ? Input.GetVector("move_left", "move_right", "move_forward", "move_back") : Cmd.Move.LimitLength(1);
+        var input = !Playable || (IsLocal && ScpcbD.Core.Menus.Paused(GetTree())) ? Vector2.Zero : IsLocal && TestWalk ? new Vector2(0, -1) : IsLocal ? Input.GetVector("move_left", "move_right", "move_forward", "move_back") : Cmd.Move.LimitLength(1);
         if (ForceMove > 0) input = new Vector2(0, -1);
         if (HoldFeet > 0) { HoldFeet--; input = Vector2.Zero; sprintKey = false; }
         if (IsZombie) { Crouch = false; sprintKey = false; }

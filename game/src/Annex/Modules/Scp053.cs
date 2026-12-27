@@ -241,7 +241,7 @@ public sealed class Scp053 : AnnexModule
         if (d < 7 && Sees(eyes, 7) && LookAt(eyes) > 0.985f) rise += 1.4f;      // looking her in the eye
         if (_inside > 70 * 600) rise += 1.2f;
         float shield = (Player.WearingHazmat > 0 ? 0.5f : 1f) * (Player.WearingGasMask > 0 ? 0.5f : 1f);
-        if (rise > 0) _paranoia = Mathf.Min(100, _paranoia + rise * shield * ft / 70 * 6);
+        if (rise > 0) _paranoia = Mathf.Min(100, _paranoia + rise * shield * Telekill.Left(Player) * ft / 70 * 6);
         else _paranoia = Mathf.Max(0, _paranoia - ft / 70 * 1.5f);
         if (Soothe > 0) { _paranoia = Mathf.Max(0, _paranoia - Soothe); Soothe = 0; }
         if (_paranoia > 0.5f)

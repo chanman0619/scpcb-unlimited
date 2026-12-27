@@ -75,10 +75,13 @@ public partial class InventoryUi : Control
         {
             // OtherOpen's layout: rows of five, two slot-heights apart, centred on the screen; the bandolier two rows of
             // three (user 2026-12-17: "a 2x3 inventory space")
-            int size = Cur.Length, cols = Inv.OtherOpen.Data.TempName == ScpcbD.World.Guns.Bandolier ? 3 : 5;
+            int size = Cur.Length, cols = Inv.OtherOpen.Data.TempName == ScpcbD.World.Guns.Bandolier && size <= 6 ? 3 : 5;   // (SCP-101 as one has 25: nine rows of three ran off the screen)
             if (cols != 5) x0 = screen.X / 2 - (W * cols + Spacing * (cols - 1)) / 2f;
             float y0 = screen.Y / 2 - (H * size / (float)cols + Spacing * (size / (float)cols - 1)) / 2;
-            return new Vector2(x0 + (n % cols) * (W + Spacing), y0 + (n / cols) * H * 2);
+            float pitch = H * 2;
+            int rows = (size + cols - 1) / cols;
+            if (rows > 4) { pitch = Mathf.Min(pitch, (screen.Y - 60) / rows); y0 = (screen.Y - pitch * (rows - 1) - H) / 2; }   // (SCP-101's five rows, on a low screen too)
+            return new Vector2(x0 + (n % cols) * (W + Spacing), y0 + (n / cols) * pitch);
         }
         if (n >= Inventory.MaxItemAmount)
         {
@@ -903,7 +906,7 @@ public partial class InventoryUi : Control
         {
             if (level != "") _cv.DrawString(_font ?? ThemeDB.FallbackFont, new Vector2(clip.Position.X + 4, clip.Position.Y + (full ? 14 : 30)), level, HorizontalAlignment.Left, -1, 12, ink);
         }
-        if (name == "S-NAV Navigator Ultimate") NavDots(Scr, clip, pb);
+        if (name == "S-NAV Navigator Ultimate" || ScpcbD.Annex.Scp155.AllOnNav) NavDots(Scr, clip, pb);
         var font = _font ?? ThemeDB.FallbackFont;
         if (full)
         {

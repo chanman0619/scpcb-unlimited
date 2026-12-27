@@ -339,7 +339,7 @@ public sealed class Scp061 : AnnexModule
             if (!GodotObject.IsInstanceValid(h) || h.IsDead) { _held.Remove(h); continue; }
             var hl = L(h.GlobalPosition);
             // out of earshot: free again
-            if (!InChamber(hl) && _cmd is not (Cmd.Come or Cmd.Follow)) { Free(h); _held.Remove(h); continue; }
+            if (!InChamber(hl) && _cmd is not (Cmd.Come or Cmd.Follow) || Telekill.On && h.LootPack.Any(i => GodotObject.IsInstanceValid(i) && i.Data.TempName is "scp148" or "scp148ingot")) { Free(h); _held.Remove(h); continue; }
             if (_cmd != Cmd.Sleep && !h.Gravity) h.Gravity = true;   // up off the cot
             switch (_cmd)
             {

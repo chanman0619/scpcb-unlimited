@@ -292,7 +292,7 @@ public partial class PlayerGun : Node
 
         var cam = Player.Camera;
         var from = cam.GlobalPosition;
-        float spread = (live ? 0.025f : 0.008f) + Mathf.Clamp(Player.CurrSpeed * 30, 0, 1) * 0.025f;
+        float spread = (live ? 0.025f : 0.008f) + Mathf.Clamp(Player.CurrSpeed * 30, 0, 1) * 0.025f; spread *= Player.Steady;
         var dir = (-cam.GlobalBasis.Z + cam.GlobalBasis.X * Rnd(-spread, spread) + cam.GlobalBasis.Y * Rnd(-spread, spread)).Normalized();
         var to = from + dir * Range;
         var space = cam.GetWorld3D().DirectSpaceState;

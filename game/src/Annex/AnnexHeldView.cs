@@ -175,6 +175,16 @@ public partial class AnnexHeldView : Node
             Curl = new[] { new[] { 48f, 50f, 30f }, new[] { 48f, 50f, 30f }, new[] { 48f, 50f, 30f }, new[] { 50f, 50f, 30f } },
             ThumbDir = new Vector3(-0.8f, 0.45f, 0.25f), ThumbCurl = 22, Elbow = new Vector3(0.2f, -0.25f, 0.42f),
         } };
+        // the 2026-12-26 batch (146-155): the picture under both hands, the bottle as SCP-144's, the tin in a fist, and SCP-154 on the arm
+        Specs["oxygen151"] = Specs["oxygen144"];
+        Specs["painting151"] = new Spec { Model = "wrapped151", Pos = new Vector3(0f, -0.36f, -0.62f), Rot = new Vector3(62, 0, 0), Scale = 0.62f, Hand = Arm(1), Hand2 = Arm(-1) };
+        ViewHands.Grip Fist(float r, float y) => new()
+        {
+            Palm = new Vector3(r, y, 0.014f), Dir = new Vector3(0, 0.1f, -1).Normalized(), Across = new Vector3(0, 1, 0.1f).Normalized(), Normal = Vector3.Left,
+            Curl = new[] { new[] { 58f, 66f, 38f }, new[] { 60f, 66f, 40f }, new[] { 62f, 66f, 40f }, new[] { 64f, 64f, 40f } }, ThumbDir = new Vector3(-0.7f, 0.5f, -0.2f), ThumbCurl = 30, Elbow = new Vector3(0.2f, -0.25f, 0.42f)
+        };
+        Specs["spray149"] = new Spec { Model = "spray149", Pos = new Vector3(0.17f, -0.3f, -0.42f), Rot = new Vector3(4, 8, 3), Scale = 1f, Hand = Fist(0.034f, 0.12f) };
+        Specs["scp154"] = new Spec { Model = "hold154", Pos = new Vector3(0.14f, -0.17f, -0.52f), Rot = new Vector3(0, 6, 8), Scale = 1f, Hand = Fist(0.022f, 0f) };
         Specs["knife"] = new Spec { Model = "knife141", Pos = new Vector3(0.17f, -0.21f, -0.4f), Rot = new Vector3(18, 12, 80), Scale = 1.05f, Hand = Lay(-0.002f, 0.03f, 1.1f) };
         Specs["bag138"] = new Spec { Model = "bag138", Pos = new Vector3(0.15f, -0.22f, -0.4f), Rot = new Vector3(24, 14, 0), Scale = 1.1f, Hand = Lay(-0.002f, 0.03f, 0.9f) };
         Specs["copy140"] = new Spec { Model = "copy140", Pos = new Vector3(0.14f, -0.24f, -0.44f), Rot = new Vector3(26, 10, 0), Scale = 0.95f, Hand = Lay(-0.002f, 0.04f, 0.5f) };
@@ -510,6 +520,7 @@ public partial class AnnexHeldView : Node
         var s = Specs[want];
         if (_move is "drink" or "pour" && want == "canteen109") { _raise = 0; Canteen(_move, _moveT); return; }
         if (want == "canteen109") Canteen("drink", 0);
+        if (want == "scp154" && _view.FindChild("Bow", true, false) is Node3D bw) { float q = Scp154.Drawn; bw.Visible = q > 0; bw.Scale = new Vector3(1, 0.4f + 0.6f * q, 1 + 0.5f * q); }
         if (want == "sword143") { Kendo((float)delta); return; } _ken = -1;
         float wind = _move == "windup" ? Mathf.Sin(Mathf.Clamp(_moveT / AnnexWindup.Secs, 0, 1) * Mathf.Pi / 2) : 0;
         _raise = Mathf.MoveToward(_raise, 0, 0.08f);

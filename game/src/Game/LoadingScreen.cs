@@ -72,6 +72,7 @@ public partial class LoadingScreen : Control
             if (System.IO.File.Exists(path))
             foreach (var s in ScpcbD.Formats.IniFile.Load(path).Sections)
             {
+                if (s.Name.StartsWith("SCP-") && ScpcbD.Annex.Annex.NotInMap.Contains(s.Name[4..])) continue;   // one still being tested: nothing of it in the game yet
                 var e = new Entry { Title = s.Name, Dir = dir, Image = s.Get("image path"), NoBackground = s.Get("disablebackground").ToLowerInvariant() == "true" };
                 e.AlignX = s.Get("align x").ToLowerInvariant() switch { "right" => 1, "left" => 2, _ => 0 };
                 e.AlignY = s.Get("align y").ToLowerInvariant() switch { "bottom" => 1, "top" => 2, _ => 0 };

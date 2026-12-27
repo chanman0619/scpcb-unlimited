@@ -93,7 +93,7 @@ public static class AnnexEffects
     /// the ones whose module isn't in this game's map); a load then restores what its save had (Annex.SaveAfflictions).</summary>
     public static void ResetStatics()
     {
-        foreach (var p in ScpcbD.Player.Players.All) { p.SlowTimerOwn = 0; p.SlowFactorOwn = 1f; p.SpeedWantOwn = 1f; }
+        foreach (var p in ScpcbD.Player.Players.All) { p.SlowTimerOwn = 0; p.SlowFactorOwn = 1f; p.SpeedWantOwn = 1f; p.SpeedUpOwn = 1f; p.TelekillT = 0; p.Shell150 = 0; p.NoMedicine = false; p.Steady = 1f; }
         PlayerController.BleedMult = 1f; PlayerController.StaminaBonus = 0;
         Scp053.Level = 0;
         Scp059.Radiation = null;
@@ -124,11 +124,12 @@ public static class AnnexEffects
 
     public static void Tick(PlayerController p, float ft)
     {
+        Telekill.Tick(p, ft);
         float mult = p.SpeedWantOwn;
         if (p.SlowTimerOwn > 0) { p.SlowTimerOwn -= ft; mult = Mathf.Min(mult, Mathf.Lerp(1f, p.SlowFactorOwn, Mathf.Clamp(p.SlowTimerOwn / 700f, 0.3f, 1f))); }
         else p.SlowFactorOwn = 1f;
-        p.SpeedMult = mult;
-        p.SpeedWantOwn = 1f;
+        p.SpeedMult = mult * p.SpeedUpOwn;
+        p.SpeedWantOwn = 1f; p.SpeedUpOwn = 1f; p.Steady = 1f;
     }
 
     /// <summary>A cure-all (SCP-500, SCP-006 - user 2026-12-12: "should heal all wounds and cure all debuffs"):

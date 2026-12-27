@@ -334,7 +334,7 @@ public sealed partial class Scp054 : AnnexModule
     /// <summary>The next puddle: usually one near the player (she hunts), sometimes any.</summary>
     int PickPool(Vector3 near)
     {
-        var order = Enumerable.Range(0, _pools.Count).Where(i => i != _pool).OrderBy(i => _pools[i].at.DistanceTo(near)).ToList();
+        var order = Enumerable.Range(0, _pools.Count).Where(i => i != _pool && !Scp153.Occupied(_pools[i].at)).OrderBy(i => _pools[i].at.DistanceTo(near)).ToList();
         if (order.Count == 0) return _pool;
         if (Rng.Next(6) == 0 && DoorPool() is >= 0 and var dp && dp != _pool) return dp;   // SCP-075's door
         return Rng.Next(3) == 0 ? order[Rng.Next(order.Count)] : order[Mathf.Min(order.Count - 1, Rng.Next(2))];

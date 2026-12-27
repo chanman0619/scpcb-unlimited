@@ -296,6 +296,14 @@ public sealed class Scp101 : AnnexModule
                 P($"{n}: slots {box.Data.InvSlots}, holds {Inventory.Contents(box.Data).Count()}, still in hand {Inv.Slots.Contains(it)}, arm lost {ArmLost}");
                 Inv.DropItem(box);
                 break;
+            // open: as a bandolier, opened (its slots on the screen)
+            case "open":
+                if (_tst != 1) break;
+                _force = false;
+                var bn = Form(System.Array.FindIndex(Forms, f => f.temp == Guns.Bandolier)); Inv.PickItem(bn);
+                Inv.ToggleInventory(); Inv.OpenContainer(bn);
+                P($"slots {bn.Data.InvSlots}");
+                break;
             // bite: something put in, and it bites
             case "bite":
                 if (_tst == 1) { _force = true; var bx = Form(1); Inv.PickItem(bx); var c = Item("Level 1 Key Card", "key1", new Vector3(1, 0.1f, 2)); Inv.PickItem(c); Inv.Combine(c, bx); P($"arm lost {ArmLost} injuries {Player.Injuries:0.0} blood {Player.Bloodloss:0} bag dropped {!bx.Data.Picked} holds {Inventory.Contents(bx.Data).Count()}"); }

@@ -158,25 +158,26 @@ public static class AnnexOmega7
     }
 
     /// <summary>Omega-7 patrols the entrance zones (user 2026-12-16): the lead's next destinations, in order - the key
-    /// places SCP-105 hasn't photographed yet, nearest first, then any other entrance-zone room, shuffled. Rooms in
+    /// places SCP-105 hasn't photographed yet (AnnexIris105.Rank: the best kind first), nearest first, then any other entrance-zone room, shuffled. Rooms in
     /// every entrance zone count; the farthest come up once the near ones are done.</summary>
-    static System.Collections.Generic.List<Vector3> PatrolList(Vector3 meBlitz)
+    public static System.Collections.Generic.List<Vector3> PatrolList(Vector3 meBlitz)
     {
         var a = Annex.Current;
-        var fresh = new System.Collections.Generic.List<(float d, Vector3 at)>();
+        var fresh = new System.Collections.Generic.List<(int rank, float d, Vector3 at)>();
         var rest = new System.Collections.Generic.List<Vector3>();
         if (a == null) return rest;
         foreach (var r in a.Facility.Layout.Rooms)
         {
-            if (r.Zone != 3) continue;
+            int rank = AnnexIris105.Rank(r);
+            if (r.Zone != 3 && rank == 0) continue;
             float d = new Vector2(r.X - meBlitz.X, r.Z - meBlitz.Z).Length();
             if (d < 6) continue;
             var at = new Vector3(r.X, 0.1f, r.Z);
-            if (AnnexIris105.Wanted(r)) fresh.Add((d, at));
+            if (AnnexIris105.Wanted(r)) fresh.Add((rank, d, at));
             else if (d < 60) rest.Add(at);
         }
         for (int i = rest.Count - 1; i > 0; i--) { int j = System.Random.Shared.Next(i + 1); (rest[i], rest[j]) = (rest[j], rest[i]); }
-        return fresh.OrderBy(f => f.d).Select(f => f.at).Concat(rest).ToList();
+        return fresh.OrderByDescending(f => f.rank).ThenBy(f => f.d).Select(f => f.at).Concat(rest).ToList();
     }
 
     /// <summary>Where a pack member who isn't the lead should walk: close behind the lead, on its own side (as NTF

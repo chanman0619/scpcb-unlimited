@@ -1126,6 +1126,7 @@ public partial class Inventory : Node
                     SelectedItem = null;
                     break;
                 }
+                if (p.NoMedicine) { Messages.Show("The bandage won't stick, and the needle won't go in. There's nothing under there that needs it.", 70 * 6); SelectedItem = null; break; }   // SCP-150
                 if (!CanUseItem(false, true, true)) { SelectedItem = null; break; }
                 p.CurrSpeed = Units.CurveValue(0, p.CurrSpeed, 5f);
                 p.Crouch = true;
