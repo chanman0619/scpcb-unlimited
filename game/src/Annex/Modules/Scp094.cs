@@ -74,7 +74,8 @@ public sealed partial class Scp094 : AnnexModule
         Model("rack094", new Vector3(-hw + 0.08f, 0, 1.6f), 90);
         if (!Annex.PhotoMode)
         {
-            Item("Tranquilizer Pistol", "tranq027", new Vector3(-hw + 0.25f, 1.12f, 1.6f));
+            Kit.Collider(new Vector3(-hw + 0.15f, 0.85f, 1.6f), new Vector3(0.08f, 0.03f, 0.8f));   // the rack's lower bar
+            Item("Tranquilizer Pistol", "tranq027", new Vector3(-hw + 0.15f, 0.885f, 1.6f));
             Item("Tranquilizer Dart", "dart027", new Vector3(-hw + 2.1f, 0.8f, PostZ - 0.7f));
             Item("Tranquilizer Dart", "dart027", new Vector3(-hw + 2.2f, 0.8f, PostZ - 0.65f));
         }

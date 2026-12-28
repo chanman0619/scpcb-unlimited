@@ -371,6 +371,16 @@ T = [
 ('163','right','center',["Wear a suit in SCP-163's rooms. It is for its sake as well.", 'SCP-163 mends things for people who bring it a clean filter.', 'SCP-163 paints in colours that need an ultraviolet lamp.']),
 ('164','right','center',['Keep open cuts away from SCP-164.', 'A lump on the shoulder that is cold to the touch should be reported at once.', 'SCP-164 lets go if it is offered somewhere better to live.']),
 ('165','right','center',['SCP-165 hears you breathe. Stand still and wait.', 'Closed doors do not stop SCP-165. It goes underneath.', 'Fire turns SCP-165 to glass.']),
+('167','right','center',['Take the twine. One ball is enough for fifteen rooms.', 'A dot of paint beside the doorway you came in by will still be there tomorrow.', 'Something that follows you into SCP-167 gets lost as well.']),
+('168','right','center',['SCP-168 does not like the dark, or being ignored.', 'SCP-168 does sums. It will not do your keypad codes.', "Somewhere in the Entrance Zone there is a photograph of Eric's class."]),
+('169','right','center',['When the needles move, there is a minute left. Hold on to something.', 'Nobody can hear footsteps while SCP-169 breathes.', 'SCP-169 is longer than some countries.']),
+('170','right','center',['There are five drops in SCP-170. Read the label twice.', 'A door sealed with SCP-170 can still be broken open, noisily.', 'SCP-106 walks through a glued door like any other.']),
+('171','right','center',['A minute in SCP-171 mends you. Two minutes, and you will miss it.', 'The hosts of SCP-171 know where everyone is standing.', 'Small clear bumps on the arms mean that it is time to get out.']),
+('172','right','center',['A full winding lasts SCP-172 about eight minutes.', 'SCP-172 is very fragile. Keep it behind you.', 'What SCP-172 can do depends on the module in its chest.']),
+('174','right','center',['SCP-174 only looks sad when you are not looking.', 'Put SCP-174 down while you still want to.', 'Class-B amnestics help people to part with SCP-174.']),
+('175','right','center',['SCP-175 draws a new map in each part of the site.', 'Look under floor plates, behind loose panels and in plant pots.', 'Whoever hid it drew the map. Some of them drew better than others.']),
+('176','right','center',['The loop in SCP-176 lasts 11.3 seconds.', 'SCP-176 can only be seen through the glass above the entrance.', 'There is never anything in the hall of SCP-176.']),
+('177','right','center',['SCP-177 plays a little better after every game.', "Beat SCP-177 and another of Dr. Calib's drawers opens.", 'SCP-177 does not like cheating.']),
 ]
 
 def ini():

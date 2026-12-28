@@ -79,7 +79,7 @@ public sealed partial class Scp098 : AnnexModule
         Kit.Light(new Vector3(-4f, H - 0.15f, 2f), new Color(1f, 0.95f, 0.85f), 0.7f, 5);
         Model("desk", new Vector3(-4.2f, 0, 2.9f), 180, true);
         Kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(-4.2f, 0, 3.6f), 0);
-        Model("bucket098", new Vector3(-2.6f, 0, 3.4f));
+        Model("bucket098", new Vector3(-2.6f, 0, 3.4f), 0, true);
         Item("Training Clicker", "clicker098", new Vector3(-3.9f, 0.8f, 2.7f));
         for (int i = 0; i < 3; i++) Item("Mackerel", "fish098", new Vector3(-2.6f + (i - 1) * 0.08f, 0.32f, 3.4f));
         WallMount(Kit.Plate("CLEANING ROTA - ENCLOSURE 098\nVARY YOUR ROUTE.\nNEVER THE SAME PATH TWICE IN A WEEK.\nTHEY LEARN.", new Vector3(-hw + 0.004f, 1.6f, 1.8f), 90, 0.7f, AnnexPlates.Style.White), "098 rota");

@@ -43,7 +43,7 @@ public partial class Annex
                 {
                     float N(int i, float d) => p.Length > i ? float.Parse(p[i], System.Globalization.CultureInfo.InvariantCulture) : d;
                     var (eye, at) = lm.Photo; at += new Vector3(N(4, 0), N(5, 0), N(6, 0)); var flat = (eye - at) with { Y = 0 }; float y = eye.Y; eye = at + flat.Normalized() * N(3, flat.Length()); eye.Y = y;
-                    _shotFov[p[0]] = -74; _shots.Add((p[0], lm.W(eye + Vector3.Up * 1.6f), lm.W(at))); continue;
+                    _shotFov[p[0]] = -LoadArg("--loadfov=", 74); _shots.Add((p[0], lm.W(eye + Vector3.Up * 1.6f), lm.W(at))); continue;
                 }
                 if (p.Length == 3 && p[2] == "photo" && Modules.Find(x => x.Number == p[1]) is { } pm)
                 {

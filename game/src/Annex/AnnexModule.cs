@@ -655,7 +655,15 @@ public abstract class AnnexModule
         using var __lp = ScpcbD.Core.LoadProf.T("Mod.Item");
         if (Building && IsLevelCard(tempName)) (name, tempName) = KeyLoot(EntranceKey, Rng);
         var b = ToBlitz(W(local));
-        return Facility.SpawnItem(name, tempName, b.X, b.Y, b.Z);
+        var it = Facility.SpawnItem(name, tempName, b.X, b.Y, b.Z); if (Building && ItemCheck) Placed.Add((Number, it, local)); return it;
+    }
+    /// <summary>--annex-itemcheck: where each item was laid, to see whether it stayed there (a shelf without a collider lets it through).</summary>
+    public static readonly bool ItemCheck = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--annex-itemcheck") >= 0;
+    static readonly List<(string num, ItemNode it, Vector3 at)> Placed = new();
+    public static void ReportItems(Annex a)
+    {
+        int bad = 0; foreach (var (num, it, at) in Placed) { if (!GodotObject.IsInstanceValid(it) || a.Modules.Find(m => m.Number == num) is not { } m) continue; var l = m.L(it.GlobalPosition); float off = l.DistanceTo(at); if (off > 0.06f) { bad++; GD.Print($"itemcheck SCP-{num} {it.Data.Name}: laid at {at:0.00}, now {l:0.00} ({off:0.00} m)"); } }
+        GD.Print($"itemcheck: {Placed.Count} items laid, {bad} moved");
     }
 
     /// <summary>An item that lies in a holder: turned to fit it (degrees, local) instead of the random turn items get.</summary>

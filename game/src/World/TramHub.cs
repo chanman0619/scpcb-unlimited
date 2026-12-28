@@ -23,6 +23,8 @@ namespace ScpcbD.World;
 public static class TramHub
 {
     const float I = T.Inner, Pit = T.TrackDepth, H = 7f, MouthZ = -12.0f;
+    /// <summary>Off for --annex-zfight-tram, which wants the pieces.</summary>
+    public static bool Merge = true;
     public static Vector3 G(System.Numerics.Vector3 v) => new(v.X, v.Y, v.Z);
 
     public static Node3D Build(string name)
@@ -146,32 +148,16 @@ public static class TramHub
         kit.Box(ca + new Vector3(0, 0.5f, 0), new Vector3(1.3f, 1.0f, 0.45f), AnnexMesh.Solid(new Color(0.22f, 0.23f, 0.25f), 0.6f, 0.4f));
 
 
-        // ---- the power room (north-east corner): open doorway on its west side, the breaker lever on its east wall
+        // ---- the power room (north-east corner; World/TramPower.cs): open doorway on its west side, the breaker lever on its east wall
         var pm = G(T.PowerRoomMin);
-        float ph = 3.0f;
-        var pwall = AnnexKit.Mat("concretewall.jpg", new Color(0.8f, 0.8f, 0.78f));
-        // its two inner walls (the hall's own walls are its other two), the doorway in the west one
-        // solid 0.2 m walls (boxes: lit right from both sides): the west one round a doorway 1.1 m wide at z 14.6
-        const float dz0 = 14.05f, dz1 = 15.15f, dh = 2.3f;
-        kit.Box(new Vector3(pm.X - 0.1f, ph / 2, (pm.Z - 0.2f + dz0) / 2), new Vector3(0.2f, ph, dz0 - pm.Z + 0.2f), pwall);
-        kit.Box(new Vector3(pm.X - 0.1f, ph / 2, (dz1 + I) / 2), new Vector3(0.2f, ph, I - dz1), pwall);
-        kit.Box(new Vector3(pm.X - 0.1f, (dh + ph) / 2, (dz0 + dz1) / 2), new Vector3(0.2f, ph - dh, dz1 - dz0), pwall);
-        kit.Box(new Vector3((pm.X + I) / 2, ph / 2, pm.Z - 0.1f), new Vector3(I - pm.X, ph, 0.2f), pwall);
-        kit.Box(new Vector3((pm.X + I) / 2 - 0.1f, ph + 0.05f, (pm.Z + I) / 2 - 0.1f), new Vector3(I - pm.X + 0.2f, 0.1f, I - pm.Z + 0.2f), pwall);
-        kit.Plate("TRAM POWER", new Vector3(pm.X - 0.2f - 0.006f, 2.62f, 14.6f), -90, 1.1f, AnnexPlates.Style.Hazard);
-        // inside: a switchgear cabinet and a transformer
-        kit.Box(new Vector3(I - 0.35f, 1.0f, pm.Z + 0.75f), new Vector3(0.6f, 2.0f, 1.1f), AnnexKit.Mat("controlpanel.jpg", new Color(0.85f, 0.88f, 0.85f)));
-        kit.Box(new Vector3(I - 0.85f, 0.7f, I - 0.6f), new Vector3(1.4f, 1.4f, 1.0f), AnnexKit.Mat("metalpanels2.jpg", new Color(0.6f, 0.62f, 0.6f)));
-        kit.Box(new Vector3(I - 0.85f, 1.42f, I - 0.6f), new Vector3(1.0f, 0.04f, 0.6f), AnnexMesh.Solid(new Color(0.85f, 0.7f, 0.1f), 0.6f), collide: false);   // hazard lid
-        kit.Prop(@"GFX\map\Props\ElecBox.x", new Vector3(pm.X + 0.9f, 1.5f, I - 0.03f), 180, 1f, collide: false);
-        kit.Plate("DANGER - HIGH VOLTAGE", new Vector3(I - 0.85f, 1.1f, I - 1.106f), 0, 0.9f, AnnexPlates.Style.Danger);
+        const float ph = 3.0f;
+        TramPower.Build(kit, hall, zone, wall, Enumerable.Range(0, 8).Any(e => edges[e] == 'H' && T.Canonical(e, track) == 2));
         // pointing the way to the power room's doorway (east, the reader's left facing the north wall: ">>" pointed away
         // from it - user 2026-12-19). With a heavy door on the north wall's east half the wall there is inside its block
         // (the sign sat over the annex door's own signs): on the block's face beside the walkway instead
         bool neHeavy = Enumerable.Range(0, 8).Any(e => edges[e] == 'H' && T.Canonical(e, track) == 1);
         if (!neHeavy) kit.Plate("<<  TRAM POWER", new Vector3(8.6f, 2.7f, I - 0.03f), 180, 1.6f, AnnexPlates.Style.Hazard);
         else kit.Plate("<< POWER", new Vector3(10.4f, 2.4f, I - 3.3f - 0.006f), 180, 0.9f, AnnexPlates.Style.Hazard);
-        kit.Box(new Vector3(I - 0.06f, 1.3f, 14.1f), new Vector3(0.08f, 0.7f, 0.5f), AnnexMesh.Solid(new Color(0.55f, 0.5f, 0.2f), 0.6f, 0.3f), collide: false);   // the lever's backplate
 
         // ---- the kiosk (north-west corner): a counter and a shelf behind
         kit.Box(new Vector3(-14.2f, 0.5f, 13.1f), new Vector3(2.8f, 1.0f, 0.55f), AnnexKit.Mat("wood.jpg", new Color(0.55f, 0.45f, 0.35f)));
@@ -236,7 +222,8 @@ public static class TramHub
             var wallOff = alongZ ? new Vector3(p.X > 0 ? 0.32f : -0.32f, 0.12f, 0) : new Vector3(0, 0.12f, 0.32f);
             kit.Box(p + wallOff, alongZ ? new Vector3(0.14f, 0.12f, 0.9f) : new Vector3(0.9f, 0.12f, 0.14f), AnnexMesh.Solid(new Color(1f, 0.97f, 0.9f), 0.4f, 0f, 1.5f), collide: false);
         }
-        kit.Light(new Vector3((pm.X + I) / 2, ph - 0.15f, (pm.Z + I) / 2), lamp, 0.7f, 5).Name = $"Omni_{li++}";
+        kit.Light(new Vector3((pm.X + I) / 2, ph - 0.15f, (pm.Z + I) / 2), lamp, 1.5f, 5.5f).Name = $"Omni_{li++}";
+        if (!Merge) return root;
         StorageRooms.Merge(hall);
         // load time (user 2026-12-19): the hall's ~2,000 static pieces as one mesh instance per parent (the network finds
         // its lights and labels by type, never a mesh)

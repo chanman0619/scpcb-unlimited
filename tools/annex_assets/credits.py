@@ -153,6 +153,16 @@ A = [
 ("163", "An Old Castaway", "Flah", []),
 ("164", "Squid Tumors", "Sophia Light", []),
 ("165", "The Creeping, Hungry Sands of Tule", "FritzWillie", []),
+("167", 'Infinite Labyrinth', "gscshoyru", []),
+("168", 'Sentient Calculator', "A Fat Ghost", []),
+("169", 'The Leviathan', "Unknown Author", []),
+("170", 'A Tube of Superglue', "far2", []),
+("171", 'Collective Brain Foam', "FritzWillie", []),
+("172", 'The Gearman', "Dr Gears", []),
+("174", "Ventriloquist's Dummy", "RichardJ28", []),
+("175", 'Treasure Map', "gscshoyru", []),
+("176", 'Observable Time Loop', "Aelanna", []),
+("177", 'Checkmate', "Unknown Author, rewritten by Anonymous", []),
 ]
 
 def entry(n, title, by, rw):

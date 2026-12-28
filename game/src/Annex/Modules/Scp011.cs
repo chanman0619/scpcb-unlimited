@@ -98,7 +98,7 @@ public sealed class Scp011 : AnnexModule
         Kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(-6.6f, 0, 1.4f), 90, 1f, false);
         Doc("Document SCP-011", DocText, new Vector3(-7.4f, 0.8f, 1.1f));
         Doc("Maintenance Brief #011-1", BriefText, new Vector3(-7.35f, 0.8f, 1.75f));
-        Doc("Caretaker's Note", NoteText, new Vector3(-2.3f, 0.47f, 3.2f));
+        Doc("Caretaker's Note", NoteText, new Vector3(-2.72f, 0.5f, 3.2f));
         Model("locker", new Vector3(-9.6f, 0, 3.4f), -90, true);
         Kit.Plate("MEMORIAL PARK\nSTAFF RECREATION", new Vector3(2.9f, 2.0f, 0.264f), 0, 0.9f, AnnexPlates.Style.White);
         Kit.Plate("PLEASE DO NOT FEED\nTHE BIRDS", new Vector3(8.6f, 1.6f, 9.2f), 180, 0.55f, AnnexPlates.Style.Caution);
@@ -143,7 +143,7 @@ public sealed class Scp011 : AnnexModule
             Box(n, new Vector3(x, 0.45f, 0.26f), new Vector3(0.05f, 0.9f, 0.05f), iron, new Vector3(-8, 0, 0));
             Box(n, new Vector3(x, 0.62f, 0.02f), new Vector3(0.044f, 0.04f, 0.5f), iron);
         }
-        Kit.Collider(at + new Vector3(0, 0.25f, 0), new Vector3(yaw % 180 == 0 ? 1.8f : 0.6f, 0.5f, yaw % 180 == 0 ? 0.6f : 1.8f));
+        Kit.Collider(at + new Vector3(0, 0.2345f, 0), new Vector3(yaw % 180 == 0 ? 1.8f : 0.6f, 0.469f, yaw % 180 == 0 ? 0.6f : 1.8f));
     }
 
     void LampPost(Vector3 at)

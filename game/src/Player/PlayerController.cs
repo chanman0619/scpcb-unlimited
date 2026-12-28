@@ -371,7 +371,9 @@ public partial class PlayerController : CharacterBody3D
     public bool Huntable => KillTimer >= 0 && !Unhunted;
     /// <summary>SCP-159: behind its sign, where nothing can get in.</summary>
     public bool Sealed;
-    public bool Unhunted => PlayingDead || Sealed;
+    public bool Unhunted => PlayingDead || Sealed || InFoam || Lost167;
+    /// <summary>In SCP-171's foam (nothing but SCP-106 comes for them), or somewhere inside SCP-167 (nothing does).</summary>
+    public bool InFoam, Lost167;
     /// <summary>Metres added to the eye height (SCP-092's aging: a child's or an infant's view; negative = lower).</summary>
     public float EyeOffset;
     /// <summary>Metres the eye is lowered by sitting on something (SCP-142's stool: the body stands on the seat, the eye comes down).</summary>

@@ -114,7 +114,7 @@ public sealed class Scp061 : AnnexModule
         _subject.Yaw = BeltYaw;   // facing the treadmill's control post
         _subject.Role = HumanRole.None;
         _held.Add(_subject);
-        Doc("Addendum 061-01: Test Log", TestLog, new Vector3(-2.5f, 0.79f, 8.2f));
+        Doc("Addendum 061-01: Test Log", TestLog, new Vector3(-2.2f, 1.02f, 8.3f));
     }
 
     void DeskAt(Vector3 at, float yaw) => Model("desk", at, yaw, true);

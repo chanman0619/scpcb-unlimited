@@ -182,6 +182,13 @@ public static class AnnexVoid
                     if (c is Npc173 or Npc106 or Npc096 or Npc049 or Npc939 or Npc966 or NpcZombie or Npc860) yield return (Node3D)c;
     }
 
+    /// <summary>Tests only: a CB monster for a wing that has none, standing still.</summary>
+    public static Node3D TestMonster(Annex a, ScpcbD.Player.PlayerController p, Vector3 at)
+    {
+        var m = Monsters(a).FirstOrDefault(x => x is Npc173); if (m == null) { m = new Npc173 { Name = "SCP-173-T", Player = p, Facility = a.Facility }; a.Facility.AddChild(m); }
+        m.ProcessMode = Node.ProcessModeEnum.Disabled; m.Visible = true; m.GlobalPosition = at; return m;
+    }
+
     public static void Take(Node3D n, float seconds)
     {
         if (Holds(n)) return;

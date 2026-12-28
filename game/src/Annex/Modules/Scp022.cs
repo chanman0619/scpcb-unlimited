@@ -280,7 +280,7 @@ public sealed partial class Scp022 : AnnexModule
         Kit.Prop("GFX\\map\\Props\\boxfile_a.x", new Vector3(4.6f, UpY, 9.4f), 90, 1.4f, true);
         // where things come back: a rusty stain on the planks
         Kit.Box(DropAt with { Y = UpY + 0.004f }, new Vector3(1.4f, 0.006f, 1.2f), AnnexMesh.Tex("rust.png", 1f, 1f), 1f, false);
-        Doc("Storeroom Note", StoreNote, new Vector3(4.4f, UpY + 0.82f, 10.2f));
+        Doc("Storeroom Note", StoreNote, new Vector3(4.6f, UpY + 0.9f, 9.4f));
     }
 
     // ---------------------------------------------------------------- the incinerator

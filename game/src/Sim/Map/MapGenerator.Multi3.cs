@@ -29,10 +29,10 @@ public sealed partial class MapGenerator
     /// ways so a node lattice (every second cell) reaches all four edges; slot pitch 14 x 10 keeps it in step across regions.</summary>
     public const int V3W = 13, V3H = 9;
 
-    /// <summary>Annex SCPs held in Super Heavy Zones: every Keter and the lethal heavy-containment Euclids.</summary>
+    /// <summary>Annex SCPs held in Super Heavy Zones: every Keter (but those kept elsewhere: SCP-169's is a listening station in the Entrance Zone) and the lethal heavy-containment Euclids.</summary>
     public static readonly HashSet<string> ShzScps = new() { "002", "009", "015", "023", "034", "075", "081", "096" };
     /// <summary>Annex SCPs held in Living Quarter Zones: the Entrance Zone's Safe, office-type ones.</summary>
-    public static bool IsShzSpec(AnnexSpec s) => s.Class == "Keter" || ShzScps.Contains(s.Number);
+    public static bool IsShzSpec(AnnexSpec s) => s.Class == "Keter" && s.Zone != 2 || ShzScps.Contains(s.Number);
     public static bool IsLqzSpec(AnnexSpec s) => s.Zone == 2 && s.Class == "Safe";
 
     /// <summary>Cells of the links into Super Heavy Zones: their doors take a Level 4 keycard.</summary>

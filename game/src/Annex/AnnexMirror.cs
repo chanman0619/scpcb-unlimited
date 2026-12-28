@@ -30,7 +30,7 @@ public partial class AnnexMirror : Node3D
         int w = 384, h = Mathf.RoundToInt(w * Size.Y / Size.X);
         _vp = new SubViewport { Size = new Vector2I(w, h), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled, Msaa3D = Viewport.Msaa.Disabled };
         AddChild(_vp);
-        _cam = new Camera3D { Projection = Camera3D.ProjectionType.Frustum, KeepAspect = Camera3D.KeepAspectEnum.Height, Far = 30, Current = true };
+        _cam = new Camera3D { Projection = Camera3D.ProjectionType.Frustum, KeepAspect = Camera3D.KeepAspectEnum.Height, Far = 30, Current = true, CullMask = 0xFFFFF & ~AnnexHeldView.ViewLayer };
         _vp.AddChild(_cam);
         var mat = new StandardMaterial3D
         {

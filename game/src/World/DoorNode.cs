@@ -31,7 +31,7 @@ public partial class DoorNode : Node3D
     public DoorInstance Data = null!;
     // a door at rest (shut, or open with no timer to run) doesn't tick: 800 doors at 70 Hz were most of the per-tick
     // calls into scripts that did nothing (2026-12-17 perf pass). Anything that changes its state wakes it.
-    public bool Open { get => _open; set { if (Gone && Data.Kind != 3) value = true; if (_open != value) { _open = value; Wake(); } } }
+    public bool Open { get => _open; set { if (Glued) value = false; if (Gone && Data.Kind != 3) value = true; if (_open != value) { _open = value; Wake(); } } }
     bool _open;
     /// <summary>0 closed .. 180 open.</summary>
     public float OpenState { get => _openState; set { if (_openState != value) { _openState = value; Wake(); } } }
@@ -40,6 +40,19 @@ public partial class DoorNode : Node3D
     public override void _EnterTree() => Awake.Add(this);
     public override void _ExitTree() => Awake.Remove(this);
     public int FastOpen;
+    /// <summary>Sealed with SCP-170: nothing opens it again (user 2026-12-28), whoever asks and however.</summary>
+    public bool Glued;
+    /// <summary>The cracks to be seen on one side of it (f: +1 or -1, along its z), and how far out the leaf's face is there: down both edges of a leaf that
+    /// covers the whole doorway, down the middle where two halves meet.</summary>
+    public (float[] at, float z) Cracks(int f)
+    {
+        float z = 0, a = 0, b = 0; var inv = GlobalTransform.AffineInverse(); foreach (var body in new[] { _body1, _body2 })
+        {
+            if (body == null) continue; float bz = -9, ba = 9, bb = -9; foreach (var n in body.FindChildren("*", "MeshInstance3D", true, false)) { var mi = (MeshInstance3D)n; if (mi.Mesh == null) continue; var box = inv * mi.GlobalTransform * mi.GetAabb(); bz = Mathf.Max(bz, f > 0 ? box.End.Z : -box.Position.Z); ba = Mathf.Min(ba, box.Position.X); bb = Mathf.Max(bb, box.End.X); }
+            if (bz > z + 0.004f) { z = bz; a = ba; b = bb; }
+        }
+        return z == 0 ? (new[] { 0f }, 0.085f) : a < -0.3f && b > 0.3f ? (new[] { a, b }, z) : (new[] { 0f }, z);
+    }
     public bool Locked;
     public bool AutoClose { get => _autoClose; set { if (_autoClose != value) { _autoClose = value; Wake(); } } }
     bool _autoClose;
@@ -274,7 +287,7 @@ public partial class DoorNode : Node3D
 
     /// <summary>do\open = False : do\openstate = 0 (slammed shut instantly).</summary>
     /// <summary>Open fully at once (the start room's big door).</summary>
-    public void SnapOpen() { Open = true; while (OpenState < 180) Step(1f); }
+    public void SnapOpen() { if (Glued) return; Open = true; while (OpenState < 180) Step(1f); }
 
     public void SnapClosed() { Open = false; OpenState = 0; PlaceClosed(); }
 

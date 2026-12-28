@@ -83,10 +83,10 @@ public sealed partial class Scp070 : AnnexModule
         // the observation post: console at the window, the foam-gun locker, the food shelf
         Model("console", new Vector3(-3.4f, 0, FrontZ - 0.6f), 0, true);
         Model("locker", new Vector3(-hw + 0.35f, 0, 1.2f), -90, true);
-        var foam = Item("Sticky Foam Gun", "foam070", new Vector3(-hw + 0.45f, 0.95f, 1.2f));
+        var foam = Item("Sticky Foam Gun", "foam070", new Vector3(-hw + 0.3f, 1.04f, 2.38f));
         if (foam != null) foam.Data.State = 6;
         WallMount(Kit.Plate("SF-4 STICKY FOAM\n6 CHARGES - CHAINS ONLY\nNEVER THE FACE", new Vector3(-hw + 0.004f, 2.1f, 1.2f), 90, 0.5f, AnnexPlates.Style.Steel), "070 foam");
-        Kit.Box(new Vector3(-hw + 0.3f, 1.0f, 3.2f), new Vector3(0.5f, 0.04f, 1.2f), steel, 1f, true);   // the food shelf
+        Kit.Box(new Vector3(-hw + 0.3f, 1.0f, 2.98f), new Vector3(0.5f, 0.04f, 1.64f), steel, 1f, true);   // the food shelf, with the foam gun at its near end (in the shut locker it lay out of sight)
         Kit.Box(new Vector3(-hw + 0.3f, 0.5f, 3.2f), new Vector3(0.5f, 1.0f, 0.04f), steel, 1f, false);
         for (int i = 0; i < 2; i++) Item("Food Tray", "tray070", new Vector3(-hw + 0.32f, 1.06f, 2.85f + i * 0.6f));
         Doc("Document SCP-070", DocText, new Vector3(-3.0f, 1.0f, FrontZ - 0.45f));

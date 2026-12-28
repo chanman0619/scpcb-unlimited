@@ -33,6 +33,12 @@ public partial class ChessUi : Control
     public Font? TextFont;
     public Func<string, string>? Remark; // optional: a line from him after a move ("" = nothing)
     string _remark = "";
+    // SCP-177's board (levels 10 and up): no one across the table, and a chance to cheat while it thinks
+    public const int Cheated = -2;
+    bool Board177 => _level >= 10;
+    float _pause; int _cheats;
+    /// <summary>The position on the table as it stands (or as the last game ended).</summary>
+    public ChessBoard Position => _b;
 
     public bool Open => Visible;
 
@@ -49,7 +55,7 @@ public partial class ChessUi : Control
     {
         _b = ChessBoard.Start();
         _level = level; _done = done;
-        _sel = -1; _last = null; _thinking = null; _endTimer = -1; _result = null; _remark = "";
+        _sel = -1; _last = null; _thinking = null; _endTimer = -1; _result = null; _remark = ""; _cheats = 0;
         _legal = _b.Legal();
         _status = "Your move.";
         Visible = true;
@@ -98,6 +104,7 @@ public partial class ChessUi : Control
         if (e is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } mb) return;
         AcceptEvent();
         if (_endTimer >= 0) { Finish(_result); return; }
+        if (Board177 && _thinking != null && !_b.WhiteToMove) { Cheat(SquareAt(mb.Position)); return; }
         if (!_b.WhiteToMove || _thinking != null) return;
         int s = SquareAt(mb.Position);
         if (s < 0) { _sel = -1; QueueRedraw(); return; }
@@ -116,6 +123,24 @@ public partial class ChessUi : Control
         QueueRedraw();
     }
 
+    /// <summary>Your hand on a white piece while Black is thinking: the first click takes hold of it, the second puts it down anywhere.
+    /// It notices more often than not, and more often each time.</summary>
+    void Cheat(int s)
+    {
+        if (s < 0 || _sel < 0 || _b.Sq[s] > 0) { _sel = s >= 0 && _b.Sq[s] > 0 ? s : -1; _status = _sel >= 0 ? "It isn't your turn. Nobody would see." : "The black pieces are still."; QueueRedraw(); return; }
+        if (!_b.Misplace(_sel, s)) { _status = "It won't stand there."; _sel = -1; QueueRedraw(); return; }
+        _sel = -1; _last = null; ScpcbD.World.Sfx.Play2D(this, AnnexMesh.AssetPath($"chessmove{_rng.Next(3)}.wav"), 0.35f);
+        if (_rng.NextDouble() < 0.62 + 0.14 * _cheats++) { Finish(Cheated); return; }
+        _status = "Nothing happens. The black pieces are still."; _thinking = null; if (!CheckEnd()) Ponder(); QueueRedraw();
+    }
+
+    void Ponder()
+    {
+        var copy = _b.Clone(); int lvl = _level; var rng = new Random(_rng.Next());
+        _thinking = Task.Run(() => copy.Think(lvl, rng));
+        _thinkShown = 0; _pause = Board177 ? 1.6f + 2.2f * (float)_rng.NextDouble() : 0.6f;
+    }
+
     void PlayMove(ChessBoard.Move m)
     {
         // a wooden tock as the piece goes down; a clack-and-tock for a capture (en passant too)
@@ -126,10 +151,8 @@ public partial class ChessUi : Control
         if (CheckEnd()) return;
         if (!_b.WhiteToMove)
         {
-            _status = "SCP-007 is thinking...";
-            var copy = _b.Clone(); int lvl = _level; var rng = new Random(_rng.Next());
-            _thinking = Task.Run(() => copy.Think(lvl, rng));
-            _thinkShown = 0;
+            _status = Board177 ? "A black piece is about to move." : "SCP-007 is thinking...";
+            Ponder();
         }
         else
         {
@@ -146,7 +169,7 @@ public partial class ChessUi : Control
         (_result, _status) = r switch
         {
             ChessBoard.Result.WhiteMates => ((int?)1, "Checkmate - you win!"),
-            ChessBoard.Result.BlackMates => (-1, "Checkmate - SCP-007 wins."),
+            ChessBoard.Result.BlackMates => (-1, Board177 ? "Checkmate - Black wins." : "Checkmate - SCP-007 wins."),
             ChessBoard.Result.Stalemate => (0, "Stalemate - a draw."),
             ChessBoard.Result.FiftyMoves => (0, "Fifty moves without progress - a draw."),
             ChessBoard.Result.Repetition => (0, "Threefold repetition - a draw."),
@@ -162,7 +185,7 @@ public partial class ChessUi : Control
     {
         if (!Visible) return;
         _thinkShown += (float)delta;
-        if (_thinking is { IsCompleted: true } t && _thinkShown > 0.6f)
+        if (_thinking is { IsCompleted: true } t && _thinkShown > _pause)
         {
             _thinking = null;
             var mv = t.Result;
@@ -243,12 +266,12 @@ public partial class ChessUi : Control
         }
         // header and footer
         int hs = Mathf.Max(14, (int)(c * 0.32f));
-        DrawString(_textFont!, new Vector2(0, o.Y - c * 0.75f), $"Chess with SCP-007  ({LevelName[_level]})", HorizontalAlignment.Center, Size.X, hs, Colors.White);
+        DrawString(_textFont!, new Vector2(0, o.Y - c * 0.75f), Board177 ? $"SCP-177  (game {_level - 9}{(_level - 9 >= ChessBoard.Levels177 ? " or later" : "")})" : $"Chess with SCP-007  ({LevelName[_level]})", HorizontalAlignment.Center, Size.X, hs, Colors.White);
         DrawString(_textFont!, new Vector2(0, o.Y - c * 0.3f), _status, HorizontalAlignment.Center, Size.X, (int)(hs * 0.8f),
             _endTimer >= 0 ? new Color(1f, 0.85f, 0.4f) : new Color(0.85f, 0.85f, 0.85f));
         if (_remark != "")
             DrawString(_textFont!, new Vector2(o.X + 8.4f * c, o.Y + c * 0.5f), _remark, HorizontalAlignment.Left, Mathf.Max(80, Size.X - (o.X + 8.5f * c) - 10), (int)(hs * 0.6f), new Color(0.7f, 0.85f, 1f));
-        string foot = _endTimer >= 0 ? "Click to get up from the table." : "Click a piece, then a square.   Right-click / Esc: leave the game";
+        string foot = _endTimer >= 0 ? "Click to get up from the table." : "Click a piece, then a square.   Right-click / Esc: leave the game" + (Board177 ? "   NO CHEATING." : "");
         DrawString(_textFont!, new Vector2(0, o.Y + 8 * c + c * 0.75f), foot, HorizontalAlignment.Center, Size.X, (int)(hs * 0.6f), new Color(0.7f, 0.7f, 0.7f));
     }
 
@@ -272,6 +295,9 @@ public partial class ChessUi : Control
 
     /// <summary>Test hook: play a move for White by its coordinates (e.g. "a1a8").</summary>
     public void TestMove(string uci) { foreach (var m in _legal) if (m.ToString() == uci) { PlayMove(m); return; } }
+    /// <summary>The board put away without a word to whoever began the game (they died over it).</summary>
+    public void Abandon() { if (!Visible) return; _done = null; Finish(null); }
+
     /// <summary>Test hook: get up from the table as if clicked.</summary>
     public void TestFinish() => Finish(_result);
 

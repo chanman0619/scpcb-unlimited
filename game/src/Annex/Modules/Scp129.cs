@@ -78,7 +78,8 @@ public sealed partial class Scp129 : AnnexModule
         ClickBox(ShowerAt + new Vector3(0.68f, 1.2f, 0.62f), new Vector3(0.12f, 0.2f, 0.12f), 1.8f, Wash); Kit.Box(ShowerAt + new Vector3(0.66f, 1.2f, 0.63f), new Vector3(0.1f, 0.16f, 0.06f), AnnexMesh.Solid(new Color(0.55f, 0.13f, 0.1f), 0.8f), 1f, false);
         WallMount(Kit.Plate("DECONTAMINATION\nBOTH WAYS. EVERY TIME.", new Vector3(-hw + 0.004f, 1.65f, 2.6f), 90, 0.8f, AnnexPlates.Style.Hazard), "129 decon");
         Model("petri129", new Vector3(-3.3f, 0, 0.32f), 180, true); Model("cabinet129", new Vector3(hw - 0.005f, 1.45f, 2.7f), 90);
-        for (int i = 0; i < 3; i++) Item("Antifungal Tablets", Pill, new Vector3(hw - 0.12f, 1.45f + (i < 2 ? 0.025f : -0.215f), 2.5f + (i % 2) * 0.32f)); 
+        foreach (float y in new[] { 1.46f, 1.22f }) Kit.Collider(new Vector3(hw - 0.105f, y, 2.7f), new Vector3(0.18f, 0.01f, 0.76f));   // the cabinet's two shelves: without them the boxes fall to the floor
+        for (int i = 0; i < 3; i++) Item("Antifungal Tablets", Pill, i == 0 ? new Vector3(hw - 0.12f, 1.485f, 2.46f) : new Vector3(hw - 0.12f, 1.245f, 2.5f + (i - 1) * 0.32f)); 
         Model("desk", new Vector3(3.3f, 0, 0.55f), 180, true); Kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(3.3f, 0, 1.4f), 0, 1f, true);
         Doc("Document SCP-129", DocText, new Vector3(3.0f, 0.79f, 0.5f)); Doc("Document #129-A-1", Protocol, new Vector3(3.6f, 0.79f, 0.6f));
         Item("Gas Mask", "gasmask", new Vector3(2.55f, 0.82f, 0.6f));

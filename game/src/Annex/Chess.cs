@@ -421,6 +421,20 @@ public sealed class ChessBoard
         return alpha;
     }
 
+    static readonly (double stray, int depth, int noise)[] Board177 = { (0.45, 1, 120), (0.25, 1, 90), (0.12, 1, 60), (0.10, 2, 60), (0.05, 2, 35), (0, 2, 15), (0, 3, 10), (0, 3, 0), (0, 4, 0), (0, 5, 0), (0, 6, 0) };
+    public const int Levels177 = 11;
+
+    /// <summary>A piece put where it has no business being (cheating at SCP-177, while Black thinks). Not onto a king or your own
+    /// piece, and not so that your own king could be taken. False: it can't stand there.</summary>
+    public bool Misplace(int from, int to)
+    {
+        if (from == to || Sq[from] <= 0 || Sq[to] > 0 || Sq[to] == -K) return false;
+        int had = Sq[to], ep = Ep, castle = Castle; Sq[to] = Sq[from] == P && to >> 3 == 7 ? Q : Sq[from]; int was = Sq[from]; Sq[from] = 0;
+        if (Sq[to] == P && to >> 3 == 0 || InCheck(true)) { Sq[from] = was; Sq[to] = had; return false; }
+        Ep = -1; if (Sq[4] != K) Castle &= ~3; if (Sq[7] != R) Castle &= ~1; if (Sq[0] != R) Castle &= ~2; if (Sq[63] != -R) Castle &= ~4; if (Sq[56] != -R) Castle &= ~8;
+        _history.Clear(); return true;
+    }
+
     /// <summary>
     /// Picks a move for the side to move. level 0 (easy): shallow, noisy and often careless;
     /// 1 (intermediate): two plies with captures resolved; 2 (expert): iterative deepening to
@@ -430,12 +444,12 @@ public sealed class ChessBoard
     {
         var root = Legal();
         if (root.Count == 0) return null;
-        if (level == 0 && rng.NextDouble() < 0.3) return root[rng.Next(root.Count)];
-        int maxDepth = level switch { 0 => 1, 1 => 2, _ => 6 };
-        bool quiesce = level > 0;
-        int noise = level switch { 0 => 90, 1 => 25, _ => 0 };
-        _deadline = DateTime.UtcNow.AddSeconds(level == 2 ? seconds : 5);
-        _nodeLimit = level == 2 ? 4_000_000 : 400_000;
+        // SCP-177 (levels 10 to 20): a little stronger after each game - how often it moves at random, how far it looks, how far out it misjudges
+        var (stray, maxDepth, noise) = level >= 10 ? Board177[Math.Min(level - 10, Board177.Length - 1)] : level switch { 0 => (0.3, 1, 90), 1 => (0.0, 2, 25), _ => (0.0, 6, 0) };
+        if (rng.NextDouble() < stray) return root[rng.Next(root.Count)];
+        bool quiesce = level is not (0 or 10 or 11), full = level == 2 || maxDepth > 3;
+        _deadline = DateTime.UtcNow.AddSeconds(full ? seconds : 5);
+        _nodeLimit = full ? 4_000_000 : 400_000;
         _nodes = 0; _stop = false;
         root.Sort((a, c) => Order(this, c).CompareTo(Order(this, a)));
         Move best = root[0];

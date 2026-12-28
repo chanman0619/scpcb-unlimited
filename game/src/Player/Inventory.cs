@@ -782,6 +782,7 @@ public partial class Inventory : Node
     public void DropItem(ItemNode item)
     {
         if (ScpcbD.Annex.Scp142.Afraid(Player)) { Messages.Show("You hold it out over the floor. Things that go down don't come back. Your hand closes again.", 70 * 5); return; }
+        if (ScpcbD.Annex.Scp174.Clings(Player, item)) return;   // SCP-174 isn't so easily put down
         // each listener on its own: one failing must never stop the item leaving the hand
         if (Dropped != null)
             foreach (var d in Dropped.GetInvocationList())

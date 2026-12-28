@@ -89,7 +89,7 @@ public sealed class Scp118 : AnnexModule
         Model("seamap118", new Vector3(-hw + 0.02f, 1.75f, 2.4f), -90);
         Model("desk", new Vector3(3.2f, 0, 0.95f), 180, true); Kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(3.2f, 0, 1.8f), 0, 1f, true);
         Doc("Document SCP-118", DocText, new Vector3(2.9f, 0.79f, 1.05f)); Doc("Protocol TOXIC HARVEST", Harvest, new Vector3(3.45f, 0.79f, 1.08f));
-        Model("locker", new Vector3(hw - 0.35f, 0, 2.9f), 90, true); Item("Hazmat Suit", "hazmatsuit", new Vector3(4.2f, 0.79f, 0.95f));
+        Model("locker", new Vector3(hw - 0.35f, 0, 2.9f), 90, true); Item("Hazmat Suit", "hazmatsuit", new Vector3(4.3f, 0.05f, 0.95f));
         Model("cabinet041", new Vector3(-hw + 0.3f, 0, 0.8f), -90, true);
 
         _geiger = Loop(AnnexMesh.AssetPath("geiger118.wav"), Tank + Vector3.Up, 14, -80); _klaxon = Loop(AnnexMesh.AssetPath("klaxon118.wav"), new Vector3(0, H - 0.5f, 6), 60, -80);

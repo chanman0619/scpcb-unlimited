@@ -75,7 +75,7 @@ public sealed class Scp122 : AnnexModule
         Doc("SCP-122 Use Records (Level 4)", Records, new Vector3(1.85f, 0.79f, RoomZ - WallT / 2 - 0.45f));
         Model("cabinet041", new Vector3(hw - 0.3f, 0, 1.1f), 90, true);
         Model("shelf109", new Vector3(-hw + 0.24f, 0, 1.5f), -90, true);
-        Item("9V Battery", "bat", new Vector3(-hw + 0.26f, 0.98f, 1.3f)); Item("9V Battery", "bat", new Vector3(-hw + 0.26f, 0.98f, 1.6f));
+        Item("9V Battery", "bat", new Vector3(-hw + 0.26f, 0.95f, 1.3f)); Item("9V Battery", "bat", new Vector3(-hw + 0.26f, 0.95f, 1.46f));
         Doc("Evacuation Slip 122-1", Slip, new Vector3(1.95f, 0.79f, RoomZ - WallT / 2 - 0.68f));
 
         // the bedroom: the bed made, a nightstand, a toy shelf, a rug, drawings

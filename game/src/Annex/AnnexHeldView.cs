@@ -21,6 +21,7 @@ public partial class AnnexHeldView : Node
     {
         public string Model = "";
         public Vector3 Pos, Rot;        // where the item sits in camera space
+        public float Turn;              // the model alone turned about its own y (degrees): one made to be read from -z, to face whoever holds it
         public float Scale = 1;         // drawn bigger than life, as view models are
         public Vector3? Blade, Back;    // instead of Rot: where the item's -z (the blade) and +x (the back of the hand) point in view space
         public ViewHands.Grip? Hand;    // in the item's own space
@@ -203,6 +204,15 @@ public partial class AnnexHeldView : Node
         Specs["filter163"] = new Spec { Model = "filter163", Pos = new Vector3(0.14f, -0.25f, -0.45f), Rot = new Vector3(8, 14, 0), Scale = 1f, Hand = Fist(0.06f, 0.05f) };
         Specs["dose164"] = new Spec { Model = "dose164", Pos = new Vector3(0.15f, -0.22f, -0.42f), Rot = new Vector3(20, -20, 60), Scale = 1f, Hand = Fist(0.02f, 0.0f) };
         Specs["fuel165"] = new Spec { Model = "fuel165", Pos = new Vector3(0.16f, -0.29f, -0.45f), Rot = new Vector3(6, 20, 4), Scale = 1f, Hand = Fist(0.041f, 0.1f) };
+        foreach (var m172 in new[] { "engineer", "medic", "soldier", "caretaker", "king" }) Specs["mod172" + m172] = new Spec { Model = "mod172" + m172, Pos = new Vector3(0.12f, -0.21f, -0.4f), Rot = new Vector3(14, 168, 4), Scale = 1.05f, Hand = Fist(0.045f, 0.03f) };
+        Specs["twine167"] = new Spec { Model = "twine167", Pos = new Vector3(0.12f, -0.2f, -0.4f), Rot = new Vector3(10, 20, 0), Scale = 1f, Hand = Lay(0f, 0.03f, 0.9f) };
+        var tin = Fist(0, 0); Specs["paint167"] = new Spec { Model = "hold167", Pos = new Vector3(0f, -0.2f, -0.42f), Rot = new Vector3(6, 0, 0), Scale = 1f, Hand = new ViewHands.Grip { Palm = new Vector3(0.172f, -0.012f, 0.026f), Dir = tin.Dir, Across = tin.Across, Normal = tin.Normal, Curl = tin.Curl, ThumbDir = tin.ThumbDir, ThumbCurl = 30, Elbow = tin.Elbow }, Hand2 = new ViewHands.Grip { Left = true, Palm = new Vector3(-0.17f - 0.05f, 0.0f, -0.006f), Dir = tin.Dir, Across = tin.Across, Normal = Vector3.Right, Curl = tin.Curl, ThumbDir = new Vector3(0.7f, 0.5f, -0.2f), ThumbCurl = 30, Elbow = new Vector3(-0.2f, -0.25f, 0.42f) } };
+        Specs["idol167"] = new Spec { Model = "idol167", Pos = new Vector3(0.12f, -0.22f, -0.4f), Rot = new Vector3(10, 0, 0), Scale = 1f, Hand = Fist(0.045f, 0.02f), Turn = 180 };
+        Specs["dummy174"] = new Spec { Model = "hold174", Pos = new Vector3(0.17f, -0.27f, -0.5f), Rot = new Vector3(4, -28, 4), Scale = 0.95f, Hand = Fist(0.02f, 0.06f) };
+        Specs["map175"] = new Spec { Model = "map175", Pos = new Vector3(0.05f, -0.15f, -0.4f), Rot = new Vector3(54, 5, 0), Scale = 0.95f, Turn = 180, Hand = Lay(-0.03f, 0.1f, 0.25f, 0.05f) };
+        Specs["glue170"] = new Spec { Model = "glue170", Pos = new Vector3(0.13f, -0.2f, -0.4f), Rot = new Vector3(-28, 8, 6), Scale = 1.15f, Hand = Fist(0.02f, 0.045f) };
+        Specs["calc168"] = new Spec { Model = "hold168", Pos = new Vector3(0.05f, -0.165f, -0.33f), Rot = new Vector3(52, 4, 0), Scale = 1.05f, Hand = Lay(-0.028f, 0.03f, 0.2f) };
+        Specs["photo168"] = new Spec { Model = "photo168", Pos = new Vector3(0.05f, -0.15f, -0.34f), Rot = new Vector3(54, 4, 0), Scale = 1f, Turn = 180, Hand = Lay(-0.03f, 0.05f, 0.2f, 0.05f) };
         Specs["sign159"] = new Spec { Model = "hold159", Pos = new Vector3(0f, -0.3f, -0.6f), Rot = new Vector3(48, 0, 0), Scale = 1f, Hand = Board(1), Hand2 = Board(-1) };
         Specs["jar158"] = new Spec { Model = "jar158", Pos = new Vector3(0.17f, -0.27f, -0.42f), Rot = new Vector3(4, 8, 3), Scale = 1f, Hand = Fist(0.04f, 0.08f) };
         Specs["soul158"] = new Spec { Model = "soul158", Pos = new Vector3(0.135f, -0.215f, -0.33f), Rot = new Vector3(4, -22, 3), Scale = 1f, Hand = Fist(0.04f, 0.08f) };
@@ -604,6 +614,10 @@ public partial class AnnexHeldView : Node
         if (want != _shown) Show(want);
         if (want == null) return;
         if (want == Scp133.Temp) AnnexModels15.ShowDots(_view, sel!.Data.State);   // the dots left on the sheet
+        if (want == Scp168.Temp) Scp168.Write(_view);
+        if (want == Scp174.Temp) Scp174.Move(_view);
+        if (want == Scp167.IdolT) Scp167.Turned(_view, Player); else if (want == Scp167.TwineT) Scp167.Wound(_view, sel!.Data.State);
+        if (want == Scp175.Temp) Scp175.Paint(_view);
         if (want == Scp158.SoulTemp) Scp158.WriteLabel(_view, sel!.Data.State2, true);
         var s = Specs[want];
         if (_move is "drink" or "pour" && want == "canteen109") { _raise = 0; Canteen(_move, _moveT); return; }
@@ -629,6 +643,7 @@ public partial class AnnexHeldView : Node
             float ms = Time.GetTicksMsec() / 1000f;
             _view.Position += new Vector3(Mathf.Sin(ms * 1.3f) * 0.006f + Mathf.Sin(ms * 47) * 0.0004f, Mathf.Sin(ms * 0.9f + 1) * 0.005f + Mathf.Sin(ms * 53) * 0.0004f, 0);
         }
+        if (want == Scp168.Temp) { float up = Scp168.Raised((float)delta); _view.Position = _view.Position.Lerp(new Vector3(0.044f, -0.028f, -0.155f), up); _view.RotationDegrees = s.Rot.Lerp(new Vector3(74, 0, 0), up) + new Vector3(-k * 18, k * 10, 0); return; }
         var swing = Basis.FromEuler(new Vector3(Mathf.DegToRad(-k * 18), Mathf.DegToRad(k * 10), 0));
         if (s.Blade is { } bl && s.Back is { } bk)
         {
@@ -651,7 +666,7 @@ public partial class AnnexHeldView : Node
         var s = Specs[name];
         var holder = new Node3D { Scale = Vector3.One * s.Scale };
         _view.AddChild(holder);
-        if (AnnexModels.Make(s.Model) is { } model) { model.SetMeta("held_item", true); holder.AddChild(model); }
+        if (AnnexModels.Make(s.Model) is { } model) { model.SetMeta("held_item", true); holder.AddChild(model); if (s.Turn != 0) model.RotationDegrees = new Vector3(0, s.Turn, 0); }
         ToViewModel(holder);
         _aux = _arm = _arm2 = null; _ken = -1; _corkAt = null; _poured = false;
         bool glove = s.Gloves && AnnexGloves.On(Player, Inventory);

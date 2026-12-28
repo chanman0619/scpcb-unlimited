@@ -3,6 +3,28 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.26 (2026-12-28)
+Save files from v0.21 to v0.25 are compatible with this version. In multiplayer, every player needs v0.26.
+
+- Added SCP-167 ("Infinite Labyrinth").
+- Added SCP-168 ("Sentient Calculator").
+- Added SCP-169 ("The Leviathan").
+- Added SCP-170 ("A Tube of Superglue").
+- Added SCP-171 ("Collective Brain Foam").
+- Added SCP-172 ("The Gearman").
+- Added SCP-174 ("Ventriloquist's Dummy").
+- Added SCP-175 ("Treasure Map").
+- Added SCP-176 ("Observable Time Loop").
+- Added SCP-177 ("Checkmate").
+- SCP-167 to SCP-172 and SCP-174 to SCP-177 are part of the facility map in new games. Older saves keep their map.
+- The tram power rooms have been modelled again, with more equipment in them.
+
+BugFixes:
+- Fixed items in the rooms of SCP-011, 019, 022, 023, 061, 070, 093, 094, 098, 118, 122 and 129 that fell to the floor, floated or lay out of sight.
+- Fixed held items with their own view showing up on security cameras and in mirrors.
+
+----------------------------------------------------------------------------------
+
 v0.25 (2026-12-27)
 Save files from v0.21 to v0.24.2 are compatible with this version. In multiplayer, every player needs v0.25.
 

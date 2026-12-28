@@ -110,8 +110,11 @@ public sealed partial class Scp019 : AnnexModule
         Click(panelAt, 1.4f, ToggleCooling);
         _coolReadout = Kit.Readout(panelAt + new Vector3(-0.06f, 0.55f, 0), -90, 0.8f, 0.25f, new Color(1f, 0.4f, 0.3f), 36);
         Kit.Plate("CELL COOLING", panelAt + new Vector3(-0.06f, 0.85f, 0), -90, 0.45f, AnnexPlates.Style.Steel);
-        Doc("Document SCP-019", DocText, new Vector3(-1.7f, 0.95f, Wall - 0.85f));
-        Doc("Recovered Inscription", Inscription, new Vector3(-2.3f, 0.95f, Wall - 0.9f));
+        // the papers, on a shelf on the wall beside the console (on its sloped top they sank into it, or fell off)
+        var shelfAt = new Vector3(-2.66f, 0.95f, Wall - WallT / 2 - 0.17f); var shelfMat = AnnexMesh.Solid(new Color(0.42f, 0.44f, 0.45f), 0.6f, 0.4f);
+        Kit.Box(shelfAt, new Vector3(0.84f, 0.03f, 0.34f), shelfMat, 1f, true); foreach (int s in new[] { -1, 1 }) Kit.Box(shelfAt + new Vector3(s * 0.34f, -0.065f, 0.04f), new Vector3(0.02f, 0.1f, 0.26f), shelfMat, 1f, false);
+        Turn(Doc("Document SCP-019", DocText, shelfAt + new Vector3(0.21f, 0.035f, 0)), 176);
+        Turn(Doc("Recovered Inscription", Inscription, shelfAt + new Vector3(-0.21f, 0.035f, 0)), 187);
         Kit.Plate("DO NOT ENTER\nDURING ACTIVITY", new Vector3(DoorX + 1.5f, 1.6f, Wall - WallT / 2 - 0.004f), 180, 0.55f, AnnexPlates.Style.Danger); // clear of the reader (door x - 1.2)
         UpdateCooling();
     }

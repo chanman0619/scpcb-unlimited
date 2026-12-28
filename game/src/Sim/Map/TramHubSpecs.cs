@@ -121,7 +121,7 @@ public static class TramHubSpecs
     /// <summary>Where a rider steps off at a hub: on the platform, facing the console.</summary>
     public static readonly Vector3 ArrivalAt = new(0, 0, -6.6f);
     /// <summary>The power lever on the power room's east wall.</summary>
-    public static readonly Vector3 PowerLeverAt = new(Inner - 0.12f, 1.3f, 14.1f);
+    public static readonly Vector3 PowerLeverAt = new(Inner - 0.145f, 1.3f, 14.1f);
 
     public static readonly (string name, string temp, int w)[] Loot =
     {

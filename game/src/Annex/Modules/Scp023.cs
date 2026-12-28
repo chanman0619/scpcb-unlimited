@@ -114,8 +114,8 @@ public sealed partial class Scp023 : AnnexModule
         Kit.Plate("SCP-023\nDO NOT LOOK INTO\nTHE EYE SOCKETS", new Vector3(Arm - 0.004f - 0.001f, 1.7f, 2.0f), -90, 0.6f, AnnexPlates.Style.Danger);
         Kit.Plate("NO MONITORS, SCREENS OR\nREFLECTIVE SURFACES\nWITHIN 30 m", new Vector3(-Arm + 0.005f, 1.7f, 2.0f), 90, 0.6f, AnnexPlates.Style.Caution);
         // the insert crate by the door, and the papers on it
-        Kit.Prop("GFX\\map\\Props\\crate2.x", new Vector3(1.05f, 0, 0.95f), 8, 0.6f, true);
-        Doc("Document SCP-023", DocText, new Vector3(1.0f, 0.62f, 0.9f));
+        Kit.Prop("GFX\\map\\Props\\crate2.x", new Vector3(1.05f, 0, 0.95f), 8, 1.5f, true);
+        Doc("Document SCP-023", DocText, new Vector3(1.03f, 0.42f, 0.93f));
         Doc("023 Insert Log", InsertLog, new Vector3(-1.2f, 0.02f, 0.75f));
         // the first insert, where it rolled
         Kit.Sphere(new Vector3(1.3f, 0.06f, Cz + 1.9f), 0.06f, AnnexMesh.Solid(new Color(0.16f, 0.15f, 0.15f), 0.95f));

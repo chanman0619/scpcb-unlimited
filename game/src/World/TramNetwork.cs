@@ -287,6 +287,9 @@ public partial class TramNetwork : Node
             l.LightColor = on ? c : new Color(0.8f, 0.12f, 0.08f);
             l.LightEnergy = on ? e : e * 0.22f;
         }
+        // the power room's lamps and needles
+        if (h.Hall.GetNodeOrNull<Node3D>(TramPower.OnName) is { } lit) lit.Visible = on;
+        if (h.Hall.GetNodeOrNull<Node3D>(TramPower.OffName) is { } unlit) unlit.Visible = !on;
         foreach (var lb in h.CarBoards) lb.Text = BoardText(h);
         if (TramLog) GD.Print($"[tram] {h.Label} hub power {(on ? "on" : "off")}");
     }
@@ -380,6 +383,7 @@ public partial class TramNetwork : Node
     // --tramshots=DIR [--tramon] [--tramride]: the player's own camera put at set spots in every hub (canonical frame), a
     // screenshot each (HUD and all); --tramon throws every power lever and the line lever first; --tramride then rides
     // the first hub's tram to the second and shoots the arrival. Quits when done.
+    // --trampower: the power rooms only, one hub per zone (a short run).
     static readonly string? ShotDir = CmdArgs.All.FirstOrDefault(a => a.StartsWith("--tramshots="))?[12..];
     List<(int hub, Vector3 at, float yaw, float pitch, string name)>? _shots = ShotDir != null ? new() : null;
     int _shotI, _shotWait = 240;
@@ -397,6 +401,22 @@ public partial class TramNetwork : Node
                 (new Vector3(0, 0, -6.6f), 0, -10, "e_north"),    // from the platform edge, looking north at the doors
                 (new Vector3(0, 0, -7.6f), 180, -38, "f_panel"),  // down at the console's face
             };
+            if (CmdArgs.All.Contains("--trampower"))
+            {
+                // the power rooms only: one hub per zone with its power on, then the first of them dark
+                var pv = new (Vector3 at, float yaw, float pitch, string n)[]
+                {
+                    (new Vector3(9.6f, 0, 9.8f), 42, -2, "p1_outside"), (new Vector3(11.5f, 0, 14.6f), 90, -6, "p2_doorway"),
+                    (new Vector3(14.3f, 0, 14.0f), 90, -8, "p3_lever"), (new Vector3(13.0f, 0, 13.6f), 105, -10, "p4_cubicle"),
+                    (new Vector3(13.2f, 0, 13.7f), 52, -12, "p5_transformer"), (new Vector3(13.7f, 0, 15.2f), 185, -12, "p6_battery"),
+                    (new Vector3(14.9f, 0, 14.2f), 275, -2, "p7_back"), (new Vector3(14.2f, 0, 13.4f), 60, 32, "p8_above"),
+                    (new Vector3(14.85f, 0, 14.1f), 90, -22, "p9_close"), (new Vector3(13.3f, 0, 14.0f), 0, -6, "p9_fusebox"),
+                };
+                var picks = _hubs.GroupBy(h => h.P.Zone).Select(g => _hubs.IndexOf(g.First())).ToList();
+                foreach (int i in picks) foreach (var v in pv) _shots.Add((i, v.at, v.yaw, v.pitch, $"hub{_hubs[i].Label}_{v.n}"));
+                foreach (var v in pv.Where((_, k) => k < 3 || k == 6 || k == 8)) _shots.Add((picks[0], v.at, v.yaw, v.pitch, $"hub{_hubs[picks[0]].Label}_{v.n}_dark"));
+                return;
+            }
             int nh = CmdArgs.All.Contains("--lineonly") ? 0 : CmdArgs.All.Contains("--tramui") ? Mathf.Min(1, _hubs.Count) : _hubs.Count;   // --tramui: the first hub only, then its console's screen
             for (int i = 0; i < nh; i++) foreach (var v in views) _shots.Add((i, v.at, v.yaw, v.pitch, $"hub{_hubs[i].Label}_{v.n}"));
             for (int i = 0; i < nh; i++)
@@ -450,6 +470,7 @@ public partial class TramNetwork : Node
         Node3D frame = s.hub >= 0 ? _hubs[s.hub].Hall : s.hub <= -2 ? _zoneCabs[-2 - s.hub]! : _lineCab!;
         if (_shotWait == 240 || _shotWait == 60)
         {
+            if (s.name.EndsWith("_dark")) _hubs[s.hub].Power.Pitch = -80;
             Player.Teleport(frame.ToGlobal(s.at), frame.GlobalRotation.Y + Mathf.DegToRad(s.yaw) + Mathf.Pi);   // (view yaws: 0 looks +z)
             Player.SetPitch(Mathf.DegToRad(s.pitch));
         }

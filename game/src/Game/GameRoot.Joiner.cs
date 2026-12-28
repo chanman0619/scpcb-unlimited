@@ -485,7 +485,7 @@ public partial class GameRoot
         // SCP-294's keypad: typed on here, poured by the host
         if (what == "Scp294" && args[0] is System.Action<string> say294) { Scp294Ui.Instance?.ShowRemote(say294); if (CoopNet.Log) GD.Print("[net] SCP-294's keypad"); return; }
         if (what == "Scp294Said") { Scp294Ui.Instance?.Said(args[0] as string ?? "", args[1] as string ?? ""); return; }
-        // SCP-007's chess: played out here (his moves are thought up here too); the result goes back (99 = got up)
+        // SCP-007's chess, and SCP-177's: played out here (his moves are thought up here too); the result goes back (99 = got up)
         if (what == "Chess" && args[^1] is System.Action<int> chessDone && ScpcbD.Annex.Annex.Current?.Ui is { } cui)
         {
             int level = (int)args[0]!; var weather = (string[]?)args[1] ?? System.Array.Empty<string>();
@@ -495,7 +495,7 @@ public partial class GameRoot
             cui.Chess.Begin(level, res =>
             {
                 _player.Playable = true;
-                if (res > 0) ScpcbD.Core.Achievements.Give(level switch { 0 => ScpcbD.Core.Achievements.Chess007Easy, 1 => ScpcbD.Core.Achievements.Chess007Mid, _ => ScpcbD.Core.Achievements.Chess007Expert });
+                if (res > 0 && level < 3) ScpcbD.Core.Achievements.Give(level switch { 0 => ScpcbD.Core.Achievements.Chess007Easy, 1 => ScpcbD.Core.Achievements.Chess007Mid, _ => ScpcbD.Core.Achievements.Chess007Expert });
                 chessDone(res ?? 99);
             });
             if (CoopNet.Log) GD.Print($"[net] annex screen: Chess level {level}");

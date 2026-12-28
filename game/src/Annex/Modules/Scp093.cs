@@ -79,7 +79,7 @@ public sealed partial class Scp093 : AnnexModule
         Kit.Prop("GFX\\map\\Props\\monitor.x", new Vector3(-3.4f, 0.78f, ObsZ - 0.55f), 180, 1f, false);
         Doc("Document SCP-093", DocText, new Vector3(-2.5f, 0.79f, ObsZ - 0.6f));
         Doc("Test Log T-2 (Blue, Green)", TestLog1, new Vector3(-2.7f, 0.79f, ObsZ - 0.8f));
-        Doc("Test Log T-2 (Violet, Yellow, Red)", TestLog2, new Vector3(-2.2f, 0.79f, ObsZ - 0.85f));
+        Doc("Test Log T-2 (Violet, Yellow, Red)", TestLog2, new Vector3(-2.36f, 0.79f, ObsZ - 0.85f));
         WallMount(Kit.Plate("SCP-093 TEST CHAMBER\nTHE OBJECT IS TO BE KEPT\nAWAY FROM ALL MIRRORS", new Vector3(1.5f, 2.2f, ObsZ - WallT / 2 - 0.004f), 180, 0.7f, AnnexPlates.Style.Caution), "093 sign");
 
         // ---- the chamber: pedestal + brass mirror, the winch and harness, the camera bay
