@@ -120,6 +120,7 @@ public static class NpcSaves
             foreach (var f in ValueFields(t)) s.Fields[f.Name] = Str(f.GetValue(n));
             foreach (var p in ValueProps(t)) { try { s.Props[p.Name] = Str(p.GetValue(n)); } catch (Exception) { } }
             if (owners.TryGetValue(n, out var o)) s.Owners = o;
+            if (n is ScpcbD.World.Npcs.NpcHuman me) { s.Props["Look"] = me.OwnLook; s.Fields["Type"] = me.OwnLook[..me.OwnLook.IndexOf('|')]; }
             if (n is ScpcbD.World.Npcs.ILootable lp) s.Pack = lp.LootPack.Where(i => GodotObject.IsInstanceValid(i) && !i.IsQueuedForDeletion()).Select(i => i.Data.Id).ToList();
             // a class's own static handle on it (Npc5131.Current)
             foreach (var sf in t.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
@@ -137,6 +138,9 @@ public static class NpcSaves
 
     public static void Load(Node root, object events, List<NpcSave> saved, int layout, IReadOnlyDictionary<int, ItemNode> items, Action<ItemNode> removeItem)
     {
+        // what the events' own people wear on the fresh map, for saves from before looks were kept (v0.26)
+        var worn = new Dictionary<string, string>();
+        foreach (var (path, npc) in Owned(events)) if (npc is ScpcbD.World.Npcs.NpcHuman h && GodotObject.IsInstanceValid(h)) worn[path] = h.Look;
         // the fresh map's NPCs go, and every event's hold on them
         foreach (var n in All(root).ToList()) { n.GetParent()?.RemoveChild(n); n.QueueFree(); }
         foreach (var f in events.GetType().GetFields(Inst | BindingFlags.Static))
@@ -181,6 +185,11 @@ public static class NpcSaves
             parent.AddChild(n);
             ApplyFields(n, t, s);
             foreach (var p in ValueProps(t)) if (s.Props.TryGetValue(p.Name, out var pv)) { try { p.SetValue(n, Parse(pv, p.PropertyType)); } catch (Exception) { } }
+            if (n is ScpcbD.World.Npcs.NpcHuman hm && !s.Props.ContainsKey("Look"))
+            {
+                if (s.Owners.Select(o => worn.GetValueOrDefault(o)).FirstOrDefault(l => l != null && l[0] == hm.Look[0]) is { } was) hm.Look = was;
+                else hm.GuessLook();
+            }
             n.GlobalPosition = new Vector3(s.Pos[0], s.Pos[1], s.Pos[2]);
             if (n is CharacterBody3D cb) cb.Velocity = Vector3.Zero;
             n.Visible = s.Visible;
@@ -210,7 +219,7 @@ public static class NpcSaves
     /// what they carry.</summary>
     public static NpcSave PersonOut(ScpcbD.World.Npcs.NpcHuman n)
     {
-        var s = SaveOne(n);
+        var s = SaveOne(n); s.Props["Look"] = n.OwnLook; s.Fields["Type"] = n.OwnLook[..n.OwnLook.IndexOf('|')];
         s.Pack = n.Pack.Where(i => GodotObject.IsInstanceValid(i) && !i.IsQueuedForDeletion()).Select(i => i.Data.Id).ToList();
         return s;
     }
@@ -256,9 +265,18 @@ public static class NpcSaves
         ApplyFields(n, t, s);
         parent.AddChild(n);
         ApplyFields(n, t, s);
+        if (n is ScpcbD.World.Npcs.NpcHuman) foreach (var p in ValueProps(t)) if (s.Props.TryGetValue(p.Name, out var pv)) { try { p.SetValue(n, Parse(pv, p.PropertyType)); } catch (Exception) { } }   // (number, name, clothes)
         n.GlobalPosition = new Vector3(s.Pos[0], s.Pos[1], s.Pos[2]);
         n.Visible = s.Visible;
         return n;
+    }
+
+    /// <summary>What shows of a person, onto a joiner's copy of them (co-op).</summary>
+    public static void Dress(Node3D n, NpcSave s)
+    {
+        if (n is not ScpcbD.World.Npcs.NpcHuman h) return;
+        if (s.Props.TryGetValue("Look", out var look)) h.Look = look;
+        if (s.Props.TryGetValue("DNumber", out var no) && no != "" && no != h.DNumber) h.DNumber = no;
     }
 
     static void ApplyFields(Node3D n, Type t, NpcSave s)

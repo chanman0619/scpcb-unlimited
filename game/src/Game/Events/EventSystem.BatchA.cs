@@ -422,14 +422,22 @@ public partial class EventSystem
             s.Idle = true; s.Visible = true;
             s.B = new Vector3(r.X, 0, r.Z);
             s.Yaw = YawTo(s.B, n.B);
-            if (dist < 0.4f)
+            // the player can't hold him off or stand in his way, and he makes for the middle: pushed off his line he walked past it
+            // and the scene never ended
+            n.CollisionMask &= ~4u;
+            if (n.State == 1 && dist >= 0.4f) n.Yaw = YawTo(n.B, RoomB(e));
+            if (dist < 0.4f || n.State == 6)
             {
+                // through the floor: his body still met it and was put back on top each tick, so he stood stuck on SCP-106 till he
+                // was gone (user report 2026-12-28; CB's ResetEntity lets him through)
+                n.CollisionLayer = 0; n.CollisionMask = 0; n.Gravity = false;
                 if (n.State == 1) n.SetFrame(41);
                 e.State += 0.5f;
                 n.State = 6;
                 n.CurrSpeed = Units.CurveValue(0, n.CurrSpeed, 25);
                 n.PlaceAt(new Vector3(Units.CurveValue(r.X, n.B.X, 25), 0.3f - e.State / 70f, Units.CurveValue(r.Z, n.B.Z, 25)));
                 n.Animate(41, 58, 0.1f, false);
+                if (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--annexlog") >= 0 && (int)(e.State * 2) % 20 == 0) GD.Print($"[106end] {e.State:0.0} janitor {n.B:0.00}");
                 s.AnimateExt(206, 112, -1.0f, false);
             }
             else s.AnimateExt(112, 206, 1.5f, false);

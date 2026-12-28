@@ -215,6 +215,22 @@ public static partial class Population
         return list.Length == 0 ? null : list[SkinRng.Next(list.Length)];
     }
 
+    /// <summary>The skin someone of this side and body wears, always the same for one name (saves that didn't keep it).</summary>
+    internal static string? SkinFor(HumanRole role, NpcHuman.Kind body, string name)
+    {
+        if (role == HumanRole.Guard)
+        {
+            foreach (var (unit, file) in GuardUnits) if (name.StartsWith(unit)) return $"g_{file}.jpg";
+            return null;
+        }
+        if (body == NpcHuman.Kind.Guard || role == HumanRole.None) return null;
+        string kind = (body == NpcHuman.Kind.Clerk ? "f_" : "m_") + (role == HumanRole.Scientist ? "s" : "d");
+        PickSkin(kind);   // (fills the list)
+        uint h = 2166136261; foreach (char c in name) h = (h ^ c) * 16777619;
+        var list = _skins[kind];
+        return list.Length == 0 ? null : list[(int)(h % (uint)list.Length)];
+    }
+
     static NpcHuman? MakeP(NpcHuman.Kind kind, HumanRole role, Vector3 at, int key, string name, int texture, float startFloorY = -1, string? carried = null, string? skin = null)
     { using var __lp = ScpcbD.Core.LoadProf.T("Pop.Make"); return Make(kind, role, at, key, name, texture, startFloorY, carried, skin); }
 

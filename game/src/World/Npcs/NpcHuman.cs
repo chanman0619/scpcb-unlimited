@@ -249,7 +249,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
         _marks = null; _marksTried = false; // they hang off the old model's skeleton
         _obj?.QueueFree();
         _model = path;
-        _tex = texture;
+        _tex = texture; Skin = ""; LookVer++;   // (a new model wears no variant until Reskin)
         var abs = GamePaths.Resolve(path);
         using (ScpcbD.Core.LoadProf.T("Npc.Instantiate")) _obj = ModelBuilder.Instantiate(abs) ?? new Node3D();
         var data = ModelBuilder.GetData(abs);
@@ -340,6 +340,33 @@ public partial class NpcHuman : CharacterBody3D, ILootable
 
     /// <summary>The variant skin this person wears (assets/annex/npc, made by tools/annex_assets/npcvariants.py), or "".</summary>
     public string Skin { get; private set; } = "";
+    /// <summary>Goes up each time the look changes (co-op: the host sends it on).</summary>
+    public int LookVer { get; private set; }
+
+    static string LookText(Kind type, string model, string? tex, string skin) => $"{(int)type}|{model}|{tex}|{skin}";
+    /// <summary>All that decides what this person looks like: body, model, CB texture, variant skin. Saved with them (user 2026-12-28:
+    /// "on some reloads scientists become dclass"): women of either side share one body and men the other, so without the skin a
+    /// loaded Dr. looks like a Class-D and a Class-D woman like a scientist.</summary>
+    public string Look
+    {
+        get => LookText(Type, _model, _tex, Skin);
+        set
+        {
+            var p = value.Split('|');
+            if (p.Length != 4 || p[1] == "" || !int.TryParse(p[0], out int k) || value == Look) return;
+            Type = (Kind)k; LoadModel(p[1], p[2] == "" ? null : p[2]); if (p[3] != "") Reskin(p[3]);
+        }
+    }
+    /// <summary>The look to save: a face borrowed with SCP-034 isn't theirs (the borrowing itself ends with a load).</summary>
+    public string OwnLook => _ownLook is { } o ? LookText(o.type, o.model, o.tex, o.skin) : Look;
+
+    /// <summary>A look for someone from a save older than <see cref="Look"/>: their own side's clothes, the same face each load.</summary>
+    public void GuessLook()
+    {
+        if (Role == HumanRole.None || Is035 || Skin != "" || _tex != null) return;
+        if (Type == Kind.Guard && Role != HumanRole.Guard) { Type = Kind.ClassD; LoadModel("GFX\\npcs\\classd.b3d", null); }   // (a guard's face, borrowed)
+        if (Population.SkinFor(Role, Type, Name) is { } skin) Reskin(skin);
+    }
 
     /// <summary>
     /// A variant skin (face, skin tone, hair; a guard's unit colours) on the current model: only the
@@ -349,7 +376,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     {
         var tex = TextureCache.Load(ScpcbD.Core.GamePaths.Res("res://assets/annex/npc/" + file));
         if (tex == null || _obj == null) return;
-        Skin = file;
+        Skin = file; LookVer++;
         string body = Type switch { Kind.Guard => "guard_diffuse.jpg", Kind.Clerk => "clerk_d1.jpg", _ => "classd1.jpg" };
         var orig = TextureCache.Load(GamePaths.Resolve("GFX\\npcs\\" + body));
         void Visit(Node n)

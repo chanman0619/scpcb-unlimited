@@ -13,6 +13,7 @@ namespace ScpcbD.Game;
 /// </summary>
 public partial class GameRoot : Node3D
 {
+    static readonly bool LookCheck = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--lookcheck") >= 0;
     Facility _facility = null!;
     PlayerController _player = null!;
     CbAtmosphere _atmo = null!;
@@ -2913,6 +2914,8 @@ public partial class GameRoot : Node3D
         // --loadchain=N: at 12 s save, print a full census (all NPC types incl. humans, names seen twice, nodes, managed
         // memory, physics/process ms), then load that save as LOAD GAME does - N times in one window (user 2026-12-17:
         // loading saves seemed to bring NPCs/SCPs back twice; their playtest slowed 48 -> 20 fps over repeated loads)
+        if (_frames % 700 == 0 && LookCheck)   // --lookcheck: what everyone wears, on each machine
+            foreach (var h in ScpcbD.World.Npcs.NpcHuman.All.Where(h => IsInstanceValid(h) && h.IsInsideTree())) GD.Print($"[look] {_frames} {h.DisplayName} {h.Role} {h.Look}");
         if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--loadchain=")) is { } lch)
         {
             int lcAt = CmdArgs.All.FirstOrDefault(a => a.StartsWith("--lcat=")) is { } lca ? int.Parse(lca[7..]) : 840;   // --lcat=N: save on that tick instead

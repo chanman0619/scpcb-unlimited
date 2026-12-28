@@ -287,6 +287,7 @@ public partial class Annex : Node3D
             RealmMin = m.Realm is { } r ? new System.Numerics.Vector3(r.Position.X, r.Position.Y, r.Position.Z) : null,
             RealmMax = m.Realm is { } r2 ? new System.Numerics.Vector3(r2.End.X, r2.End.Y, r2.End.Z) : null,
         }).ToList();
+        if (specs.Exists(x => x.Number == "031")) Sculpt031.Preload();
         if (specs.Exists(x => x.Number == "146")) AnnexModels18.PreloadHead();   // sculpted while the map is generated: the load used to wait 0.8 s for it
         if (specs.Exists(x => x.Number == "135")) AnnexModels15.PreloadGrowth(); if (specs.Exists(x => x.Number == "129")) AnnexModels15b.PreloadMound();   // likewise
         return specs;
@@ -416,12 +417,17 @@ public partial class Annex : Node3D
     {
         var st = Facility?.Streamer;
         if (st == null || !IsInstanceValid(st)) { st = new ScpcbD.World.VisualStreamer { Name = "VisualStreamer" }; AddChild(st); }
-        foreach (var m in Modules) if (m.Root != null && IsInstanceValid(m.Root)) { st.AddBounded(m.Root, m.Realm); _roots.Add(m.Root); }
+        foreach (var m in Modules) if (m.Root != null && IsInstanceValid(m.Root)) { st.AddBounded(m.Root, m.Realm); _roots.Add(m.Root); m.Root.ChildEnteredTree += c => { if (c is Node3D n) _late.Add(n); }; }
         _streamer = st;
         foreach (var h in Halls) if (h.Root != null && IsInstanceValid(h.Root)) st.AddBounded(h.Root);
     }
 
     ScpcbD.World.VisualStreamer? _streamer; readonly HashSet<Node> _roots = new();
+    /// <summary>What chambers have made since they were built (on a joiner: what the host's did): SCP-031's pods grow in rooms far
+    /// from its own, and went undrawn with it, sac and figure both (user report 2026-12-28).</summary>
+    readonly List<Node3D> _late = new();
+    static readonly bool AwayLog = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--awaycheck") >= 0;
+    readonly HashSet<string> _awaySaid = new();
 
     /// <summary>Every few ticks (both machines): the SCPs away from their chamber but still under its node (VisualStreamer.Strays).</summary>
     void Strays()
@@ -438,6 +444,27 @@ public partial class Annex : Node3D
         }
         foreach (var t in ScpcbD.World.Npcs.NpcHuman.AnnexThreats) See(t.Node);
         foreach (var (n, _) in ScpcbD.World.Npcs.NavMarks.Shown()) See(n);
+        _late.RemoveAll(n => !IsInstanceValid(n) || n.IsQueuedForDeletion());
+        foreach (var n in _late) See(n);
+        if (AwayLog && _frame % 350 == 0) AwayCheck();
+    }
+
+    /// <summary>--awaycheck: shown meshes out of their chamber's reach that nothing keeps drawn.</summary>
+    void AwayCheck()
+    {
+        foreach (var m in Modules)
+        {
+            if (m.Root == null || !IsInstanceValid(m.Root)) continue;
+            var seen = _streamer!.Strays.GetValueOrDefault(m.Root); var c = m.W(new Vector3(0, 1, m.Depth / 2)); float reach = new Vector2(m.Width, m.Depth).Length() / 2 + 40;
+            foreach (var g in m.Root.FindChildren("*", "GeometryInstance3D", true, false).OfType<GeometryInstance3D>())
+            {
+                if (!ScpcbD.World.VisualStreamer.VisibleInTree(g)) continue;
+                var at = g.GlobalTransform * g.GetAabb().GetCenter();
+                if (at.DistanceTo(c) < reach || m.Realm is { } rl && rl.Grow(4).HasPoint(m.L(at)) || seen != null && seen.Exists(q => q.DistanceTo(at) < 25)) continue;
+                Node top = g; while (top.GetParent() != m.Root) top = top.GetParent();
+                if (_awaySaid.Add(m.Number + top.Name)) GD.Print($"[away] SCP-{m.Number} {top.Name} ({g.GetClass()}) {at.DistanceTo(c):0} m off, undrawn there: local {m.L(at):0.0}");
+            }
+        }
     }
 
     void BuildAll()

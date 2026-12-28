@@ -52,7 +52,7 @@ public sealed class Scp031 : AnnexModule
     float _npcT = 35;
     static readonly bool PopLog = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--poplog") >= 0;
 
-    static readonly Vector3[] DuctPods = { new(-3.6f, 2.55f, 11.2f), new(3.3f, 2.55f, 11.2f), new(-4.4f, 2.55f, 8.6f) };
+    static readonly Vector3[] DuctPods = { new(-3.6f, 2.55f, 11.2f), new(3.3f, 2.55f, 11.2f), new(-4.4f, 2.55f, 9.35f) };
 
     public override float? PhotoFov => 60;
     public override (Vector3 eye, Vector3 at) Photo => (new Vector3(-2.0f, 0, 1.2f), new Vector3(Tank.X, 1.3f, Tank.Z));
@@ -78,21 +78,10 @@ public sealed class Scp031 : AnnexModule
         AnnexMesh.Cyl(Root, Tank + new Vector3(0, 1.05f, 0), 0.48f, 1.3f, AnnexMesh.Glass, null, 28);
         Kit.Cylinder(Tank + new Vector3(0, 1.78f, 0), 0.55f, 0.16f, steel);
         Kit.Collider(Tank + new Vector3(0, 1.0f, 0), new Vector3(1.0f, 2.0f, 1.0f));
-        var flesh = Flesh();
-        AnnexMesh.Blob(Root, Tank + new Vector3(0, 0.66f, 0), 0.3f, flesh, new Vector3(1.15f, 0.75f, 1.05f), 1, 0.3f);
-        AnnexMesh.Blob(Root, Tank + new Vector3(0.13f, 0.93f, 0.07f), 0.16f, flesh, null, 2, 0.3f);
-        AnnexMesh.Blob(Root, Tank + new Vector3(-0.17f, 0.82f, -0.1f), 0.12f, flesh, null, 3, 0.35f);
-        // feelers pressed against the glass, one up through the lid
-        for (int i = 0; i < 4; i++)
-        {
-            float a = i * 1.7f + 0.4f;
-            var from = Tank + new Vector3(Mathf.Cos(a) * 0.2f, 0.8f, Mathf.Sin(a) * 0.2f);
-            AnnexMesh.Tube(Root, new[] { from, from + new Vector3(Mathf.Cos(a) * 0.2f, 0.25f, Mathf.Sin(a) * 0.2f), Tank + new Vector3(Mathf.Cos(a + 0.5f) * 0.44f, 1.3f + i * 0.08f, Mathf.Sin(a + 0.5f) * 0.44f) },
-                t => 0.03f * (1 - t * 0.7f), flesh, 12, 8);
-        }
+        Sculpt031.SampleIn(Root, Tank + new Vector3(0, 0.4f, 0));
         foreach (float y in new[] { 0.42f, 1.68f }) AnnexMesh.Torus(Root, Tank + new Vector3(0, y, 0), 0.49f, 0.022f, steel);
         // its tendril: up through the tank lid, along the ceiling to the duct grille above the partition
-        Tendril(new[] { Tank + new Vector3(0.05f, 0.95f, 0), Tank + new Vector3(0, 1.9f, 0), Tank + new Vector3(0, H - 0.25f, 0.2f), new Vector3(Tank.X - 0.15f, H - 0.35f, (Tank.Z + Wall) / 2), new Vector3(Tank.X, H - 0.33f, Wall - 0.3f) }, 0.05f, 31);
+        Tendril(new[] { Tank + new Vector3(0.02f, 1.7f, 0), Tank + new Vector3(0, 1.95f, 0), Tank + new Vector3(0, H - 0.25f, 0.2f), new Vector3(Tank.X - 0.15f, H - 0.35f, (Tank.Z + Wall) / 2), new Vector3(Tank.X, H - 0.33f, Wall - 0.3f) }, 0.05f, 31);
         var vent = Model("vent", new Vector3(Tank.X, H - 0.35f, Wall - WallT / 2 - 0.02f), 180);
         // the disruptor: a cabinet with a dish emitter on top, cabled to the tank
         _unitLamp = new StandardMaterial3D { AlbedoColor = new Color(1f, 0.15f, 0.1f), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
@@ -142,11 +131,28 @@ public sealed class Scp031 : AnnexModule
             var g = new Vector3(side ? -hw + 0.03f : p.X, p.Y + 0.55f, side ? p.Z : Depth - 0.03f);
             Model("vent", g, side ? 90 : 180);
             var mouth = g + new Vector3(side ? 0.08f : 0, -0.05f, side ? 0 : -0.08f);
-            Tendril(new[] { mouth, mouth + new Vector3(side ? 0.25f : 0.1f, 0.12f, side ? 0.1f : -0.25f), p + new Vector3(0, 0.55f, 0), p + new Vector3(0, 0.28f, 0) }, 0.045f, (int)(p.X * 10 + p.Z));
+            Tendril(new[] { mouth, mouth + new Vector3(side ? 0.25f : 0.1f, 0.12f, side ? 0.1f : -0.25f), p + new Vector3(0, 0.6f, 0), p + new Vector3(0, 0.4f, 0) }, 0.045f, (int)(p.X * 10 + p.Z));
+            // it has come round the grille, and spread on the wall
+            var root = new Node3D { Position = mouth + (side ? new Vector3(0.1f, 0, 0) : new Vector3(0, 0, -0.1f)), RotationDegrees = side ? new Vector3(0, 0, 90) : new Vector3(90, 0, 0) }; Root.AddChild(root);
+            Sculpt031.Roots(root, 0.165f, (int)(p.X * 10)); Sculpt031.Puddle(Root, new Vector3(p.X, 0, p.Z), 0.17f, (int)(p.X * 7));
             AddPod(p);
         }
+        Ductwork(hw);
         Loop("SFX\\Ambient\\Zone2\\Ambient3.ogg", new Vector3(0, 2, 9), 10f, -14);
         UpdateUnit();
+    }
+
+    /// <summary>The junction's trunk duct, along the ceiling inside the partition: flanged sections on straps, one hatch burst off, and what burst it.</summary>
+    void Ductwork(float hw)
+    {
+        var tin = AnnexKit.Mat("metalpanels.jpg", new Color(0.62f, 0.64f, 0.66f)); var rib = AnnexMesh.Solid(new Color(0.34f, 0.35f, 0.36f), 0.7f, 0.3f); var dark = AnnexMesh.Solid(new Color(0.02f, 0.015f, 0.015f), 1f);
+        const float y = H - 0.34f, z = 7.35f; Kit.Box(new Vector3(0, y, z), new Vector3(Width - 0.02f, 0.44f, 0.6f), tin, 1f, false);
+        for (int i = 0; i < 6; i++) { float x = -hw + 0.9f + i * 1.64f; AnnexMesh.Box(Root, new Vector3(x, y, z), new Vector3(0.05f, 0.5f, 0.66f), rib); foreach (int k in new[] { -1, 1 }) AnnexMesh.Cyl(Root, new Vector3(x + 0.3f, H - 0.06f, z + k * 0.33f), 0.008f, 0.12f, rib, null, 8); AnnexMesh.Box(Root, new Vector3(x + 0.3f, y - 0.232f, z), new Vector3(0.04f, 0.006f, 0.68f), rib); }
+        // the hatch: a dark opening in the underside, its cover hanging by a corner, a rope of it out of the hole and along the duct
+        const float hx = 1.15f; AnnexMesh.Box(Root, new Vector3(hx, y - 0.224f, z), new Vector3(0.49f, 0.009f, 0.39f), dark); foreach (int k in new[] { -1, 1 }) { AnnexMesh.Box(Root, new Vector3(hx, y - 0.23f, z + k * 0.21f), new Vector3(0.54f, 0.02f, 0.025f), rib); AnnexMesh.Box(Root, new Vector3(hx + k * 0.262f, y - 0.23f, z), new Vector3(0.025f, 0.02f, 0.4f), rib); }
+        AnnexMesh.Box(Root, new Vector3(hx - 0.27f, y - 0.44f, z + 0.03f), new Vector3(0.48f, 0.012f, 0.38f), tin, new Vector3(9, 0, 74));
+        Tendril(new[] { new Vector3(hx - 0.05f, y - 0.2f, z), new Vector3(hx + 0.05f, y - 0.42f, z + 0.1f), new Vector3(hx + 0.45f, y - 0.3f, z + 0.36f), new Vector3(hx + 1.1f, y - 0.05f, z + 0.35f), new Vector3(hx + 1.9f, y + 0.1f, z + 0.34f), new Vector3(hx + 2.6f, y + 0.02f, z + 0.33f) }, 0.05f, 7);
+        Tendril(new[] { new Vector3(hx + 0.08f, y - 0.2f, z + 0.05f), new Vector3(hx + 0.12f, y - 0.6f, z + 0.08f), new Vector3(hx + 0.02f, y - 0.95f, z + 0.04f) }, 0.028f, 3); Sculpt031.Puddle(Root, new Vector3(hx + 0.02f, 0, z + 0.04f), 0.13f, 4);
     }
 
     static StandardMaterial3D? _flesh, _fleshPale;
@@ -172,27 +178,15 @@ public sealed class Scp031 : AnnexModule
     {
         var p = new Pod { At = at, Who = who, Face = who != null };
         p.Node = new Node3D { Position = at };
-        Root.AddChild(p.Node);
+        Root.AddChild(p.Node); Sent(p.Node);   // (one grown since: a joined player never had it)
         p.Bulb = new Node3D();
         p.Node.AddChild(p.Bulb);
-        var flesh = Flesh();
-        int sd = _pods.Count + 5;
-        AnnexMesh.Blob(p.Bulb, Vector3.Zero, 0.25f, flesh, new Vector3(0.9f, 1.3f, 0.9f), sd, 0.22f, 16, 22);
-        AnnexMesh.Blob(p.Bulb, new Vector3(0.06f, -0.3f, 0.02f), 0.085f, FleshPale(), new Vector3(1, 1.3f, 1), sd + 50, 0.3f);     // the swollen tip
-        AnnexMesh.Tube(p.Bulb, new[] { new Vector3(0, 0.26f, 0), new Vector3(0.02f, 0.34f, 0.01f), new Vector3(0, 0.42f, 0) }, t => 0.06f - t * 0.025f, flesh, 8, 10);
-        if (p.Face) AnnexMesh.Blob(p.Bulb, new Vector3(0, -0.02f, -0.19f), 0.12f, AnnexMesh.Solid(new Color(0.78f, 0.6f, 0.5f), 0.6f), new Vector3(0.9f, 1.15f, 0.6f), sd + 9, 0.12f);
-        // what you see when it has you: a soft figure, someone you know, standing under it
+        Sculpt031.PodIn(p.Bulb, _pods.Count + 5, p.Face);
+        // what you see when it has you: someone you know, standing under it
         p.Figure = new Node3D { Visible = false };
         p.Node.AddChild(p.Figure);
-        var glow = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(1f, 0.88f, 0.78f, 0.55f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            EmissionEnabled = true, Emission = new Color(1f, 0.8f, 0.65f), EmissionEnergyMultiplier = 0.8f, Roughness = 1f,
-        };
-        float floor = -at.Y;
-        AnnexMesh.Inst(AnnexMesh.Lathe(new[] { new Vector2(0.01f, 0), new Vector2(0.3f, 0.02f), new Vector2(0.22f, 0.7f), new Vector2(0.15f, 1.0f),
-            new Vector2(0.2f, 1.3f), new Vector2(0.17f, 1.45f), new Vector2(0.06f, 1.5f), new Vector2(0.11f, 1.6f), new Vector2(0.1f, 1.72f), new Vector2(0.01f, 1.76f) }, 18), glow, p.Figure, new Vector3(0, floor, 0));
-        p.Figure.AddChild(new OmniLight3D { Position = new Vector3(0, floor + 1.3f, 0), LightColor = new Color(1f, 0.85f, 0.7f), LightEnergy = 0.6f, OmniRange = 3 });
+        var her = new Node3D { Position = new Vector3(0, -at.Y, 0) }; p.Figure.AddChild(her); Sculpt031.Woman(her, at.Y + 0.42f);
+        her.AddChild(new OmniLight3D { Position = new Vector3(0, 1.5f, -0.75f), LightColor = new Color(1f, 0.85f, 0.7f), LightEnergy = 0.55f, OmniRange = 3 });
         _pods.Add(p);
         return p;
     }
@@ -233,14 +227,14 @@ public sealed class Scp031 : AnnexModule
 
     IEnumerable<Pod> Live => _pods.Where(p => !p.Dead);
 
-    /// <summary>The breach spreads the growth: pods open at vent mouths in nearby HCZ rooms.</summary>
+    /// <summary>The breach spreads the growth: pods open at vent mouths in nearby rooms of its zone.</summary>
     void Grow(float ft)
     {
         if (_unitOn || !A.InGrid || (_growT -= ft) > 0) return;
         _growT = 70 * Rnd(40, 70);
         if (_pods.Count >= DuctPods.Length + 7) return;
-        var me = W(new Vector3(0, 0, Depth / 2));
-        var rooms = Facility.Layout.Rooms.Where(r => r.Zone == 1 && !r.Template.Name.StartsWith("annex"))
+        var me = W(new Vector3(0, 0, Depth / 2)); int zone = Facility.RoomAt(W(new Vector3(0, 1, -2)))?.Zone ?? 2;   // the zone its lab is in (1 to 3: "1" here was light)
+        var rooms = Facility.Layout.Rooms.Where(r => r.Zone == zone && !r.Template.Name.StartsWith("annex"))
             .Select(r => (r, c: new Vector3(r.X * K, r.Y * K, -r.Z * K))).Where(t => t.c.DistanceTo(me) < 70 && !_pods.Any(p => W(p.At).DistanceTo(t.c) < 6))
             .OrderBy(t => t.c.DistanceTo(me)).Take(6).ToList();
         if (rooms.Count == 0) return;
@@ -254,6 +248,7 @@ public sealed class Scp031 : AnnexModule
         var cap = new Node3D { Position = new Vector3(0, ceil - at.Y - 0.02f, 0) };
         pod.Node.AddChild(cap);
         AnnexMesh.Box(cap, Vector3.Zero, new Vector3(0.6f, 0.03f, 0.6f), AnnexMesh.Solid(new Color(0.05f, 0.05f, 0.05f), 1f));
+        Sculpt031.Roots(pod.Node, ceil - at.Y - 0.035f, _pods.Count);
         if (PopLog) GD.Print($"[031] a pod opens in {room.Template.Name}");
     }
 
@@ -290,13 +285,13 @@ public sealed class Scp031 : AnnexModule
                 .OrderBy(p => DistTo(p.At)).FirstOrDefault();
             if (cand == null) return;
             _lure = cand; _lureT = 0;
-            _lure.Figure.Visible = true;
+            FaceYou(_lure); _lure.Figure.Visible = true;
             _lure.Bulb.Visible = false;
             Say(Phrases[_phrase++ % Phrases.Length], 5);
             return;
         }
         var pod = _lure;
-        _lureT += ft;
+        _lureT += ft; FaceYou(pod);
         var foot = new Vector3(pod.At.X, PlayerLocal.Y, pod.At.Z);
         // look away (hard) or blink and it's a growth again
         float look = LookAt(pod.At + new Vector3(0, -0.8f, 0));
@@ -347,6 +342,9 @@ public sealed class Scp031 : AnnexModule
         if (DistTo2D(foot) < 0.7f) Consume();
         if (ScpcbD.Core.CmdArgs.All.Contains("--lurelog") && (int)(_lureT / 35) != (int)((_lureT - ft) / 35)) GD.Print($"[031] lure t={_lureT / 70:0.0} player {PlayerLocal:0.00} pod {pod.At:0.00} force {_forceSet:0.00}");
     }
+
+    /// <summary>She is always turned to you.</summary>
+    void FaceYou(Pod p) { var d = PlayerLocal - p.At; if (new Vector2(d.X, d.Z).LengthSquared() > 0.04f) p.Figure.Rotation = new Vector3(0, Mathf.Atan2(-d.X, -d.Z), 0); }
 
     /// <summary>Nothing solid between the player and the pod: a ray from the player's chest to the point under the
     /// pod at the same height, and one from the eyes to the pod itself (Sees allows hits near the target, which let
@@ -518,13 +516,33 @@ public sealed class Scp031 : AnnexModule
 
     public override string Describe() => $"unit {(_unitOn ? "on" : _spool >= 0 ? "spool" : "off")} pods {Live.Count()}/{_pods.Count} lure {(_lure != null ? (int)(_lureT / 70) + "s" : "-")}";
 
+    int _tst; public override int StepTest => 16;
     public override void Test(string arg)
     {
+        _tst++;
+        if (arg == "far")   // a pod grown in another room, looked at from 5 m: the sac, then (the lure let loose) the figure
+        {
+            if (_tst == 1) { SetUnit(false); _growT = 0; for (int i = 0; i < 6; i++) { _growT = 0; Grow(1); } }
+            var f = _pods.Skip(DuctPods.Length).OrderBy(p => p.At.Y > 3.3f).ThenByDescending(p => W(p.At).DistanceTo(W(new Vector3(0, 0, Depth / 2)))).FirstOrDefault();
+            if (f == null) { GD.Print("[cross] 031 far: no pod grew"); return; }
+            if (_tst == 2)
+            {
+                f.Immune = 70 * 7; var w = W(f.At); var space = Root.GetWorld3D().DirectSpaceState;
+                var d = Enumerable.Range(0, 8).Select(i => new Vector3(Mathf.Sin(i * Mathf.Pi / 4), 0, Mathf.Cos(i * Mathf.Pi / 4))).OrderByDescending(v => { var h = space.IntersectRay(ScpcbD.Core.Ray.Q(w + Vector3.Down, w + Vector3.Down + v * 6, 1 | ScpcbD.World.DoorNode.DoorLayer)); return h.Count > 0 ? w.DistanceTo((Vector3)h["position"]) : 9; }).First();
+                Player.Teleport(w + d * 4 + Vector3.Down * 1.2f, Mathf.Atan2(d.X, d.Z)); Player.PitchDeg = 0;
+            }
+            GD.Print($"[cross] 031 far {_tst}: {_pods.Count - DuctPods.Length} grown, this one {W(f.At).DistanceTo(W(new Vector3(0, 0, Depth / 2))):0} m off, player {Player.GlobalPosition.DistanceTo(W(f.At)):0.0} m from it, look {LookAt(f.At + new Vector3(0, -0.8f, 0)):0.00} | sac drawn {f.Bulb.IsVisibleInTree()} figure drawn {f.Figure.IsVisibleInTree()}");
+            return;
+        }
+        if (_tst > 1) return;
         switch (arg)
         {
             case "on": SetUnit(true); break;
             case "off": SetUnit(false); break;
             case "grow": _growT = 0; Grow(1); break;
+            case "show":   // (pictures) her under the first, a face in the second
+                SetUnit(true); _pods[0].Bulb.Visible = false; _pods[0].Figure.Visible = true; { var at = _pods[1].At; _pods[1].Node.QueueFree(); _pods.RemoveAt(1); AddPod(at, "D-0311"); }
+                break;
             case "burn": if (Live.FirstOrDefault() is { } p) Burn(p); break;
             case "npc":   // a Class-D a few metres from the first duct pod, to be lured and taken
                 if (Live.FirstOrDefault() is { } np)

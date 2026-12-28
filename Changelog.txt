@@ -3,6 +3,25 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.26.1 (2026-12-28)
+Save files from v0.21 to v0.26 are compatible with this version. In multiplayer, every player needs v0.26.1.
+
+- Everything hidden for SCP-175 to find now opens only for someone carrying SCP-175, and is much harder to see.
+- SCP-031 has new models: its growths, the sample in the tank, and who you see.
+
+BugFixes:
+- Fixed scientists and Class-D wearing each other's clothes after loading a save, with leaders and groups that looked mixed. Older saves are put right when they are loaded.
+- Fixed bodies changing their clothes after loading a save.
+- Fixed people wearing a face borrowed with SCP-034 keeping the wrong body for good after loading a save.
+- Fixed people in multiplayer looking different to each player.
+- Fixed SCP-031's new growths never appearing for players who joined.
+- Fixed the janitor SCP-106 drags down in a dead end standing stuck on it instead of sinking through the floor.
+- Fixed SCP-031's pods, and what is seen in them, being invisible in rooms far from its chamber.
+- Fixed SCP-031's pods growing in the wrong zone.
+- Fixed SCP-082 staying in his room's doorway instead of walking about his zone.
+
+----------------------------------------------------------------------------------
+
 v0.26 (2026-12-28)
 Save files from v0.21 to v0.25 are compatible with this version. In multiplayer, every player needs v0.26.
 

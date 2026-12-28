@@ -404,9 +404,16 @@ public sealed partial class Scp082 : AnnexModule
             { SayNear(h, "The scientist bows low. \"Your Majesty.\" Fernand inclines his head, gracious.", 3, 8); break; }
     }
 
+    float _snagT; Vector3 _snagAt;
     void Roam(NpcHuman f, float ft)
     {
         if (_goal == null || (_goalT -= ft) <= 0 || Flat(_goal.Value, Me) < 1.0f) { _goal = PickGoal(); _goalT = 70 * 40; }
+        if ((_snagT += ft) > 70 * 8) { if (Flat(Me, _snagAt) < 2f)
+            {
+                if (Log) { var to = _goal ?? Me; var r = Population.Route(f, Me, to); var b = Population.LastBlock is { } bi ? Facility.DoorFor(bi) : null; GD.Print($"[082] snagged at {L(Me):0.0} key {f.KeyLevel}, route {(r == null ? "none" : string.Join(" ", r.Take(4).Select(q => L(q).ToString("0.0"))))} blocked by {(b == null ? "-" : $"door in {b.Data.Room?.Template.Name} at {L(b.GlobalPosition):0.0} key {b.Data.KeyCard} locked {b.Locked} open {b.Open}")}"); }
+                if (Log) for (int i = 0; i < f.GetSlideCollisionCount(); i++) { var c = f.GetSlideCollision(i); var o = c.GetCollider() as Node; GD.Print($"[082]   against {o?.GetParent()?.GetParent()?.Name}/{o?.GetParent()?.Name}/{o?.Name} at {L(c.GetPosition()):0.00} normal {c.GetNormal():0.00}{(o is DoorNode || o?.GetParent() is DoorNode ? (o as DoorNode ?? (DoorNode)o!.GetParent()) is var dn ? $" door key {dn.Data.KeyCard} code '{dn.Data.Code}' locked {dn.Locked} open {dn.Open} state {dn.OpenState:0} room {dn.Data.Room?.Template.Name}" : "" : "")}"); }
+                _goal = PickGoal();
+            } _snagAt = Me; _snagT = 0; }   // no way there (a locked door): somewhere else
         if (_goal is { } g) Walk(f, g, 0.014f); else Stand(f);
         if (Log && (int)(_goalT / 70) % 5 == 0 && (int)((_goalT + ft) / 70) % 5 != 0) GD.Print($"[082] roam at {L(Me).ToString("0.0")} -> {(_goal is { } gg ? L(gg).ToString("0.0") : "-")}");
     }
@@ -419,7 +426,8 @@ public sealed partial class Scp082 : AnnexModule
         var rooms = Facility?.Layout?.Rooms;
         if (rooms != null)
         {
-            var near = rooms.Where(r => r.Zone == 2 && !r.Template.Name.StartsWith("annex"))
+            int zone = Facility!.RoomAt(W(new Vector3(0, 1, -2)))?.Zone ?? 3;   // (1 to 3; "2" here was heavy, and he hardly left his door)
+            var near = rooms.Where(r => r.Zone == zone && !r.Template.Name.StartsWith("annex"))
                 .Select(r => new Vector3(r.X * K, me.Y, -r.Z * K)).Where(p => Flat(p, me) is > 6 and < 60).ToList();
             if (near.Count > 0) return near[Rand(0, near.Count - 1)];
         }
@@ -526,7 +534,7 @@ public sealed partial class Scp082 : AnnexModule
             {
                 if (_doorAt[i].DistanceSquaredTo(at) >= 2.6f) continue;
                 var d = Facility.Doors[i];
-                if (!d.Open && !d.Locked && d.Data.KeyCard <= 2 && d.Data.Code == "") d.Open = true;
+                if (!d.Open && !d.Locked && d.Data.KeyCard <= 3 && d.Data.Code == "") d.Open = true;   // (3: a tram hub's doors onto the chambers; at 2 he never got out of a room there)
             }
         }
         if (!n.PuppetWalk(goal)) { Stand(n); return; }

@@ -67,7 +67,9 @@ public static class AnnexModels18
 
     static System.Threading.Tasks.Task<AnnexSdf.Data>? _head; static ArrayMesh? _headMesh; public static readonly Vector3 EyeAt = new(0.034f, 0.205f, -0.0835f);
     static float Wave(Vector3 p) { float a = Mathf.Atan2(p.X, p.Z), h = p.Y; return 0.0042f * Mathf.Sin(a * 26 + 9 * Mathf.Sin(h * 38)) + 0.002f * Mathf.Sin(a * 53 + h * 70); }
-    static float HeadSdf(Vector3 q)
+    static float HeadSdf(Vector3 q) => Mathf.Max(AnnexSdf.SMin(FaceSdf(q), HairSdf(q), 0.005f), -q.Y + 0.002f);
+    /// <summary>The face, ears and neck without the hair (SCP-031's woman, and the face in a pod, are made with it too).</summary>
+    internal static float FaceSdf(Vector3 q)
     {
         var p = new Vector3(Mathf.Abs(q.X), q.Y, q.Z); static float E(Vector3 p, float x, float y, float z, float a, float b, float c) => AnnexSdf.Ellipsoid(p, new Vector3(x, y, z), new Vector3(a, b, c)); static Vector3 P(float x, float y, float z) => new(x, y, z);
         float d = E(p, 0, 0.245f, 0.008f, 0.076f, 0.093f, 0.096f); d = AnnexSdf.SMin(d, E(p, 0, 0.182f, -0.028f, 0.06f, 0.08f, 0.064f), 0.03f);   // skull, face
@@ -79,10 +81,15 @@ public static class AnnexModels18
         d = AnnexSdf.SMin(d, AnnexSdf.Capsule(p, P(0, 0.1545f, -0.0955f), P(0.0215f, 0.1505f, -0.0835f), 0.0052f), 0.006f); d = AnnexSdf.SMin(d, AnnexSdf.Capsule(p, P(0, 0.1445f, -0.094f), P(0.018f, 0.1475f, -0.0835f), 0.0062f), 0.006f); d = AnnexSdf.Carve(d, AnnexSdf.Capsule(p, P(0, 0.1497f, -0.1015f), P(0.022f, 0.1487f, -0.088f), 0.0012f), 0.003f);   // lips
         d = AnnexSdf.SMin(d, AnnexSdf.Capsule(p, P(0, 0.01f, 0.022f), P(0, 0.15f, 0.018f), 0.05f), 0.02f); d = AnnexSdf.SMin(d, E(p, 0, 0.0f, 0.018f, 0.085f, 0.03f, 0.068f), 0.03f);   // neck, and the cut edge under it
         d = AnnexSdf.SMin(d, E(p, 0.0755f, 0.192f, 0.012f, 0.008f, 0.022f, 0.0135f), 0.006f); d = AnnexSdf.Carve(d, E(p, 0.084f, 0.195f, 0.008f, 0.005f, 0.013f, 0.008f), 0.004f);   // ears
-        // hair, combed back from a parting and bound up behind
+        return d;
+    }
+    /// <summary>Hair, combed back from a parting and bound up behind.</summary>
+    internal static float HairSdf(Vector3 q)
+    {
+        var p = new Vector3(Mathf.Abs(q.X), q.Y, q.Z); static float E(Vector3 p, float x, float y, float z, float a, float b, float c) => AnnexSdf.Ellipsoid(p, new Vector3(x, y, z), new Vector3(a, b, c)); static Vector3 P(float x, float y, float z) => new(x, y, z);
         float w = Wave(q); float hr = E(p, 0, 0.258f, 0.016f, 0.0865f, 0.092f, 0.099f) + w; float line = -0.0465f - (q.Y - 0.245f) * 0.62f + 0.35f * p.X; hr = AnnexSdf.Carve(hr, q.Z - line, 0.012f);
-        hr = AnnexSdf.SMin(hr, E(p, 0, 0.205f, 0.118f, 0.04f, 0.036f, 0.034f) + 0.004f * Mathf.Sin(q.Y * 240 + q.X * 90), 0.018f); hr = AnnexSdf.SMin(hr, AnnexSdf.Capsule(p, P(0.071f, 0.222f, -0.012f), P(0.069f, 0.15f, 0.028f), 0.0085f) + w, 0.012f); d = AnnexSdf.SMin(d, hr, 0.005f);
-        return Mathf.Max(d, -q.Y + 0.002f);
+        hr = AnnexSdf.SMin(hr, E(p, 0, 0.205f, 0.118f, 0.04f, 0.036f, 0.034f) + 0.004f * Mathf.Sin(q.Y * 240 + q.X * 90), 0.018f); hr = AnnexSdf.SMin(hr, AnnexSdf.Capsule(p, P(0.071f, 0.222f, -0.012f), P(0.069f, 0.15f, 0.028f), 0.0085f) + w, 0.012f);
+        return hr;
     }
     public static void PreloadHead() => _head ??= System.Threading.Tasks.Task.Run(() =>
     {

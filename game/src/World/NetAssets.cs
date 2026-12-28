@@ -51,6 +51,7 @@ public static class NetAssets
                 case "r": if (System.IO.File.Exists(path)) RMeshBuilder.Build(ScpcbD.Formats.RMesh.Load(path), path, "netasset").Free(); break;
                 case "t": TextureCache.Load(path); break;
                 case "g": ScpcbD.Annex.Scp068.NetKit(path); break;   // (made by the game's own code, the same on every machine)
+                case "s031": ScpcbD.Annex.Sculpt031.Mesh(path); break;
                 case "ft": ForestBuilder.TileMeshTagged(path); break;
                 case "tm": { var k = tag[(bar + 1)..].Split(','); TextureCache.LoadMasked(path, byte.Parse(k[0]), byte.Parse(k[1]), byte.Parse(k[2])); break; }
             }

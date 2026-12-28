@@ -75,7 +75,7 @@ public static class StateDump
         foreach (var n in npcs.OrderBy(n => n.Name.ToString()))
         {
             string dead = n.GetType().GetProperty("IsDead")?.GetValue(n) is bool b ? (b ? " dead" : " alive") : "";
-            lines.Add($"npc {n.GetType().Name} {n.Name}{dead} at {Fmt(n.GlobalPosition)}");
+            lines.Add($"npc {n.GetType().Name} {n.Name}{dead}{(n is ScpcbD.World.Npcs.NpcHuman h ? $" {h.Role} look {h.Look}" : "")} at {Fmt(n.GlobalPosition)}");
         }
         lines.Add($"items {facility.Items.Count}");
         foreach (var g in facility.Items.GroupBy(it => it.Data.Template.Name).OrderBy(g => g.Key)) lines.Add($"item {g.Key} x{g.Count()} visible {g.Count(x => x.Visible)}");

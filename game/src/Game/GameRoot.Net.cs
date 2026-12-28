@@ -96,6 +96,7 @@ public partial class GameRoot : INetGame
     }
     readonly Dictionary<int, Remote> _remotes = new();
     readonly Dictionary<Node3D, ushort> _npcId = new();
+    readonly Dictionary<Node3D, int> _lookSent = new();
     ushort _nextNpcId = 1;
     bool[] _doorOpen = System.Array.Empty<bool>(), _doorLocked = System.Array.Empty<bool>();
 
@@ -261,6 +262,15 @@ public partial class GameRoot : INetGame
             if (_remotes.Count > 0) CoopNet.I!.SendEvent(new[] { EvDespawn, (byte)(id & 255), (byte)(id >> 8) });
         }
         foreach (var n in live) if (!_npcId.ContainsKey(n)) { _npcId[n] = _nextNpcId++; if (_remotes.Any(r => r.Value.Pc != null)) Announce(n, 0); }
+        // somebody's clothes, body or face changed (SCP-034, 035, 113, an event's): the joiners see it too. The annex's own are left
+        // to their modules, which both machines run
+        foreach (var n in live)
+            if (n is ScpcbD.World.Npcs.NpcHuman h && (!_lookSent.TryGetValue(n, out int v) || v != h.LookVer))
+            {
+                bool first = !_lookSent.ContainsKey(n); _lookSent[n] = h.LookVer;
+                if (!first && _remotes.Any(r => r.Value.Pc != null) && ScpcbD.Annex.Annex.Current?.Humans.Contains(h) != true) Announce(n, 0);
+            }
+        if (_frames % 2100 == 0) foreach (var k in _lookSent.Keys.Where(k => !liveSet.Contains(k)).ToList()) _lookSent.Remove(k);
     }
 
     void SendWorldNow(List<Node3D> live, HashSet<Node3D> liveSet)
@@ -664,7 +674,7 @@ public partial class GameRoot : INetGame
     /// from its record if we have none; frozen - the host's stream moves it.</summary>
     void Claim(ushort id, NpcSaves.NpcSave s)
     {
-        if (_puppets.TryGetValue(id, out var have) && IsInstanceValid(have)) return;
+        if (_puppets.TryGetValue(id, out var have) && IsInstanceValid(have)) { NpcSaves.Dress(have, s); return; }   // (told again: a new look)
         _puppetNames.Add(s.Name);
         var at = new Vector3(s.Pos[0], s.Pos[1], s.Pos[2]);
         var taken = _puppets.Values.ToHashSet();
@@ -677,6 +687,7 @@ public partial class GameRoot : INetGame
         bool made = false;
         if (n == null) { n = NpcSaves.SpawnOne(this, _events, s); made = n != null; }
         if (n == null) { GD.PrintErr($"[net] can't make the host's NPC {s.Name} ({s.Type})"); return; }
+        NpcSaves.Dress(n, s);
         n.ProcessMode = ProcessModeEnum.Disabled;   // a puppet: the host runs it
         n.GlobalPosition = at;
         _puppets[id] = n;

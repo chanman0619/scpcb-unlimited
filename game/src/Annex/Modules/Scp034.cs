@@ -286,6 +286,13 @@ public sealed class Scp034 : AnnexModule
                 { var eye = W(CaseAt + new Vector3(1.3f, 0, -0.6f)); var d = W(CaseAt) - eye; Player.Teleport(eye, Mathf.Atan2(-d.X, -d.Z)); Player.PitchDeg = 22; }
                 break;
             case "cut": if (_sci != null) Cut(_sci); break;
+            case "npc":   // a Class-D with the blade next to a scientist: takes their face
+                {
+                    var at = Player.GlobalPosition + new Vector3(6, 0.2f, 0);
+                    var d = Population.SpawnTest(HumanRole.ClassD, at, "D-034T", false); Population.SpawnTest(HumanRole.Scientist, at + new Vector3(0.9f, 0, 0), "S-034T", false);
+                    if (d != null) d.Carried = "scp034";
+                }
+                break;
             case "wear":
                 if (_sci != null && _sample == null) Cut(_sci);
                 if (Inv.Slots.FirstOrDefault(i => i?.Data.TempName == "scp034") is { } k) UseItem(k);
