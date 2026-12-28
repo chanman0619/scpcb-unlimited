@@ -144,6 +144,15 @@ A = [
 ("153", "Drain Worms", "Quikngruvn", []),
 ("154", "Offensive Bracelets", "Kain Pathos Crow", []),
 ("155", "Infinite Speed Computer", "Aelanna", []),
+("156", "Reanimating Pomegranate", "Oresthin", []),
+("157", "Mimetic Predator", "eric_h", []),
+("158", "Soul Extractor", "Kain Pathos Crow", []),
+("159", "The Perfect Lock", "regedit", []),
+("160", "Predator Drone", "Aelanna", []),
+("162", "Ball of Sharp", "Dr Gears", []),
+("163", "An Old Castaway", "Flah", []),
+("164", "Squid Tumors", "Sophia Light", []),
+("165", "The Creeping, Hungry Sands of Tule", "FritzWillie", []),
 ]
 
 def entry(n, title, by, rw):

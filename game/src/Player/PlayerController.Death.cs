@@ -60,7 +60,7 @@ public partial class PlayerController
     /// <summary>Back from death (SCP-069's Second Chance): alive, unhurt, standing, the death view undone.</summary>
     public void Revive()
     {
-        KillTimer = 0; FallTimer = 0; Playable = true; DarkA = 0; DeathTint = new Color(0, 0, 0, 0);
+        KillTimer = 0; FallTimer = 0; Playable = true; PlayingDead = false; DarkA = 0; DeathTint = new Color(0, 0, 0, 0);
         _dk = DeathKind.Default; _dt = 0; _headDrop = 0; _deathHurtMs = 0;
         Camera.Position = new Vector3(0, 0.6f * K, 0); _pitch = 0; Lying = false; LiePitch = 1.5f; LieEyeRaise = 0; Crouch = false;
         Injuries = 0; Bloodloss = 0; CameraShake = 0; DeathMsg = ""; FovOverride = null;
@@ -73,7 +73,7 @@ public partial class PlayerController
     /// <summary>Kill with a scripted death; 'from' is the killer (the view turns to it where the death calls for that).</summary>
     public void Kill(string deathMsg, DeathKind kind, Vector3? from = null)
     {
-        if (KillTimer < 0 || (GodMode && !_unstoppable)) return;
+        if (KillTimer < 0 || ((GodMode || PlayingDead) && !_unstoppable)) return;
         Kill(deathMsg);
         StartDeath(kind, from);
     }

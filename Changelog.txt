@@ -3,6 +3,37 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.25 (2026-12-27)
+Save files from v0.21 to v0.24.2 are compatible with this version. In multiplayer, every player needs v0.25.
+
+- Added SCP-156 ("Reanimating Pomegranate").
+- Added SCP-157 ("Mimetic Predator").
+- Added SCP-158 ("Soul Extractor").
+- Added SCP-159 ("The Perfect Lock").
+- Added SCP-160 ("Predator Drone").
+- Added SCP-162 ("Ball of Sharp").
+- Added SCP-163 ("An Old Castaway").
+- Added SCP-164 ("Squid Tumors").
+- Added SCP-165 ("The Creeping, Hungry Sands of Tule").
+- SCP-156 to SCP-160 and SCP-162 to SCP-165 are part of the facility map in new games. Older saves keep their map.
+- Light, Heavy and Super Heavy Containment are now divided into wings: Biological, Dangerous, Cognitive, Anomalous and Sentient. Most SCPs are kept in the wing for their kind of hazard.
+- Zone maps outline and name each wing, and signs in the hallways say which wing you are in.
+- Light Containment always has four sections, and more of its SCPs stay in it.
+- SCP-173 no longer kills at once when it is noticed at the edge of view. It gives a scare first, and can only kill after three seconds.
+- The alternate hallways, crossroads and living quarters rooms can now hold up to two random items each, of the same kinds as the storage rooms of their zone.
+- SCP-165's flamethrower is held and fired like the P90, with a fuel counter. Flame Propellant canisters refill it, with the reload key or by combining the two.
+- SCP-165 rolls forward as it moves, heaps up against walls, squeezes through doorways and flows under closed doors. It can be heard when it is feeding.
+- SCP-157 crawls when it moves.
+- SCP-158 can be used on SCP-165. Its console says what to do next, and a test subject is on the table. Filled jars are labelled with the kind of soul in them.
+- SCP-158 can take the souls of 25 SCPs, and put any soul into any empty body, a person's or an SCP's. They keep their own mind, voice and habits in the new body, and gain or lose abilities with it.
+- Souls can be seen leaving and entering a body at SCP-158, each in its own colour.
+- SCP-163's isolation suits are a white version of the hazmat suit, and can be seen on whoever wears one.
+
+BugFixes:
+- Fixed SCP-114's headscarf hanging in the air where she was last seen.
+- Fixed light wounds repeating a hissing sound for as long as they lasted. The sound now plays once when hurt.
+- Fixed some map seeds taking up to two and a half minutes to generate. Crowded maps get another zone section, and rooms that did not fit in one place are no longer tried there again.
+
 v0.24.2 (2026-12-27)
 Save files from v0.21 to v0.24.1 are compatible with this version. In multiplayer, every player needs v0.24.2.
 

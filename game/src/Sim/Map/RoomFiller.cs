@@ -136,23 +136,29 @@ public sealed class RoomFiller
         for (int k = -1; k <= 1; k++) r.Waypoints.Add(new Vector3(x, y + 66 * RS, z + k * 2.6f));
     }
 
-    /// <summary>An alternate hall, junction or living quarters room (HallRoomSpecs): its walking points and, in some, an item or two.</summary>
+    /// <summary>An alternate hall, junction or living quarters room (HallRoomSpecs): its walking points, and up to two things of
+    /// what its zone's storage rooms hold.</summary>
     void FillHallRoom(float x, float y, float z)
     {
         foreach (var p in HallRoomSpecs.Points(r.Template.Name)) r.Waypoints.Add(new Vector3(x + p.X / 2, y + 66 * RS, z - p.Y / 2));
-        var (at, loot, max) = HallRoomSpecs.Items(r.Template.Name);
-        var spots = new List<Vector3>(at);
+        // the dice its own few things took before 2026-12-27 are still thrown (a spot, a thing, its turn): what comes after is unchanged
+        var (old, sum, max) = HallRoomSpecs.OldItems(r.Template.Name);
+        int was = max > 0 ? Rand(0, max) : 0;
+        for (int i = 0; i < was && i < old; i++) { Rand(0, old - 1 - i); Rand(1, sum); Rand(360); }
+        // the loot: dice of its own, from the map's seed and the cell
+        var rng = new BlitzRandom(BlitzRandom.SeedFromString(g.MapSeed) ^ (r.GridX * 7919 + r.GridY * 104729 + 12271)); for (int i = 0; i < 4; i++) rng.Rand(2);
+        var spots = new List<Vector3>(HallRoomSpecs.Spots(r.Template.Name)); var loot = HallRoomSpecs.Loot(r.Template.Name, r.Zone);
         int total = 0; foreach (var l in loot) total += l.w;
-        int n = max > 0 ? Rand(0, max) : 0;
+        int n = rng.Rand(0, HallRoomSpecs.MaxLoot);
         for (int i = 0; i < n && spots.Count > 0; i++)
         {
-            var s = spots[Rand(0, spots.Count - 1)]; spots.Remove(s);
-            int pick = Rand(1, total), acc = 0;
+            var s = spots[rng.Rand(0, spots.Count - 1)]; spots.Remove(s);
+            int pick = rng.Rand(1, total), acc = 0;
             foreach (var (iname, temp, w) in loot)
             {
                 acc += w;
                 if (pick > acc) continue;
-                Item(iname, temp, x + s.X / 2, y + s.Y / 2, z - s.Z / 2);
+                var it = g.Items.Create(iname, temp, x + s.X / 2, y + s.Y / 2, z - s.Z / 2, rng); it.Room = r; it.LocalToRoom = true;
                 break;
             }
         }

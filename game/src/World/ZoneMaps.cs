@@ -172,6 +172,16 @@ public partial class ZoneMaps : Node3D
         if (v.EndsWith(":ez")) { dir = v[..^3]; i = System.Math.Max(0, _boards.FindIndex(x => x.Zone == 2)); }
         var b = _boards[i];
         _testFrame++;
+        // --wingsigns: up to eight wing signs instead, each from where someone walking up would see it
+        if (CmdArgs.All.Contains("--wingsigns"))
+        {
+            int k = (_testFrame - 30) / 40, ph = (_testFrame - 30) % 40, step = Mathf.Max(1, _signs.Count / 8); if (_testFrame < 30) return;
+            if (k >= 8 || k * step >= _signs.Count) { GD.Print($"wingsigns: {_signs.Count} in the map"); GetTree().Quit(); return; }
+            var (sn, nm) = _signs[k * step]; var m = sn.GlobalBasis.Z; var side = new Vector3(-m.Z, 0, m.X);
+            if (ph == 0) { var feet0 = sn.GlobalPosition + m * 1.9f + side * 0.5f; var f0 = GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(feet0, feet0 + Vector3.Down * 3f, 1u)); feet0.Y = (f0.Count > 0 ? ((Vector3)f0["position"]).Y : feet0.Y - 1.9f) + 0.05f; Player.Teleport(feet0, Mathf.Atan2(m.X, m.Z)); Player.PitchDeg = 0; }
+            if (ph == 36) { System.IO.Directory.CreateDirectory(dir); GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(dir, $"sign{k}_{nm}.png")); }
+            return;
+        }
         if (_testFrame == 30)
         {
             var n = b.Node.GlobalBasis.Z; n = new Vector3(n.X, 0, n.Z).Normalized();
@@ -226,6 +236,7 @@ public partial class ZoneMaps : Node3D
                 placed.Add(r);
                 if (w is { } cw && rng.NextDouble() < 0.4) SupplyCrate(r, cw.at, cw.normal, rng);
             }
+            if (reg.Wings.Count > 0) WingSigns(space, reg, cands.Except(placed).ToList());
         }
         // every tram station: a two-sided stand on the platform, just north of where the tram sets passengers down
         // (user 2026-12-19: "put zone maps at tram stations as well")
@@ -358,11 +369,55 @@ public partial class ZoneMaps : Node3D
         }
     }
 
+    const float SignW = 1.3f, SignH = 0.42f;
+    static readonly Dictionary<Wing, StandardMaterial3D> _signBand = new();
+    static StandardMaterial3D? _signPlate;
+    public static int SignCount;
+    readonly List<(Node3D node, string name)> _signs = new();
+    /// <summary>Layout 15: signs that name the wing, where people come into it: by the ways into the region and by the line
+    /// between two wings, and one about its middle.</summary>
+    void WingSigns(PhysicsDirectSpaceState3D space, ZoneRegion g, List<RoomInstance> rooms)
+    {
+        foreach (var w in g.Wings)
+        {
+            var ins = g.Ports.Where(p => p.x >= w.X0 && p.x <= w.X1).Select(p => new Vector2(p.x, p.y)).ToList();
+            float midY = g.Y0 + g.H / 2f;
+            if (w.X0 > g.X0) ins.Add(new Vector2(w.X0, midY));
+            if (w.X1 < g.X1) ins.Add(new Vector2(w.X1, midY));
+            ins.Add(new Vector2((w.X0 + w.X1) / 2f, midY));
+            var mine = rooms.Where(r => r.GridX >= w.X0 && r.GridX <= w.X1).ToList(); var had = new List<RoomInstance>();
+            foreach (var at in ins)
+            {
+                if (had.Count >= 4) break;
+                foreach (var r in mine.OrderBy(r => new Vector2(r.GridX, r.GridY).DistanceSquaredTo(at)).ThenBy(r => r.GridX * 1000 + r.GridY).Take(8))
+                {
+                    if (had.Any(o => Mathf.Abs(o.GridX - r.GridX) + Mathf.Abs(o.GridY - r.GridY) < 3)) continue;
+                    if (Wall(space, r, SignW, SignH, 1.9f) is not { } s) continue;
+                    Sign(r, g, w.Wing, s.at, s.normal); had.Add(r); break;
+                }
+            }
+        }
+    }
+    void Sign(RoomInstance r, ZoneRegion g, Wing w, Vector3 at, Vector3 n)
+    {
+        var node = new Node3D { Name = "WingSign" };
+        (Facility.RoomNodes.TryGetValue(r, out var rn) ? rn : (Node3D)this).AddChild(node);
+        node.GlobalTransform = new Transform3D(Basis.LookingAt(-n, Vector3.Up), at + n * 0.012f);
+        if (_signPlate == null || !IsInstanceValid(_signPlate)) { _signPlate = new StandardMaterial3D { AlbedoColor = new Color(0.86f, 0.86f, 0.82f), Roughness = 0.6f, EmissionEnabled = true, Emission = new Color(0.86f, 0.86f, 0.82f), EmissionEnergyMultiplier = 0.05f }; _signBand.Clear(); }
+        if (!_signBand.TryGetValue(w, out var band)) _signBand[w] = band = new StandardMaterial3D { AlbedoColor = MapCanvas.WingColor(w).Darkened(0.1f), Roughness = 0.7f, EmissionEnabled = true, Emission = MapCanvas.WingColor(w), EmissionEnergyMultiplier = 0.08f };
+        node.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(SignW, SignH, 0.02f) }, MaterialOverride = _signPlate });
+        node.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.16f, SignH - 0.05f, 0.01f) }, MaterialOverride = band, Position = new Vector3(-SignW / 2 + 0.105f, 0, 0.012f) });
+        void Line(string t, float y, int px, Color c) => node.AddChild(new Label3D { Text = t, FontSize = px, PixelSize = 0.0016f, OutlineSize = 0, Shaded = true, Modulate = c, HorizontalAlignment = HorizontalAlignment.Left, Position = new Vector3(-SignW / 2 + 0.23f, y, 0.0125f), VisibilityRangeEnd = 22 });
+        Line(Wings.Title(w), 0.075f, 100, new Color(0.05f, 0.05f, 0.06f)); Line($"WING   {g.Label}", -0.105f, 62, new Color(0.12f, 0.12f, 0.13f));
+        SignCount++; _signs.Add((node, $"{g.Label}_{w}"));
+        if (CmdArgs.All.Contains("--zonemaplog")) GD.Print($"wingsign: {g.Label} {w} in {r.Template.Name} ({r.GridX},{r.GridY}) at {at:0.00} n {n:0.0}");
+    }
+
     /// <summary>A flat stretch of wall in the room for a 1.6 m board at eye height, away from doors.</summary>
-    (Vector3 at, Vector3 normal)? Wall(PhysicsDirectSpaceState3D space, RoomInstance r)
+    (Vector3 at, Vector3 normal)? Wall(PhysicsDirectSpaceState3D space, RoomInstance r, float bw = BoardW, float bh = BoardH, float eye = 1.55f)
     {
         float k = Units.BlitzToMeters;
-        var c = Units.FromBlitz(r.X, r.Y, r.Z) + Vector3.Up * 1.55f;
+        var c = Units.FromBlitz(r.X, r.Y, r.Z) + Vector3.Up * eye;
         (Vector3, Vector3)? best = null; float bestScore = float.MaxValue;
         for (int a = 0; a < 16; a++)
         {
@@ -379,7 +434,7 @@ public partial class ZoneMaps : Node3D
             foreach (float u in new[] { -0.5f, 0f, 0.5f })
                 foreach (float v in new[] { -0.5f, 0.5f })
                 {
-                    var q = p0 + t * (u * (BoardW + 0.15f)) + Vector3.Up * (v * (BoardH + 0.1f));
+                    var q = p0 + t * (u * (bw + 0.15f)) + Vector3.Up * (v * (bh + 0.1f));
                     var from = q + n * 0.4f;
                     var h2 = space.IntersectRay(Ray.Q(from, q - n * 0.1f, 1u));
                     if (h2.Count == 0 || Mathf.Abs(((Vector3)h2["position"] - q).Dot(n)) > 0.04f || ((Vector3)h2["normal"]).Dot(n) < 0.95f) { flat = false; break; }
@@ -623,6 +678,8 @@ public partial class ZoneMaps : Node3D
 
         static Color MarkColor(Mark m) => m switch { Mark.Scp => ScpC, Mark.Checkpoint => CpC, Mark.Armory => ArmC, Mark.Security => SecC, Mark.Control => CtlC, Mark.Tram => TramC, Mark.Gate => GateC, _ => Line };
 
+        internal static Color WingColor(Wing w) => w switch { Wing.Biological => new(0.5f, 0.78f, 0.2f), Wing.Dangerous => new(0.95f, 0.36f, 0.12f), Wing.Cognitive => new(0.95f, 0.45f, 0.78f), Wing.Anomalous => new(0.3f, 0.55f, 1f), _ => new(0.9f, 0.82f, 0.5f) };
+
         public override void _Ready() => LoadFont();
         internal void LoadFont()
         {
@@ -850,6 +907,26 @@ public partial class ZoneMaps : Node3D
                 DRect(new Rect2(po, new Vector2(panelW, panelH)), Line with { A = 0.35f }, false, 1);
                 Text(g.Label + (g.Gate != "" ? $"  (GATE {g.Gate})" : ""), po + new Vector2(8, 20) * S, 19, Ink);
                 var mo = po + new Vector2(0, head);
+                // its wings (layout 15): each part tinted and outlined in its colour, named in the panel's title
+                if (g.Wings.Count > 0)
+                {
+                    Vector2 At(float u, float v) => mo + (Rot switch { 1 => new Vector2(v, pw - u), 2 => new Vector2(pw - u, ph - v), 3 => new Vector2(ph - v, u), _ => new Vector2(u, v) }) * cell;
+                    // drawn with the part nearest the title's left first
+                    var parts = g.Wings.Select((w, k) => (w.Wing, a: At(k == 0 ? 0 : w.X0 - g.X0 + pad, 0), b: At(k == g.Wings.Count - 1 ? pw : w.X1 + 1 - g.X0 + pad, ph)))
+                        .Select(t => (t.Wing, r: new Rect2(Mathf.Min(t.a.X, t.b.X), Mathf.Min(t.a.Y, t.b.Y), Mathf.Abs(t.a.X - t.b.X), Mathf.Abs(t.a.Y - t.b.Y)))).OrderBy(t => t.r.Position.X + t.r.Position.Y).ToList();
+                    float lw = Mathf.Max(2, 3 * S);
+                    foreach (var (w, rc) in parts) { DRect(rc, WingColor(w) with { A = 0.13f }); DRect(rc.Grow(-lw * 0.5f - 0.5f), WingColor(w), false, lw); }
+                    int ws = 17; float x0 = 8 * S + TextW(g.Label, 19) + 12 * S, sq = 11 * S;
+                    bool brief = false; string Nm(Wing w) => brief ? Wings.Short(w) : Wings.Title(w);
+                    float Need() => parts.Sum(t => sq + 5 * S + TextW(Nm(t.Wing), ws)) + (parts.Count - 1) * 9 * S;
+                    while (ws > 12 && x0 + Need() > panelW - 5 * S) ws--;
+                    if (x0 + Need() > panelW - 5 * S) { brief = true; ws = 17; while (ws > 9 && x0 + Need() > panelW - 5 * S) ws--; }   // three on a small panel
+                    foreach (var (w, _) in parts)
+                    {
+                        DRect(new Rect2(po + new Vector2(x0, 8 * S), new Vector2(sq, sq)), WingColor(w)); x0 += sq + 5 * S;
+                        Text(Nm(w), po + new Vector2(x0, 19 * S), ws, WingColor(w).Lightened(0.25f)); x0 += TextW(Nm(w), ws) + 9 * S;
+                    }
+                }
                 // north up, as seen from above: a larger grid row is further north (the world flips Z), so rows
                 // count down from the region's top. (They counted up, which drew every board mirrored top to
                 // bottom: user 2026-12-13, a corridor the map showed going one way turned the other.)

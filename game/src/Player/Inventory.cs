@@ -416,7 +416,8 @@ public partial class Inventory : Node
     public static ItemInstance? SmartCard(ItemInstance w) => w.TempName == "smartwallet" && w.SecondInv[0] is { } c && IsCard(c) ? c : null;
     /// <summary>How an item's name reads in the inventory (a Smart Wallet shows its clearance).</summary>
     public static string ShownName(ItemInstance d) => d.TempName == "smartwallet"
-        ? (SmartCard(d) is { } c ? $"{d.Name} (Level {(CardLevel(c) == 6 ? "Omni" : CardLevel(c).ToString())})" : $"{d.Name} (no card)") : d.Name;
+        ? (SmartCard(d) is { } c ? $"{d.Name} (Level {(CardLevel(c) == 6 ? "Omni" : CardLevel(c).ToString())})" : $"{d.Name} (no card)")
+        : d.TempName == ScpcbD.Annex.Scp158.SoulTemp && ScpcbD.Annex.Scp158.LabelOf(d.State2) is { Length: > 0 } soul ? $"{d.Name} ({soul})" : d.Name;
 
     public static bool IsMedkit(ItemNode n) => n.Data.TempName is "firstaid" or "finefirstaid" or "veryfinefirstaid" or "firstaid2";
     /// <summary>What the medical bag takes: first aid kits, the medical SCPs (user 2026-12-17: "medical scps like scp-005

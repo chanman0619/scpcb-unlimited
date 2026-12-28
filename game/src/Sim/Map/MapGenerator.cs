@@ -231,7 +231,7 @@ public sealed partial class MapGenerator
     public int HallCells, Relocated, Rescued;
     public static bool IsAnnex(RoomTemplate t) => t.Name.StartsWith(AnnexPrefix);
 
-    FacilityLayout _map = null!;
+    FacilityLayout _map = null!; internal string MapSeed => _map.Seed;
     int[,] _t = null!;
     int W, H;
 
@@ -1068,6 +1068,7 @@ public sealed partial class MapGenerator
                 if (_t[gx + dx, gy + dy] == 0) used.Add((gx + dx, gy + dy));
         // cells CB fills after the grid: the pocket dimension and the intro room
         used.Add((W - 1, H - 1)); used.Add((1, H - 1));
+        used.UnionWith(AnnexAvoid);
         // the start room (CB's first ROOM1 in creation order) reaches far beyond its cell: keep away
         (int x, int y) start = (-9, -9);
         for (int y = H - 1; y >= 1 && start.x < 0; y--)
@@ -1130,9 +1131,14 @@ public sealed partial class MapGenerator
             int KG(AnnexSpec a) => !kindsC ? 0 : IsShzSpec(a) ? KindShz : IsLqzSpec(a) ? KindLqz : KindNormal;
             var classes = order.Where(a => a.Zone == zone && !clustered.Contains(a.Number)).GroupBy(a => (a.Class, KG(a))).Where(g => g.Count() >= 3)
                 .OrderByDescending(g => g.Count()).ThenBy(_ => rng.Next()).Select(g => g.Key).ToList();
-            foreach (var (cls, kg) in classes)
+            // (layout 15: three of one wing as well, standing in it, where a class has three; else as before)
+            var picks = classes.Select(c => (cls: c.Class, kg: c.Item2, wing: Wing.None)).ToList();
+            if (HasWings && zone < 2)
+                picks.InsertRange(0, order.Where(a => a.Zone == zone && !clustered.Contains(a.Number) && Winged(a)).GroupBy(a => (a.Class, KG(a), Wings.Of(a.Number))).Where(g => g.Count() >= 3)
+                    .OrderByDescending(g => g.Count()).ThenBy(_ => rng.Next()).Select(g => g.Key).ToList());
+            foreach (var (cls, kg, cw) in picks)
             {
-            var zs = order.Where(a => a.Zone == zone && a.Class == cls && KG(a) == kg && !clustered.Contains(a.Number)).OrderBy(_ => rng.Next()).ToList(); // which three: the seed's pick
+            var zs = order.Where(a => a.Zone == zone && a.Class == cls && KG(a) == kg && !clustered.Contains(a.Number) && (cw == Wing.None || Wings.Of(a.Number) == cw)).OrderBy(_ => rng.Next()).ToList(); // which three: the seed's pick
             int bestKey = -1;
             (int x, int y) bestAt = default; int bdx = 0, bdy = 0;
             List<(int, int)>? bestChain = null;
@@ -1143,6 +1149,7 @@ public sealed partial class MapGenerator
                     int tn = _t[nx, ny];
                     if (tn == 0 || tn == 255 || (nx, ny) == start || used.Contains((nx, ny)) || ZoneAt(nx, ny) != zone) continue;
                     if (kindsC && KindAt(nx, ny) != kg) continue;
+                    if (cw != Wing.None && !InWing(zs[0], nx, ny)) continue;
                     bool straight = tn == 2 && (M1(nx + 1, ny) + M1(nx - 1, ny) == 2 || M1(nx, ny + 1) + M1(nx, ny - 1) == 2);
                     bool stub = _stubZone.TryGetValue((nx, ny), out int sz) && sz == zone + 1 && tn is 2 or 3;
                     if (!stub && !((straight && r2[zone] > NeedR2[zone] && R3Ok(zone, r3[zone] + 1)) || (tn == 3 && r3[zone] > NeedR3[zone] && R3Ok(zone, r3[zone] - 1)))) continue;
@@ -1401,9 +1408,13 @@ public sealed partial class MapGenerator
         if (MultiZone) foreach (var reg in _regions) AddBranchPoint(reg.Type, used, start, rng, reg.Id);
         else for (int z = 0; z < 3; z++) AddBranchPoint(z, used, start, rng);
 
+        // layout 15: every SCP that can goes into its own wing first; then those left over, anywhere in their zone
+        var winged = new HashSet<string>();
+        foreach (bool wingPass in HasWings ? new[] { true, false } : new[] { false })
         foreach (var s0 in order)
         {
-            if (clustered.Contains(s0.Number)) continue;
+            if (clustered.Contains(s0.Number) || winged.Contains(s0.Number)) continue;
+            if (wingPass && !Winged(s0)) continue;
             bool placed = false;
             // HCZ hasn't room for all its modules (002, 003, 009, 015-020): one that finds no spot in its
             // own zone, even by a rescue hallway, spills over into the next zone (its own zone first)
@@ -1411,15 +1422,17 @@ public sealed partial class MapGenerator
             bool kinds = MultiZone && HasKinds;
             // (an LQZ SCP: a Living Quarter Zone, then any of the Entrance Zone, then heavy containment)
             int[] zOrder = kinds && IsShzSpec(s0) ? new[] { 1, 1 } : kinds && IsLqzSpec(s0) ? new[] { 2, 2, 1 } : s0.Zone switch { 1 => new[] { 1, 0, 2 }, 0 => LayoutVersion >= 11 ? new[] { 0, 1, 2 } : new[] { 0, 1 }, _ => new[] { 2, 1 } };   // layout 11: light containment is full on some seeds, the Entrance Zone never is
-            for (int zAttempt = 0; zAttempt < zOrder.Length; zAttempt++)
+            for (int zAttempt = 0; zAttempt < (wingPass ? 1 : zOrder.Length); zAttempt++)
             {
             int zTry = zOrder[zAttempt];
             if (placed) break;
             var s = s0 with { Zone = zTry };
-            for (int grow = 0; grow <= MaxBranchPoints && !placed; grow++)
+            int wingReg = wingPass ? _regions.FindIndex(r => (r.Type, r.Kind) == WingGroup(s0) && r.Wings.Any(w => w.Wing == Wings.Of(s0.Number))) : -1;
+            if (wingPass && wingReg < 0) break;
+            for (int grow = 0; grow <= (wingPass ? Math.Min(3, MaxBranchPoints) : MaxBranchPoints) && !placed; grow++)
             {
             // out of spots: give the zone a new branch point and try again (user request 2026-12-09)
-            if (grow > 0 && !AddBranchPoint(s.Zone, used, start, rng)) break;
+            if (grow > 0 && !AddBranchPoint(s.Zone, used, start, rng, wingReg)) break;
             // passes, best first: nothing but its corridor touching the module's cells, a T off a
             // straight corridor or a ROOM3, the shortest corridor stub (0-5 cells) out to free space;
             // then other rooms may sit beside the module's cells; then off spare corners/dead ends too
@@ -1427,6 +1440,10 @@ public sealed partial class MapGenerator
             // as a fallback while later passes look for a spot in an emptier region (pass 24 uses it)
             List<(int nx, int ny, int dx, int dy, int cx, int cy, List<(int, int)> cells, List<(int, int)> path)>? fallback = null;
             int emptiest = MultiZone && _regions.Any(r => r.Type == s.Zone) ? _regions.Where(r => r.Type == s.Zone).Min(r => _annexRegion.Count(x => x == r.Id)) : 0;
+            if (wingPass) emptiest = int.MaxValue;   // (a wing is all in one region)
+            // layout 16: in the loose passes a way in may run beside another chamber's back or side (claimed, but no corridor: no
+            // door comes of it); one chamber to each gap in the corridors sent half of light containment's to other zones
+            bool besideClaimed = LayoutVersion >= 16 && s.Zone == 0;   // (light only: heavy packed that tight left SCP-106's office no room on 15 maps in 120)
             for (int pass = 0; pass < 25 && !placed; pass++)
             {
                 int stubLen = pass % 6;
@@ -1442,6 +1459,7 @@ public sealed partial class MapGenerator
                         int tn = _t[nx, ny];
                         if (tn == 0 || tn == 255 || (nx, ny) == start || used.Contains((nx, ny)) || ZoneAt(nx, ny) != s.Zone) continue;
                         if (kinds && !KindFits(s0, KindAt(nx, ny), zAttempt)) continue;
+                        if (wingPass && !InWing(s0, nx, ny)) continue;
                         bool straight = tn == 2 && (M1(nx + 1, ny) + M1(nx - 1, ny) == 2 || M1(nx, ny + 1) + M1(nx, ny - 1) == 2);
                         // only a spare cell of its shape: CB places its named rooms by shape and zone
                         bool ok0 = (straight && r2[s.Zone] > NeedR2[s.Zone] && R3Ok(s.Zone, r3[s.Zone] + 1)) || (tn == 3 && r3[s.Zone] > NeedR3[s.Zone] && R3Ok(s.Zone, r3[s.Zone] - 1));
@@ -1505,7 +1523,7 @@ public sealed partial class MapGenerator
                                     {
                                         var q = (qx + ox, qy + oy);
                                         if (all.Contains(q) || q == (nx, ny) && (qx, qy) == path[0]) continue;
-                                        if (!Empty(q.Item1, q.Item2)) { ok = false; break; }
+                                        if (!Empty(q.Item1, q.Item2) && !(besideClaimed && loose && In(q.Item1, q.Item2) && _t[q.Item1, q.Item2] == 0)) { ok = false; break; }
                                     }
                                     if (!ok) break;
                                 }
@@ -1524,6 +1542,9 @@ public sealed partial class MapGenerator
                     }
                 if (cands.Count == 0) continue;
                 // spread over the zone's regions (multi-zone): the spot in the region with the fewest annex rooms
+                // (one whose zone is full: a part for its kind of hazard next door, where there's a choice)
+                if (HasWings && !wingPass && Wings.Of(s0.Number) is var ow and not Wing.None && cands.Any(c => RegionAt(c.nx, c.ny) is var rc and >= 0 && _regions[rc].WingAt(c.nx) == ow))
+                    cands = cands.Where(c => RegionAt(c.nx, c.ny) is var rc and >= 0 && _regions[rc].WingAt(c.nx) == ow).ToList();
                 int RegionLoad(int x, int y) { int reg = RegionAt(x, y); return reg < 0 ? 0 : _annexRegion.Count(r => r == reg); }
                 int least = cands.Min(c => RegionLoad(c.nx, c.ny));
                 cands = cands.Where(c => RegionLoad(c.nx, c.ny) == least).ToList();
@@ -1561,16 +1582,17 @@ public sealed partial class MapGenerator
                 if (DupLog && _annexAt.Any(kv => kv.Value.spec.Number == s.Number && kv.Key != (p.cx, p.cy))) Godot.GD.Print($"annexdup: {s.Number} again at {(p.cx, p.cy)} [MapGenerator.cs:{new System.Diagnostics.StackTrace(true).GetFrame(0)?.GetFileLineNumber()}]");
                 _annexAt[(p.cx, p.cy)] = (s, p.dx, p.dy);
                 _annexRegion.Add(RegionAt(p.nx, p.ny)); AnnexRegionOf[s.Number] = RegionAt(p.nx, p.ny);
+                if (wingPass) winged.Add(s0.Number);
                 EnsureAnnexTemplate(s);
                 placed = true;
                 // CB's named dead ends need their cells: replace a dead end that became a corridor
                 if (r1[s.Zone] < NeedR1[s.Zone]) AddDeadEnd(s.Zone, r1, r2, r3, r4, used, rng);
             }
             }
-            if (!placed) { rescueSw.Restart(); placed = HallRescue(s); tRescue += rescueSw.ElapsedMilliseconds; }
+            if (!placed && !wingPass) { rescueSw.Restart(); placed = HallRescue(s); tRescue += rescueSw.ElapsedMilliseconds; }
             if (placed && zTry != s0.Zone) AnnexSpilled++;
             }
-            if (!placed) AnnexUnplaced.Add(s0.Number);
+            if (!placed && !wingPass) AnnexUnplaced.Add(s0.Number);
         }
         if (GenProf) Godot.GD.Print($"placeannex: hubs {tHubs} clusters {tClusters} singles {hubSw.ElapsedMilliseconds - tRescue} rescue {tRescue} | passes {cPass} cells {cCell} tries {cTry} cands {cCand}");
     }
@@ -1588,6 +1610,8 @@ public sealed partial class MapGenerator
     public static bool NoClusters;
     /// <summary>Modules placed outside their own zone (theirs was full); reported by --annex-mapcheck.</summary>
     public int AnnexSpilled;
+    /// <summary>Cells no SCP's chamber may take on this try (Facility.GenerateLayout: they clashed on an earlier one).</summary>
+    public readonly HashSet<(int, int)> AnnexAvoid = new();
     static readonly (int, int)[] Dirs4 = { (1, 0), (-1, 0), (0, 1), (0, -1) };
     /// <summary>Half sizes in Blitz units: a hub hall is 12 m square, a hallway 6 m wide.</summary>
     const float HubHalf = 3f, HallHalf = 1.5f;
@@ -1701,7 +1725,7 @@ public sealed partial class MapGenerator
                 nodes.Add((oc.x, oc.y, -1, 0, 0, 0, true, (-oldA.dx, -oldA.dy)));
                 seen.Add((oc.x, oc.y));
             }
-            foreach (var c in _hallAt.Where(h => h.Value.Zone == zone).Select(h => h.Key).OrderBy(_ => rng.Next()))
+            foreach (var c in _hallAt.Where(h => h.Value.Zone == zone).Select(h => h.Key).OrderBy(_ => rng.Next()).OrderBy(c => HasWings && Winged(spec) && !InWing(spec, c.Item1, c.Item2) ? 1 : 0))
             {
                 nodes.Add((c.Item1, c.Item2, -1, 0, 0, 0, false, null));
                 seen.Add(c);

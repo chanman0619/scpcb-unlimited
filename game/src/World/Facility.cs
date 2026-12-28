@@ -136,6 +136,7 @@ public partial class Facility : Node3D
         bool list = !int.TryParse(arg, out int count);
         var seeds = list ? arg.Split(',') : null;
         if (list) count = seeds!.Length;
+        var wingIn = new int[5]; var wingOf = new int[5]; int wingCbIn = 0, wingCbOf = 0, wingOut = 0;
         int bad = 0, auditFixed = 0, rooms = 0, unplaced = 0, overlaps = 0, hubs = 0, hubLoot = 0, shzSpill = 0, shzDoors = 0, deRouted = 0, deKept = 0, rooms1 = 0;
         var sw = Stopwatch.StartNew();
         for (int i = 0; i < count; i++)
@@ -148,6 +149,9 @@ public partial class Facility : Node3D
             if (introGen && !layout.Rooms.Exists(r => r.Template.Name == "173")) probs.Add("intro room 173 missing");
             rooms1 += layout.Rooms.Count(r => r.Y == 0 && r.Template.Shape == ScpcbD.Formats.RoomShape.Room1 && !MapGenerator.IsAnnex(r.Template) && r.Region >= 0);
             unplaced += gen.AnnexUnplaced.Count; overlaps += gen.AnnexOverlaps().Count;
+            if (list) GD.Print($"homes {seed}: {gen.Homes()}");
+            if (gen.WingCount() is var wc && wc.of.Sum() > 0) { for (int w = 0; w < 5; w++) { wingIn[w] += wc.inside[w]; wingOf[w] += wc.of[w]; } wingCbIn += wc.cbIn; wingCbOf += wc.cbOf; wingOut = System.Math.Max(wingOut, wc.mostOut);
+                if (list) GD.Print($"wings {seed}: {string.Join(" | ", layout.Regions.Where(r => r.Wings.Count > 0).Select(r => r.Label + " " + string.Join("+", r.Wings.Select(w => $"{w.Wing}({w.X1 - w.X0 + 1})"))))}: {string.Join(" ", wc.inside.Zip(wc.of, (a, b) => $"{a}/{b}"))} cb {wc.cbIn}/{wc.cbOf} out {wc.mostOut}"); }
             shzSpill += gen.ShzSpill.Count; shzDoors += gen.ShzDoors; deRouted += gen.DeadEndsRouted; deKept += gen.DeadEndsKept;
             if (gen.ShzSpill.Count > 0 && list) GD.Print($"mzcheck {seed}: SHZ full, in HCZ: {string.Join(",", gen.ShzSpill)}");
             hubLoot += gen.Items.Items.Count(it => it.Room != null && ScpcbD.Sim.Map.TramHubSpecs.Is(it.Room.Template.Name));
@@ -202,6 +206,7 @@ public partial class Facility : Node3D
             if (list) GD.Print("hallhist: " + string.Join(" ", layout.Rooms.Where(r => HallRoomSpecs.Is(r.Template.Name)).GroupBy(r => r.Template.Name[HallRoomSpecs.Prefix.Length..]).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")));
             if (list) GD.Print("mzhist: " + string.Join(", ", layout.Rooms.GroupBy(r => r.Template.Name).OrderByDescending(g => g.Count()).Take(18).Select(g => $"{g.Key} {g.Count()}")));
         }
+        if (wingOf.Sum() > 0) GD.Print($"wingcheck: {string.Join(" ", wingIn.Zip(wingOf, (a, b) => $"{100 * a / System.Math.Max(1, b)}%"))} in their wing, all {100 * wingIn.Sum() / wingOf.Sum()}%; CB rooms {100 * wingCbIn / System.Math.Max(1, wingCbOf)}%; most that get out in one part {wingOut}");
         GD.Print($"mzcheck: {count} seeds, {bad} with problems; audit swapped {auditFixed}; {rooms / System.Math.Max(1, count)} rooms per map; annex {unplaced} unplaced, {overlaps} overlaps; tram hubs {hubs} ({hubs / (float)System.Math.Max(1, count):0.00} per map, {hubLoot / (float)System.Math.Max(1, hubs):0.0} items each); {sw.ElapsedMilliseconds / System.Math.Max(1, count)} ms per map; layout {MapGenerator.LayoutVersion}; SHZ spill {shzSpill / (float)System.Math.Max(1, count):0.0} per map, SHZ doors {shzDoors / (float)System.Math.Max(1, count):0.0} per map; dead ends routed {deRouted / (float)System.Math.Max(1, count):0.0}, kept {deKept / (float)System.Math.Max(1, count):0.0} per map; ROOM1s {rooms1 / (float)System.Math.Max(1, count):0.0} per map");
     }
 
@@ -362,14 +367,21 @@ public partial class Facility : Node3D
         (MapGenerator, RoomFiller, FacilityLayout, List<RoomTemplate>)? best = null;
         int bestScore = int.MaxValue;
         int[]? extra = null;
-        int boostAt = BoostAfter;
+        int boostAt = MapGenerator.LayoutVersion >= 14 ? System.Math.Min(5, BoostAfter) : BoostAfter;
+        var avoid = new HashSet<(int, int)>(); var full = new HashSet<int>();
         LastAttempts = 0;
         for (int attempt = 0; attempt < MaxAnnexAttempts; attempt++)
         {
             LastAttempts++;
             // still modules left over after BoostAfter tries: their zone is too small on this seed - give each such zone one
             // more region and start again (deterministic, so a save rebuilds the same map; was up to 96 tries, ~37 s)
-            if (attempt == boostAt && extra == null && best is { } bb && bb.Item1.AnnexUnplaced.Count > 0)
+            if (MapGenerator.LayoutVersion >= 14 && attempt == boostAt && extra == null && full.Count > 0)
+            {
+                extra = new int[3]; foreach (int z in full) extra[z] = 1;   // (every zone that was ever too small, not only on the best try)
+                avoid.Clear(); best = null; bestScore = int.MaxValue;
+                if (System.Environment.GetEnvironmentVariable("OVERLAPLOG") == "1") GD.Print($"annex: stuck; one more region for zones {string.Join(",", extra)}");
+            }
+            else if (attempt == boostAt && extra == null && best is { } bb && bb.Item1.AnnexUnplaced.Count > 0)
             {
                 extra = new int[3];
                 foreach (var num in bb.Item1.AnnexUnplaced)
@@ -384,6 +396,9 @@ public partial class Facility : Node3D
             StorageRoomSpecs.AddTemplates(templates);   // the procedural storage rooms (World/StorageRooms.cs)
             Templates = templates;
             var gen = new MapGenerator(templates, Extents) { IntroEnabled = intro, AnnexSalt = extra == null ? attempt : attempt - boostAt, MultiZone = MapGenerator.MultiZoneDefault, ExtraRegions = extra };
+            // layout 14: a cell where a chamber ran into one of CB's rooms on an earlier try stays empty. SCP-106's room could stand
+            // on the same spot every time with some chamber always beside it: 96 tries, two and a half minutes (1 seed in 120)
+            if (MapGenerator.LayoutVersion >= 14) gen.AnnexAvoid.UnionWith(avoid);
             if (AnnexSpecs != null) gen.AnnexSpecs.AddRange(AnnexSpecs);
             var filler = new RoomFiller(gen, seed) { LoadHeightmap = LoadHeightmap };
             gen.FillRoom = filler.Fill;
@@ -401,6 +416,8 @@ public partial class Facility : Node3D
             if (score < bestScore) { bestScore = score; best = (gen, filler, layout, templates); }
             if (System.Environment.GetEnvironmentVariable("OVERLAPLOG") == "1") GD.Print($"annex attempt {attempt}: score {score} named [{string.Join(",", gen.NamedUnplaced.Concat(gen.LockedOut()))}] unplaced {gen.AnnexUnplaced.Count} audit left {gen.AuditLeft} [{string.Join("; ", gen.MapOverlaps().Where(o => o.Kind != "room/room").Select(o => $"{o.Kind} {o.A} x {o.B}"))}] audit [{string.Join("; ", gen.AuditHits)}]");
             if (score == 0) break;
+            foreach (var num in gen.AnnexUnplaced) if (gen.AnnexSpecs.Find(x => x.Number == num) is { } sp) full.Add(sp.Zone);
+            if (MapGenerator.LayoutVersion >= 14) foreach (var o in gen.MapOverlaps()) if (o.Kind == "module/room" && o.Module is { } cell) avoid.Add(cell);
         }
         var b = best!.Value;
         Templates = b.Item4;

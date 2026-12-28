@@ -276,7 +276,7 @@ public partial class GameRoot : INetGame
             w.Write((byte)slot);
             var g = p.GlobalPosition; w.Write(g.X); w.Write(g.Y); w.Write(g.Z);
             w.Write(p.Rotation.Y); w.Write(p.Camera.Rotation.X);
-            w.Write((byte)((p.Crouch ? 1 : 0) | (p.KillTimer < 0 ? 2 : 0) | (p.BlinkTimer < 0 ? 4 : 0)));
+            w.Write((byte)((p.Crouch ? 1 : 0) | (p.KillTimer < 0 ? 2 : 0) | (p.BlinkTimer < 0 ? 4 : 0) | (p.PlayingDead ? 8 : 0)));
             // what they wear and carry, for the others to see on their body (PlayerGear)
             p.Gear = PlayerGear.Of(p, p == _player ? _inventory : p.Inv);
             w.Write((ushort)p.Gear);
@@ -499,7 +499,7 @@ public partial class GameRoot : INetGame
             var gp = Ghost(slot);
             gp.GlobalPosition = pos; gp.Velocity = Vector3.Zero;
             var cmd = gp.Cmd; cmd.HasLook = true; cmd.Yaw = yaw; cmd.Pitch = pitch; gp.Cmd = cmd;
-            gp.Crouch = (flags & 1) != 0;
+            gp.Crouch = (flags & 1) != 0; gp.PlayingDead = (flags & 8) != 0;   // SCP-156
             gp.Gear = gear;
             // dead: their body lies there (the avatar's dead pose)
             if ((flags & 2) != 0) { if (_ghostDead.Add(gp)) { gp.KillTimer = Mathf.Min(gp.KillTimer, -1); GD.Print($"[net] {CoopNet.I?.NameOf(slot)} died"); } }

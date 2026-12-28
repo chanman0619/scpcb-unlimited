@@ -122,23 +122,48 @@ public static class HallRoomSpecs
         _ => new Vector2[] { new(0, 0), new(0, 5.2f), new(0, -5.2f) },
     };
 
-    /// <summary>Spots items lie on (room-local metres), what may lie there, and the most a room gets.</summary>
-    public static (Vector3[] spots, (string name, string temp, int w)[] loot, int max) Items(string name)
+    /// <summary>The most things lying about in one of these rooms (none, one or two).</summary>
+    public const int MaxLoot = 2;
+
+    /// <summary>What may lie in one: what the storage rooms of its zone hold (user 2026-12-27: "the loottables should match storage
+    /// rooms in their respective zones"). The living quarters are the Entrance Zone's.</summary>
+    public static (string name, string temp, int w)[] Loot(string name, int zone) => (Of(name).Kind == Shz ? new[] { StorageRoomSpecs.ShzVault, StorageRoomSpecs.ShzSupply }
+        : zone switch { 1 => new[] { StorageRoomSpecs.Racks, StorageRoomSpecs.Lockers }, 2 => new[] { StorageRoomSpecs.Hazmat, StorageRoomSpecs.Equip }, _ => new[] { StorageRoomSpecs.Archive } }).SelectMany(StorageRoomSpecs.Loot).ToArray();
+
+    /// <summary>Where it may lie (room-local metres): on World.HallRooms' furniture, or on the floor by a wall, out of the way through.</summary>
+    public static Vector3[] Spots(string name)
     {
-        var none = (System.Array.Empty<Vector3>(), System.Array.Empty<(string, string, int)>(), 0);
-        string n = name[Prefix.Length..];
-        if (IsCatwalk(name)) return (new Vector3[] { new(0, 5.98f, 7.0f), new(-6.9f, 3.5f, -6.9f), new(6.9f, 3.5f, -6.9f) },
-            new[] { ("First Aid Kit", "firstaid", 3), ("9V Battery", "bat", 4), ("Gas Mask", "gasmask", 2), ("Radio Transceiver", "radio", 2), ("Night Vision Goggles", "nvgoggles", 1), ("Ballistic Vest", "vest", 1) }, 1);
-        return n switch
+        if (IsCatwalk(name)) return new Vector3[] { new(0, 5.94f, 7.0f), new(-6.9f, 3.44f, -6.9f), new(6.9f, 3.44f, -6.9f), new(-5.35f, 1.5f, -5.65f), new(5.35f, 1.5f, -5.65f) };
+        if (IsFan(name)) { float z0 = Size(name).z0 + 0.5f; return new Vector3[] { new(-6.2f, 0.94f, z0), new(6.2f, 0.94f, z0), new(-6.2f, 0.94f, 7.3f), new(6.2f, 0.94f, 7.3f) }; }
+        const float F = 0.05f;
+        return name[Prefix.Length..] switch
         {
-            "lqzdorm" => (new Vector3[] { new(-3.6f, 0.62f, -4.6f), new(3.6f, 0.62f, -0.6f), new(-3.6f, 0.62f, 3.4f) },
-                new[] { ("Wallet", "wallet", 3), ("Quarter", "25ct", 4), ("ReVision Eyedrops", "eyedrops", 3), ("9V Battery", "bat", 2), ("Level 1 Key Card", "key1", 2), ("Level 2 Key Card", "key2", 1) }, 2),
-            "lqzroom" or "lqzsuite" => (new Vector3[] { new(3.6f, 0.8f, 1.1f), new(-1.75f, 0.62f, -3.9f) },
-                new[] { ("Wallet", "wallet", 3), ("Quarter", "25ct", 3), ("ReVision Eyedrops", "eyedrops", 3), ("First Aid Kit", "firstaid", 2), ("Level 2 Key Card", "key2", 2), ("Level 3 Key Card", "key3", 1) }, 1),
-            "lqzcanteen" => (new Vector3[] { new(-3.9f, 0.98f, -2.2f), new(-3.9f, 0.98f, 0.8f), new(2.9f, 0.8f, 0f) },
-                new[] { ("Cup", "cup", 4), ("Empty Cup", "emptycup", 3), ("Quarter", "25ct", 4) }, 2),
-            "lqzwash" => (new Vector3[] { new(3.9f, 0.98f, 5.6f) }, new[] { ("First Aid Kit", "firstaid", 2), ("ReVision Eyedrops", "eyedrops", 3), ("Quarter", "25ct", 4) }, 1),
-            _ => none,
+            "lczglass" => new Vector3[] { new(2.95f, F, -2.2f), new(-2.95f, F, 2.2f), new(2.95f, F, 6.6f), new(-2.95f, F, -6.6f) },
+            "lczbay" => new Vector3[] { new(4.0f, 0.9f, 3.85f), new(-4.1f, 0.52f, -3.5f), new(-4.1f, 0.52f, 0.66f), new(-4.1f, 0.52f, 2.84f) },
+            "hcztrench" => new Vector3[] { new(1.3f, F, -4.5f), new(-1.3f, F, -1.0f), new(1.3f, F, 2.6f), new(-1.3f, F, 5.6f) },
+            "hczribs" => new Vector3[] { new(2.8f, F, 0.4f), new(-2.8f, F, -0.4f), new(2.8f, F, -3.9f), new(-2.8f, F, 3.9f) },
+            "shzvault" => new Vector3[] { new(2.9f, F, -4.95f), new(-2.9f, F, -1.65f), new(2.9f, F, 1.65f), new(-2.9f, F, 4.95f) },
+            "shzcable" => new Vector3[] { new(3.9f, F, -2.45f), new(-3.9f, F, -2.45f), new(3.9f, F, 2.45f), new(-3.9f, F, 2.45f) },
+            "ezgallery" => new Vector3[] { new(2.9f, F, -4.8f), new(-2.9f, F, -1.6f), new(2.9f, F, 1.6f), new(-2.9f, F, 4.8f) },
+            "ezwait" => new Vector3[] { new(-3.95f, 0.52f, -4.1f), new(-3.95f, 0.52f, 0.2f), new(-3.95f, 0.52f, 4.5f), new(3.95f, 0.52f, -4.1f), new(3.95f, 0.52f, 0.2f) },
+            "lqzhall" => new Vector3[] { new(1.95f, F, -3.75f), new(-1.95f, F, 0), new(1.95f, F, 3.75f) },
+            "lqzhall2" => new Vector3[] { new(3.95f, 0.48f, -2.4f), new(-3.85f, 0.48f, -2.4f), new(3.5f, F, 5.3f), new(-3.5f, F, -5.3f) },
+            "lqzdorm" => new Vector3[] { new(-3.6f, 0.64f, -4.6f), new(3.6f, 0.64f, -4.6f), new(3.6f, 0.64f, -0.6f), new(-3.6f, 0.64f, 3.4f) },
+            "lqzcanteen" => new Vector3[] { new(-3.9f, 0.98f, -1.4f), new(-3.9f, 0.98f, 2.4f), new(2.9f, 0.82f, -4.4f), new(2.9f, 0.82f, 0.2f), new(2.9f, 0.82f, 4.8f) },
+            "lqzlounge" => new Vector3[] { new(-2.4f, 0.48f, -4.25f), new(-3.2f, 0.78f, 2.55f), new(4.1f, 0.64f, -3.45f) },
+            "lqzwash" => new Vector3[] { new(3.9f, 0.98f, 5.7f), new(3.9f, 0.98f, 5.05f), new(-4.05f, 0.74f, 5.2f), new(-4.05f, 0.74f, 6.2f) },
+            "lqzgym" => new Vector3[] { new(-4.15f, 0.52f, 5.3f), new(-4.15f, 0.52f, 6.1f), new(2.0f, 0.08f, 4.6f) },
+            "lqzroom" => new Vector3[] { new(3.6f, 0.82f, 1.1f), new(-1.8f, 0.64f, -3.95f), new(-4.15f, 0.64f, 3.6f) },
+            "lqzsuite" => new Vector3[] { new(3.6f, 0.82f, 1.4f), new(-1.8f, 0.64f, -3.95f), new(-2.5f, 0.48f, 3.35f) },
+            "lqzcommons3" or "lqzcommons4" => new Vector3[] { new(-5.55f, 0.48f, 4.95f), new(5.25f, 0.48f, 5.15f), new(-5f, 0.8f, -4.8f), new(5f, 0.8f, -4.8f) },
+            _ => System.Array.Empty<Vector3>(),
         };
     }
+
+    /// <summary>What v0.23 and v0.24 put in them: how many spots, the weights' sum, the most a room got. Only counted now, so that the
+    /// map's own dice fall as they did (a save rebuilds its map from the seed).</summary>
+    public static (int spots, int total, int max) OldItems(string name) => IsCatwalk(name) ? (3, 13, 1) : name[Prefix.Length..] switch
+    {
+        "lqzdorm" => (3, 15, 2), "lqzroom" or "lqzsuite" => (2, 14, 1), "lqzcanteen" => (3, 11, 2), "lqzwash" => (1, 9, 1), _ => (0, 0, 0),
+    };
 }

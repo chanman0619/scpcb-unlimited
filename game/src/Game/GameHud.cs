@@ -107,7 +107,7 @@ public partial class GameHud : CanvasLayer
         var screen = GetViewport().GetVisibleRect().Size;
         _dark.Color = new Color(0, 0, 0, Player.DarkA);
         _deathTint.Color = Player.KillTimer < 0 && !Player.Spectating ? Player.DeathTint : new Color(0, 0, 0, 0);
-        _gasOverlay.Visible = !Player.Spectating && (Player.WearingGasMask > 0 || Player.WearingHazmat > 0 || Player.Wearing1499 > 0);
+        _gasOverlay.Visible = !Player.Spectating && (Player.WearingGasMask > 0 || Player.WearingHazmat > 0 || Player.Wearing1499 > 0 || Player.Isolation || Player.Gear.HasFlag(GearBits.Isolation));
         _nvOverlay.Visible = !Player.Spectating && Player.WearingNightVision > 0;
         if (NvTexture != _nvTexShown)
         {

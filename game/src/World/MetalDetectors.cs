@@ -33,7 +33,7 @@ public partial class MetalDetectors : Node
         "scp860", "key", "coin", "25ct", "scp427", Guns.P90, Guns.Mag, Guns.Bandolier,
         "scp004key", "scp005", "scp010remote", "scp010collar", "lamp017", "sealant015", "tranq027", "dart027", "uvlamp030", "wire030", "flame031", "scp034", "kit042",
         "medbag", "smartwallet", "spray059", "drive062", "drive062data", "drive062site", "drive079", "pen067", "scp068", "key068", "foam070", "tray070", "extinguisher",
-        "key087", "lamp087", "clicker098", "spray097", "key095", "player092", "revolver093",
+        "key087", "lamp087", "clicker098", "spray097", "key095", "player092", "revolver093", ScpcbD.Annex.FlameGun.Gun, ScpcbD.Annex.FlameGun.Fuel,
     };
     static readonly HashSet<string> MetalNames = new() { "Electronical components", "Combination Padlock", "Magnesium Ribbon" };
 

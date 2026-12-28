@@ -28,7 +28,7 @@ public static class AnnexWorld
 
     public static IEnumerable<Prey> Living(Annex a, bool player = true)
     {
-        if (player && a.Player.KillTimer >= 0 && !SafeAt(a.Player.GlobalPosition)) yield return new Prey(a.Player.GlobalPosition, null);
+        if (player && a.Player.Huntable && !SafeAt(a.Player.GlobalPosition)) yield return new Prey(a.Player.GlobalPosition, null);
         foreach (var h in NpcHuman.All)
             if (GodotObject.IsInstanceValid(h) && !h.IsDead && h.Visible && h.IsInsideTree() && !SafeAt(h.GlobalPosition)) yield return new Prey(h.GlobalPosition, h);
     }
@@ -47,7 +47,7 @@ public static class AnnexWorld
         // asked of the engine or the caller: SCP-150's lice alone asked it all of 140 people, every tick, each)
         Prey? best = null; float bd = max;
         float Off(Vector3 p) => Mathf.Abs(p.Y - from.Y) > 3 ? float.MaxValue : new Vector2(p.X - from.X, p.Z - from.Z).Length();
-        if (a.Player.KillTimer >= 0)
+        if (a.Player.Huntable)
         {
             var p = new Prey(a.Player.GlobalPosition, null); float d = Off(p.At);
             if (d < bd && !SafeAt(p.At) && (ok == null || ok(p))) { bd = d; best = p; }
@@ -120,6 +120,14 @@ public static class AnnexWorld
     /// broken don't count.</summary>
     /// <summary>Where SCP-030's UV lamp is (the player carrying one), or null.</summary>
     public static Vector3? UvAt;
+
+    /// <summary>Whether the lights are on round a spot, and so its sockets live (an annex room by its own lamps, streamed in or not).</summary>
+    public static bool Mains(Annex a, Vector3 at)
+    {
+        var m = a.Modules.Find(x => x.Root != null && x.InsideLocal(x.L(at), 0.3f)); if (m == null) return LightAt(a, at) > 0.015f || LightAt(a, at + Vector3.Up) > 0.015f;
+        foreach (var n in m.Root.FindChildren("*", "Light3D", true, false)) if (n is Light3D { Visible: true, LightEnergy: > 0.3f } l && (l.GetParent() as Node3D)?.Visible != false && l.GlobalPosition.DistanceTo(at) < 9) return true;
+        return false;
+    }
 
     public static float LightAt(Annex a, Vector3 at)
     {

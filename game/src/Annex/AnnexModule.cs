@@ -56,7 +56,7 @@ public abstract class AnnexModule
 
     /// <summary>Biohazard SCPs (their label's hazard sign, tools/annex_assets/labels.py). 016 and 020, the Keter ones,
     /// always keep an SCP-500 pill of their own.</summary>
-    static readonly System.Collections.Generic.HashSet<string> Biohazard = new() { "003", "006", "009", "015", "021", "027", "038", "040", "046", "047", "059", "065", "074", "081", "088", "124", "129", "135" };
+    static readonly System.Collections.Generic.HashSet<string> Biohazard = new() { "164", "003", "006", "009", "015", "021", "027", "038", "040", "046", "047", "059", "065", "074", "081", "088", "124", "129", "135" };
     /// <summary>A biohazard lab has a 1 in 10 chance of an SCP-500 pill left in it (user 2026-12-17), on the floor just
     /// inside the entrance, to the right. --biopill: always.</summary>
     public void MaybeBioPill()
@@ -96,6 +96,8 @@ public abstract class AnnexModule
     internal PlayerController? ProwlAfter;
     /// <summary>Joined player's machine, every tick: what it has to do for itself (the host runs the SCP).</summary>
     public virtual void JoinerTick(float dt) { }
+    /// <summary>Somebody else is in this SCP's body (SCP-158): its walk, for having gone so many metres this tick.</summary>
+    public virtual void Ridden(Node3D body, float moved, float ft) { }
 
     /// <summary>A passing effect too small and quick to send thing by thing (a brood scattering, drops, smoke): played here,
     /// and told to every joined player's machine, which plays its own (PlayFx). Sounds are the host's: they're sent anyway.</summary>

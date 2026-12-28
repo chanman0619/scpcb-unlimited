@@ -483,7 +483,7 @@ public static class HallRooms
             // a row of three seats
             b.Box(-b.W + 0.3f, 0.2f, z, 0.06f, 0.4f, 1.9f, dark);
             for (int k = -1; k <= 1; k++) { b.Box(-b.W + 0.36f, 0.45f, z + k * 0.66f, 0.5f, 0.06f, 0.56f, seat); b.K.Box(new Vector3(-b.W + 0.12f, 0.78f, z + k * 0.66f), new Vector3(0.05f, 0.5f, 0.56f), seat, 1f, false); }
-            b.K.Collider(new Vector3(-b.W + 0.34f, 0.3f, z), new Vector3(0.6f, 0.6f, 2.0f));
+            b.K.Collider(new Vector3(-b.W + 0.34f, 0.24f, z), new Vector3(0.6f, 0.48f, 2.0f));   // up to the seats: things lie on them
         }
         for (int k = 0; k < 4; k++)
         {
@@ -497,7 +497,7 @@ public static class HallRooms
         // a trolley
         foreach (float y in new[] { 0.35f, 0.85f }) b.Box(b.W - 0.5f, y, 3.5f, 0.55f, 0.03f, 1.1f, grey);
         foreach (int e in new[] { -1, 1 }) foreach (int f in new[] { -1, 1 }) b.Bar(new Vector3(b.W - 0.5f + e * 0.25f, 0.02f, 3.5f + f * 0.52f), new Vector3(b.W - 0.5f + e * 0.25f, 0.95f, 3.5f + f * 0.52f), 0.015f, dark);
-        b.Box(b.W - 0.5f, 0.96f, 3.3f, 0.3f, 0.18f, 0.4f, Tex("wood.jpg", 0.62f, 0.47f, 0.3f)); b.K.Collider(new Vector3(b.W - 0.5f, 0.48f, 3.5f), new Vector3(0.56f, 0.96f, 1.12f));
+        b.Box(b.W - 0.5f, 0.96f, 3.3f, 0.3f, 0.18f, 0.4f, Tex("wood.jpg", 0.62f, 0.47f, 0.3f)); b.K.Collider(new Vector3(b.W - 0.5f, 0.433f, 3.5f), new Vector3(0.56f, 0.866f, 1.12f));
         foreach (float z in new[] { -4.6f, 0f, 4.6f }) b.Lamp(0, z, 0.85f, 8.5f);
     }
 
@@ -671,7 +671,7 @@ public static class HallRooms
                 b.Box(s * (b.W - 0.45f), 0.22f, z, 0.6f, 0.1f, 2.4f, dark);
                 b.Box(s * (b.W - 0.45f), 0.38f, z, 0.72f, 0.2f, 2.5f, seat); b.Box(s * (b.W - 0.13f), 0.72f, z, 0.2f, 0.6f, 2.48f, seat);
                 for (int k = 0; k < 2; k++) b.Box(s * (b.W - 0.45f), 0.39f, z - 0.42f + k * 0.84f, 0.73f, 0.21f, 0.015f, dark);
-                b.K.Collider(new Vector3(s * (b.W - 0.4f), 0.45f, z), new Vector3(0.8f, 0.9f, 2.5f));
+                b.K.Collider(new Vector3(s * (b.W - 0.4f), 0.24f, z), new Vector3(0.8f, 0.48f, 2.5f)); b.K.Collider(new Vector3(s * (b.W - 0.13f), 0.75f, z), new Vector3(0.22f, 0.54f, 2.48f));
                 Picture(b, s * (b.W - 0.004f), 1.85f, z, -s * 90, 1.1f, 0.7f, new Color(0.45f + 0.05f * z, 0.55f, 0.65f));
             }
         Planter(b, -b.W + 0.45f, -1.95f, 1.2f, true); Planter(b, b.W - 0.45f, -1.95f, 1.2f, true); Planter(b, -b.W + 0.45f, 2.35f, 1.2f, true); Planter(b, b.W - 0.45f, 2.35f, 1.2f, true);

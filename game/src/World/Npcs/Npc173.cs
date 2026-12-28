@@ -170,7 +170,7 @@ public partial class Npc173 : CharacterBody3D
     /// <summary>The focused player (<see cref="Player"/>) is looking at it.</summary>
     bool SeenBy()
     {
-        if (Player.KillTimer < 0 || !ModelVisible) return false;
+        if (!Player.Huntable || !ModelVisible) return false;
         float bt = Player.BlinkTimer;
         if (bt >= -16 && bt <= -6) return false;   // eyes shut
         if (!InView()) return false;
@@ -250,32 +250,36 @@ public partial class Npc173 : CharacterBody3D
     const float CornerSpeed = 0.55f;
     const ulong SeenHoldMs = 250;
 
-    // peripheral sighting: the sting when it's close just past the edge of the view (user 2026-12-18: scare only, no kill)
-    ulong _lastPeripheralMs;
-    bool _wasInView;
+    // peripheral sighting: close by, just past the edge of the view (user 2026-12-18: a scare; user 2026-12-27: "he should
+    // not be able to kill right away but only scare and kill after 3 seconds")
+    const float EdgeGrace = 3, EdgeWidth = 45;
+    float _clock, _edgeFrom = -99, _edgeLast = -99, _edgeSting = -99;
+    PlayerController? _edgeWho;
+    /// <summary>Noticed out of the corner of the eye less than three seconds ago: it may come close, not kill. (A blink
+    /// or a turn of the head in that time doesn't end it.)</summary>
+    public string Branch => _branch;
+    public bool EdgeHeld => ReferenceEquals(_edgeWho, Player) && _clock - _edgeFrom < EdgeGrace;
     void PeripheralScare(float playerDist)
     {
-        bool inView = PlayerSees();
-        if (!inView && !_wasInView && playerDist < 4.5f && Player.KillTimer >= 0 && ModelVisible
-            && Time.GetTicksMsec() - _lastPeripheralMs > 20000)
+        if (playerDist > 4.5f || Player.KillTimer < 0 || !ModelVisible || PlayerSees()) return;
+        float bt = Player.BlinkTimer; if (bt >= -16 && bt <= -6) return;   // eyes shut: nothing's noticed
+        var cam = Player.Camera; var to = (_obj.GlobalPosition + new Vector3(0, 0.8f, 0) - cam.GlobalPosition).Normalized();
+        float ang = Mathf.RadToDeg((-cam.GlobalBasis.Z).AngleTo(to));
+        float half = Mathf.RadToDeg(Mathf.Atan(Mathf.Tan(Mathf.DegToRad(cam.Fov * 0.5f)) * Mathf.Max(1f, cam.GetViewport().GetVisibleRect().Size.Aspect())));   // to the side edge of the picture
+        if (ang > half + EdgeWidth || !Visible()) return;
+        // a new sighting, if it hasn't been in the corner of the eye for a second (or not of this player's)
+        if (!ReferenceEquals(_edgeWho, Player) || _clock - _edgeLast > 1)
         {
-            float bt = Player.BlinkTimer;
-            if (bt < -16 || bt > -6)
+            _edgeWho = Player; _edgeFrom = _clock;
+            LogLine($"t={Time.GetTicksMsec() / 1000.0:0.0} PERIPHERAL sighting dist {playerDist:0.00} angle {ang:0}");
+            if (_clock - _edgeSting > 8)
             {
-                var cam = Player.Camera;
-                var to = (_obj.GlobalPosition + new Vector3(0, 0.8f, 0) - cam.GlobalPosition).Normalized();
-                float ang = Mathf.RadToDeg((-cam.GlobalBasis.Z).AngleTo(to));
-                float half = cam.Fov * 0.5f * Mathf.Max(1f, cam.GetViewport().GetVisibleRect().Size.Aspect());   // roughly the horizontal half-angle
-                if (ang > half * 0.9f && ang < half + 30f && EyeLine())
-                {
-                    _lastPeripheralMs = Time.GetTicksMsec();
-                    Sfx.Play2D(this, $"SFX\\Horror\\Horror{new[] { 1, 2, 9, 10, 14 }[Rand(5) - 1]}.ogg");
-                    Player.CameraShake = Mathf.Max(Player.CameraShake, 2.5f);
-                    LogLine($"t={Time.GetTicksMsec() / 1000.0:0.0} PERIPHERAL scare dist {playerDist:0.00} angle {ang:0}");
-                }
+                _edgeSting = _clock;
+                Sfx.Play2D(this, $"SFX\\Horror\\Horror{new[] { 1, 2, 9, 10, 14 }[Rand(5) - 1]}.ogg");
+                Player.CameraShake = Mathf.Max(Player.CameraShake, 2.5f);
             }
         }
-        _wasInView = inView;
+        _edgeLast = _clock;
     }
 
     /// <summary>EntityVisible(collider, player collider): nothing on the map layer in between.</summary>
@@ -374,11 +378,13 @@ public partial class Npc173 : CharacterBody3D
 {
         const float fps = 1f;
         if (Idle == 3) return;
+        _clock += (float)delta;
         var me = B; var pl = PB;
         float dist = me.DistanceTo(pl);
         // the nearest person, the player counted (user design 2026-12-10)
-        float playerDist = dist;
+        float playerDist = Player.Unhunted ? 9999 : dist;
         var prey = Idle == 0 ? _prey.Pick(me, playerDist, 12) : null;
+        if (prey == null && Player.Unhunted) { _branch = "body"; if (_drag.Playing) _drag.Stop(); return; }   // SCP-156: a dead man, and nobody else about
         if (prey != null) { pl = prey.B; dist = me.DistanceTo(pl); }
         _branch = Idle == 0 ? "?" : Idle == 2 ? "boxed" : "idle"; _logSees = false; _logCanMove = false;
         State3 = 1;
@@ -482,6 +488,7 @@ public partial class Npc173 : CharacterBody3D
                             ScpPrey.Kill(prey, this, $"SFX\\SCP\\173\\NeckSnap{Rand(0, 2) + 1}.ogg", "neck snapped");
                             EnemyX = EnemyY = EnemyZ = 0;
                         }
+                        else if (dist < 0.65f && EdgeHeld) _branch = "edge-held";
                         else if (dist < 0.65f && !PlayerSees())
                         {
                             _branch = "kill";

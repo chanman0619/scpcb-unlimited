@@ -9,7 +9,7 @@ namespace ScpcbD.Player;
 [System.Flags]
 public enum GearBits : ushort
 {
-    None = 0, GasMask = 1, Hazmat = 2, Vest = 4, HeavyVest = 8, NightVision = 16, Bandolier = 32, MedBag = 64, Gun = 128, Mask1499 = 256, Remote = 512,
+    None = 0, GasMask = 1, Hazmat = 2, Vest = 4, HeavyVest = 8, NightVision = 16, Bandolier = 32, MedBag = 64, Gun = 128, Mask1499 = 256, Remote = 512, Flamer = 1024, Isolation = 2048,
 }
 
 /// <summary>
@@ -24,7 +24,7 @@ public sealed class PlayerGear
     public static GearBits Of(PlayerController p, Inventory? inv)
     {
         var g = GearBits.None;
-        if (p.WearingHazmat > 0) g |= GearBits.Hazmat;
+        if (p.WearingHazmat > 0) g |= GearBits.Hazmat; else if (p.Isolation) g |= GearBits.Hazmat | GearBits.Isolation;
         else if (p.WearingGasMask > 0) g |= GearBits.GasMask;
         if (p.Wearing1499 > 0) g |= GearBits.Mask1499;
         if (p.WearingVest == 1) g |= GearBits.Vest; else if (p.WearingVest > 1) g |= GearBits.HeavyVest;
@@ -37,7 +37,7 @@ public sealed class PlayerGear
                 if (s.Data.TempName == ScpcbD.World.Guns.Bandolier) g |= GearBits.Bandolier;
                 else if (s.Data.TempName == "medbag") g |= GearBits.MedBag;
             }
-            if (ScpcbD.World.Guns.IsGun(inv.SelectedItem?.Data.TempName) || inv.SelectedItem?.Data.TempName == ScpcbD.Annex.Scp127.Temp) g |= GearBits.Gun;
+            if (ScpcbD.World.Guns.IsGun(inv.SelectedItem?.Data.TempName) || inv.SelectedItem?.Data.TempName == ScpcbD.Annex.Scp127.Temp) g |= GearBits.Gun; else if (inv.SelectedItem?.Data.TempName == ScpcbD.Annex.FlameGun.Gun) g |= GearBits.Flamer;
             if (inv.SelectedItem?.Data.TempName == ScpcbD.Annex.Scp115.RcTemp) g |= GearBits.Remote;   // SCP-115-2, in both hands
         }
         return g;
@@ -45,7 +45,7 @@ public sealed class PlayerGear
 
     readonly Node3D _model;
     readonly List<Node> _made = new();
-    MeshInstance3D? _gun;
+    Node3D? _gun;
     Node3D? _remote; ArmPose? _arms;
     Skeleton3D? _sk; int _hand = -2;
     public GearBits Shown { get; private set; } = GearBits.None;
@@ -139,7 +139,7 @@ public sealed class PlayerGear
         void Add(Node? n) { if (n != null) _made.Add(n); }
         if (g.HasFlag(GearBits.Hazmat))
         {
-            Add(LeaderMarks.AttachShell(_model, forward, LeaderMarks.Style.Hood, Mat(new Color(0.84f, 0.7f, 0.12f), 0.75f)));
+            Add(LeaderMarks.AttachShell(_model, forward, LeaderMarks.Style.Hood, Mat(g.HasFlag(GearBits.Isolation) ? new Color(0.84f, 0.88f, 0.9f) : new Color(0.84f, 0.7f, 0.12f), 0.75f)));
             Add(LeaderMarks.AttachAtEyes(_model, forward, Visor));
         }
         else if (g.HasFlag(GearBits.GasMask)) Add(LeaderMarks.AttachAtEyes(_model, forward, h => GasMask(h, false)));
@@ -160,6 +160,7 @@ public sealed class PlayerGear
             _model.AddChild(gun);
             _gun = gun;
         }
+        else if (g.HasFlag(GearBits.Flamer) && ScpcbD.Annex.AnnexModels.Make(ScpcbD.Annex.FlameGun.Gun) is { } fl) { fl.TopLevel = true; _model.AddChild(fl); _gun = fl; }
         if (g.HasFlag(GearBits.Remote) && ScpcbD.Annex.AnnexModels.Make("rc115") is { } rc)
         {
             _remote = new Node3D { Name = "Remote115", TopLevel = true }; _remote.AddChild(rc); rc.Scale = Vector3.One * 1.25f;

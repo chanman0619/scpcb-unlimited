@@ -49,6 +49,12 @@ public sealed partial class MapGenerator
         var list = new List<(int type, int kind, int col, int row)>();
         // light: the 2x2 core; three regions leave the top-right slot out. The bottom row first (LCZ-1, the start, is there)
         int nL = Rng.Rand(3, 4);
+        // layout 14: a zone too small for its SCPs gets a slot more (Facility.GenerateLayout). Layouts 3 to 13 asked for it and
+        // never got it here: crowded seeds took up to 96 tries
+        int[] grow = LayoutVersion >= 14 && ExtraRegions is { } ex ? ex : new int[3];
+        if (grow[0] > 0) nL = 4;
+        // layout 16 (user 2026-12-27): light always has all four
+        if (LayoutVersion >= 16) nL = 4;
         bool startRight = Rng.Rand(2) == 1;
         int gapCol = nL == 4 ? -1 : Rng.Rand(2) == 1 ? 3 : 2;   // three: the top row's left or right slot left out
         list.Add((0, KindNormal, startRight ? 3 : 2, 3));
@@ -59,6 +65,7 @@ public sealed partial class MapGenerator
         // (heavy 4-5, SHZ 2-4: the eight mixes that keep both in range)
         foreach (var s in new[] { (2, 1), (3, 1), (1, 2), (4, 2) }) list.Add((1, KindNormal, s.Item1, s.Item2));
         var corners = new[] { "EE", "SE", "ES", "SS", "HE", "EH", "HS", "SH" }[Rng.Rand(0, 7)];
+        if (grow[1] > 0) corners = corners switch { "EE" => "HS", "SE" => "SH", "ES" => "HS", "SS" => "SS", "HE" => "HS", "EH" => "SH", _ => corners };
         for (int i = 0; i < 2; i++)
         {
             int col = i == 0 ? 1 : 4;
@@ -69,7 +76,8 @@ public sealed partial class MapGenerator
         list.Add((1, KindShz, 4, 1));
         // the outer U: a path round from bottom-left to bottom-right; 6-8 EZ regions in three clusters, an LQZ between each two
         var path = new List<(int c, int r)> { (0, 3), (0, 2), (0, 1), (0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (5, 1), (5, 2), (5, 3) };
-        int nE = Rng.Rand(6, 8), used = nE + 2;
+        int nE = Rng.Rand(6, 8); if (grow[2] > 0) nE = 8;
+        int used = nE + 2;
         int drop = path.Count - used, dropL = drop / 2 + (drop % 2 == 1 && Rng.Rand(2) == 1 ? 1 : 0);
         // the heavy region beside a missing light slot has only the ring left to join: keep the ring's slot beside it
         // (path index 1 is (0,2), the second from the end (5,2))

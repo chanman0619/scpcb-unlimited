@@ -22,6 +22,9 @@ public sealed class ZoneRegion
     public readonly List<int> LinksUp = new(), LinksDown = new(), LinksSide = new();
     /// <summary>Where its corridor carve began (layout 2: the reference cell for Connected).</summary>
     public (int x, int y) CarveStart;
+    /// <summary>Layout 15: the wings it's divided into, west to east (none in the Entrance Zone and the living quarters).</summary>
+    public readonly List<WingPart> Wings = new();
+    public Wing WingAt(int x) { if (Wings.Count == 0) return Wing.None; foreach (var w in Wings) if (x <= w.X1) return w.Wing; return Wings[^1].Wing; }
     public string TypeName => Kind == 1 ? "SHCZ" : Kind == 2 ? "LQZ" : Type switch { 0 => "LCZ", 1 => "HCZ", _ => "EZ" };
     public string Label => $"{TypeName}-{Index + 1}";
     public override string ToString() => $"{Label} @({X0},{Y0}) {W}x{H}{(Gate != "" ? " gate " + Gate : "")}";
@@ -117,6 +120,7 @@ public sealed partial class MapGenerator
             }
         }
         _map.Regions.AddRange(_regions);
+        AssignWings(seed);
 
         if (v3 != null) LinksV3(slotOf); else if (v2 != null) LinksV2(); else Links();
         // the entrance zone's corridors jog (Bend), all but its biggest region: the zone's tram hub needs a 2x2 block with
@@ -698,6 +702,7 @@ public sealed partial class MapGenerator
             }
         }
         foreach (var ((x, y), n) in _fixedName) _map.Names[x, y] = n;
+        WingCbRooms(slots);
         if (LayoutVersion >= 5) { PlaceOffice106(slots); PlaceShzStorage(slots); }
         if (LayoutVersion >= 10) { KeepInReach("008", Room1, 1); KeepInReach("room2sl", Room2, 0); KeepInReach(StorageRoomSpecs.TramControl + "1", Room2, 0); KeepInReach(StorageRoomSpecs.TramControl + "2", Room2, 1); }
 

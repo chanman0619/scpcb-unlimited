@@ -13,7 +13,7 @@
 
 ### Installer (recommended)
 
-1. **Download** `SCPCB-Unlimited-Setup-0.24.2.exe` from the [Releases](https://github.com/chanman0619/scpcb-unlimited/releases) page.
+1. **Download** `SCPCB-Unlimited-Setup-0.25.exe` from the [Releases](https://github.com/chanman0619/scpcb-unlimited/releases) page.
 2. **Run it.** It installs everything the game needs:
    - the game
    - its .NET runtime
@@ -215,6 +215,15 @@ New games take about 10 to 15 seconds to load on the test machine. Allow longer 
 | SCP-153 | Drain Worms |
 | SCP-154 | Offensive Bracelets |
 | SCP-155 | Infinite Speed Computer |
+| SCP-156 | Reanimating Pomegranate |
+| SCP-157 | Mimetic Predator |
+| SCP-158 | Soul Extractor |
+| SCP-159 | The Perfect Lock |
+| SCP-160 | Predator Drone |
+| SCP-162 | Ball of Sharp |
+| SCP-163 | An Old Castaway |
+| SCP-164 | Squid Tumors |
+| SCP-165 | The Creeping, Hungry Sands of Tule |
 
 </details>
 

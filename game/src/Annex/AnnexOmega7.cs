@@ -206,7 +206,7 @@ public static class AnnexOmega7
             GD.Print($"[pack] lead {pl.Callsign} moved {pl.GlobalPosition.DistanceTo(_leadStart.Value):0.0} m state {pl.State} | beatrix {D(Beatrix)} iris {D(Iris)} able {D(AnnexAble.Body)} m from lead");
         }
         WingPatrol(a);
-        if (!IrisUp || IrisPuppeted) return;
+        if (!IrisUp || IrisPuppeted || Scp158.Holds("105")) return;
         var n = Iris!;
         if (AnnexIris105.Busy && !AnnexAble.Rampage) return;   // stopped for a photograph
         // the collar gone, she runs from Able

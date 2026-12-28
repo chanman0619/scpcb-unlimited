@@ -362,6 +362,15 @@ T = [
 ('155','right','center',['SCP-155 finishes every job at once. The heat comes later.',
  'If SCP-155 has not finished in time, pull the abort lever. Do not wait for eight minutes.',
  'Do not stand within five metres of SCP-155 while a job is running.']),
+('156','right','center',['There are 181 seeds in SCP-156. There are always 181.', 'Someone who has eaten SCP-156 has no pulse and cold hands. They may still be due back.', 'Do not leave a body with SCP-156 in it where it can be moved.']),
+('157','right','center',['Do not eat, drink or sweat near SCP-157.', 'SCP-157 looks like whatever you would most like to pick up.', 'Water wakes SCP-157. Fire and dry air put it back to sleep.']),
+('158','right','center',['SCP-158 takes one soul at a time and puts it in a jar.', 'A body with no soul in it goes on breathing. It does nothing else.', 'A filled jar from SCP-158 charges any battery held against it.']),
+('159','right','center',['Plug SCP-159 in while it is lit, then pull the plug. Do not use the switch.', 'Whoever is inside when SCP-159 locks can still go out. They cannot come back in.', 'SCP-159 must be held up to a window.']),
+('160','right','center',['SCP-160 does not take the healthy. Stay on your feet.', 'SCP-160 hunts people who are hurt or alone.', 'Stand well back from the fuse box when it hums.']),
+('162','right','center',['Do not touch SCP-162. You will want to.', 'If SCP-162 has hooked you, wait for the line to go slack and take one hook out at a time.', 'Looking away from SCP-162 is easier the sooner you do it.']),
+('163','right','center',["Wear a suit in SCP-163's rooms. It is for its sake as well.", 'SCP-163 mends things for people who bring it a clean filter.', 'SCP-163 paints in colours that need an ultraviolet lamp.']),
+('164','right','center',['Keep open cuts away from SCP-164.', 'A lump on the shoulder that is cold to the touch should be reported at once.', 'SCP-164 lets go if it is offered somewhere better to live.']),
+('165','right','center',['SCP-165 hears you breathe. Stand still and wait.', 'Closed doors do not stop SCP-165. It goes underneath.', 'Fire turns SCP-165 to glass.']),
 ]
 
 def ini():

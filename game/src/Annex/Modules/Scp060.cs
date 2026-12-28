@@ -284,6 +284,7 @@ public sealed partial class Scp060 : AnnexModule
 
     // ---------------------------------------------------------------- tick
 
+    public override void Ridden(Node3D body, float moved, float ft) { _skel.Visible = true; Pose(moved, ft); }
     public override void Tick(float ft)
     {
         if (Annex.PhotoMode)

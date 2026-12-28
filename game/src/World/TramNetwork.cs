@@ -366,7 +366,7 @@ public partial class TramNetwork : Node
                 k++;
                 n.WarpTo(_to.W(TramHub.G(T.ArrivalAt) + new Vector3((k % 2 == 0 ? 1 : -1) * (0.9f + 0.5f * (k / 2)), 0, 1.2f + 0.4f * k)));
             }
-            Messages.Show($"The car rolls into the {ZoneName(_to.P.Zone).ToLowerInvariant()} station ({_to.Label}).", 240);
+            Messages.Show($"The car rolls into the {ZoneName(_to.P.Zone).ToLowerInvariant()} station ({_to.Label}{(_to.P.Region >= 0 && _to.P.Region < Facility.Layout.Regions.Count && Facility.Layout.Regions[_to.P.Region].Wings is { Count: > 0 } ws ? ": " + string.Join(" and ", ws.Select(w => w.Wing)) : "")}).", 240);
         }
         if (_rideT >= Out + Hold + In)
         {

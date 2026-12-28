@@ -132,6 +132,7 @@ public partial class Npc049 : CharacterBody3D
     /// <summary>MeNPCSeesPlayer: 0 no, 1 seen, 2 heard.</summary>
     int SeesPlayer(bool disableSoundOnCrouch = false)
     {
+        if (Player.Unhunted) return 0;   // SCP-156 (its room decides how long he's fooled)
         var me = B; var pl = PB;
         if (me.DistanceTo(pl) > 8.0f - Player.CrouchState + Player.PlayerSoundVolume) return 0;
         float dy = Mathf.Abs(Mathf.Wrap(YawTo(me, pl) - _yaw + 180, 0, 360) - 180);
@@ -375,6 +376,7 @@ public partial class Npc049 : CharacterBody3D
                 if (Idle == 0 && Lavender(me, dist)) break;
                 if (Idle == 0 && Body(me, ref move, prev)) break;
                 if (Idle == 0 && HuntPrey(me, dist, ref move, prev)) break;
+                if (Player.Unhunted) { State2 = 0; if (ReferenceEquals(Target, Player)) Target = null; }
                 if (dist < HideDistance * 2 && Idle == 0 && PlayerReachable(true))
                 {
                     if (!_hum.Playing) _hum.Play();

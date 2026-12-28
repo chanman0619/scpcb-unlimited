@@ -23,7 +23,7 @@ public partial class NpcHuman
         public ScpcbD.World.IShootable? Target;
         /// <summary>False while it shouldn't count (caged, hidden, dead).</summary>
         public System.Func<bool>? Active;
-        public bool IsActive => GodotObject.IsInstanceValid(Node) && Node.IsInsideTree() && (Active?.Invoke() ?? true);
+        public bool IsActive => GodotObject.IsInstanceValid(Node) && Node.IsInsideTree() && !(Label.Length >= 3 && ScpcbD.Annex.Scp158.Holds(Label[..3])) && (Active?.Invoke() ?? true);
     }
     public static readonly List<AnnexThreat> AnnexThreats = new();
 
@@ -97,6 +97,9 @@ public partial class NpcHuman
         _targetNpc = foe; _targetPlayer = false; _leader = null;
         SetGoal(HasGun ? Goal.Shoot : Goal.Fight);
     }
+
+    /// <summary>Whatever fight they were in, they stop (SCP-114 in another body; SCP-088's stare). True if they were in one.</summary>
+    public bool StandDown() { if (_goal is not (Goal.Fight or Goal.Shoot)) return false; _targetNpc = null; _targetPlayer = false; Berserk = false; SetGoal(Goal.Idle); return true; }
 
     float _annexShotCd;
 

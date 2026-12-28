@@ -90,9 +90,26 @@ public sealed partial class Scp056 : AnnexModule
         WallMount(Kit.Plate("DO NOT ENGAGE SCP-056\nDO NOT LOOK AWAY FROM IT\nTRANQUILIZE ON ANY BREACH", new Vector3(2.2f, 1.7f, SuiteZ - WallT / 2 - 0.004f), 180, 0.65f, AnnexPlates.Style.Black), "056 orders");
     }
 
+    /// <summary>Sitting upright on a chair or the edge of a bed (Class-D and clerk rigs, from their standing frame), hands on the knees.</summary>
+    internal static void SitChair(NpcHuman n, Vector3 seat, float slump = 0.12f)
+    {
+        var f = n.Forward3(); var r = f.Cross(Vector3.Up).Normalized();
+        n.AimBone("Bip01_Spine1", "Bip01_Spine2", (Vector3.Up + f * slump * 0.4f).Normalized(), 1);
+        n.AimBone("Bip01_Spine2", "Bip01_Neck", (Vector3.Up + f * slump).Normalized(), 1);
+        n.AimBone("Bip01_Neck", "Bip01_Head", (Vector3.Up + f * (0.2f + slump * 2)).Normalized(), 1);
+        foreach (var (s, k) in new[] { ("L", -1f), ("R", 1f) })
+        {
+            n.AimBone($"Bip01_{s}_Thigh", $"Bip01_{s}_Calf", (f + r * k * 0.12f).Normalized(), 1);
+            n.AimBone($"Bip01_{s}_Calf", $"Bip01_{s}_Foot", (Vector3.Down + f * 0.06f).Normalized(), 1);
+            n.AimBone($"Bip01_{s}_UpperArm", $"Bip01_{s}_Forearm", (Vector3.Down + r * k * 0.16f + f * 0.3f).Normalized(), 1);
+            n.AimBone($"Bip01_{s}_Forearm", $"Bip01_{s}_Hand", (f + Vector3.Down * 0.35f - r * k * 0.2f).Normalized(), 1);
+            n.AimBone($"Bip01_{s}_Hand", $"Bip01_{s}_Finger0", (f + Vector3.Down * 0.3f).Normalized(), 1);
+        }
+        if (n.BonePos("Bip01_Pelvis") is { } pelvis) n.GlobalPosition += seat - pelvis;
+    }
     /// <summary>A dead guard sitting on the floor with his back to the wall (guard.b3d's own rig): legs out in front,
     /// knees a little up, torso leaning back, head dropped forward onto one shoulder, arms hanging to the floor.</summary>
-    static void SitSlumped(NpcHuman n, Vector3 seat)
+    internal static void SitSlumped(NpcHuman n, Vector3 seat)
     {
         var f = n.Forward3(); var r = f.Cross(Vector3.Up).Normalized();
         n.AimBone("Torso", "Chest", (Vector3.Up - f * 0.35f).Normalized(), 1);

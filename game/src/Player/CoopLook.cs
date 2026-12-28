@@ -43,19 +43,19 @@ public readonly record struct CoopLook(bool Female, int Skin, int Uniform, int F
     static readonly Dictionary<string, Texture2D> _cache = new();
 
     /// <summary>CB's texture for this body, repainted for this look (the same one when nothing changes); null if missing.</summary>
-    public Texture2D? BodyTexture(bool hazmat = false)
+    public Texture2D? BodyTexture(int suit = 0)
     {
-        var baseTex = TextureCache.Load(GamePaths.Resolve(TexturePath));
+        bool hazmat = suit > 0; var baseTex = TextureCache.Load(GamePaths.Resolve(TexturePath));
         if (baseTex == null) return null;
         if (Skin == 0 && Uniform == 0 && !hazmat && !Female) return baseTex;   // (the clerk always: her blouse becomes the orange uniform)
-        string key = ToString() + (hazmat ? ";hz" : "");
+        string key = ToString() + (suit == 1 ? ";hz" : suit == 2 ? ";iso" : "");
         if (_cache.TryGetValue(key, out var t) && GodotObject.IsInstanceValid(t)) return t;
         var img = baseTex.GetImage();
         if (img == null) return baseTex;
         img = (Image)img.Duplicate();
         if (img.IsCompressed()) img.Decompress();
         img.Convert(Image.Format.Rgb8);
-        Repaint(img, hazmat);
+        Repaint(img, suit);
         return _cache[key] = ImageTexture.CreateFromImage(img);
     }
 
@@ -90,8 +90,9 @@ public readonly record struct CoopLook(bool Female, int Skin, int Uniform, int F
         ? (x < 300 && y > 700 ? 1 : x > 720 && y > 860 ? 1 : x > 250 && x < 520 && y > 860 ? 2 : 0)
         : (x < 280 && y > 880 ? 2 : y < 720 ? 1 : 0);
 
-    void Repaint(Image img, bool hazmat)
+    void Repaint(Image img, int suit)
     {
+        bool hazmat = suit > 0;
         int w = img.GetWidth(), hgt = img.GetHeight();
         float k = 1024f / w;
         // the reference shades: the average of each kind as CB painted it (the clerk's white blouse and dark skirt apart)
@@ -108,7 +109,7 @@ public readonly record struct CoopLook(bool Female, int Skin, int Uniform, int F
         float Ref(int kd, float dflt) => num[kd] > 0 ? (float)(sum[kd] / num[kd]) : dflt;
         float uRef = Ref(1, 0.5f), sRef = Ref(2, 0.6f), kRef = Ref(3, 0.15f);
 
-        Color hz = Color.Color8(214, 178, 30);   // hazmat yellow
+        Color hz = suit == 2 ? Color.Color8(214, 224, 230) : Color.Color8(214, 178, 30);   // hazmat yellow; SCP-163's suits are white
         Color uni = hazmat ? hz : Uniform == 0 ? (Female ? Color.Color8(206, 122, 40) : default) : Uniforms[Uniform].c;
         Color? skin = Skin == 0 ? null : Skins[Skin].c;
         for (int y = 0; y < hgt; y++)

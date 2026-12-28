@@ -165,6 +165,8 @@ public partial class PlayerController : CharacterBody3D
     public float PitchDeg { get => -Mathf.RadToDeg(_pitch); set => _pitch = Mathf.Clamp(Mathf.DegToRad(-value), -1.5f, 1.5f); }
     /// <summary>Equipment (CB Wearing* globals): 0 = off, otherwise the item variant.</summary>
     public int WearingGasMask, WearingVest, WearingHazmat, WearingNightVision;
+    /// <summary>In one of SCP-163's isolation suits.</summary>
+    public bool Isolation;
     /// <summary>Co-op: what this player visibly wears and carries (PlayerGear; the host works it out, joiners are told).</summary>
     public GearBits Gear;
     /// <summary>Ticks left standing still whatever keys are down (their hands and eyes are on something else: SCP-115's controller). Looking round still works.</summary>
@@ -347,7 +349,7 @@ public partial class PlayerController : CharacterBody3D
 
     public void Kill(string deathMsg, bool neckSnap = false)
     {
-        if (KillTimer < 0 || (GodMode && !_unstoppable)) return;
+        if (KillTimer < 0 || ((GodMode || PlayingDead) && !_unstoppable)) return;
         DeathMsg = DeathFilter?.Invoke(deathMsg) ?? deathMsg;
         // the breath sound frees itself when it finishes: stopping a freed one threw and aborted the death half-way
         // (user 2026-12-12: SCP-037's nova didn't kill them after they'd been running)
@@ -363,6 +365,13 @@ public partial class PlayerController : CharacterBody3D
     float _yaw, _pitch;
     /// <summary>On your back on the floor, looking at the ceiling (SCP-046); no looking about while it's set.</summary>
     public bool Lying;
+    /// <summary>SCP-156: dead as far as anybody can tell. Nothing hunts a body, and nothing done to it kills it again.</summary>
+    public bool PlayingDead;
+    /// <summary>Alive, and to be seen to be: what a hunter asks before it goes after a player.</summary>
+    public bool Huntable => KillTimer >= 0 && !Unhunted;
+    /// <summary>SCP-159: behind its sign, where nothing can get in.</summary>
+    public bool Sealed;
+    public bool Unhunted => PlayingDead || Sealed;
     /// <summary>Metres added to the eye height (SCP-092's aging: a child's or an infant's view; negative = lower).</summary>
     public float EyeOffset;
     /// <summary>Metres the eye is lowered by sitting on something (SCP-142's stool: the body stands on the seat, the eye comes down).</summary>

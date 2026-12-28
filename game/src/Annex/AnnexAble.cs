@@ -194,6 +194,7 @@ public static partial class AnnexAble
         }
         if (!GodotObject.IsInstanceValid(_able)) { _able = null; _gone = true; return; }
         if (_able.IsDead) { Ash(a); return; }
+        if (Scp158.Holds("076")) return;   // (somebody else, or nobody, is in him)
         if (HoldPose is { } hp)
         {
             _strikeClock = (_strikeClock + ft) % 60;
@@ -223,6 +224,7 @@ public static partial class AnnexAble
         }
     }
 
+    public static void TestSpawn(Annex a) { if (_able != null) return; Forced = true; Spawn(a); }
     static void Spawn(Annex a)
     {
         var pl = a.Player.GlobalPosition;
@@ -409,6 +411,8 @@ public static partial class AnnexAble
         n.Animate(39, 76, s * 18);
     }
 
+    /// <summary>Somebody else in his body (SCP-158): his run, for this speed.</summary>
+    public static void RidePose(float ft, float speed) { if (_able == null || _model == null || !GodotObject.IsInstanceValid(_model)) return; _runSm = Mathf.Lerp(_runSm, Mathf.Clamp(speed / Speed, 0, 1), 0.2f); if (speed > 0.002f) _able.Animate(39, 76, speed * 40); _model.Pose(ft, _runSm, -1, false, false); }
     static void Stand(NpcHuman n) => n.Animate(77, 201, 0.2f);
 
     static float _collarCheck; static bool _collarFail;

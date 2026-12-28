@@ -41,6 +41,9 @@ public sealed partial class MapGenerator
             var specs = order.Where(s => s.Zone == zone && !placedSpecs.Contains(s.Number)).ToList();
             // its own zone's SCPs first, then the others' (the entrance zone has only two that fit)
             specs.AddRange(order.Where(s => s.Zone != zone && !placedSpecs.Contains(s.Number)));
+            // (layout 15: those of the wing it's in first)
+            var anySpecs = specs; var wingSpecs = new Dictionary<Wing, List<AnnexSpec>>();
+            if (HasWings && wantRegion >= 0) foreach (var wp in _regions[wantRegion].Wings) wingSpecs[wp.Wing] = anySpecs.OrderBy(s => s.Zone == zone && Wings.Of(s.Number) == wp.Wing ? 0 : 1).ToList();
             // two annex rooms off it if anywhere allows; failing that one, failing that none (2026-12-17: "fix tram hubs not
             // spawning in seeds" - 6 maps in 100 had a zone without one, mostly the entrance zone, few of whose SCPs fit)
             for (int needMods = 2; needMods >= 0 && best == null; needMods--)
@@ -57,6 +60,7 @@ public sealed partial class MapGenerator
                         reg = rq;
                     }
                     if (!regOk) continue;
+                    if (wingSpecs.Count > 0) specs = wingSpecs.GetValueOrDefault(_regions[wantRegion].WingAt(x0), anySpecs);
                     if (reg < 0)
                         for (int e = 0; e < 8 && reg < 0; e++)
                         {

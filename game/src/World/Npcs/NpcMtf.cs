@@ -206,7 +206,7 @@ public partial class NpcMtf : CharacterBody3D, ILootable
     /// <summary>MeNPCSeesPlayer for an MTF unit: 0 no, 1 seen, 2 heard.</summary>
     int SeesPlayer()
     {
-        if (BlinkTimer <= 0) return 0;
+        if (BlinkTimer <= 0 || Player.Unhunted) return 0;
         if (NpcHuman.PlayerDisguised) return 0;   // SCP-034: wearing someone's face, the player is just another face to them
         if (NpcHuman.HearsPlayerThoughts?.Invoke(GlobalPosition) == true) return Visible(B, PB) ? 1 : 2;   // SCP-041: they hear you think
         var me = B; var pl = PB;
@@ -486,7 +486,7 @@ public partial class NpcMtf : CharacterBody3D, ILootable
                     if (_pathHold > 0)
                     {
                         _pathHold += fps;
-                        if (Visible(me, pl) && Player.KillTimer >= 0) _pathHold = 0.01f;
+                        if (Visible(me, pl) && Player.Huntable) _pathHold = 0.01f;
                         else if (_pathHold > 70 * 10) { State = 0; _pathHold = 0; PathStatus = 0; PathTimer = 0; CurrSpeed = 0; if (ContainLog) GD.Print($"[mtf] {Name} released from hold at {B:0}"); break; }
                     }
                     if (dist < HideDistance) Animate(346, 351, 0.2f, false);

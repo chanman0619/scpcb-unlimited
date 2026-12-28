@@ -44,7 +44,9 @@ public static class AnnexRoomSync
     const ulong Gone = 1;   // (a state no hash gives: they all have bit 40)
 
     static bool Skip(Node n) => n is ScpcbD.World.DoorNode or ScpcbD.World.ItemNode or ScpcbD.World.LeverNode or CharacterBody3D
-        || n.GetType().Namespace == "ScpcbD.World.Npcs";
+        || n.GetType().Namespace == "ScpcbD.World.Npcs" || n.HasMeta(OwnAnim);
+    /// <summary>A part each machine moves by itself (SCP-157's crawl, from how it's travelling): nothing to send.</summary>
+    public const string OwnAnim = "own_anim";
 
     /// <summary>Right after the annex is built (both machines): each room's node list and its state.</summary>
     public static void Capture(Annex a)

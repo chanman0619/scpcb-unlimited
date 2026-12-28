@@ -327,10 +327,14 @@ public partial class Npc106 : Node3D
             float floorY = _prey.Prey is { } at && IsInstanceValid(at) ? at.B.Y : pl.Y;
             bool under = me.Y < floorY - 5;
             var from = under ? new Vector3(me.X, floorY, me.Z) : me;
-            float pd = under ? new Vector2(me.X - pl.X, me.Z - pl.Z).Length() : playerDist;
+            float pd = Player.Unhunted ? 9999 : under ? new Vector2(me.X - pl.X, me.Z - pl.Z).Length() : playerDist;
             prey = _prey.Pick(from, _prey.Prey != null && under ? 9999 : pd, 14);
             if (prey != _afterOf) { _afterOf = prey; After = prey?.Name.ToString() ?? ""; }
             if (prey != null) { pl = prey.B + new Vector3(0, 0.3f, 0); dist = me.DistanceTo(pl); }
+            else if (Player.Unhunted)
+            {   // SCP-156: he has no use for a body
+                OutForNpc = false; GoUnder(); attacking = false;
+            }
             else if (OutForNpc)
             {
                 // the one he came up for is gone (or this is a loaded game, which doesn't know who it was): he takes the

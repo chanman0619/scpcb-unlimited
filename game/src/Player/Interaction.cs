@@ -75,7 +75,7 @@ public partial class Interaction : Node
 
     /// <summary>A gun out: both hands are on it, so no door button is in reach (user 2026-12-22) - no hand icon, and a click
     /// beside one fires. Every player's own (co-op: the host reads each one's held item).</summary>
-    bool GunInHand => Inventory?.SelectedItem is { } s && (ScpcbD.World.Guns.IsGun(s.Data.TempName) || s.Data.TempName is ScpcbD.Annex.TranqGun.Gun or ScpcbD.Annex.Scp127.Temp);
+    bool GunInHand => Inventory?.SelectedItem is { } s && (ScpcbD.World.Guns.IsGun(s.Data.TempName) || s.Data.TempName is ScpcbD.Annex.TranqGun.Gun or ScpcbD.Annex.FlameGun.Gun or ScpcbD.Annex.Scp127.Temp);
 
     void PhysicsBody(double delta)
 {

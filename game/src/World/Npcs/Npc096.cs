@@ -290,6 +290,7 @@ public partial class Npc096 : CharacterBody3D
             case 4:
                 BreakDoors();
                 if (Target != null && !IsInstanceValid(Target)) Target = null;
+                if (Target == null && Player.Unhunted) { State = 5; State3 = 0; SetFrame(312); if (_chase != null) { _chase.QueueFree(); _chase = null; } Voice("", 1, 0); break; }   // SCP-156: whoever saw its face is dead
                 if (Target != null) { pl = Target.B; dist = me.DistanceTo(pl); }
                 else Voice("SFX\\SCP\\096\\Scream.ogg", 7.5f, dist);
                 if (Target == null && _chase == null)

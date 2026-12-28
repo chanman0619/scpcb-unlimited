@@ -227,6 +227,7 @@ public sealed partial class Scp054 : AnnexModule
 
     // ---------------------------------------------------------------- tick
 
+    public override void Ridden(Node3D body, float moved, float ft) { Pose(moved, 0, ft); }
     public override void Tick(float ft)
     {
         if (Annex.PhotoMode) { Show(FountainAt + new Vector3(0, 0.45f, 0), 0.9f); return; }

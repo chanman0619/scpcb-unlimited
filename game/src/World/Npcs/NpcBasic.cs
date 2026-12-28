@@ -107,6 +107,7 @@ public abstract partial class NpcBasic : CharacterBody3D
     /// <summary>MeNPCSeesPlayer: 0 no, 1 seen, 2 heard.</summary>
     protected int SeesPlayer(bool disableSoundOnCrouch = false)
     {
+        if (Player.Unhunted) return 0;   // SCP-156
         var me = B; var pl = PB;
         if (me.DistanceTo(pl) > 8.0f - Player.CrouchState + Player.PlayerSoundVolume) return 0;
         float dy = DeltaYawToPlayer();

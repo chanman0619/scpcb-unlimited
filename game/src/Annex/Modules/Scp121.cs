@@ -173,6 +173,7 @@ public sealed class Scp121 : AnnexModule
         return best;
     }
 
+    public override void Ridden(Node3D body, float moved, float ft) { _p = body.GlobalPosition; Gait(moved, ft); }
     public override void Tick(float ft)
     {
         if (Annex.PhotoMode || _dead) return;

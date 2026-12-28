@@ -35,7 +35,8 @@ public partial class PlayerAvatar : Node3D
     /// <summary>Their look from the co-op lobby's customizer (CoopLook): body, face, skin, uniform.</summary>
     CoopLook _look = CoopLook.Default;
     PlayerGear? _gear;
-    bool _hazmatShown;
+    int _suitShown;   // 0 none, 1 hazmat, 2 SCP-163's isolation suit
+    static int SuitOf(GearBits g) => !g.HasFlag(GearBits.Hazmat) ? 0 : g.HasFlag(GearBits.Isolation) ? 2 : 1;
 
     public static PlayerAvatar Attach(PlayerController p, string name = "", CoopLook? look = null)
     {
@@ -115,7 +116,7 @@ public partial class PlayerAvatar : Node3D
         _obj.Rotation = new Vector3(0, Mathf.Pi, 0);
         AddChild(_obj);
         _anim = data != null ? ModelAnimator.For(_obj, data) : null;
-        ApplyBody(false);
+        ApplyBody(0);
         _gear = new PlayerGear(_obj);
         _anim?.SetFrame(_frame);
         OwnLayers();
@@ -151,10 +152,10 @@ public partial class PlayerAvatar : Node3D
     readonly System.Collections.Generic.List<(MeshInstance3D mi, int surf, BaseMaterial3D mat)> _bodySurfs = new();
     SubViewport? _shirtVp;
 
-    void ApplyBody(bool hazmat)
+    void ApplyBody(int hazmat)
     {
         if (_obj == null) return;
-        _hazmatShown = hazmat;
+        _suitShown = hazmat;
         if (_bodySurfs.Count == 0)
         {
             var cbTex = TextureCache.Load(GamePaths.Resolve(_look.Female ? "GFX\\npcs\\clerk_d1.jpg" : "GFX\\npcs\\classd1.jpg"));
@@ -177,7 +178,7 @@ public partial class PlayerAvatar : Node3D
             dup.AlbedoTexture = tex;
             mi.SetSurfaceOverrideMaterial(i, dup);
         }
-        GD.Print($"[avatar] {(_preview ? "preview" : _p.Name)}: {(_look.Female ? "female" : "male")} look {_look}{(hazmat ? " in a hazmat suit" : "")}{(_tag != "" ? $", shirt reads \"D-{_tag.ToUpperInvariant()}\"" : "")} ({_bodySurfs.Count} surfaces)");
+        GD.Print($"[avatar] {(_preview ? "preview" : _p.Name)}: {(_look.Female ? "female" : "male")} look {_look}{(hazmat == 1 ? " in a hazmat suit" : hazmat == 2 ? " in an isolation suit" : "")}{(_tag != "" ? $", shirt reads \"D-{_tag.ToUpperInvariant()}\"" : "")} ({_bodySurfs.Count} surfaces)");
     }
 
     Texture2D NameShirt(Texture2D baseTex)
@@ -242,7 +243,7 @@ public partial class PlayerAvatar : Node3D
             Play(210, 235, 0.1f * ticks, true);
             _anim.SetFrame(_frame);
             Rotation = new Vector3(0, Rotation.Y + 0.006f * ticks, 0);
-            if (PreviewGear.HasFlag(GearBits.Hazmat) != _hazmatShown) ApplyBody(PreviewGear.HasFlag(GearBits.Hazmat));
+            if (SuitOf(PreviewGear) != _suitShown) ApplyBody(SuitOf(PreviewGear));
             if (_gear != null && PreviewGear != _gear.Shown) _gear.Set(PreviewGear, GlobalBasis * Vector3.Forward);
             _gear?.Follow(Rotation.Y);
             return;
@@ -260,7 +261,7 @@ public partial class PlayerAvatar : Node3D
         float dir = _along < 0 ? -1 : 1;
         // walk 0.018, sprint 0.045 (PlayerController): running from 0.032, back to walking under 0.026
         _running = _running ? Speed > 0.026f : Speed > 0.032f;
-        if (_p.KillTimer < 0) Play(1, 19, 0.25f * ticks, false);
+        if (_p.KillTimer < 0 || _p.PlayingDead) Play(1, 19, 0.25f * ticks, false);
         else if (Speed < 0.004f) Play(210, 235, 0.1f * ticks, true);
         else if (_running) Play(301, 319, Speed * 18 * ticks * dir, true);
         else Play(236, 260, Speed * 18 * ticks * dir, true);
@@ -275,8 +276,8 @@ public partial class PlayerAvatar : Node3D
         SitIfSeated();
         // what they wear and carry (PlayerGear): a hazmat suit repaints the body as well
         if (_own) _p.Gear = PlayerGear.Of(_p, ScpcbD.Annex.Annex.Current?.Inventory ?? _p.Inv);   // (nobody else works it out for us)
-        var gear = _p.KillTimer < 0 ? _p.Gear & ~(GearBits.Gun | GearBits.Remote) : _p.Gear;
-        if (gear.HasFlag(GearBits.Hazmat) != _hazmatShown) ApplyBody(gear.HasFlag(GearBits.Hazmat));
+        var gear = _p.KillTimer < 0 ? _p.Gear & ~(GearBits.Gun | GearBits.Remote | GearBits.Flamer) : _p.Gear;
+        if (SuitOf(gear) != _suitShown) ApplyBody(SuitOf(gear));
         if (_gear != null)
         {
             if (gear != _gear.Shown) { _gear.Set(gear, GlobalBasis * Vector3.Forward); OwnLayers(); GD.Print($"[avatar] {_p.Name}: gear {gear}"); }

@@ -192,6 +192,15 @@ SCPS = [
     ("153", "EUCLID", "violent"),
     ("154", "EUCLID", "violent"),
     ("155", "SAFE", "spacetime"),
+    ("156", "EUCLID", "biohazard"),
+    ("157", "EUCLID", "violent"),
+    ("158", "EUCLID", "sentient"),
+    ("159", "SAFE", "spacetime"),
+    ("160", "EUCLID", "violent"),
+    ("162", "EUCLID", "cognitohazard"),
+    ("163", "SAFE", "sentient"),
+    ("164", "EUCLID", "biohazard"),
+    ("165", "KETER", "violent"),
 ]
 
 HEADER_BOX = (0, 0, 512, 124)

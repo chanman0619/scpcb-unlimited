@@ -381,13 +381,14 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     /// <summary>In the camera's view last tick (the brain's think-rate LOD keeps full rate for anyone you can see).</summary>
     public bool CamSeen = true;
 
+    static readonly bool _shots = System.Array.Exists(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--annex-shots="));   // (the shots have their own camera)
     void PoseIfSeen()
     {
         if (_anim == null) return;
         var cam = Player.Camera;
         var chest = GlobalPosition + Vector3.Up * 0.9f;
         float d = cam.GlobalPosition.DistanceTo(chest);
-        bool seen = d < 6f || (d < cam.Far + 2f && (cam.IsPositionInFrustum(chest) || cam.IsPositionInFrustum(GlobalPosition) || cam.IsPositionInFrustum(chest + Vector3.Up * 0.9f)));
+        bool seen = d < 6f || _shots || (d < cam.Far + 2f && (cam.IsPositionInFrustum(chest) || cam.IsPositionInFrustum(GlobalPosition) || cam.IsPositionInFrustum(chest + Vector3.Up * 0.9f)));
         CamSeen = seen;
         if (seen)
         {

@@ -152,6 +152,7 @@ public sealed partial class Scp053 : AnnexModule
 
     bool PlayerNear(float d) => _girl.GlobalPosition.DistanceTo(Player.GlobalPosition) < d;
 
+    public override void Ridden(Node3D body, float moved, float ft) { Pose(moved, ft); }
     public override void Tick(float ft)
     {
         if (_dead) return;

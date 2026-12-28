@@ -35,6 +35,7 @@ public static class Stealth
     /// see straight ahead (metres); <paramref name="alert"/>: they've had the player in sight in the last moments.</summary>
     public static Sense Check(Vector3 at, Vector3 fwd, PlayerController p, bool los, float range, bool alert)
     {
+        if (p.Unhunted) return Sense.None;   // SCP-156: a body
         var to = p.GlobalPosition - at; to.Y = 0;
         float d = to.Length();
         fwd.Y = 0;

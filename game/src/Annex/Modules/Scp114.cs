@@ -262,6 +262,7 @@ public sealed class Scp114 : AnnexModule
     public override void Tick(float ft)
     {
         if (Annex.PhotoMode && GodotObject.IsInstanceValid(_she)) { _she.WarpTo(W(new Vector3(-0.95f, Y, 9.6f))); _she.Yaw = RootYawDeg - 16; }
+        if (GodotObject.IsInstanceValid(_she) && GodotObject.IsInstanceValid(_scarf)) { Dress(_she); _scarf.Visible = _she.IsVisibleInTree(); }   // out of view she isn't posed, and it hung in the air where she was last seen (user 2026-12-27)
         if (Annex.PhotoMode || !GodotObject.IsInstanceValid(_she)) return;
         float dt = ft / 70f;
         if (A.InGrid && !_out) LetOut();
@@ -397,6 +398,7 @@ public sealed class Scp114 : AnnexModule
                 if (_tst == 1) { LetOut(); _she.WarpTo(W(new Vector3(0, 0, 7))); _goal = _she.GlobalPosition; _think = 99999; Player.Teleport(W(new Vector3(0, 0.7f, 5)), 0); var b = ToBlitz(Player.GlobalPosition); var i = Facility.SpawnItem("Bread and Dates", "meal114", b.X, b.Y, b.Z); Inv.PickItem(i); Inv.SelectedItem = i; Meet(); P($"{Describe()} | {Messages.Text}"); _follow = 60; _friend = Player; Player.Teleport(A.ToGlobal(new Vector3(18, 0.7f, 0)), 0); if (Entrance != null) Entrance.Open = true; }
                 if (_tst is 5 or 60) P($"she is {_she.GlobalPosition.DistanceTo(Player.GlobalPosition):0.0} m away, follow {_follow:0}"); break;
             case "shot": if (_tst == 1) { LetOut(); _she.WarpTo(W(new Vector3(0, 0, 5))); _goal = _she.GlobalPosition; } if (_tst == 3) { _she.TakeBullet(90, true); _she.TakeHit(null, false, Player.GlobalPosition); P($"hp {_she.Health:0} dead {_she.IsDead} ko {_she.KnockedOut:0}"); } break;
+            case "scarf": if (_tst == 1) { LetOut(); _she.WarpTo(W(new Vector3(0, 0, 2))); _think = 99999; Player.Teleport(W(new Vector3(0, 0.7f, 5)), Mathf.DegToRad(RootYawDeg)); } if (_tst == 3) { _she.WarpTo(W(new Vector3(0, 0, -1.5f))); Player.Teleport(W(new Vector3(0, 0.7f, 8)), Mathf.DegToRad(RootYawDeg + 180)); } _goal = _she.GlobalPosition; if (_tst is 2 or 6) P($"{Worn} in view {_she.CamSeen}"); break;
             case "look": if (_tst == 1) { LetOut(); _she.WarpTo(W(new Vector3(0, 0, 5))); _goal = _she.GlobalPosition; _think = 99999; Player.Teleport(W(new Vector3(0, 0.7f, 2.6f)), Mathf.DegToRad(RootYawDeg + 180)); _she.Yaw = RootYawDeg; } _ire = 0; break;
         }
     }

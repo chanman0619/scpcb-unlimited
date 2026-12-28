@@ -76,13 +76,26 @@ public partial class DebuffVoice : Node
         foreach (var c in AnnexEffects.Contagions) { try { if (c.Severity() > 0) b = Mathf.Max(b, c.Build()); } catch { } } return b;
     }
 
+    // light wounds don't build: heard once when they're got, then not again until they've healed (user 2026-12-27, twice: "light wounds
+    // debuff still loops its sound" - it spoke again at every 0.03 more, and what hurts slowly (157, 160's acid, 164) got there every few seconds)
+    float _hurtSince = 999; bool _hurt, _whole; const float HurtGap = 120;
+    void Wounds(float dt)
+    {
+        float i = Player.Injuries; _hurtSince += dt;
+        if (i <= 0.01f) { _whole = true; _hurt = false; }
+        else if (i > 0.05f && _whole) { _whole = false; _hurt = _hurtSince > HurtGap; }
+        if (i > 1) _hurt = false;   // (bleeding: the heart has it)
+    }
+
     void Step(float dt, bool play)
     {
+        Wounds(dt);
         _now.Clear(); bool own = _list.Exists(d => d.icon is "flies" or "shell" or "lump" || d.icon == "sickly");
         foreach (var d in _list)
         {
             if (d.icon == "biohazard" && own) continue;   // (it has its own sound already)
             if (Family(d.icon, d.label) is not { } f) continue;
+            if (d.label == "Injured") { if (_hurt) _now[f] = Mathf.Max(_now.GetValueOrDefault(f), Player.Injuries * 0.3f); continue; }
             float m = Measure(d); if (m < 0) m = Mathf.Min(1, (_st.TryGetValue(f, out var o) && o.On ? o.Age : 0) / 120f) * 0.7f; if (d.severe) m = Mathf.Max(m, 0.55f);
             _now[f] = Mathf.Max(_now.GetValueOrDefault(f), Mathf.Clamp(m, 0, 1));
         }
@@ -97,7 +110,7 @@ public partial class DebuffVoice : Node
         _quiet -= dt; if (_quiet > 0 || play && (Player.Panting || Player.CantHear && !_now.ContainsKey("ring"))) return;
         string? go = null; foreach (var f in _now.Keys) if (_st[f].Due <= 0 && (!Player.CantHear || f == "ring" || !play) && (go == null || (f != _last, -_st[f].Due).CompareTo((go != _last, -_st[go].Due)) > 0)) go = f;
         if (go == null) return;
-        var g = _st[go]; _last = go; g.Due = Mathf.Lerp(38, 9, g.Level) * _rng.RandfRange(0.8f, 1.25f) * (g.Falling ? 1.8f : 1); var set = Sounds[go][Mathf.Min(2, (int)(g.Level * 3))]; string wav = set[_rng.RandiRange(0, set.Length - 1)]; float vol = Mathf.Lerp(0.3f, 0.85f, g.Level);
+        var g = _st[go]; _last = go; if (go == "pain" && _hurt) { _hurt = false; _hurtSince = 0; } g.Due = Mathf.Lerp(38, 9, g.Level) * _rng.RandfRange(0.8f, 1.25f) * (g.Falling ? 1.8f : 1); var set = Sounds[go][Mathf.Min(2, (int)(g.Level * 3))]; string wav = set[_rng.RandiRange(0, set.Length - 1)]; float vol = Mathf.Lerp(0.3f, 0.85f, g.Level);
         if (Log) GD.Print($"[voice] {go} {g.Level:0.00} vol {vol:0.00} {wav[(wav.LastIndexOfAny(new[] { '/', '\\' }) + 1)..]} next {g.Due:0}");
         Played++; _quiet = 2.2f; if (!play) return;
         if (Sfx.Play2D(Player, wav, vol) is { } p) { p.PitchScale = _rng.RandfRange(0.95f, 1.05f); _quiet += (float)p.Stream.GetLength(); }
@@ -117,6 +130,15 @@ public partial class DebuffVoice : Node
                 _st.Clear(); _quiet = 0; var by = new int[4]; for (float t = 0; t < 240; t += Every) { _list.Clear(); _list.Add((icon, "x", false, timed ? -1 : t / 240)); int b = Played; Step(Every, false); by[(int)(t / 60)] += Played - b; }
                 GD.Print($"[voicetest] {icon} {(timed ? "timed" : "built")} a minute: {string.Join(" ", by)}{(by.Sum() < 6 || by[3] < by[0] ? " WRONG" : "")}");
             }
+        // light wounds, four minutes each: healthy, hurt, hurt again, the same, worse all the time, up and down by a little; then healed and hurt anew
+        float was = Player.Injuries; var got = new System.Text.StringBuilder(); _whole = false; _hurt = false; _hurtSince = 999; _st.Clear(); _quiet = 0;
+        foreach (Func<float, float> hurt in new Func<float, float>[] { _ => 0, _ => 0.4f, _ => 0.6f, _ => 0.6f, t => 0.1f + t * 0.0036f, t => 0.06f + 0.05f * Mathf.Sin(t), _ => 0, _ => 0.3f })
+        {
+            int b = Played;
+            for (float t = 0; t < 240; t += Every) { Player.Injuries = hurt(t); _list.Clear(); if (Player.Injuries > 0.05f) _list.Add(("injured", "Injured", false, -1)); Step(Every, false); }
+            got.Append(Played - b).Append(' ');
+        }
+        Player.Injuries = was; _whole = false; _hurt = false; _hurtSince = 999; GD.Print($"[voicetest] light wounds: {got}{(got.ToString() == "0 1 0 0 0 0 0 1 " ? "" : "WRONG")}");
         _st.Clear(); _quiet = 0; Played = 0;
     }
 }

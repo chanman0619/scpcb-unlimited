@@ -95,7 +95,7 @@ public partial class NpcHuman
 
     public bool Autonomous => Role != HumanRole.None;
     public string BrainState => $"{Role} {_goal} hp{Health:0} st{Stamina:0} fear{Fear:0} key{KeyLevel} route{_route.Count} spd{CurrSpeed:0.000}{(KnockedOut > 0 ? " KO" : "")}{(IsDead ? " DEAD" : "")}";
-    bool Down => KnockedOut > 0 || IsDead;
+    internal bool Down => KnockedOut > 0 || IsDead;
 
     // ---------------------------------------------------------------- shared world state
 
@@ -407,7 +407,7 @@ public partial class NpcHuman
         }
         if (_playerAlertT > 0) _playerAlertT -= 10;
         // SCP-041: an armed one near the patient hears the player's thoughts - knows where they are, seen or not
-        if (!_seesPlayer && Player.KillTimer >= 0 && HasGun && HearsPlayerThoughts?.Invoke(GlobalPosition) == true) _seesPlayer = true;
+        if (!_seesPlayer && Player.Huntable && HasGun && HearsPlayerThoughts?.Invoke(GlobalPosition) == true) _seesPlayer = true;
         // SCP-113: a face nobody knows, until a guard sees it do something wrong
         if (_seesPlayer && Role == HumanRole.Guard && Player.NewFace && PlayerMisbehaving())
         {
@@ -519,7 +519,7 @@ public partial class NpcHuman
 
         // fight back against whoever is beating on us, or run
         if (_goal == Goal.Fight && _targetNpc is { } foe && ((foe.Down && !IsRivalLeader(foe)) || foe.IsDead || P.DistanceTo(foe.P) > (Group != null ? 14 : 6))) { _targetNpc = null; SetGoal(Goal.Idle); }
-        if (_goal is Goal.Fight or Goal.Shoot && _targetPlayer && (Player.KillTimer < 0 || P.DistanceTo(PlayerPos) > 12)) { _targetPlayer = false; SetGoal(Goal.Idle); }
+        if (_goal is Goal.Fight or Goal.Shoot && _targetPlayer && (!Player.Huntable || P.DistanceTo(PlayerPos) > 12)) { _targetPlayer = false; SetGoal(Goal.Idle); }
         // a Class-D who's been hit by the player keeps hitting back (user design 2026-12-09); other fights break off when spent or scared
         if (_groupFight && _targetPlayer && PlayerShowsWeapon) _groupFight = false; // the player drew a weapon: ordinary nerve again
         bool grudge = ((Role == HumanRole.ClassD || Berserk) && _targetPlayer) || _groupFight;
@@ -759,7 +759,7 @@ public partial class NpcHuman
         return true;
     }
 
-    bool TargetValid() => _targetPlayer ? Player.KillTimer >= 0 : _targetNpc != null && IsInstanceValid(_targetNpc) && !_targetNpc.Down;
+    bool TargetValid() => _targetPlayer ? Player.Huntable : _targetNpc != null && IsInstanceValid(_targetNpc) && !_targetNpc.Down;
 
     /// <summary>Guards shoot to kill on sight (user 2026-12-17: "change brain function for players making them shoot to
     /// kill on sight"): a guard who sees the player opens fire, no challenge, no orders, no escort back to the cells.
@@ -1740,7 +1740,7 @@ public partial class NpcHuman
 
     void HitPlayer(bool shove)
     {
-        if (Player.KillTimer < 0) return;
+        if (!Player.Huntable) return;
         Sfx.Play3D(this, "SFX\\Character\\D9341\\Damage" + (1 + System.Random.Shared.Next(9)) + ".ogg", 8, 0.9f);
         if (PunchSound != null) Sfx.Play3D(this, PunchSound, 8, 1f);
         Player.CameraShake = Mathf.Max(Player.CameraShake, shove ? 6 : 4);

@@ -64,6 +64,7 @@ public partial class Npc939 : CharacterBody3D
         _obj.Basis = ModelBuilder.BlitzEuler(-90, 0, 0).Scaled(Vector3.One * (0.5f / 2.5f) * K);
     }
 
+    public void AnimateExt(float start, float quit, float speed) => Animate(start, quit, speed);
     void SetFrame(float f) { Frame = f; _anim?.SetFrame(f); }
 
     void Animate(float start, float quit, float speed, bool loop = true)
@@ -210,7 +211,8 @@ public partial class Npc939 : CharacterBody3D
                 break;
         }
 
-        if (State < 3 && !IgnorePlayer)
+        if (State == 3 && _tgt == null && Player.Unhunted) { State = 2; LastSeen = 0; }   // SCP-156
+        if (State < 3 && !IgnorePlayer && !Player.Unhunted)
         {
             float dist = me.DistanceTo(pl);
             if (dist < 4.0f && Visible(pl, me)) dist -= 1;

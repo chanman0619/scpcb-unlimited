@@ -94,6 +94,16 @@ public partial class GameRoot
             }
         }
         GD.Print($"[hallwalk] {n} ways walked, {bad} bad");
+        int spots = 0, wrong = 0;   // every place loot may lie, whether this map has something there or not
+        foreach (var g in _facility.Layout.Rooms.Where(r => HallRoomSpecs.Is(r.Template.Name)).GroupBy(r => r.Template.Name))
+            foreach (var s in HallRoomSpecs.Spots(g.Key))
+            {
+                spots++; var p = _facility.RoomNodes[g.First()].ToGlobal(new Vector3(s.X, s.Y, s.Z)); var h = space.IntersectRay(ScpcbD.Core.Ray.Q(p + Vector3.Up * 0.4f, p + Vector3.Down * 3, 1u));
+                float gap = h.Count == 0 ? 99 : p.Y - ((Vector3)h["position"]).Y; if (gap is > 0.09f or < -0.005f) { wrong++; GD.Print($"[hallwalk] SPOT {g.Key} {s}: {gap:0.000} m over what's under it"); }
+            }
+        GD.Print($"[hallwalk] {spots} loot spots, {wrong} wrong; kinds {_facility.Layout.Rooms.Where(r => HallRoomSpecs.Is(r.Template.Name)).Select(r => r.Template.Name).Distinct().Count()}/{HallRoomSpecs.All.Length}");
+        foreach (var g in _facility.ItemFactory.Items.Where(i => i.Room != null && HallRoomSpecs.Is(i.Room.Template.Name)).GroupBy(i => (i.Room!.Zone, HallRoomSpecs.Of(i.Room.Template.Name).Kind)))
+            GD.Print($"[hallwalk] loot zone {g.Key.Zone} kind {g.Key.Kind}: {string.Join(", ", g.Select(i => i.Name))}");
         // items: on something, not in it
         int items = 0, off = 0;
         foreach (var r in _facility.Layout.Rooms.Where(r => HallRoomSpecs.Is(r.Template.Name)))

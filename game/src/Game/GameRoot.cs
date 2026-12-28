@@ -3198,6 +3198,21 @@ public partial class GameRoot : Node3D
             if (_events.Find("alarm") is { } alarmEv) { alarmEv.State = Mathf.Max(alarmEv.State, 2000); alarmEv.State2 = 1; Scp173.ModelVisible = true; } // past the opening scene
             if (_frames % 20 == 0) GD.Print($"173front t={_frames}: set to {Scp173.GlobalPosition / Units.BlitzToMeters} player {_player.GlobalPosition / Units.BlitzToMeters} inst {Scp173.GetInstanceId()} count {GetTree().Root.FindChildren("*", "Npc173", true, false).Count}");
         }
+        // --173edge=ANGLE: 173 set half a step away at that angle off the middle of the view, eyes open; how long until it
+        // kills (user 2026-12-27: caught in the corner of the eye it waits three seconds; right behind, it doesn't)
+        if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--173edge=")) is { } edgeArg && Scp173 != null && _frames >= 60)
+        {
+            if (_frames == 60 && _events.Find("alarm") is { } alarmEv2) { alarmEv2.State = Mathf.Max(alarmEv2.State, 2000); alarmEv2.State2 = 1; }
+            _player.BlinkTimer = 300;
+            if (_frames is 70 or 95) { var er = _facility.Layout.Rooms.First(r => r.Template.Name is "room2" or "room2_2" or "room2_3" or "room2_4" or "room2_5" or "room2c" or "room2tesla"); GD.Print($"173edge room {er.Template.Name} {er.X} {er.Z}"); _player.Teleport(Units.FromBlitz(er.X, 0.3f, er.Z), Mathf.DegToRad(er.Angle + 175 - float.Parse(edgeArg[10..], System.Globalization.CultureInfo.InvariantCulture))); _player.PitchDeg = 0; }
+            if (_frames == 100)
+            {
+                float a = Mathf.DegToRad(float.Parse(edgeArg[10..], System.Globalization.CultureInfo.InvariantCulture)) + _player.Rotation.Y;
+                Scp173.Idle = 0; Scp173.IdleTimer = 0; Scp173.ModelVisible = true; Scp173.GlobalPosition = _player.GlobalPosition + new Vector3(-Mathf.Sin(a), 0.1f, -Mathf.Cos(a)) * 1.2f * Units.BlitzToMeters;
+            }
+            if (_frames >= 100 && (_frames < 106 || _frames % 30 == 0 || _player.KillTimer < 0)) GD.Print($"173edge {(_frames - 100) / 60f:0.00} s: dist {Scp173.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters:0.00} {Scp173.Branch} held {Scp173.EdgeHeld} sees {Scp173.PlayerSees()} dead {_player.KillTimer < 0} at {Scp173.GlobalPosition:0.0} player {_player.GlobalPosition:0.0} hunt {_player.Huntable} block {Scp173.SightBlocker()}");
+            if (_player.KillTimer < 0 || _frames > 500) GetTree().Quit();
+        }
         // --173corner: in each corner corridor, the player stands in one arm looking at the bend and 173 is set on a grid
         // round it; counts where the old middle-only sight check and the whole-body one disagree (user 2026-12-18)
         if (ScpcbD.Core.CmdArgs.All.Contains("--173corner") && Scp173 != null && _frames == 60)

@@ -166,6 +166,7 @@ public sealed partial class Scp058 : AnnexModule
 
     public override System.Collections.Generic.IEnumerable<Vector3>? CoastBodies => GodotObject.IsInstanceValid(_beast) ? new[] { _beast.GlobalPosition } : System.Array.Empty<Vector3>();   // think-rate LOD: checked to run on elapsed time
 
+    public override void Ridden(Node3D body, float moved, float ft) { Pose(moved, ft); }
     public override void Tick(float ft)
     {
         if (Annex.PhotoMode) { _beast.Visible = true; _beast.Position = CubeAt + new Vector3(0, 0.1f, -4.2f); Pose(0, ft); return; }

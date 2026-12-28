@@ -197,6 +197,15 @@ public partial class AnnexHeldView : Node
             Hand = new ViewHands.Grip { Left = true, Palm = new Vector3(-0.022f, 0, 0.014f), Dir = new Vector3(0, 0.1f, -1).Normalized(), Across = new Vector3(0, 1, 0.1f).Normalized(), Normal = Vector3.Right, Curl = new[] { new[] { 58f, 66f, 38f }, new[] { 60f, 66f, 40f }, new[] { 62f, 66f, 40f }, new[] { 64f, 64f, 40f } }, ThumbDir = new Vector3(0.7f, 0.5f, -0.2f), ThumbCurl = 30, Elbow = AnnexModels18.Elbow154 },
             Aux = new ViewHands.Grip { Palm = new Vector3(0.02f, 0, 0.012f), Dir = new Vector3(-0.35f, 0.12f, -1).Normalized(), Across = new Vector3(0, 1, 0.1f).Normalized(), Normal = new Vector3(-1, 0, 0.35f).Normalized(), Curl = new[] { new[] { 48f, 82f, 40f }, new[] { 50f, 84f, 42f }, new[] { 56f, 84f, 44f }, new[] { 74f, 84f, 50f } }, ThumbDir = new Vector3(-0.6f, 0.35f, -0.5f), ThumbCurl = 34, Elbow = new Vector3(0.3f, -0.2f, 0.32f) } };
         Specs["knife"] = new Spec { Model = "knife141", Pos = new Vector3(0.17f, -0.21f, -0.4f), Rot = new Vector3(18, 12, 80), Scale = 1.05f, Hand = Lay(-0.002f, 0.03f, 1.1f) };
+        Specs["seeds156"] = new Spec { Model = "bag156", Pos = new Vector3(0.14f, -0.2f, -0.38f), Rot = new Vector3(28, 14, 0), Scale = 1.15f, Hand = Lay(-0.002f, 0.03f, 0.9f) };
+        Specs["gloves162"] = new Spec { Model = "gloves162", Pos = new Vector3(0.12f, -0.26f, -0.45f), Rot = new Vector3(20, 10, 0), Scale = 1f, Hand = Fist(0.04f, 0.05f) };
+        Specs["hooks162"] = new Spec { Model = "hooks162", Pos = new Vector3(0.15f, -0.22f, -0.42f), Rot = new Vector3(14, 12, 0), Scale = 1f, Hand = Fist(0.045f, 0.03f) };
+        Specs["filter163"] = new Spec { Model = "filter163", Pos = new Vector3(0.14f, -0.25f, -0.45f), Rot = new Vector3(8, 14, 0), Scale = 1f, Hand = Fist(0.06f, 0.05f) };
+        Specs["dose164"] = new Spec { Model = "dose164", Pos = new Vector3(0.15f, -0.22f, -0.42f), Rot = new Vector3(20, -20, 60), Scale = 1f, Hand = Fist(0.02f, 0.0f) };
+        Specs["fuel165"] = new Spec { Model = "fuel165", Pos = new Vector3(0.16f, -0.29f, -0.45f), Rot = new Vector3(6, 20, 4), Scale = 1f, Hand = Fist(0.041f, 0.1f) };
+        Specs["sign159"] = new Spec { Model = "hold159", Pos = new Vector3(0f, -0.3f, -0.6f), Rot = new Vector3(48, 0, 0), Scale = 1f, Hand = Board(1), Hand2 = Board(-1) };
+        Specs["jar158"] = new Spec { Model = "jar158", Pos = new Vector3(0.17f, -0.27f, -0.42f), Rot = new Vector3(4, 8, 3), Scale = 1f, Hand = Fist(0.04f, 0.08f) };
+        Specs["soul158"] = new Spec { Model = "soul158", Pos = new Vector3(0.135f, -0.215f, -0.33f), Rot = new Vector3(4, -22, 3), Scale = 1f, Hand = Fist(0.04f, 0.08f) };
         Specs["bag138"] = new Spec { Model = "bag138", Pos = new Vector3(0.15f, -0.22f, -0.4f), Rot = new Vector3(24, 14, 0), Scale = 1.1f, Hand = Lay(-0.002f, 0.03f, 0.9f) };
         Specs["copy140"] = new Spec { Model = "copy140", Pos = new Vector3(0.14f, -0.24f, -0.44f), Rot = new Vector3(26, 10, 0), Scale = 0.95f, Hand = Lay(-0.002f, 0.04f, 0.5f) };
         Specs["page140"] = Specs["blank140"] = new Spec { Model = "page140", Pos = new Vector3(0.13f, -0.2f, -0.4f), Rot = new Vector3(42, 10, 0), Scale = 0.9f, Hand = Lay(-0.024f, 0.075f, 0f, 0.05f) };
@@ -595,6 +604,7 @@ public partial class AnnexHeldView : Node
         if (want != _shown) Show(want);
         if (want == null) return;
         if (want == Scp133.Temp) AnnexModels15.ShowDots(_view, sel!.Data.State);   // the dots left on the sheet
+        if (want == Scp158.SoulTemp) Scp158.WriteLabel(_view, sel!.Data.State2, true);
         var s = Specs[want];
         if (_move is "drink" or "pour" && want == "canteen109") { _raise = 0; Canteen(_move, _moveT); return; }
         if (want == "canteen109") Canteen("drink", 0);
@@ -689,7 +699,8 @@ public partial class AnnexHeldView : Node
                 if (src.AlbedoTexture != null) m.SetShaderParameter("albedo_tex", src.AlbedoTexture);
                 m.SetShaderParameter("rough", src.Roughness);
                 m.SetShaderParameter("metal", src.Metallic);
-                m.SetShaderParameter("fill", 0.3f);
+                m.SetShaderParameter("fill", mi.HasMeta("lit_own") ? 1.6f : 0.3f);   // (a light of its own)
+                if (mi.HasMeta("see_thru")) { m = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/viewmodel_glass.gdshader") }; m.SetShaderParameter("tint", src.AlbedoColor); }
             }
             mi.MaterialOverride = m;
         }

@@ -20,7 +20,7 @@ public partial class Annex
     static readonly Dictionary<string, (float front, PropKind kind)> PropRules = new()
     {
         ["locker"] = (-1, PropKind.Wall), ["locker010"] = (-1, PropKind.Wall), ["bookcase"] = (-1, PropKind.Wall),
-        ["vending"] = (-1, PropKind.Wall), ["sink"] = (1, PropKind.Wall), ["cabinet_a"] = (-1, PropKind.Wall),
+        ["vending"] = (-1, PropKind.Wall), ["sink"] = (1, PropKind.Wall), ["sink103"] = (-1, PropKind.Wall), ["cabinet_a"] = (-1, PropKind.Wall),
         ["records014"] = (1, PropKind.Wall), ["breakerbox"] = (-1, PropKind.Wall), ["lifesupport041"] = (-1, PropKind.Wall),
         ["locker092"] = (1, PropKind.Wall),   // SCP-092's archive lockers: door toward +z
         ["case005"] = (-1, PropKind.Wall), ["case034"] = (-1, PropKind.Wall),
