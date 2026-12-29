@@ -2145,6 +2145,8 @@ public partial class NpcHuman
     public void TestNeedControl(string room) { _needControl = room; _thinkTimer = 0; }
     /// <summary>--escsnag: pressed against a door frame, the way's points through the doorway gone (as a re-plan left it).</summary>
     public void TestSnag(Vector3 at) { GlobalPosition = at; while (_route.Count > 1 && _route[0].DistanceTo(at) < 4.5f) _route.RemoveAt(0); GD.Print($"[escsnag] {Name} at {at}, next {(_route.Count > 0 ? _route[0] : Vector3.Zero)}"); }
+    /// <summary>The next points of its way (the log line of one who keeps losing the floor).</summary>
+    public string TestWay => string.Join(" > ", _route.Take(5).Select(p => $"{p:0.0}"));
     public string TestLeader => _leader is { } l && IsInstanceValid(l) ? l.Name + (l.ProcessMode == ProcessModeEnum.Disabled ? " (frozen)" : "") : "-";
     /// <summary>--escortcp: whatever it was doing, dropped (it was just set down somewhere else).</summary>
     public void TestForget() { _route.Clear(); _leader = null; _targetNpc = null; _targetPlayer = false; _needControl = null; _fetch = null; _cutDoor = null; _ward = null; _escortRest = 0; _patrolLegs = 0; _knownShut.Clear(); _goal = Goal.Idle; _thinkTimer = 0; }

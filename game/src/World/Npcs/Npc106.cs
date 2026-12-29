@@ -248,15 +248,22 @@ public partial class Npc106 : Node3D
         B += new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * d;
     }
 
-    /// <summary>Back under the map to wait, CB's 5-6 minutes. A trip after an NPC never shortens the wait for the player:
-    /// it cut the first 12-17 minutes down to that (user report 2026-12-23: "106 is spawning in far too often").</summary>
+    /// <summary>Back under the map to wait, CB's 5-6 minutes. A trip after an NPC leaves the wait for the player as it was: it used to cut
+    /// the first 12-17 minutes short (user report 2026-12-23: "106 is spawning in far too often"), and then started it over each time, so he
+    /// came three times less than CB's (user report 2026-12-28).</summary>
     void GoUnder()
     {
         float left = Wait;
-        State = Mathf.Max(Wait, Rand(22000, 27000)); Wait = 0;
+        State = Wait > 0 ? Mathf.Max(Wait, 70 * 20) : Rand(22000, 27000); Wait = 0;
         if (Trace106) GD.Print($"[106] back under: {left:0} was left of the wait, now {State:0}");
         B = new Vector3(0, 500, 0);
     }
+
+    /// <summary>How much of the wait goes by in a tick. CB stops it in the rooms marked DisableDecals; ours are marked so for their floors
+    /// only: it goes on there.</summary>
+    float Passing() => Facility.PlayerRoom is { } r && r.Template.Name != "gatea" && (!r.Template.DisableDecals || OurOwn(r.Template.Name)) ? 1 + ScpcbD.Core.Difficulty.Aggro : 0;
+    static bool OurOwn(string n) => _ours.TryGetValue(n, out var o) ? o : _ours[n] = n.StartsWith("tramhub") || ScpcbD.Sim.Map.HallRoomSpecs.Is(n) || ScpcbD.Sim.Map.StorageRoomSpecs.Is(n);
+    static readonly System.Collections.Generic.Dictionary<string, bool> _ours = new();
 
     string RoomName => Facility.PlayerRoom?.Template.Name ?? "";
 
@@ -295,6 +302,13 @@ public partial class Npc106 : Node3D
             _eyes.Visible = false; if (_glow != null) _glow.Visible = false; if (_breath.Playing) _breath.Stop();
             Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0);
             return;
+        }
+        if (Test106 >= 0 && HuntsPeople && ++_testT % 70 == 0)
+        {
+            if (_testT == 70) { State = Test106;}
+            // --grab106: someone steps in his way as he comes up for the player
+            if (_grab && State <= 0 && State > -10 && !OutForNpc && Frame > 200 && NpcHuman.All.FirstOrDefault(h => IsInstanceValid(h) && h.Autonomous && !h.IsDead) is { } g) { _grab = false; g.GlobalPosition = Player.GlobalPosition + new Vector3(0, 0.05f, 0.4f); Player.GlobalPosition += Player.GlobalBasis.Z * -7; GD.Print($"[106t] {g.Name} put in his way"); }
+            GD.Print($"[106t] {_testT / 70} s: wait {State:0} kept {Wait:0} room {(RoomName == "" ? "-" : RoomName)} {(State > 0 ? "under" : OutForNpc ? "out for " + _prey.Prey?.Name : "OUT FOR THE PLAYER, " + PlayerDistance * K + " m, after " + (_prey.Prey?.Name.ToString() ?? "the player"))}");
         }
         TickStains();
         var me = B; var pl = PB;
@@ -347,6 +361,7 @@ public partial class Npc106 : Node3D
         }
 
         if (!attacking) { OutForNpc = false; Wait = 0; }
+        else if (OutForNpc && Wait > 1) Wait = Mathf.Max(1, Wait - Passing());   // the wait for the player goes on meanwhile
 
         // for the music: CB played 106's theme whenever it was out, but it hunts NPCs too now (user 2026-12-11:
         // "106's theme plays at all times ... even if he isnt near him")
@@ -461,8 +476,8 @@ public partial class Npc106 : Node3D
                         Sfx.Play3D(this, "SFX\\SCP\\106\\Laugh.ogg", 14);
                         ScpPrey.Kill(prey, this, $"SFX\\SCP\\106\\Corrosion{Rand(0, 2) + 1}.ogg", "taken by 106");
                         _prey.Prey = null;
-                        // back down to wait, as after taking the player
-                        GoUnder();
+                        // back down to wait, as after taking the player; but if it was the player he came for, he isn't done
+                        if (OutForNpc) GoUnder(); else { State = -11; PathTimer = 0; Frame = 284; }
                     }
                 }
                 else if (room != "gatea")
@@ -534,7 +549,7 @@ public partial class Npc106 : Node3D
             CurrSpeed = 0;
             B += new Vector3(0, ((pl.Y - 30) - me.Y) / 200f, 0);
             Frame = 110;
-            if (Facility.PlayerRoom is { } pr && !pr.Template.DisableDecals && pr.Template.Name != "gatea") State -= fps * (1 + ScpcbD.Core.Difficulty.Aggro);
+            State -= Passing();
         }
 
         // obj follows the collider (0.15 lower), turned to its yaw; the eyes sit at its head.
@@ -663,7 +678,9 @@ public partial class Npc106 : Node3D
     static readonly bool Ambush106 = System.Array.Exists(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--ambush106"));
     /// <summary>--ambush106=N: the tick he's sent after someone (default 780; the save is at 840, and he's saved with -1).</summary>
     static readonly int AmbushAt = int.Parse(System.Array.Find(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--ambush106="))?[12..] ?? "780");
-    int _ambT;
+    bool _grab = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--grab106") >= 0; int _ambT, _testT;
+    /// <summary>--wait106=N: his wait set to N ticks a second in, and a line a second on what he's up to.</summary>
+    static readonly int Test106 = int.Parse(System.Array.Find(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--wait106="))?[10..] ?? "-1");
     /// <summary>Someone of the population well away from the player, where 106 can rise.</summary>
     NpcHuman? AmbushTarget()
     {

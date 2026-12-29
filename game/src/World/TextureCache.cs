@@ -92,6 +92,21 @@ public static class TextureCache
 
     public static Image? LoadImageAny(string absPath) => File.Exists(absPath) ? Decode(File.ReadAllBytes(absPath), absPath) : null;
 
+    /// <summary>A stain on the floor (Decals): SCP-106's, blood. The pictures are white wherever they're clear.</summary>
+    internal static bool IsMark(string path) => Path.GetFileName(path) is var n && n.EndsWith(".png", System.StringComparison.OrdinalIgnoreCase)
+        && (n.StartsWith("decal", System.StringComparison.OrdinalIgnoreCase) || n.StartsWith("blooddrop", System.StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The clear part in the mark's own colour: the smaller sizes and the compression mix neighbours, and the white came through as
+    /// light boxes round SCP-106's stains (user 2026-12-28).</summary>
+    static Image Clear(Image img)
+    {
+        img.Convert(Image.Format.Rgba8); int w = img.GetWidth(), h = img.GetHeight(); var d = img.GetData(); long r = 0, g = 0, b = 0, t = 0;
+        for (int i = 0; i < d.Length; i += 4) { int a = d[i + 3]; r += d[i] * a; g += d[i + 1] * a; b += d[i + 2] * a; t += a; }
+        if (t == 0) return img;
+        for (int i = 0; i < d.Length; i += 4) if (d[i + 3] < 8) { d[i] = (byte)(r / t); d[i + 1] = (byte)(g / t); d[i + 2] = (byte)(b / t); }
+        var o = Image.CreateFromData(w, h, false, Image.Format.Rgba8, d); img.Dispose(); return o;
+    }
+
     static Image? Decode(byte[] bytes, string absPath)
     {
         var img = new Image();
@@ -103,7 +118,7 @@ public static class TextureCache
         else err = img.LoadTgaFromBuffer(bytes);
         if (err != Error.Ok || img.IsEmpty()) { GD.PushWarning($"Could not decode image {absPath}"); return null; }
         if (img.IsCompressed()) img.Decompress();
-        return img;
+        return IsMark(absPath) ? Clear(img) : img;
     }
 
     /// <summary>

@@ -351,8 +351,7 @@ public sealed partial class Scp094 : AnnexModule
             if (TakeTo(n, step, scp ? 1.2f : 0.6f))
             {
                 _taken.Add(n);
-                n.Visible = false; n.ProcessMode = Node.ProcessModeEnum.Disabled;
-                n.GlobalPosition += Vector3.Down * 500;
+                if (n is NpcHuman gone) gone.Vanish(); else { n.Visible = false; n.ProcessMode = Node.ProcessModeEnum.Disabled; n.GlobalPosition += Vector3.Down * 500; }
                 SayNear(W(Sphere), scp ? $"{n.Name} is dragged across the floor, through the door - and is gone." : "A body slides across the floor and vanishes into the sphere.", 4, 25);
                 if (Log) GD.Print($"[094] took {n.Name}");
             }
@@ -373,7 +372,7 @@ public sealed partial class Scp094 : AnnexModule
             {
                 SayNear(_drawn, $"{_drawn.DisplayName} lifts off the floor, arms out, smiling - and is gone.", 5, 25);
                 _taken.Add(_drawn);
-                _drawn.Visible = false; _drawn.ProcessMode = Node.ProcessModeEnum.Disabled; _drawn.GlobalPosition += Vector3.Down * 500;
+                _drawn.Vanish();
                 _drawn = null;
             }
             return;

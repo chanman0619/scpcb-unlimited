@@ -182,7 +182,7 @@ public partial class EventSystem
             if (left > 0) continue;
             _turning.Remove(v);
             var at = B(v.GlobalPosition);
-            if (v is NpcHuman h) { h.IsDead = true; h.Visible = false; h.CollisionLayer = 0; h.ProcessMode = ProcessModeEnum.Disabled; }
+            if (v is NpcHuman h) h.Turned();
             else if (v is NpcMtf m) { m.IsDead = true; m.Visible = false; m.CollisionLayer = 0; m.ProcessMode = ProcessModeEnum.Disabled; }
             var n = SpawnNpc<Npc008>(at + new Vector3(0, 0.3f, 0), "SCP-008-1");
             n.State = 1;

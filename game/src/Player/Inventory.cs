@@ -241,7 +241,7 @@ public partial class Inventory : Node
         float bb = 1.5f;
         void Consider(ScpcbD.World.Npcs.ILootable h)
         {
-            if (!IsInstanceValid(h.Body) || !h.CanLoot) return; // any body can be searched, even an empty one
+            if (!IsInstanceValid(h.Body) || !h.CanLoot || !ScpcbD.World.VisualStreamer.VisibleInTree(h.Body)) return; // any body can be searched, even an empty one
             var at = h.Body.GlobalPosition;
             float dist = cam.GlobalPosition.DistanceTo(at) / k;
             if (dist >= bb || !cam.IsPositionInFrustum(at)) return;

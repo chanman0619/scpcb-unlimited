@@ -3,6 +3,17 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.27.2 (2026-12-28)
+Save files from v0.21 to v0.27.1 are compatible with this version.
+
+BugFixes:
+- Fixed SCP-106 hardly ever coming for the player. Each time he went after someone else his wait for the player started over, it stood still in some rooms, and taking someone on the way to the player counted as his visit. He now comes about as often as in the original game.
+- Fixed light specks around SCP-106's stains and blood on the floor.
+- Fixed people turned or taken by SCP-088, SCP-049, SCP-008, SCP-092, SCP-094 or SCP-103 coming back invisible after a reload. What they carried is left on the floor when something else gets up in their place, and people already invisible in a save can be seen again.
+- Fixed the false doors at dead ends being forced open, with people walking out into the empty space behind them.
+
+----------------------------------------------------------------------------------
+
 v0.27.1 (2026-12-28)
 Save files from v0.21 to v0.27 are compatible with this version. In multiplayer, every player needs v0.27.1.
 

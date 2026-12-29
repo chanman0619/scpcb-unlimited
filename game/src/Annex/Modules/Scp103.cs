@@ -265,7 +265,7 @@ public sealed class Scp103 : AnnexModule
             if (!GodotObject.IsInstanceValid(h) || !h.Visible) continue;
             var l = L(h.GlobalPosition); if (!InsideLocal(l, 0)) continue;
             if (InDark(l) || _open < 1 && new Vector2(l.X - _mouth.X, l.Z - _mouth.Z).Length() < 0.12f + _open * 1.35f)
-            { SayNear(h, $"{h.DisplayName} goes backwards into the dark, one hand out, and there's nobody there.", 5); if (!h.IsDead) h.Hurt(500); h.Visible = false; h.CollisionLayer = 0; if (Log) GD.Print($"[103] took {h.Name}"); continue; }
+            { SayNear(h, $"{h.DisplayName} goes backwards into the dark, one hand out, and there's nobody there.", 5); if (!h.IsDead) h.Hurt(500); h.Vanish(); if (Log) GD.Print($"[103] took {h.Name}"); continue; }
             if (_open > 0.3f && l.DistanceTo(Toward(l)) < reach) { var d = (Toward(l) - l) with { Y = 0 }; h.GlobalPosition += W(d.Normalized()) * dt * 0.35f - W(Vector3.Zero) * dt * 0.35f; h.Fear = Mathf.Max(h.Fear, 80); }
         }
         foreach (var m in AnnexVoid.Monsters(A).ToList()) { var l = L(m.GlobalPosition); if (m.Visible && InsideLocal(l, 0) && InDark(l)) { AnnexVoid.Take(m, 240); if (Log) GD.Print($"[103] took {m.Name}"); } }

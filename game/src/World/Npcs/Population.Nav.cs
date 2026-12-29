@@ -174,7 +174,7 @@ public static partial class Population
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         _narrow.Clear();
         foreach (var d in f.Layout.Doors)
-            if (!d.DisableWaypoint && d.Kind != 3 && WaypointGraph.NarrowDoorway(space, d)) _narrow.Add(d);
+            if (f.DoorFor(d) is { Dummy: true } || !d.DisableWaypoint && d.Kind != 3 && WaypointGraph.NarrowDoorway(space, d)) _narrow.Add(d);
         GD.Print($"Population nav: {_narrow.Count} doorways too narrow for NPCs ({(System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:0} ms)" + (NavLog ? ": " + string.Join(", ", _narrow.Select(d => $"#{d.Index} {d.Room?.Template.Name}")) : ""));
     }
 

@@ -255,7 +255,7 @@ public sealed class Scp047 : AnnexModule
             A.Ui.CloseDialog();
             if (k != 0) return;
             if (!Hazmat) Infect(Rand(0, 1) == 0 ? Strain.A : Strain.C, "You got their fluids on your hands.");
-            b.Visible = false;
+            b.Vanish();
             _gasR = Mathf.Max(2.5f, _gasR - 3f);
             Sound("SFX\\General\\Hiss.ogg", Furnace, 10, 1f);
             Say("You heave the body into the incinerator and hit the burn cycle. A roar, a smell you'll never forget. The air in the lab clears a little.", 6);

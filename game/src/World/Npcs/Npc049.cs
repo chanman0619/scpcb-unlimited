@@ -286,7 +286,7 @@ public partial class Npc049 : CharacterBody3D
         }
         if ((Surgery -= 1) > 0) return true;
         Surgery = 0; _patient = null;
-        p.Visible = false; p.ProcessMode = ProcessModeEnum.Disabled;
+        if (p is NpcHuman was) was.Turned(); else { if (p is NpcMtf mw) mw.SpillItems(mw.Pack.ToList()); p.Visible = false; p.ProcessMode = ProcessModeEnum.Disabled; }
         if (ScpcbD.Game.Events.EventSystem.Current?.SpawnZombiePublic(b with { Y = me.Y }) is { } z) { z.Passive = true; z.State = 1; }
         GD.Print($"[049] the cure: {p.Name} rises as 049-2");
         return true;

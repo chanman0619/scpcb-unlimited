@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace ScpcbD.World.Npcs;
@@ -89,6 +90,11 @@ public partial class NpcHuman
         SetPhysicsProcess(false);
         GlobalPosition += Vector3.Down * 40;
     }
+
+    /// <summary>Something else gets up in their place (SCP-049's cure, SCP-088's touch, SCP-008): what they carried is left on the
+    /// floor and they are gone for good. Only hidden and switched off, they came back with a reload: alive, armed, walking about
+    /// unseen, and counted as one of the living (user 2026-12-28).</summary>
+    public void Turned() { if (Vanished) return; DropGun(); Spill(Pack.Where(i => IsInstanceValid(i)).ToList()); Pack.Clear(); Vanish(); }
 
     /// <summary>A guard turning a gun on another NPC (Code Sigma: the infected); unarmed, a fight.</summary>
     public void ShootAt(NpcHuman foe)

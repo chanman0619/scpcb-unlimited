@@ -139,7 +139,7 @@ public sealed partial class Scp092
             case Himalia: SayNear(m.GlobalPosition, $"{who} is gone - only a breath of freezing air where they stood.", 5, 15); m.TakeBullet(9999); m.Visible = false; break;
             case Years: case Months: case Weeks:
                 SayNear(m.GlobalPosition, $"Where {who.ToLowerInvariant()} stood there's a {(e == Years ? "small child" : "baby")} in a heap of body armour.", 5, 15);
-                m.Visible = false; m.ProcessMode = Node.ProcessModeEnum.Disabled;
+                m.TakeBullet(9999); m.Visible = false; m.ProcessMode = Node.ProcessModeEnum.Disabled;   // (alive, they came back unseen on a reload)
                 break;
             default: SayNear(m.GlobalPosition, $"\"Wow, that was real cool,\" says {who.ToLowerInvariant()} - {Names[e]}. They shake their head and raise the rifle again.", 4, 15); break;
         }

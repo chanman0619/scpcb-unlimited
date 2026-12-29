@@ -203,6 +203,14 @@ public static class NpcSaves
                 foreach (var made in lp.LootPack.Except(keep).ToList()) removeItem(made);
                 lp.RestorePack(keep);
             }
+            // up to v0.27.1 whoever SCP-088, SCP-049, SCP-008 or SCP-092 turned or took was only hidden, and walked about unseen after a
+            // load (user 2026-12-28). Alive among the others: seen again. A body something got up from, or far below the map: gone
+            if (n is ScpcbD.World.Npcs.NpcHuman { Visible: false, Vanished: false } un && s.Owners.Count == 0)
+            {
+                bool below = s.Pos[1] < -100;
+                GD.Print($"[load] {un.Name} was hidden: {(below || un.IsDead ? "gone" : "seen again")}");
+                if (below) un.Vanish(); else if (un.IsDead) un.Turned(); else un.Visible = true;
+            }
             if (n is ScpcbD.World.Npcs.NpcMtf mu)
             {
                 units[si] = (mu, s.Lead); mu.Restored();

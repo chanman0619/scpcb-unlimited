@@ -25,6 +25,7 @@ public static class TexStore
     {
         ulong h = 1469598103934665603UL; void Mix(byte b) => h = (h ^ b) * 1099511628211UL;
         foreach (char c in Path.GetFileName(path).ToLowerInvariant()) Mix((byte)c);
+        if (TextureCache.IsMark(path)) Mix(2);   // (made again with their clear part recoloured: TextureCache.Clear)
         for (int i = 0; i < 4; i++) Mix((byte)(raw.Length >> i * 8));
         int step = Math.Max(1, raw.Length / 4096); for (int i = 0; i < raw.Length; i += step) Mix(raw[i]);
         return Path.Combine(Dir, $"{h:x16}.bc7");

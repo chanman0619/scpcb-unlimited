@@ -31,7 +31,10 @@ public partial class DoorNode : Node3D
     public DoorInstance Data = null!;
     // a door at rest (shut, or open with no timer to run) doesn't tick: 800 doors at 70 Hz were most of the per-tick
     // calls into scripts that did nothing (2026-12-17 perf pass). Anything that changes its state wakes it.
-    public bool Open { get => _open; set { if (Glued) value = false; if (Gone && Data.Kind != 3) value = true; if (_open != value) { _open = value; Wake(); } } }
+    /// <summary>A dead end's door (key 6, no buttons) is scenery: there is nothing behind it, not even a floor. SCPs that force doors opened
+    /// them, and people then walked out into the void for ever (user's save 2026-12-28). It never opens, whoever tries.</summary>
+    public bool Dummy => Data is { KeyCard: 6, Kind: 1 } && Data.Room?.Template.Name == "endroom";
+    public bool Open { get => _open; set { if (Glued) value = false; if (Gone && Data.Kind != 3) value = true; if (value && Dummy) value = false; if (_open != value) { _open = value; Wake(); } } }
     bool _open;
     /// <summary>0 closed .. 180 open.</summary>
     public float OpenState { get => _openState; set { if (_openState != value) { _openState = value; Wake(); } } }
@@ -67,7 +70,7 @@ public partial class DoorNode : Node3D
     public bool Gone { get; private set; }
     public void Dissolve()
     {
-        if (Gone) return;
+        if (Gone || Dummy) return;
         Gone = true; AutoClose = false; Timer = 0; TimerState = 0;
         foreach (var body in new[] { _body1, _body2 }) if (body != null) { body.Visible = false; body.CollisionLayer = 0; }
         if (Data.Kind == 3) return;
@@ -95,7 +98,7 @@ public partial class DoorNode : Node3D
             _vertical = value;
             if (_body1 == null || !Open) return;
             PlaceClosed(); OpenState = 0;
-            while (OpenState < 180) Step(1f);
+            while (Open && OpenState < 180) Step(1f);
         }
     }
     bool _vertical;
@@ -292,7 +295,7 @@ public partial class DoorNode : Node3D
 
     /// <summary>do\open = False : do\openstate = 0 (slammed shut instantly).</summary>
     /// <summary>Open fully at once (the start room's big door).</summary>
-    public void SnapOpen() { if (Glued) return; Open = true; while (OpenState < 180) Step(1f); }
+    public void SnapOpen() { if (Glued) return; Open = true; while (Open && OpenState < 180) Step(1f); }
 
     public void SnapClosed() { Open = false; OpenState = 0; PlaceClosed(); }
 

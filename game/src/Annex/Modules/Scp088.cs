@@ -400,8 +400,8 @@ public sealed class Scp088 : AnnexModule
     void Convert(NpcHuman h)
     {
         var at = h.B;
-        h.Visible = false; h.ProcessMode = Node.ProcessModeEnum.Disabled;
         SayNear(h.GlobalPosition, $"It catches {h.Name} by the face and leans in. They fold up on the floor, screaming, skin splitting into scales.", 5, 10);
+        h.Turned();
         if (ScpcbD.Game.Events.EventSystem.Current?.SpawnZombiePublic(at) is { } z)
         {
             z.Name = "SCP-088-1";
@@ -893,6 +893,7 @@ public sealed class Scp088 : AnnexModule
                 Human(NpcHuman.Kind.ClassD, PlinthAt + new Vector3(0, 0.2f, -2.4f), 0, "D-test");
                 Player.Teleport(W(new Vector3(-3.5f, 0.05f, 1.0f)), Mathf.DegToRad(RootYawDeg) + Mathf.Pi);
                 break;
+            case "take": if (NpcHuman.All.FirstOrDefault(h => h.Autonomous && !h.IsDead && h.Pack.Count > 0) is { } tk) { GD.Print($"[088] takes {tk.Name}, carrying {tk.Pack.Count}"); Convert(tk); GD.Print($"[088] {tk.Name}: vanished {tk.Vanished}, dead {tk.IsDead}, pack {tk.Pack.Count}, alive Class-D {Population.Alive(HumanRole.ClassD)}"); } break;   // one of the facility's own people
             case "infect": _infect = parts.Length > 1 ? float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture) : 79; break;
             case "home": _breakerOn = false; _tripped = true; _temp = Wake; _homeTest = 70 * 12; Player.Teleport(W(new Vector3(-3.5f, 0.05f, 1.0f)), Mathf.DegToRad(RootYawDeg) + Mathf.Pi); break;
             case "cold": _breakerOn = false; _tripped = true; _temp = Wake; _coldTest = true; break;

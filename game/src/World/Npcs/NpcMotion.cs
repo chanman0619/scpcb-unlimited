@@ -91,7 +91,7 @@ public static class NpcMotion
         {
             body.GlobalPosition = nav + Vector3.Up * 0.45f; body.Velocity = Vector3.Zero;
             ms.Air = 1; ms.Perched = 0; ms.Lifted = false; ms.Good = null; moved = true;
-            GD.Print($"[npc] {body.Name} had no floor under them at {at:0.0}: put back at {body.GlobalPosition:0.0}");
+            GD.Print($"[npc] {body.Name} had no floor under them at {at:0.0}: put back at {body.GlobalPosition:0.0}{(body is NpcHuman nh ? $" ({nh.Facility?.RoomAt(at)?.Template.Name}; {nh.BrainState}; {nh.TestWay})" : "")}");
         }
         return ms.Air > 0 || ms.Lifted;
     }
