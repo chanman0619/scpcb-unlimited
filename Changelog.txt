@@ -3,6 +3,20 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.27.1 (2026-12-28)
+Save files from v0.21 to v0.27 are compatible with this version. In multiplayer, every player needs v0.27.1.
+
+- The best items in SCP-167's chests are now much rarer than ordinary ones.
+- Medical bags no longer fit in a vest's slots.
+- The numbers of Class-D, guards and scientists set for a game are now kept up all the time: when one dies or escapes, a new one arrives in a random room far from the players within seconds. Saves remember the numbers.
+
+BugFixes:
+- Fixed SCP-131's bodies, SCP-137's toys, the ball of twine, the red paint and other items and creatures being invisible in games started from the main menu.
+- Fixed a grey arrow on the floor around SCP-106's pits, and other faint square edges around marks and see-through pictures.
+- Fixed games started from the main menu using more memory than they should.
+
+----------------------------------------------------------------------------------
+
 v0.27 (2026-12-28)
 Save files from v0.21 to v0.26.1 are compatible with this version and keep their map; start a new game for the new layout. In multiplayer, every player needs v0.27.
 

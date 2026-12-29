@@ -14,7 +14,7 @@ namespace ScpcbD.World;
 public static class TexStore
 {
     public static readonly bool Off = Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--no-texstore") >= 0;
-    const uint Magic = 0x31374342;   // "BC71"
+    const uint Magic = 0x32374342, Before = 0x31374342;   // "BC72"; "BC71": v0.27's, see Clear0
     static string? _dir;
     static string Dir { get { if (_dir == null) { var d = ProjectSettings.GlobalizePath("user://texstore"); Directory.CreateDirectory(d); _dir = d; } return _dir; } }
     /// <summary>On the main thread, before any worker asks.</summary>
@@ -36,7 +36,7 @@ public static class TexStore
     {
         raw = false; string? file = null;
         if (!Off)
-            try { file = Place(path, bytes); if (File.Exists(file) && Read(File.ReadAllBytes(file)) is { } had) return had; }
+            try { file = Place(path, bytes); if (File.Exists(file) && Read(file) is { } had) return had; }
             catch (Exception) { file = null; }
         var img = decode(bytes);
         if (img == null || img.IsEmpty()) return img;
@@ -66,7 +66,7 @@ public static class TexStore
         foreach (var (path, decode, tex) in Queue.GetConsumingEnumerable())
             try
             {
-                var bytes = File.ReadAllBytes(path); var file = Place(path, bytes); Image? img = File.Exists(file) ? Read(File.ReadAllBytes(file)) : null;
+                var bytes = File.ReadAllBytes(path); var file = Place(path, bytes); Image? img = File.Exists(file) ? Read(file) : null;
                 if (img == null)
                 {
                     img = decode(bytes); if (img == null || img.IsEmpty()) continue; int w = img.GetWidth(), h = img.GetHeight();
@@ -82,16 +82,26 @@ public static class TexStore
     /// <summary>A picture the game drew itself and put here under a name (LabelStore).</summary>
     public static Image? Named(string name)
     {
-        try { var f = NamedPlace(name); return File.Exists(f) ? Read(File.ReadAllBytes(f)) : null; } catch (Exception) { return null; }
+        try { var f = NamedPlace(name); return File.Exists(f) ? Read(f) : null; } catch (Exception) { return null; }
     }
     /// <summary>Puts one here (RGBA with mipmaps); gives it back compressed. Any thread.</summary>
     public static Image? Keep(string name, byte[] px, int w, int h) { if (w % 4 != 0 || h % 4 != 0) return null; var d = Encode(px, w, h); Write(NamedPlace(name), d, w, h); return Image.CreateFromData(w, h, true, Image.Format.BptcRgba, d); }
 
-    static Image? Read(byte[] b)
+    static Image? Read(string file)
     {
-        if (b.Length <= 16 || BinaryPrimitives.ReadUInt32LittleEndian(b) != Magic) return null;
+        var b = File.ReadAllBytes(file); if (b.Length <= 16 || BinaryPrimitives.ReadUInt32LittleEndian(b) is var m && m != Magic && m != Before) return null;
         int w = BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(4)), h = BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(8));
-        return b.Length - 16 == Size(w, h) ? Image.CreateFromData(w, h, true, Image.Format.BptcRgba, b.AsSpan(16).ToArray()) : null;
+        if (b.Length - 16 != Size(w, h)) return null;
+        if (m == Before) { for (int i = 16; i < b.Length; i += 16) Clear0(b.AsSpan(i, 16)); Write(file, b.AsSpan(16).ToArray(), w, h); }
+        return Image.CreateFromData(w, h, true, Image.Format.BptcRgba, b.AsSpan(16).ToArray());
+    }
+    /// <summary>v0.27 stored clear white as white at 1/255 (the ends' shared last bit suits the colour better set), which showed: SCP-106's
+    /// pit had the corner of its square on the floor, a grey arrow (user 2026-12-28). As Quant does it now: an end that's as good as clear is clear.</summary>
+    static void Clear0(Span<byte> o)
+    {
+        ulong l = BinaryPrimitives.ReadUInt64LittleEndian(o);
+        if ((l >> 49 & 127) == 0) BinaryPrimitives.WriteUInt64LittleEndian(o, l & ~(1UL << 63));
+        if ((l >> 56 & 127) == 0) o[8] &= 0xFE;
     }
     static void Write(string file, byte[] data, int w, int h)
     {
@@ -172,7 +182,7 @@ public static class TexStore
             float err = 0; for (int c = 0; c < 4; c++) { v[c] = Math.Clamp((int)MathF.Round((e[c] - bit) / 2), 0, 127); float d = v[c] * 2 + bit - Math.Clamp(e[c], 0, 255); err += d * d; }
             if (err < best) { best = err; for (int c = 0; c < 4; c++) q[at + c] = v[c]; q[at + 4] = bit; }
         }
-        if (solid) q[at + 3] = 127;
+        if (solid) q[at + 3] = 127; else if (q[at + 3] == 0) q[at + 4] = 0;   // (clear is clear: Clear0)
     }
 
     static float Index(ReadOnlySpan<float> p, ReadOnlySpan<int> q, Span<int> ix)

@@ -207,6 +207,7 @@ public partial class GameRoot
             });
         }
         s.MapW = _facility.MapFound.GetLength(0); s.MapH = _facility.MapFound.GetLength(1);
+        s.PopClassD = ScpcbD.World.Npcs.Population.ClassDCount; s.PopGuards = ScpcbD.World.Npcs.Population.GuardCount; s.PopScientists = ScpcbD.World.Npcs.Population.ScientistCount;
         s.Margin = ScpcbD.Sim.Map.MapGenerator.MarginW; s.Hubs = !ScpcbD.Sim.Map.MapGenerator.NoTramHubs; s.Layout = ScpcbD.Sim.Map.MapGenerator.LayoutVersion;
         var sb = new System.Text.StringBuilder();
         foreach (var f in _facility.MapFound) sb.Append(f ? '1' : '0');

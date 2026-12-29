@@ -10,17 +10,18 @@ namespace ScpcbD.World.Npcs;
 /// <summary>
 /// The population kept up (user 2026-12-26: "besides the initial spawn of the population using the players settings keep the
 /// population at 10 for each faction by randomly spawning a new npc at a random point on the map some distance from the
-/// player"). The new game's people come from the settings as before; after that, whenever fewer than ten of a faction are left
-/// alive in the facility, one more turns up in a random ordinary room, well away from every player and out of their sight.
-/// More than ten (a setting above it) is left alone. Only the host does this; joined players get the new people like any NPC.
+/// player"; 2026-12-28: "keep the population kept for all factions to its set amount at all times giving random respawns to npcs
+/// when they are dead"). Whenever fewer of a faction are left alive in the facility than its setting (ClassDCount and the others,
+/// kept in the save), one more turns up in a random ordinary room, well away from every player and out of their sight. Only the host does this; joined players get the new people like any NPC.
 /// </summary>
 public static partial class Population
 {
-    public const int KeepAt = 10;
+    /// <summary>How many of a faction this game keeps alive: its setting.</summary>
+    public static int KeepAt(HumanRole r) => r switch { HumanRole.ClassD => ClassDCount, HumanRole.Guard => GuardCount, HumanRole.Scientist => ScientistCount, _ => 0 };
     /// <summary>How far from every player a new arrival has to be (metres; a room is about 16 m across).</summary>
     const float ArrivalDistance = 40;
-    /// <summary>One arrival at a time, this many ticks apart: a facility short of a dozen people fills up over minutes, not in a frame.</summary>
-    const int ArrivalEvery = 70 * 10;
+    /// <summary>One arrival at a time, this many ticks apart: a facility short of a dozen people fills up over a minute or so, not in a frame.</summary>
+    const int ArrivalEvery = 70 * 3;
     /// <summary>With people always arriving, bodies would pile up without end: past this many, the oldest far from every player goes.</summary>
     const int BodiesKept = 40;
 
@@ -32,6 +33,7 @@ public static partial class Population
     static readonly bool ArrivalOff = CmdArgs.All.Contains("--no-arrivals") || CmdArgs.All.Any(a => a.StartsWith("--groupscene="));
     static readonly float ArrivalSpeed = CmdArgs.All.FirstOrDefault(a => a.StartsWith("--arrivalspeed=")) is { } s ? float.Parse(s[15..], System.Globalization.CultureInfo.InvariantCulture) : 1;
 
+    static readonly int PopKill = CmdArgs.All.FirstOrDefault(a => a.StartsWith("--popkill=")) is { } pk ? int.Parse(pk[10..]) : 0; static int _popKillT;
     /// <summary>In the facility and one of the living: not a body, not taken by an SCP, not SCP-035's host.</summary>
     static bool Counts(NpcHuman h, HumanRole role) => GodotObject.IsInstanceValid(h) && !h.IsQueuedForDeletion() && h.Autonomous && h.Role == role && !h.IsDead && !h.Vanished && !h.Is035;
     public static int Alive(HumanRole role) => NpcHuman.All.Count(h => Counts(h, role));
@@ -40,13 +42,15 @@ public static partial class Population
     public static void TopUp()
     {
         if (ArrivalOff || _f == null || !GodotObject.IsInstanceValid(_f) || _parent == null || !GodotObject.IsInstanceValid(_parent) || _graph == null) return;
+        if (PopKill > 0 && ++_popKillT == 70 * 8)   // --popkill=N: that many of them drop dead at once
+            foreach (var h in NpcHuman.All.Where(h => Counts(h, h.Role)).OrderBy(_ => Rng.Next()).Take(PopKill).ToList()) h.Die();
         if ((_arrivalT += ArrivalSpeed) < ArrivalEvery) return;
         _arrivalT = 0;
         TidyBodies();
         // the faction shortest of people first
-        var role = HumanRole.None; int least = KeepAt;
+        var role = HumanRole.None; int most = 0;
         foreach (var r in new[] { HumanRole.ClassD, HumanRole.Guard, HumanRole.Scientist })
-            if (Alive(r) is var n && n < least) { least = n; role = r; }
+            if (KeepAt(r) - Alive(r) is var n && n > most) { most = n; role = r; }
         if (role != HumanRole.None) Arrive(role);
     }
 

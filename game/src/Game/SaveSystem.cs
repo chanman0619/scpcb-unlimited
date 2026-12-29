@@ -53,6 +53,8 @@ public sealed class SaveData
     public int MapW, MapH;
     /// <summary>The map's layout options (-1: a save from before they were saved).</summary>
     public int Margin = -1;
+    /// <summary>The population this game keeps up (Population.KeepAt); -1 in saves from before v0.27.1: the menu's setting.</summary>
+    public int PopClassD = -1, PopGuards = -1, PopScientists = -1;
     public bool Hubs;
     /// <summary>The multi-zone generator's layout version (MapGenerator.LayoutVersion); 1 for saves from before it was saved.</summary>
     public int Layout = 1;

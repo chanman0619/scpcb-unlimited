@@ -10,7 +10,7 @@
 ; No admin rights needed: it installs per user.
 
 #define AppName "SCP - Containment Breach Unlimited"
-#define AppVersion "0.27"
+#define AppVersion "0.27.1"
 #define AppExe "SCPCBUnlimited.exe"
 #define Stage "..\build\stage"
 

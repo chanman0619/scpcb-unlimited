@@ -956,6 +956,14 @@ public sealed partial class Scp070 : AnnexModule
                 bool stay = ScpcbD.Core.CmdArgs.All.Contains("--veststay");
                 At(0.2f, () => { foreach (var s in inv.Slots.ToArray()) if (s != null) inv.RemoveItem(s); vest = New("Heavy Ballistic Vest", "finevest"); var c = New("Quarter", "25ct"); c.Data.Picked = true; c.Visible = false; vest.Data.SecondInv[1] = c.Data; inv.PickItem(vest); P("picked up"); });
                 At(6, () => { P("on"); for (int i = 0; i < (stay ? 11 : 14); i++) inv.PickItem(New("9V Battery", "bat")); P("filled"); });
+                At(6.3f, () =>
+                {
+                    // a medical bag: not into the vest by hand, by picking up, or left there by an older save
+                    for (int i = 1; i < inv.Slots.Length; i++) if (inv.Slots[i] is { } s && (i is 3 or 11 or 12)) inv.RemoveItem(s); var bag = New("Medical Bag", "medbag"); inv.PickItem(bag); P("bag picked up");
+                    inv.Apply(new PlayerAct(PlayerActKind.Move, 3, 11)); P($"bag moved to 11: '{Messages.Text}'"); inv.PickItem(New("9V Battery", "bat")); var b2 = New("Medical Bag", "medbag"); inv.PickItem(b2); P($"second bag taken {b2.Data.Picked}: '{Messages.Text}'"); Facility.RemoveItem(b2);
+                    if (inv.Slots[12] is { } o) inv.RemoveItem(o); inv.Slots[3] = null; inv.Slots[12] = bag; P("bag put in 12 as by an old save");
+                });
+                At(6.8f, () => { P("half a second on"); if (inv.Slots.FirstOrDefault(s => s?.Data.TempName == "medbag") is { } b) inv.RemoveItem(b); while (inv.FreeSlot() >= 0) inv.PickItem(New("9V Battery", "bat")); });
                 if (stay) break;
                 At(7, () => { inv.SelectedItem = vest; });
                 At(13, () => { P("off"); inv.Apply(new PlayerAct(PlayerActKind.Move, 1, 11)); P("moved to a shut slot"); inv.PickItem(vest); });

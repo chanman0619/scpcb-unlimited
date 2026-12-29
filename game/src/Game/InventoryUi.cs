@@ -168,6 +168,7 @@ public partial class InventoryUi : Control
             Messages.Show(box.Data.TempName == "wallet" ? "That doesn't fit in the wallet." : box.Data.TempName == "medbag" ? ScpcbD.Player.Inventory.MedBagOnly : box.Data.TempName == ScpcbD.World.Guns.Bandolier ? "Only ammunition fits in the bandolier." : "That can't go on the clipboard.", 70 * 4);
             return;
         }
+        if (!toThem && box == null && Inv.NotInVest(sel, _mouseSlot) is { } not) { Messages.Show(not, 70 * 5); return; }
         for (int z = 0; z < Inv.Slots.Length; z++) if (Inv.Slots[z] == sel) Inv.Slots[z] = null;
         var os = Inv.OtherSlots;
         bool fromBox = false;
@@ -316,7 +317,7 @@ public partial class InventoryUi : Control
                     return;
             }
         }
-        else if (Inv.Slots[_mouseSlot] == null && Inv.IntoItself(sel, _mouseSlot)) Messages.Show(ScpcbD.Player.Inventory.IntoItselfText, 70 * 5);
+        else if (Inv.Slots[_mouseSlot] == null && Inv.NotInVest(sel, _mouseSlot) is { } no) Messages.Show(no, 70 * 5);
         else if (Inv.Slots[_mouseSlot] == null)
         {
             if (Net) ScpcbD.Player.Inventory.NetAct!(new ScpcbD.Player.PlayerAct(ScpcbD.Player.PlayerActKind.Move, System.Array.IndexOf(Inv.Slots, sel), _mouseSlot));

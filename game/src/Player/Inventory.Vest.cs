@@ -29,7 +29,10 @@ public partial class Inventory
 
     /// <summary>The vest being worn, dropped on one of its own four slots (user 2026-12-25).</summary>
     public bool IntoItself(ItemNode item, int slot) => slot >= MaxItemAmount && IsVest(item.Data.TempName) && IsWorn(item);
-    public const string IntoItselfText = "You can't put the vest into its own pockets.";
+    /// <summary>Why this can't go in that slot, or null: the vest itself, or a medical bag (user 2026-12-28), in one of the vest's.</summary>
+    public string? NotInVest(ItemNode item, int slot) => slot < MaxItemAmount ? null
+        : item.Data.TempName == "medbag" ? "The medical bag is too big for the vest's pockets."
+        : IntoItself(item, slot) ? "You can't put the vest into its own pockets." : null;
 
     /// <summary>The vest comes off: what's in its slots stays in it.</summary>
     void StowVest(ItemNode vest)
@@ -77,12 +80,13 @@ public partial class Inventory
         if (ScpcbD.Game.GameRoot.NetPuppet) return;
         if (Player.WearingVest > 0)
         {
-            // a worn vest in its own slots (a save from before that was refused, or put on out of one): back to the pockets,
-            // changing places with what's there if they're full
+            // a worn vest in its own slots, or a medical bag (a save from before that was refused, one put on out of its slots, or
+            // something else that gave it): back to the pockets, changing places with what's there if they're full
             for (int i = MaxItemAmount; i < Slots.Length; i++)
             {
-                if (Slots[i] is not { } v || !IntoItself(v, i)) continue;
-                int to = System.Array.IndexOf(Slots, null, 0, MaxItemAmount); if (to < 0) to = MaxItemAmount - 1;
+                if (Slots[i] is not { } v || NotInVest(v, i) == null) continue;
+                int to = System.Array.IndexOf(Slots, null, 0, MaxItemAmount); for (int k = MaxItemAmount - 1; to < 0 && k >= 0; k--) if (NotInVest(Slots[k]!, i) == null) to = k;
+                if (to < 0) continue;
                 (Slots[to], Slots[i]) = (v, Slots[to]);
             }
             return;

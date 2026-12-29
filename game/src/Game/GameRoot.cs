@@ -404,6 +404,8 @@ public partial class GameRoot : Node3D
             ScpcbD.World.Npcs.Population.ClassDCount = ScpcbD.Core.GameSettings.PopClassD;
             ScpcbD.World.Npcs.Population.GuardCount = ScpcbD.Core.GameSettings.PopGuards;
             ScpcbD.World.Npcs.Population.ScientistCount = ScpcbD.Core.GameSettings.PopScientists;
+            if (load is { PopClassD: >= 0 })   // a saved game keeps its own
+                (ScpcbD.World.Npcs.Population.ClassDCount, ScpcbD.World.Npcs.Population.GuardCount, ScpcbD.World.Npcs.Population.ScientistCount) = (load.PopClassD, load.PopGuards, load.PopScientists);
             if (ScpcbD.Core.CmdArgs.All.Contains("--stress"))   // the worst case: 90 people (the menu's maximum)
                 ScpcbD.World.Npcs.Population.ClassDCount = ScpcbD.World.Npcs.Population.GuardCount = ScpcbD.World.Npcs.Population.ScientistCount = ScpcbD.Core.GameSettings.PopMax;
             if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--pop=")) is { } popArg)
@@ -1595,8 +1597,11 @@ public partial class GameRoot : Node3D
     public override void _Process(double delta)
     {
         StressTick(delta);   // --netstress
+        ItemCheckTick();     // --itemcheck
         if (_loadFrames < 3 && ScpcbD.Core.LoadProf.On) GD.Print($"loadprof frame{_loadFrames + 1}: process {Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:0} ms physics {Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000:0} ms, pipelines compiled: mesh {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.PipelineCompilationsMesh)} surface {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.PipelineCompilationsSurface)} draw {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.PipelineCompilationsDraw)} spec {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.PipelineCompilationsSpecialization)}, objects {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalObjectsInFrame)} draws {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} | prof " + string.Join(", ", System.Linq.Enumerable.Take(System.Linq.Enumerable.OrderByDescending(ScpcbD.Core.Prof.Times, k => k.Value), 12).Select(k => $"{k.Key} {k.Value:0}"))); if (ScpcbD.Core.LoadProf.On) ScpcbD.Core.Prof.Times.Clear();
-        if (_loadFrames < 3) { _loadFrames++; ScpcbD.Core.LoadTimer.Mark("frame" + _loadFrames); if (_loadFrames == 3) { ScpcbD.Core.LoadTimer.End(); ScpcbD.World.Decals.Capped = true; ScpcbD.Annex.ModelStore.Bake(); ScpcbD.Annex.AnnexMesh.LoadDone(); if (ScpcbD.Annex.Annex.Current is { } dax) ScpcbD.Annex.AnnexDetail.Check(dax); ScpcbD.Core.MemProf.Report("loaded", GetTree().Root); ScpcbD.Core.MemProf.Free(GetTree().Root); } }
+        // (from the menu the first frames are the loading screen's, before there's a map: counted from the map on, or nothing is ever put up; v0.27's invisible items, 2026-12-28)
+        if (_loadFrames < 3 && _player == null) { }
+        else if (_loadFrames < 3) { _loadFrames++; ScpcbD.Core.LoadTimer.Mark("frame" + _loadFrames); if (_loadFrames == 3) { ScpcbD.Core.LoadTimer.End(); ScpcbD.World.Decals.Capped = true; ScpcbD.Annex.ModelStore.Bake(); ScpcbD.Annex.AnnexMesh.LoadDone(); if (ScpcbD.Annex.Annex.Current is { } dax) ScpcbD.Annex.AnnexDetail.Check(dax); ScpcbD.Core.MemProf.Report("loaded", GetTree().Root); ScpcbD.Core.MemProf.Free(GetTree().Root); } }
         else if (ScpcbD.Core.MemProf.On && ++_loadFrames == 300) ScpcbD.Core.MemProf.Report("10 s in", GetTree().Root); // through the first frames drawn
         if (ScpcbD.Core.CmdArgs.All.Contains("--frame-spikes"))
         {

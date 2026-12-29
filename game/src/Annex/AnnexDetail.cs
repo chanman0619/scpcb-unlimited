@@ -58,6 +58,20 @@ public partial class AnnexDetail : Node
     }
 
     /// <summary>The arrays of a mesh that may be a stand-in just now.</summary>
+    /// <summary>--itemcheck: everything outside the chambers that's still a stand-in (SCP-131's pods were, in v0.27), and any inside one that no chamber looks after.</summary>
+    internal static List<string> Strays()
+    {
+        var o = new List<string>(); if (_now == null || !IsInstanceValid(_now)) return o;
+        void Go(Node n, Room? room)
+        {
+            if (n is Node3D r && _now._of.TryGetValue(r, out var rm)) room = rm;
+            if ((n is MeshInstance3D mi ? mi.Mesh : n is MultiMeshInstance3D mm ? mm.Multimesh?.Mesh : null) is { } m && All.TryGetValue(m.GetInstanceId(), out var l) && !l.In && (room == null || !room.L.Contains(l)))
+                o.Add((room == null ? "" : "[" + room.Root.Name + "] ") + n.GetParent()?.GetParent()?.Name + "/" + n.GetParent()?.Name + "/" + n.Name);
+            foreach (var c in n.GetChildren()) Go(c, room);
+        }
+        Go(_now.GetTree().Root, null); return o;
+    }
+    internal static bool StandInNow(Mesh m) => All.TryGetValue(m.GetInstanceId(), out var l) && !l.In;
     internal static Godot.Collections.Array? ArraysOf(Mesh m) => All.Count > 0 && All.TryGetValue(m.GetInstanceId(), out var l) ? l.Full : null;
 
     /// <summary>For anything about to read, copy or send a mesh itself, or show it somewhere other than its chamber: whole, from now on.</summary>

@@ -129,7 +129,7 @@ public partial class Inventory : Node
                 break;
             case PlayerActKind.Move:
                 if (it == null || a.Slot2 < 0 || a.Slot2 >= OpenSlots || Slots[a.Slot2] != null) break;
-                if (IntoItself(it, a.Slot2)) { Messages.Show(IntoItselfText, 70 * 5); break; }
+                if (NotInVest(it, a.Slot2) is { } no) { Messages.Show(no, 70 * 5); break; }
                 Slots[a.Slot] = null; Slots[a.Slot2] = it;
                 break;
             case PlayerActKind.Combine:
@@ -598,12 +598,13 @@ public partial class Inventory : Node
     public void PickItem(ItemNode item)
     {
         if (item.TiedDown) return;   // strapped down (a joined player's own screen does not know it)
-        int free = FreeSlot();
+        int free = FreeSlot(); bool vestOnly = free >= 0 && NotInVest(item, free) != null; if (vestOnly) free = -1;   // (the pockets come first: only the vest has room)
         if (free < 0 && IntoWallet(item)) return;
         if (free < 0 && IntoStorageClip(item)) return;
         if (free < 0 && IntoClipboard(item)) return;
         if (free < 0 && IntoMedBag(item)) return;
         if (free < 0 && IntoBandolier(item)) return;
+        if (vestOnly) { Messages.Show("Your pockets are full, and the medical bag is too big for the vest's.", 70 * 5); return; }
         if (free < 0) { Messages.Show("You cannot carry any more items.", 70 * 5); return; }
 
         switch (item.Data.TempName)
