@@ -104,7 +104,7 @@ public sealed class Scp021 : AnnexModule
             int moved = 0;
             for (int si = 0; si < am.GetSurfaceCount(); si++)
             {
-                var arr = am.SurfaceGetArrays(si);
+                AnnexDetail.Fill(am); var arr = am.SurfaceGetArrays(si);
                 var mat = am.SurfaceGetMaterial(si);
                 var vs = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
                 var uvVar = arr[(int)Mesh.ArrayType.TexUV];

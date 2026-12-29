@@ -11,7 +11,7 @@ public static class LoadTimer
     static int _gc;
     static readonly StringBuilder Line = new();
 
-    public static void Start() { Sw.Restart(); _last = 0; Line.Clear(); _gc = System.GC.CollectionCount(2); }
+    public static void Start() { Sw.Restart(); ScpcbD.Annex.AnnexMesh.Loading = true; _last = 0; Line.Clear(); MemProf.Mark("before the load"); _gc = System.GC.CollectionCount(2); }
 
     public static void Mark(string stage)
     {
@@ -19,7 +19,7 @@ public static class LoadTimer
         long now = Sw.ElapsedMilliseconds;
         int gc = System.GC.CollectionCount(2);
         Line.Append($" {stage} {now - _last}" + (gc != _gc ? $"(gc{gc - _gc})" : ""));
-        _gc = gc;
+        _gc = gc; MemProf.Mark(stage); if (MemProf.On) now = Sw.ElapsedMilliseconds;
         _last = now;
     }
 

@@ -57,7 +57,6 @@ public sealed class Scp005 : AnnexModule
         _keyModel.RotationDegrees = new Vector3(0, 30, 0);
         Kit.LabelPlate("005", new Vector3(-6.45f, 1.75f, 7.866f), 180, 0.75f);
         Click(new Vector3(-4, 1.2f, 12.1f), 1.8f, TakeKey, () => !_taken);
-        Kit.Plate("SCP-005", new Vector3(-4, 0.78f, 12.145f), 180, 0.26f, AnnexPlates.Style.Steel);
         // office: desk with the document and the sign-out clipboard, a vending machine
         Model("desk", new Vector3(0, 0, 5), 180, true);
         Kit.Prop("GFX\\map\\Props\\monitor.x", new Vector3(0.5f, 0.78f, 4.85f), 0, 1f, false); // screen toward the chair

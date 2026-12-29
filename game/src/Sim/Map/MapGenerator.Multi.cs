@@ -439,11 +439,11 @@ public sealed partial class MapGenerator
     {
         if (_t[x, y] <= 0) return 0;
         if (_t[x, y] == 255) return Room2;
-        int n = M1(x + 1, y) + M1(x - 1, y) + M1(x, y + 1) + M1(x, y - 1);
+        int n = Nb(x, y, 1, 0) + Nb(x, y, -1, 0) + Nb(x, y, 0, 1) + Nb(x, y, 0, -1);
         return n switch
         {
             1 => Room1,
-            2 => _t[x - 1, y] > 0 && _t[x + 1, y] > 0 || _t[x, y - 1] > 0 && _t[x, y + 1] > 0 ? Room2 : Room2C,
+            2 => On(x, y, -1, 0) && On(x, y, 1, 0) || On(x, y, 0, -1) && On(x, y, 0, 1) ? Room2 : Room2C,
             3 => Room3,
             4 => Room4,
             _ => 0,
@@ -522,7 +522,7 @@ public sealed partial class MapGenerator
         foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
         {
             int nx = x + dx, ny = y + dy;
-            if (nx >= 0 && ny >= 0 && nx < W && ny < H && _t[nx, ny] > 0) return (nx, ny);
+            if (nx >= 0 && ny >= 0 && nx < W && ny < H && On(x, y, dx, dy)) return (nx, ny);
         }
         return null;
     }
@@ -546,6 +546,7 @@ public sealed partial class MapGenerator
             if (slots.TryGetValue((g.Id, Room1), out var l)) cand.AddRange(l.Where(p => p != c106 && !_fixedName.ContainsKey(p)));
         // layout 12: first the dead ends where the chamber, bigger than its cell, runs into no SCP's room or hall (they are placed
         // already; it was the commonest reason for making the whole map again)
+        if (LayoutVersion >= 18 && HasWings && Try(cand.Where(c => Clear106(c.x, c.y) && RegionAt(c.x, c.y) is var g and >= 0 && _regions[g].Kind == KindNormal && _regions[g].WingAt(c.x) == Wing.Dangerous).ToList(), true)) return;
         if (LayoutVersion >= 12 && Try(cand.Where(c => Clear106(c.x, c.y)).ToList(), true)) return;
         if (Try(cand, false)) return;
         bool Try(List<(int x, int y)> list, bool clear)
@@ -718,7 +719,7 @@ public sealed partial class MapGenerator
             if (_annexAt.TryGetValue((x, y), out var am))
             {
                 r = CreateRoom(zone, Room1, x * 8, 0, y * 8, _map.Names[x, y]);
-                if (r != null && M1(x + 1, y) + M1(x - 1, y) + M1(x, y + 1) + M1(x, y - 1) == 1) r.Angle = Room1Angle(x, y);
+                if (r != null && Nb(x, y, 1, 0) + Nb(x, y, -1, 0) + Nb(x, y, 0, 1) + Nb(x, y, 0, -1) == 1) r.Angle = Room1Angle(x, y);
                 else if (r != null && (x < 1 || x > W - 2)) r.Angle = am.dx == 1 ? 270 : am.dx == -1 ? 90 : am.dy == 1 ? 180 : 0;
                 Tag(r, reg);
                 continue;
@@ -745,24 +746,24 @@ public sealed partial class MapGenerator
                     break;
                 case Room2:
                     r = CreateRoom(zone, Room2, x * 8, 0, y * 8, name);
-                    if (r != null) r.Angle = _t[x - 1, y] > 0 && _t[x + 1, y] > 0 ? (Rng.Rand(2) == 1 ? 90 : 270) : (Rng.Rand(2) == 1 ? 180 : 0);
+                    if (r != null) r.Angle = On(x, y, -1, 0) && On(x, y, 1, 0) ? (Rng.Rand(2) == 1 ? 90 : 270) : (Rng.Rand(2) == 1 ? 180 : 0);
                     break;
                 case Room2C:
                     r = CreateRoom(zone, Room2C, x * 8, 0, y * 8, name);
                     if (r != null)
                     {
-                        if (_t[x - 1, y] > 0 && _t[x, y + 1] > 0) r.Angle = 180;
-                        else if (_t[x + 1, y] > 0 && _t[x, y + 1] > 0) r.Angle = 90;
-                        else if (_t[x - 1, y] > 0 && _t[x, y - 1] > 0) r.Angle = 270;
+                        if (On(x, y, -1, 0) && On(x, y, 0, 1)) r.Angle = 180;
+                        else if (On(x, y, 1, 0) && On(x, y, 0, 1)) r.Angle = 90;
+                        else if (On(x, y, -1, 0) && On(x, y, 0, -1)) r.Angle = 270;
                     }
                     break;
                 case Room3:
                     r = CreateRoom(zone, Room3, x * 8, 0, y * 8, name);
                     if (r != null)
                     {
-                        if (_t[x, y - 1] == 0) r.Angle = 180;
-                        else if (_t[x - 1, y] == 0) r.Angle = 90;
-                        else if (_t[x + 1, y] == 0) r.Angle = 270;
+                        if (!On(x, y, 0, -1)) r.Angle = 180;
+                        else if (!On(x, y, -1, 0)) r.Angle = 90;
+                        else if (!On(x, y, 1, 0)) r.Angle = 270;
                     }
                     break;
                 case Room4: r = CreateRoom(zone, Room4, x * 8, 0, y * 8, name); break;
@@ -778,7 +779,7 @@ public sealed partial class MapGenerator
         }
     }
 
-    float Room1Angle(int x, int y) => M1(x, y + 1) != 0 ? 180 : M1(x - 1, y) != 0 ? 270 : M1(x + 1, y) != 0 ? 90 : 0;   // edge-safe
+    float Room1Angle(int x, int y) => On(x, y, 0, 1) ? 180 : On(x, y, -1, 0) ? 270 : On(x, y, 1, 0) ? 90 : 0;   // edge-safe
 
     static void Tag(RoomInstance? r, int reg) { if (r != null) r.Region = reg; }
 

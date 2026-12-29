@@ -9,6 +9,7 @@ namespace ScpcbD.Core;
 public static class LoadProf
 {
     public static readonly bool On = System.Array.IndexOf(CmdArgs.All, "--loadprof") >= 0;
+    static readonly int Main = System.Threading.Thread.CurrentThread.ManagedThreadId;
     static readonly Dictionary<string, (long self, long incl, int n)> Acc = new();
     static readonly Stack<(string name, long t0, long child)> St = new();
 
@@ -29,7 +30,7 @@ public static class LoadProf
 
     public static Scope T(string name)
     {
-        if (!On) return default;
+        if (!On || System.Threading.Thread.CurrentThread.ManagedThreadId != Main) return default;
         St.Push((name, Stopwatch.GetTimestamp(), 0));
         return new Scope(true);
     }

@@ -20,6 +20,9 @@ namespace ScpcbD.Sim.Map;
 ///   row 1:  E   S   H   H   S   E
 ///   row 2:  E   H   L   L   H   E
 ///   row 3:  E   c   L   L   c   E      c: a bottom corner, SHZ, HCZ or empty
+///
+/// Layout 19 (user 2026-12-28: "a few more zones could spread the thicket a bit"): light is 3x2, so seven columns, and
+/// heavy and the Entrance Zone have one slot more above it.
 /// </summary>
 public sealed partial class MapGenerator
 {
@@ -46,6 +49,7 @@ public sealed partial class MapGenerator
     /// <summary>Layout 3's regions: (type, kind, slot col, slot row).</summary>
     List<(int type, int kind, int col, int row)> RingSlots(out int w, out int h)
     {
+        if (LayoutVersion >= 19) return RingSlots19(out w, out h);
         var list = new List<(int type, int kind, int col, int row)>();
         // light: the 2x2 core; three regions leave the top-right slot out. The bottom row first (LCZ-1, the start, is there)
         int nL = Rng.Rand(3, 4);
@@ -89,6 +93,43 @@ public sealed partial class MapGenerator
         var seq = Enumerable.Repeat(KindNormal, a).Append(KindLqz).Concat(Enumerable.Repeat(KindNormal, b)).Append(KindLqz).Concat(Enumerable.Repeat(KindNormal, c)).ToList();
         for (int i = 0; i < path.Count; i++) list.Add((2, seq[i], path[i].c, path[i].r));
         w = SlotCols * (V3W + 1) - 1 + 2 * MarginW;
+        h = 2 + SlotRows * (V3H + 1) + 1;
+        return list;
+    }
+
+    /// <summary>Layout 19's regions: light 3x2 in the middle, heavy 5-6, SHZ 2-4, the Entrance Zone 7-9 and two LQZs.</summary>
+    List<(int type, int kind, int col, int row)> RingSlots19(out int w, out int h)
+    {
+        const int cols = 7;
+        var list = new List<(int type, int kind, int col, int row)>();
+        int[] grow = ExtraRegions ?? new int[3];
+        // light: the bottom row first (LCZ-1, the start, is there)
+        int first = Rng.Rand(2, 4);
+        list.Add((0, KindNormal, first, 3));
+        for (int c = 2; c <= 4; c++) if (c != first) list.Add((0, KindNormal, c, 3));
+        for (int c = 2; c <= 4; c++) list.Add((0, KindNormal, c, 2));
+        foreach (var (c, r) in new[] { (2, 1), (3, 1), (4, 1), (1, 2), (5, 2) }) list.Add((1, KindNormal, c, r));
+        var corners = new[] { "EE", "SE", "ES", "SS", "HE", "EH", "HS", "SH" }[Rng.Rand(0, 7)];
+        if (grow[1] > 0) corners = corners switch { "EE" or "ES" or "HE" => "HS", "SE" or "EH" => "SH", _ => corners };
+        for (int i = 0; i < 2; i++)
+        {
+            int col = i == 0 ? 1 : 5;
+            if (corners[i] == 'H') list.Add((1, KindNormal, col, 3));
+            else if (corners[i] == 'S') list.Add((1, KindShz, col, 3));
+        }
+        list.Add((1, KindShz, 1, 1));
+        list.Add((1, KindShz, 5, 1));
+        // the outer U, bottom-left round to bottom-right, in three clusters with an LQZ between each two
+        var path = new List<(int c, int r)>();
+        for (int r = 3; r >= 0; r--) path.Add((0, r));
+        for (int c = 1; c < cols - 1; c++) path.Add((c, 0));
+        for (int r = 0; r <= 3; r++) path.Add((cols - 1, r));
+        int nE = Rng.Rand(7, 9); if (grow[2] > 0) nE = 9;
+        int drop = path.Count - (nE + 2), dropL = drop / 2 + (drop % 2 == 1 && Rng.Rand(2) == 1 ? 1 : 0);
+        path = path.Skip(dropL).Take(nE + 2).ToList();
+        int a = 2 + Rng.Rand(0, nE - 6), b = 2 + Rng.Rand(0, nE - a - 4);   // two at least in each cluster
+        for (int i = 0; i < path.Count; i++) list.Add((2, i == a || i == a + b + 1 ? KindLqz : KindNormal, path[i].c, path[i].r));
+        w = cols * (V3W + 1) - 1 + 2 * MarginW;
         h = 2 + SlotRows * (V3H + 1) + 1;
         return list;
     }

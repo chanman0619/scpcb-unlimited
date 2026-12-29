@@ -33,7 +33,7 @@ public sealed class AnnexKit
     {
         using var __lp = ScpcbD.Core.LoadProf.T("Kit.Mat");
         string key = tex + (tint?.ToHtml() ?? "");
-        if (Mats.TryGetValue(key, out var m)) return m;
+        if (Mats.TryGetValue(key, out var m) && !ModelStore.Anew) return m;
         string path = tex.Contains('\\') ? tex : "GFX\\map\\" + tex;
         var t = TextureCache.Load(GamePaths.Resolve(path));
         m = new StandardMaterial3D
@@ -44,21 +44,21 @@ public sealed class AnnexKit
             CullMode = BaseMaterial3D.CullModeEnum.Disabled,
         };
         AnnexMesh.MatteShading(m); // like CB's room meshes: diffuse only
-        Mats[key] = m;
+        if (ModelStore.Anew) return m; Mats[key] = m; ModelStore.Known(m, new(2, tex, 0, 0, 0, tint, false));
         return m;
     }
 
     public static StandardMaterial3D Flat(Color c, bool unshaded = false, float emission = 0)
     {
         string key = "flat" + c.ToHtml() + unshaded + emission;
-        if (Mats.TryGetValue(key, out var m)) return m;
+        if (Mats.TryGetValue(key, out var m) && !ModelStore.Anew) return m;
         m = new StandardMaterial3D { AlbedoColor = c, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
         AnnexMesh.MatteShading(m);
         if (!unshaded && emission <= 0 && c.A >= 1) AnnexMesh.Detail(m, c, false);
         if (unshaded) m.ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded;
         if (c.A < 1) m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha;
         if (emission > 0) { m.EmissionEnabled = true; m.Emission = c; m.EmissionEnergyMultiplier = emission; }
-        Mats[key] = m;
+        if (ModelStore.Anew) return m; Mats[key] = m; ModelStore.Known(m, new(3, "", emission, 0, 0, c, unshaded));
         return m;
     }
 
@@ -212,7 +212,7 @@ public sealed class AnnexKit
     /// <summary>A sphere mesh (no collision unless asked).</summary>
     public MeshInstance3D Sphere(Vector3 center, float radius, Material mat, bool collide = false, Node3D? parent = null)
     {
-        var mi = new MeshInstance3D { Mesh = new SphereMesh { Radius = radius, Height = radius * 2 }, MaterialOverride = mat, Position = center };
+        var mi = new MeshInstance3D { Mesh = AnnexMesh.Shared(new SphereMesh { Radius = radius, Height = radius * 2 }), MaterialOverride = mat, Position = center };
         (parent ?? Root).AddChild(mi);
         if (collide) _body.AddChild(new CollisionShape3D { Shape = new SphereShape3D { Radius = radius }, Position = center });
         return mi;
@@ -220,7 +220,7 @@ public sealed class AnnexKit
 
     public MeshInstance3D Cylinder(Vector3 center, float radius, float height, Material mat, bool collide = true, Node3D? parent = null)
     {
-        var mi = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = radius, BottomRadius = radius, Height = height }, MaterialOverride = mat, Position = center };
+        var mi = new MeshInstance3D { Mesh = AnnexMesh.Shared(new CylinderMesh { TopRadius = radius, BottomRadius = radius, Height = height }), MaterialOverride = mat, Position = center };
         (parent ?? Root).AddChild(mi);
         if (collide) _body.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = radius, Height = height }, Position = center });
         return mi;

@@ -154,22 +154,25 @@ public partial class AudioDirector : Node3D
     readonly HashSet<Node3D> _live = new();
     readonly List<Node3D> _gone = new();
 
+    readonly Dictionary<ScpcbD.Sim.Map.RoomInstance, List<(ScpcbD.World.Facility.RoomEntity e, Vector3 at)>> _emitOf = new();
     void UpdateEmitters()
     {
         var pg = Player.GlobalPosition;
         var p = new Vector3(pg.X, pg.Y, -pg.Z) / K;
         var live = _live; live.Clear();
-        foreach (var (r, node) in Facility.RoomNodes)
+        // (each room's emitters picked out and placed once, when it's first come near: they stand still)
+        foreach (var r in Facility.RoomNodes.Keys)
         {
             if (Mathf.Abs(r.X - p.X) >= 16 || Mathf.Abs(r.Z - p.Z) >= 16) continue;
-            foreach (var ent in Facility.Entities(r))
+            if (!_emitOf.TryGetValue(r, out var ems)) _emitOf[r] = ems = System.Linq.Enumerable.ToList(System.Linq.Enumerable.Select(System.Linq.Enumerable.Where(Facility.Entities(r), e => e.Kind == "soundemitter" && IsInstanceValid(e.Node)), e => (e, e.Node.GlobalPosition)));
+            foreach (var (ent, emAt) in ems)
             {
-                if (ent.Kind != "soundemitter" || !IsInstanceValid(ent.Node)) continue;
+                if (!IsInstanceValid(ent.Node)) continue;
                 var m = ent.Node;
                 int id = ent.SoundId;
                 float range = ent.Range;
                 if (id <= 0 || id > _roomAmbience.Count || range <= 0) continue;
-                float dist = m.GlobalPosition.DistanceTo(pg) / K;
+                float dist = emAt.DistanceTo(pg) / K;
                 if (dist >= range) continue;
                 live.Add(m);
                 if (!_emitters.TryGetValue(m, out var pl))

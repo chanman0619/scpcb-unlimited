@@ -51,7 +51,7 @@ public static class ScpAttack
     public static string? NumberOf(Npcs.NpcHuman h)
     {
         var n = h.DisplayName;   // not the node name: Godot renames clashing nodes (user report: melee still hit SCP-032)
-        if (n.StartsWith("SCP-")) return n[4..];
+        if (n.StartsWith("SCP-", System.StringComparison.Ordinal)) return n[4..];
         return h.Undying ? "undying" : null;
     }
 

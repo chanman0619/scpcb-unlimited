@@ -45,7 +45,7 @@ public sealed class AnnexDoorBurn
         to = to.Normalized();
         var head = pathNext is { } pn ? (pn - at) with { Y = 0 } : to;
         if (head.LengthSquared() > 0.01f) head = head.Normalized();
-        foreach (var d in _m.A.Facility.Doors)
+        foreach (var d in AnnexAble.NearDoors(_m.A, at, 1.5f))
         {
             if (!GodotObject.IsInstanceValid(d) || d.Open || d.OpenState > 20) continue;
             var dp = d.GlobalPosition - at;

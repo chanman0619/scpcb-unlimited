@@ -23,7 +23,7 @@ public static class AnnexMesh
     public static StandardMaterial3D Tex(string file, float uvScale = 1f, float rough = 0.85f, float metal = 0f, Color? tint = null, bool alpha = false)
     {
         string key = $"{file}|{uvScale}|{rough}|{metal}|{tint}|{alpha}";
-        if (Mats.TryGetValue(key, out var m)) return m;
+        if (Mats.TryGetValue(key, out var m) && !ModelStore.Anew) return m;
         m = new StandardMaterial3D
         {
             AlbedoTexture = ScpcbD.World.TextureCache.Load(AssetPath(file)),
@@ -34,7 +34,7 @@ public static class AnnexMesh
         };
         if (alpha) { m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; m.Roughness = rough; m.Metallic = metal; }
         else MatteShading(m);
-        Mats[key] = m;
+        if (ModelStore.Anew) return m; Mats[key] = m; ModelStore.Known(m, new(0, file, uvScale, rough, metal, tint, alpha));
         return m;
     }
 
@@ -68,7 +68,7 @@ public static class AnnexMesh
     public static StandardMaterial3D Solid(Color c, float rough = 0.7f, float metal = 0f, float emit = 0f)
     {
         string key = $"solid{c.ToHtml()}|{rough}|{metal}|{emit}";
-        if (Mats.TryGetValue(key, out var m)) return m;
+        if (Mats.TryGetValue(key, out var m) && !ModelStore.Anew) return m;
         m = new StandardMaterial3D { AlbedoColor = c, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
         if (c.A < 1) { m.Transparency = BaseMaterial3D.TransparencyEnum.Alpha; m.Roughness = rough; m.Metallic = metal; }
         else
@@ -77,7 +77,7 @@ public static class AnnexMesh
             if (emit > 0) { m.EmissionEnabled = true; m.Emission = c; m.EmissionEnergyMultiplier = emit; }
             else Detail(m, c, metal >= 0.3f);
         }
-        Mats[key] = m;
+        if (ModelStore.Anew) return m; Mats[key] = m; ModelStore.Known(m, new(1, "", rough, metal, emit, c, false));
         return m;
     }
 
@@ -87,10 +87,87 @@ public static class AnnexMesh
         Roughness = 0.03f, Metallic = 0.2f, CullMode = BaseMaterial3D.CullModeEnum.Disabled,
     };
 
+    /// <summary>The plain shapes by their measures: each was a mesh of its own on the graphics card, ~39,000 a facility of ~7,000 kinds
+    /// (memory 2026-12-28). Never change one after it's been given to a model: every other one like it would change too.</summary>
+    static readonly Dictionary<object, Mesh> Plain = new();
+    /// <summary>Only while a map is being built: things that reshape themselves in play (hoses, tendrils) would fill the lists for ever.</summary>
+    internal static bool Loading;
+    static readonly bool NoShare = Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--no-meshshare") >= 0;
+    public static Mesh Shared(Mesh m)
+    {
+        if (Scratch || NoShare || !Loading || m is not PrimitiveMesh { Material: null, FlipFaces: false, AddUV2: false } p) return m;   // (scratch parts are thinned after they're made)
+        object? key = p switch
+        {
+            BoxMesh b => (b.Size, b.SubdivideWidth, b.SubdivideHeight, b.SubdivideDepth),
+            CylinderMesh c => (c.TopRadius, c.BottomRadius, c.Height, c.RadialSegments, c.Rings, c.CapTop, c.CapBottom),
+            SphereMesh s => (s.Radius, s.Height, s.RadialSegments, s.Rings, s.IsHemisphere),
+            TorusMesh t => (t.InnerRadius, t.OuterRadius, t.Rings, t.RingSegments, "torus"),
+            _ => null,
+        };
+        if (key == null) return m;
+        if (Plain.TryGetValue(key, out var had) && GodotObject.IsInstanceValid(had)) return had;
+        return Plain[key] = m;
+    }
+
+    /// <summary>Meshes from arrays by what's in them: the same chair built six times is one mesh.</summary>
+    static readonly Dictionary<(ulong, ulong, int), ArrayMesh> ByContent = new();
+    static ulong Mixed(ReadOnlySpan<byte> d, ulong h)
+    {
+        var w = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(d);
+        foreach (uint x in w) { h = (h ^ x) * 0xff51afd7ed558ccdUL; h ^= h >> 32; }
+        return h;
+    }
+    static ArrayMesh FromArrays(Godot.Collections.Array arr)
+    {
+        (ulong, ulong, int) key = default;
+        if (!NoShare && Loading)
+        {
+            ulong a = 1469598103934665603UL, b = 0x9E3779B97F4A7C15UL; int n = 0;
+            void Mix(ReadOnlySpan<byte> d) { a = Mixed(d, a); b = Mixed(d, b); n += d.Length; }
+            for (int i = 0; i < arr.Count; i++)
+            {
+                var v = arr[i]; a = (a ^ (ulong)i) * 1099511628211UL;
+                switch (v.VariantType)
+                {
+                    case Variant.Type.Nil: break;
+                    case Variant.Type.PackedVector3Array: Mix(System.Runtime.InteropServices.MemoryMarshal.AsBytes<Vector3>(v.AsVector3Array())); break;
+                    case Variant.Type.PackedVector2Array: Mix(System.Runtime.InteropServices.MemoryMarshal.AsBytes<Vector2>(v.AsVector2Array())); break;
+                    case Variant.Type.PackedColorArray: Mix(System.Runtime.InteropServices.MemoryMarshal.AsBytes<Color>(v.AsColorArray())); break;
+                    case Variant.Type.PackedFloat32Array: Mix(System.Runtime.InteropServices.MemoryMarshal.AsBytes<float>(v.AsFloat32Array())); break;
+                    case Variant.Type.PackedInt32Array: Mix(System.Runtime.InteropServices.MemoryMarshal.AsBytes<int>(v.AsInt32Array())); break;
+                    default: n = -1; break;
+                }
+                if (n < 0) break;
+            }
+            key = (a, b, n);
+            if (n > 0 && ByContent.TryGetValue(key, out var had) && GodotObject.IsInstanceValid(had)) return had;
+        }
+        var m = AnnexDetail.Make(arr);
+        Cpu.AddOrUpdate(m, arr);
+        if (key.Item3 > 0) ByContent[key] = m;
+        return m;
+    }
+
+    /// <summary>A mesh out of the model store: straight up, no need to look for its like.</summary>
+    internal static ArrayMesh Stored(ScpcbD.Core.MeshPack p, ScpcbD.Core.MeshPack.Opened? open)
+    {
+        open ??= p.Unpack(); var arr = open.Arrays(); var m = AnnexDetail.Make(arr, p); if (Loading) Cpu.AddOrUpdate(m, arr); Tris.AddOrUpdate(m, p.Tris); if (Loading && open.C == null) Raws.AddOrUpdate(m, new Raw(open.V, open.N, open.UV, open.I)); return m;
+    }
+    internal static Godot.Collections.Array? Kept(Mesh m) => Cpu.TryGetValue(m, out var a) ? a : null;
+
+    /// <summary>The map is up: the copies of every mesh kept in main memory for the merges and colliders of the load go (half a
+    /// gigabyte and more). Anything built or merged later makes its own, or reads the mesh back.</summary>
+    public static void LoadDone()
+    {
+        AnnexDetail.LoadDone(); Loading = false; if (NoShare) return;
+        Cpu.Clear(); Raws.Clear(); Shapes.Clear(); ByFaces.Clear(); ByContent.Clear(); ScpcbD.World.ModelBuilder.LoadDone();
+        LabelStore.LoadDone(); ModelStore.LoadDone(); ScpcbD.Core.MeshPack.Tidy();
+    }
+
     public static MeshInstance3D Inst(Mesh mesh, Material mat, Node3D parent, Vector3? pos = null, Vector3? rotDeg = null, Vector3? scale = null)
     {
         using var __lp = ScpcbD.Core.LoadProf.T("Mesh.Inst");
-        var mi = new MeshInstance3D { Mesh = mesh, MaterialOverride = mat };
+        var mi = new MeshInstance3D { Mesh = Shared(mesh), MaterialOverride = mat };
         if (pos is { } p) mi.Position = p;
         if (rotDeg is { } r) mi.RotationDegrees = r;
         if (scale is { } s) mi.Scale = s;
@@ -164,7 +241,7 @@ public static class AnnexMesh
         var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max);
         arr[(int)Mesh.ArrayType.Vertex] = v; arr[(int)Mesh.ArrayType.Normal] = n; arr[(int)Mesh.ArrayType.TexUV] = uv;
         if (plain) { var t = new float[v.Length * 4]; for (int i = 0; i < t.Length; i += 4) t[i] = t[i + 3] = 1; arr[(int)Mesh.ArrayType.Tangent] = t; }
-        if (plain && !index) { var m = new ArrayMesh(); m.AddArrays(Mesh.PrimitiveType.Triangles, arr); Cpu.AddOrUpdate(m, arr); return m; }
+        if (plain && !index) return FromArrays(arr);
         var st = new SurfaceTool(); st.CreateFromArrays(arr); if (index) st.Index(); if (!plain) st.GenerateTangents();
         return Keep(st);
     }
@@ -410,6 +487,13 @@ public static class AnnexMesh
     static int TriCount(Mesh mesh)
     {
         if (mesh is PrimitiveMesh) return 1000;
+        // (counted once a mesh: each look copied the whole mesh out of the engine; load time 2026-12-28)
+        if (Tris.TryGetValue(mesh, out var had)) return (int)had;
+        int n = CountTris(mesh); Tris.AddOrUpdate(mesh, n); return n;
+    }
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Mesh, object> Tris = new();
+    static int CountTris(Mesh mesh)
+    {
         if (mesh.GetSurfaceCount() != 1 || !Cpu.TryGetValue(mesh, out var arr)) return -1;
         var ix = arr[(int)Mesh.ArrayType.Index];
         return ix.VariantType == Variant.Type.PackedInt32Array ? ix.AsInt32Array().Length / 3 : arr[(int)Mesh.ArrayType.Vertex].AsVector3Array().Length / 3;
@@ -439,7 +523,12 @@ public static class AnnexMesh
     {
         if (TrimeshCache.TryGetValue(mesh, out var cached)) return cached;
         Shape3D shape;
-        if (mesh.GetSurfaceCount() == 1 && Cpu.TryGetValue(mesh, out var arr) && arr[(int)Mesh.ArrayType.Vertex].VariantType == Variant.Type.PackedVector3Array)
+        if (Raws.TryGetValue(mesh, out var raw))   // (in C# already: no copying out of the engine)
+        {
+            var f = raw.V; if (raw.I is { } ri) { f = new Vector3[ri.Length]; for (int i = 0; i < f.Length; i++) f[i] = raw.V[ri[i]]; }
+            shape = Interned(f) ?? Intern(new ConcavePolygonShape3D { Data = f }, f);
+        }
+        else if (mesh.GetSurfaceCount() == 1 && Cpu.TryGetValue(mesh, out var arr) && arr[(int)Mesh.ArrayType.Vertex].VariantType == Variant.Type.PackedVector3Array)
         {
             var v = arr[(int)Mesh.ArrayType.Vertex].AsVector3Array();
             var ix = arr[(int)Mesh.ArrayType.Index].VariantType == Variant.Type.PackedInt32Array ? arr[(int)Mesh.ArrayType.Index].AsInt32Array() : null;
@@ -450,7 +539,7 @@ public static class AnnexMesh
         }
         else
         {
-            shape = mesh.CreateTrimeshShape();
+            AnnexDetail.Fill(mesh); shape = mesh.CreateTrimeshShape();
             if (shape is ConcavePolygonShape3D cp) { var f = cp.Data; shape = Interned(f) ?? Intern(cp, f); }
         }
         TrimeshCache.AddOrUpdate(mesh, shape);
@@ -500,27 +589,20 @@ public static class AnnexMesh
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Mesh, Godot.Collections.Array> Cpu = new();
 
     /// <summary>A surface's arrays, from the copy kept here where there is one.</summary>
-    internal static Godot.Collections.Array Arrays(Mesh m, int k) => k == 0 && Cpu.TryGetValue(m, out var kept) ? kept : k == 0 && m is PrimitiveMesh p ? p.GetMeshArrays() : m.SurfaceGetArrays(k);
+    internal static Godot.Collections.Array Arrays(Mesh m, int k) => k == 0 && (Cpu.TryGetValue(m, out var kept) || (kept = AnnexDetail.ArraysOf(m)) != null) ? kept : k == 0 && m is PrimitiveMesh p ? p.GetMeshArrays() : m.SurfaceGetArrays(k);
 
     /// <summary>A mesh from arrays, keeping them (as the SurfaceTool one below does).</summary>
     public static ArrayMesh Keep(Vector3[] verts, Vector3[] normals, Vector2[] uvs, int[] idx)
     {
         var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max);
         arr[(int)Mesh.ArrayType.Vertex] = verts; arr[(int)Mesh.ArrayType.Normal] = normals; arr[(int)Mesh.ArrayType.TexUV] = uvs; arr[(int)Mesh.ArrayType.Index] = idx;
-        var m = new ArrayMesh();
-        m.AddArrays(Mesh.PrimitiveType.Triangles, arr);
-        Cpu.AddOrUpdate(m, arr);
-        return m;
+        return FromArrays(arr);
     }
 
     /// <summary>SurfaceTool.Commit(), keeping the arrays.</summary>
     public static ArrayMesh Keep(SurfaceTool st)
     {
-        var arr = st.CommitToArrays();
-        var m = new ArrayMesh();
-        m.AddArrays(Mesh.PrimitiveType.Triangles, arr);
-        Cpu.AddOrUpdate(m, arr);
-        return m;
+        return FromArrays(st.CommitToArrays());
     }
 
     public static int Bake(Node3D root, Func<Vector3, bool> where, Func<Node, bool>? skip = null, float cell = 8f)
@@ -575,7 +657,7 @@ public static class AnnexMesh
                                 var ck = (cm.TopRadius, cm.BottomRadius, cm.Height, cm.RadialSegments, cm.Rings, cm.CapTop, cm.CapBottom);
                                 if (!cylCache.TryGetValue(ck, out sd)) cylCache[ck] = sd = new SrcData(cm.GetMeshArrays());
                             }
-                            else sd = new SrcData(sIdx == 0 && Cpu.TryGetValue(src, out var kept) ? kept : sIdx == 0 && src is PrimitiveMesh pm ? pm.GetMeshArrays() : src.SurfaceGetArrays(sIdx));
+                            else sd = new SrcData(Arrays(src, sIdx));
                             arrCache[(src, sIdx)] = sd;
                         }
                         var key = (mats[sIdx]!, shadow, key3.Item1, key3.Item2, key3.Item3, sd.Fmt);
@@ -664,7 +746,7 @@ public static class AnnexMesh
                             var ck = (cm.TopRadius, cm.BottomRadius, cm.Height, cm.RadialSegments, cm.Rings, cm.CapTop, cm.CapBottom);
                             if (!cylCache.TryGetValue(ck, out sd)) cylCache[ck] = sd = new SrcData(cm.GetMeshArrays());
                         }
-                        else sd = new SrcData(k == 0 && Cpu.TryGetValue(src, out var kept) ? kept : k == 0 && src is PrimitiveMesh pm ? pm.GetMeshArrays() : src.SurfaceGetArrays(k));
+                        else sd = new SrcData(Arrays(src, k));
                         arrCache[(src, k)] = sd;
                     }
                     if (!g.TryGetValue((mats[k]!, sd.Fmt), out var bg)) g[(mats[k]!, sd.Fmt)] = bg = new BakeGroup(sd.Fmt);
@@ -730,7 +812,7 @@ public static class AnnexMesh
             {
                 if (am.SurfaceGetPrimitiveType(k) != Mesh.PrimitiveType.Triangles) continue;
                 if (!arrCache.TryGetValue((am, k), out var sd))
-                    arrCache[(am, k)] = sd = new SrcData(k == 0 && Cpu.TryGetValue(am, out var kept) ? kept : am.SurfaceGetArrays(k));
+                    arrCache[(am, k)] = sd = new SrcData(Arrays(am, k));
                 var key = (mi.MaterialOverride!, sd.Fmt);
                 if (!groups.TryGetValue(key, out var bg)) groups[key] = bg = new BakeGroup(sd.Fmt);
                 bg.Append(am, k, sd, t);
@@ -812,7 +894,7 @@ public static class AnnexMesh
         }
         public void Append(Mesh mesh, int sIdx, SrcData sd, Transform3D t)
         {
-            if (_st != null) { _st.AppendFrom(mesh, sIdx, t); return; }
+            if (_st != null) { AnnexDetail.Fill(mesh); _st.AppendFrom(mesh, sIdx, t); return; }
             var v = sd.V;
             int b = _v.Count;
             var nb = t.Basis.Inverse().Transposed();

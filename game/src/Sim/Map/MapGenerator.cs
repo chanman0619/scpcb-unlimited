@@ -96,6 +96,8 @@ public sealed class FacilityLayout
     public List<TramHubPlacement> TramHubs = new();
     /// <summary>The multi-zone facility's zones (empty on CB's map).</summary>
     public bool MultiZone;
+    /// <summary>Layout 18: sides of cells with a wall though the cell beyond is carved (an SCP's chamber against a second corridor).</summary>
+    public readonly HashSet<(int x, int y, int dx, int dy)> Shut = new();
     public List<ZoneRegion> Regions = new();
 
     /// <summary>The zones that can be got to from the first light one without ever going above 'maxType' (0 light, 1 heavy)
@@ -245,6 +247,12 @@ public sealed partial class MapGenerator
 
     static int RoundInt(float f) => (int)MathF.Round(f, MidpointRounding.ToEven);
     int T(int x, int y) => _t[x, y];
+    /// <summary>Layout 18: sides of cells with a wall and no way through, though the cell beyond is carved: an SCP's chamber that stands
+    /// against a second corridor (both cells' sides are listed).</summary>
+    readonly HashSet<(int x, int y, int dx, int dy)> _shut = new();
+    /// <summary>Whether a cell's neighbour that way is carved and open to it (1) or not (0).</summary>
+    int Nb(int x, int y, int dx, int dy) => _shut.Count > 0 && _shut.Contains((x, y, dx, dy)) ? 0 : M1(x + dx, y + dy);
+    bool On(int x, int y, int dx, int dy) => Nb(x, y, dx, dy) != 0;
     int M1(int x, int y) => x < 0 || y < 0 || x >= _t.GetLength(0) || y >= _t.GetLength(1) ? 0 : Math.Min(_t[x, y], 1);   // edge-safe (annex on the map edge, mapcheck 2026-12-18)
 
     /// <summary>The zone type of a cell (0 light, 1 heavy, 2 entrance): by row on CB's map, by
@@ -766,6 +774,7 @@ public sealed partial class MapGenerator
             _map.Halls.Add(hp);
         }
 
+        _map.Shut.UnionWith(_shut);
         // ---- adjacency ----
         foreach (var r in _map.Rooms)
         {
@@ -788,6 +797,7 @@ public sealed partial class MapGenerator
                 }
                 if (r.Adjacent[0] != null && r.Adjacent[1] != null && r.Adjacent[2] != null && r.Adjacent[3] != null) break;
             }
+            if (_shut.Count > 0 && r.Y == 0) for (int i = 0; i < 4; i++) if (_shut.Contains((RoundInt(r.X / 8f), RoundInt(r.Z / 8f), i == 0 ? 1 : i == 2 ? -1 : 0, i == 1 ? -1 : i == 3 ? 1 : 0))) r.Adjacent[i] = null;
         }
     }
 
@@ -1069,6 +1079,7 @@ public sealed partial class MapGenerator
         // cells CB fills after the grid: the pocket dimension and the intro room
         used.Add((W - 1, H - 1)); used.Add((1, H - 1));
         used.UnionWith(AnnexAvoid);
+        ReserveCbRooms(rng, used, r1, r2, r2c, r3, r4);
         // the start room (CB's first ROOM1 in creation order) reaches far beyond its cell: keep away
         (int x, int y) start = (-9, -9);
         for (int y = H - 1; y >= 1 && start.x < 0; y--)
@@ -1427,12 +1438,13 @@ public sealed partial class MapGenerator
             int zTry = zOrder[zAttempt];
             if (placed) break;
             var s = s0 with { Zone = zTry };
-            int wingReg = wingPass ? _regions.FindIndex(r => (r.Type, r.Kind) == WingGroup(s0) && r.Wings.Any(w => w.Wing == Wings.Of(s0.Number))) : -1;
-            if (wingPass && wingReg < 0) break;
+            // (layout 19: a wing may have two regions; the emptier first)
+            var wingRegs = wingPass ? _regions.Where(r => (r.Type, r.Kind) == WingGroup(s0) && r.Wings.Any(w => w.Wing == Wings.Of(s0.Number))).Select(r => r.Id).OrderBy(id => _annexRegion.Count(q => q == id)).ToList() : new List<int>();
+            if (wingPass && wingRegs.Count == 0) break;
             for (int grow = 0; grow <= (wingPass ? Math.Min(3, MaxBranchPoints) : MaxBranchPoints) && !placed; grow++)
             {
             // out of spots: give the zone a new branch point and try again (user request 2026-12-09)
-            if (grow > 0 && !AddBranchPoint(s.Zone, used, start, rng, wingReg)) break;
+            if (grow > 0 && !AddBranchPoint(s.Zone, used, start, rng, wingRegs.Count == 0 ? -1 : wingRegs[(grow - 1) % wingRegs.Count])) break;
             // passes, best first: nothing but its corridor touching the module's cells, a T off a
             // straight corridor or a ROOM3, the shortest corridor stub (0-5 cells) out to free space;
             // then other rooms may sit beside the module's cells; then off spare corners/dead ends too
@@ -1440,10 +1452,13 @@ public sealed partial class MapGenerator
             // as a fallback while later passes look for a spot in an emptier region (pass 24 uses it)
             List<(int nx, int ny, int dx, int dy, int cx, int cy, List<(int, int)> cells, List<(int, int)> path)>? fallback = null;
             int emptiest = MultiZone && _regions.Any(r => r.Type == s.Zone) ? _regions.Where(r => r.Type == s.Zone).Min(r => _annexRegion.Count(x => x == r.Id)) : 0;
-            if (wingPass) emptiest = int.MaxValue;   // (a wing is all in one region)
+            if (wingPass) emptiest = wingRegs.Count > 1 ? _annexRegion.Count(x => x == wingRegs[0]) : int.MaxValue;   // (a wing all in one region: nothing to even out)
             // layout 16: in the loose passes a way in may run beside another chamber's back or side (claimed, but no corridor: no
             // door comes of it); one chamber to each gap in the corridors sent half of light containment's to other zones
             bool besideClaimed = LayoutVersion >= 16 && s.Zone == 0;   // (light only: heavy packed that tight left SCP-106's office no room on 15 maps in 120)
+            // layout 18 (user 2026-12-28): and the chamber's own cell may stand against a second corridor, a wall between them
+            bool WallOk((int x, int y) q) => In(q.x, q.y) && _t[q.x, q.y] is > 0 and < 255 && !used.Contains(q) && !_fixedName.ContainsKey(q) && !_linkRoom.ContainsKey(q) && !_shzGate.Contains(q) && !HubCell(q.x, q.y) && !_hallAt.ContainsKey(q);
+            bool walls = LayoutVersion >= 18 && MultiZone;
             for (int pass = 0; pass < 25 && !placed; pass++)
             {
                 int stubLen = pass % 6;
@@ -1460,7 +1475,7 @@ public sealed partial class MapGenerator
                         if (tn == 0 || tn == 255 || (nx, ny) == start || used.Contains((nx, ny)) || ZoneAt(nx, ny) != s.Zone) continue;
                         if (kinds && !KindFits(s0, KindAt(nx, ny), zAttempt)) continue;
                         if (wingPass && !InWing(s0, nx, ny)) continue;
-                        bool straight = tn == 2 && (M1(nx + 1, ny) + M1(nx - 1, ny) == 2 || M1(nx, ny + 1) + M1(nx, ny - 1) == 2);
+                        bool straight = tn == 2 && (Nb(nx, ny, 1, 0) + Nb(nx, ny, -1, 0) == 2 || Nb(nx, ny, 0, 1) + Nb(nx, ny, 0, -1) == 2);
                         // only a spare cell of its shape: CB places its named rooms by shape and zone
                         bool ok0 = (straight && r2[s.Zone] > NeedR2[s.Zone] && R3Ok(s.Zone, r3[s.Zone] + 1)) || (tn == 3 && r3[s.Zone] > NeedR3[s.Zone] && R3Ok(s.Zone, r3[s.Zone] - 1));
                         // an annex corridor (stub or branch point) isn't one of CB's counted cells: branch off it freely
@@ -1523,7 +1538,7 @@ public sealed partial class MapGenerator
                                     {
                                         var q = (qx + ox, qy + oy);
                                         if (all.Contains(q) || q == (nx, ny) && (qx, qy) == path[0]) continue;
-                                        if (!Empty(q.Item1, q.Item2) && !(besideClaimed && loose && In(q.Item1, q.Item2) && _t[q.Item1, q.Item2] == 0)) { ok = false; break; }
+                                        if (!Empty(q.Item1, q.Item2) && !(besideClaimed && loose && In(q.Item1, q.Item2) && _t[q.Item1, q.Item2] == 0) && !(walls && loose && (qx, qy) == (cx, cy) && WallOk(q))) { ok = false; break; }
                                     }
                                     if (!ok) break;
                                 }
@@ -1549,7 +1564,21 @@ public sealed partial class MapGenerator
                 int least = cands.Min(c => RegionLoad(c.nx, c.ny));
                 cands = cands.Where(c => RegionLoad(c.nx, c.ny) == least).ToList();
                 if (pass < 24 && least > emptiest) { fallback ??= cands; continue; }
+                // layout 19: a spot right by another chamber only if no pass has a roomier one
+                int Room(int x, int y) => _annexAt.Count == 0 ? 999 : _annexAt.Keys.Min(k => (k.Item1 - x) * (k.Item1 - x) + (k.Item2 - y) * (k.Item2 - y));
+                if (LayoutVersion >= 19 && pass < 24)
+                {
+                    var roomy = cands.Where(c => Room(c.cx, c.cy) >= 5).ToList();
+                    if (roomy.Count == 0) { fallback ??= cands; continue; }
+                    cands = roomy;
+                }
                 var p = cands[rng.Next(cands.Count)];
+                // layout 19 (user 2026-12-28: SCPs stood quite close together): of eight spots, the one furthest from other chambers
+                if (LayoutVersion >= 19 && _annexAt.Count > 0)
+                {
+                    int far = Room(p.cx, p.cy);
+                    for (int k = 0; k < 7; k++) { var o = cands[rng.Next(cands.Count)]; int d = Room(o.cx, o.cy); if (d > far) { far = d; p = o; } }
+                }
                 // the corridor it hangs off gains an opening
                 bool fromStub = _stubZone.ContainsKey((p.nx, p.ny));
                 switch (fromStub ? -1 : _t[p.nx, p.ny])
@@ -1558,11 +1587,11 @@ public sealed partial class MapGenerator
                     case 1:
                         r1[s.Zone]--;
                         var (fx, fy) = p.path[0];
-                        if (_t[2 * p.nx - fx, 2 * p.ny - fy] != 0) r2[s.Zone]++; else r2c[s.Zone]++;
+                        if (On(p.nx, p.ny, p.nx - fx, p.ny - fy)) r2[s.Zone]++; else r2c[s.Zone]++;
                         used.Add((p.nx, p.ny));
                         break;
                     case 2:
-                        bool st = M1(p.nx + 1, p.ny) + M1(p.nx - 1, p.ny) == 2 || M1(p.nx, p.ny + 1) + M1(p.nx, p.ny - 1) == 2;
+                        bool st = Nb(p.nx, p.ny, 1, 0) + Nb(p.nx, p.ny, -1, 0) == 2 || Nb(p.nx, p.ny, 0, 1) + Nb(p.nx, p.ny, 0, -1) == 2;
                         if (st) r2[s.Zone]--; else r2c[s.Zone]--;
                         r3[s.Zone]++;
                         break;
@@ -1577,6 +1606,13 @@ public sealed partial class MapGenerator
                     _stubZone[(qx, qy)] = s.Zone + 1; // not counted in r2/r2c: CB's named rooms keep their slots
                 }
                 _t[p.cx, p.cy] = 1;
+                if (walls)
+                    foreach (var (ox, oy) in dirs)
+                    {
+                        int qx = p.cx + ox, qy = p.cy + oy;
+                        if ((ox, oy) == (-p.dx, -p.dy) || !In(qx, qy) || _t[qx, qy] == 0) continue;
+                        _shut.Add((p.cx, p.cy, ox, oy)); _shut.Add((qx, qy, -ox, -oy));
+                    }
                 foreach (var c in p.cells) used.Add(c);
                 _map.Names[p.cx, p.cy] = AnnexPrefix + s.Number;
                 if (DupLog && _annexAt.Any(kv => kv.Value.spec.Number == s.Number && kv.Key != (p.cx, p.cy))) Godot.GD.Print($"annexdup: {s.Number} again at {(p.cx, p.cy)} [MapGenerator.cs:{new System.Diagnostics.StackTrace(true).GetFrame(0)?.GetFileLineNumber()}]");
@@ -1896,7 +1932,7 @@ public sealed partial class MapGenerator
                 if (_fixedName.ContainsKey((x, y)) || _hallAt.ContainsKey((x, y))) continue;
                 // its one neighbour, and the way out away from it
                 int n = 0, mx = 0, my = 0;
-                foreach (var (ox, oy) in dirs) if (x + ox >= 0 && y + oy >= 0 && _t[x + ox, y + oy] != 0) { n++; mx = x + ox; my = y + oy; }
+                foreach (var (ox, oy) in dirs) if (x + ox >= 0 && y + oy >= 0 && On(x, y, ox, oy)) { n++; mx = x + ox; my = y + oy; }
                 if (n != 1 || _t[mx, my] == 255) continue;
                 int ax0 = x - mx, ay0 = y - my;
                 // straight on first (the left cell becomes a straight corridor), else a turn (a corner)
@@ -1976,7 +2012,7 @@ public sealed partial class MapGenerator
                 }
                 if (n != 1 || nearUsed || _stubZone.ContainsKey((mx, my)) || ZoneAt(mx, my) != zone) continue;
                 int tm = _t[mx, my];
-                bool straight = tm == 2 && (M1(mx + 1, my) + M1(mx - 1, my) == 2 || M1(mx, my + 1) + M1(mx, my - 1) == 2);
+                bool straight = tm == 2 && (Nb(mx, my, 1, 0) + Nb(mx, my, -1, 0) == 2 || Nb(mx, my, 0, 1) + Nb(mx, my, 0, -1) == 2);
                 if ((straight && r2[zone] > NeedR2[zone] && R3Ok(zone, r3[zone] + 1)) || (tm == 3 && r3[zone] > NeedR3[zone] && R3Ok(zone, r3[zone] - 1))) cands.Add((x, y, mx, my));
             }
         }

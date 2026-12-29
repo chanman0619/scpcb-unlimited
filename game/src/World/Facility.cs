@@ -92,7 +92,7 @@ public partial class Facility : Node3D
         _skinProtos.Clear();
     }
     readonly Dictionary<string, (System.Numerics.Vector3, System.Numerics.Vector3)?> _extents = new();
-    readonly Dictionary<string, RMesh> _rmesh = new();
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, RMesh> _rmesh = new();   // (the generator reads them on its own thread)
 
     public static Facility Generate(string seed, int mapSize = 18, bool intro = false)
     {
@@ -149,7 +149,8 @@ public partial class Facility : Node3D
             if (introGen && !layout.Rooms.Exists(r => r.Template.Name == "173")) probs.Add("intro room 173 missing");
             rooms1 += layout.Rooms.Count(r => r.Y == 0 && r.Template.Shape == ScpcbD.Formats.RoomShape.Room1 && !MapGenerator.IsAnnex(r.Template) && r.Region >= 0);
             unplaced += gen.AnnexUnplaced.Count; overlaps += gen.AnnexOverlaps().Count;
-            if (list) GD.Print($"homes {seed}: {gen.Homes()}");
+            if (list) GD.Print($"homes {seed}: {gen.Homes()}\ncrowd {seed}: {gen.Crowd()}");
+            if (list) GD.Print($"cbstrays {seed}: {gen.CbStrays()}\nlightout {seed}: {gen.LightOut()}");
             if (gen.WingCount() is var wc && wc.of.Sum() > 0) { for (int w = 0; w < 5; w++) { wingIn[w] += wc.inside[w]; wingOf[w] += wc.of[w]; } wingCbIn += wc.cbIn; wingCbOf += wc.cbOf; wingOut = System.Math.Max(wingOut, wc.mostOut);
                 if (list) GD.Print($"wings {seed}: {string.Join(" | ", layout.Regions.Where(r => r.Wings.Count > 0).Select(r => r.Label + " " + string.Join("+", r.Wings.Select(w => $"{w.Wing}({w.X1 - w.X0 + 1})"))))}: {string.Join(" ", wc.inside.Zip(wc.of, (a, b) => $"{a}/{b}"))} cb {wc.cbIn}/{wc.cbOf} out {wc.mostOut}"); }
             shzSpill += gen.ShzSpill.Count; shzDoors += gen.ShzDoors; deRouted += gen.DeadEndsRouted; deKept += gen.DeadEndsKept;
@@ -435,14 +436,53 @@ public partial class Facility : Node3D
     }
     IniFile? _lastIni; string? _lastSeed; int _lastSize; bool _lastIntro;
 
+    const string RoomList = "user://roomprefetch.txt";
+    /// <summary>Load time (2026-12-28): the map is worked out on a thread of its own (it's all arithmetic) while this one builds the kinds
+    /// of room the last map had, most of which this one has too. The map is the same either way. --no-meanwhile: one after the other.</summary>
+    (MapGenerator gen, RoomFiller filler, FacilityLayout layout) GenerateMeanwhile(IniFile ini, string seed, int mapSize, bool intro)
+    {
+        var list = ProjectSettings.GlobalizePath(RoomList); string[] names = System.Array.Empty<string>();
+        try { if (System.IO.File.Exists(list)) names = System.IO.File.ReadAllLines(list); } catch (System.Exception) { }
+        if (names.Length == 0 || ScpcbD.Core.CmdArgs.All.Contains("--no-meanwhile")) return GenerateLayout(ini, seed, mapSize, intro);
+        _ = GamePaths.DataRoot; (MapGenerator, RoomFiller, FacilityLayout)? res = null; System.Exception? err = null;
+        var th = new System.Threading.Thread(() => { try { res = GenerateLayout(ini, seed, mapSize, intro); } catch (System.Exception e) { err = e; } }, 16 << 20) { IsBackground = true, Name = "map" };
+        th.Start();
+        try
+        {
+            var all = RoomTemplate.LoadAll(ini, out _); HallRoomSpecs.AddTemplates(all); StorageRoomSpecs.AddTemplates(all);
+            var by = new Dictionary<string, RoomTemplate>(); foreach (var t in all) by.TryAdd(t.Name, t);
+            var want = names.Where(by.ContainsKey).Select(n => by[n]).Where(t => !_protos.ContainsKey(t.Name) && !MapGenerator.IsAnnex(t)).ToList();
+            TextureCache.Preload(TexturesOf(want));
+            foreach (var t in want) { if (!th.IsAlive) break; GetProto(t); }
+        }
+        catch (System.Exception e) { GD.PushWarning($"rooms ahead: {e}"); }   // (built when they're needed, then)
+        th.Join();
+        if (err != null) throw new System.Exception("map generation", err);
+        return res!.Value;
+    }
+
+    List<string> TexturesOf(IEnumerable<RoomTemplate> rooms)
+    {
+        var texPaths = new List<string>();
+        foreach (var rt in rooms)
+        {
+            if (MapGenerator.IsAnnex(rt) || _protos.ContainsKey(rt.Name) || GetRMesh(rt) is not { } rm) continue;
+            string dir = System.IO.Path.GetDirectoryName(GamePaths.Resolve(rt.MeshPath))!;
+            foreach (var surf in rm.Surfaces)
+                for (int i = 0; i < 2; i++)
+                    if (!string.IsNullOrEmpty(surf.Textures[i])) texPaths.Add(System.IO.Path.Combine(dir, surf.Textures[i]!));
+        }
+        return texPaths;
+    }
+
     void Build(string seed, int mapSize, bool intro)
     {
         var sw = Stopwatch.StartNew();
         // the sculpted meshes (SCP-077's skull, SCP-076-2) mesh on worker threads while the map generates (load time)
         ScpcbD.Annex.AnnexModels10.Preload077();
-        ScpcbD.Annex.AbleModel.Preload();
+        ScpcbD.Annex.AbleModel.Preload(); ScpcbD.Annex.LabelStore.Preload(); ScpcbD.Annex.ModelStore.Preload();
         var ini = IniFile.Load(GamePaths.Resolve("Data\\rooms.ini"));
-        var (gen, filler, layout) = GenerateLayout(ini, seed, mapSize, intro);
+        var (gen, filler, layout) = GenerateMeanwhile(ini, seed, mapSize, intro);
         Filler = filler;
         ScpcbD.Core.LoadTimer.Mark("generate");
         Layout = layout;
@@ -469,16 +509,11 @@ public partial class Facility : Node3D
         AddChild(rooms);
         // the rooms' textures decoded in parallel first (RMeshBuilder then finds them cached)
         {
-            var texPaths = new List<string>();
-            foreach (var rt in Layout.Rooms.Select(r => r.Template).Distinct())
-            {
-                if (MapGenerator.IsAnnex(rt) || _protos.ContainsKey(rt.Name) || GetRMesh(rt) is not { } rm) continue;
-                string dir = System.IO.Path.GetDirectoryName(GamePaths.Resolve(rt.MeshPath))!;
-                foreach (var surf in rm.Surfaces)
-                    for (int i = 0; i < 2; i++)
-                        if (!string.IsNullOrEmpty(surf.Textures[i])) texPaths.Add(System.IO.Path.Combine(dir, surf.Textures[i]!));
-            }
-            TextureCache.Preload(texPaths);
+            var kindsOf = Layout.Rooms.Select(r => r.Template).Distinct().ToList();
+            TextureCache.Preload(TexturesOf(kindsOf));
+            // for the next load (GenerateMeanwhile): the dearest to build first
+            try { System.IO.File.WriteAllLines(ProjectSettings.GlobalizePath(RoomList), kindsOf.Where(t => !MapGenerator.IsAnnex(t)).Select(t => t.Name).OrderByDescending(n => TramHubSpecs.Is(n) || HallRoomSpecs.Is(n) || StorageRoomSpecs.Is(n)).ThenBy(n => n, System.StringComparer.Ordinal)); }
+            catch (System.Exception) { }   // (another copy of the game is writing it)
             ScpcbD.Core.LoadTimer.Mark("textures");
         }
         if (ScpcbD.Core.CmdArgs.All.Contains("--lowrooms"))

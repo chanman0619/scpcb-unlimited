@@ -15,8 +15,8 @@ namespace ScpcbD.World;
 /// </summary>
 public partial class ZoneMaps : Node3D
 {
-    /// <summary>The released game's export templates have no block compressor (it's an editor module): there the
-    /// zone-map images stay uncompressed.</summary>
+    /// <summary>The released game's export templates have no block compressor (it's an editor module): there
+    /// TexStore's own does it.</summary>
     static readonly bool _canCompress = OS.HasFeature("editor");
     public Facility Facility = null!;
     public ScpcbD.Player.PlayerController Player = null!;
@@ -141,7 +141,7 @@ public partial class ZoneMaps : Node3D
                 {
                     img.GenerateMipmaps();
                     // two faces a stand: block-compressed (a quarter of the memory), if this build can
-                    if (_canCompress) img.Compress(Image.CompressMode.S3Tc, Image.CompressSource.Srgb);
+                    if (_canCompress) img.Compress(Image.CompressMode.S3Tc, Image.CompressSource.Srgb); else img = TexStore.Compressed(img);   // (the released game: our own)
                     return img;
                 });
             }
@@ -726,7 +726,26 @@ public partial class ZoneMaps : Node3D
         void DArc(Vector2 p, float r, float a0, float a1, int n, Color c, float w = -1) { if (!Dry) DrawArc(p, r, a0, a1, n, c, w); }
         void DPoly(Vector2[] pts, Color c) { if (!Dry) DrawColoredPolygon(pts, c); }
         /// <summary>The whole board, drawn (or in a dry run, laid out).</summary>
-        internal void Paint() { Texts.Clear(); Crowded.Clear(); Squares.Clear(); Ways.Clear(); _Draw2(); }
+        internal void Paint()
+        {
+            // laid out first without drawing: a label that found no free spot picks before the others the next time round, and the best
+            // order is the one drawn (light's six areas share a board: layout 19)
+            if (_plannedFor != (Here, Rot, Size))
+            {
+                _plannedFor = (Here, Rot, Size); bool dry = Dry; Dry = true; _early.Clear();
+                var best = new HashSet<string>(); int least = int.MaxValue;
+                for (int k = 0; k < 6; k++)
+                {
+                    Pass(); if (Crowded.Count < least) { least = Crowded.Count; best = new(_early); }
+                    if (Crowded.Count == 0) break;
+                    _early.UnionWith(Crowded);
+                }
+                _early = best; Dry = dry;
+            }
+            Pass();
+        }
+        HashSet<string> _early = new(); (RoomInstance, int, Vector2) _plannedFor;
+        void Pass() { Texts.Clear(); Crowded.Clear(); Squares.Clear(); Ways.Clear(); _Draw2(); }
 
         string RegionLabel(int id) => id >= 0 && id < Layout.Regions.Count ? Layout.Regions[id].Label : "";
 
@@ -899,6 +918,12 @@ public partial class ZoneMaps : Node3D
             var origin = new Vector2(left + (right - left - gridW) / 2, top + (bottom - top - gridH) / 2);
             var inZone = Layout.Rooms.Where(r => r.Y == 0 && !r.Template.Name.StartsWith("checkpoint") && ZoneOf(r) == Zone).ToHashSet();
 
+            // light's six (layout 19) stand on the board as they stand in the facility, turned as the board is
+            if (Zone == 0 && regs.Count == 6)
+            {
+                (int row, int col) Pos(ZoneRegion g) => Rot switch { 1 => (-g.X0, -g.Y0), 2 => (g.Y0, -g.X0), 3 => (g.X0, g.Y0), _ => (-g.Y0, g.X0) };
+                regs = regs.OrderBy(g => Pos(g).row).ThenBy(g => Pos(g).col).ToList();
+            }
             for (int i = 0; i < regs.Count; i++)
             {
                 var g = regs[i];
@@ -962,6 +987,7 @@ public partial class ZoneMaps : Node3D
                 var corridors = new List<Rect2>();
                 Rect2 Seg(Vector2 a, Vector2 b) { float w = Mathf.Max(2, cell * 0.32f); var mn = new Vector2(Mathf.Min(a.X, b.X), Mathf.Min(a.Y, b.Y)); var mx = new Vector2(Mathf.Max(a.X, b.X), Mathf.Max(a.Y, b.Y)); return new Rect2(mn - Vector2.One * w / 2, mx - mn + Vector2.One * w); }   // one "> region" per way out, not one per corridor beside it
                 if (set.Contains(Here)) placedLabels.Add(new Rect2(Centre(Here) - Vector2.One * cell * 0.75f, Vector2.One * cell * 1.5f));
+                string Key(RoomInstance r) { var (m, l) = Classify(r); return m != Mark.Checkpoint ? l : _early.FirstOrDefault(e => e.EndsWith($" ({r.GridX},{r.GridY})")) ?? l; }
                 // corridors
                 foreach (var r in mine)
                     foreach (var a in r.Adjacent)
@@ -1013,6 +1039,20 @@ public partial class ZoneMaps : Node3D
                                 }
                                 if (clear) break;
                             }
+                            // light containment's boards are fuller since layout 18: a little further round the way out, nearest first
+                            if (!clear)
+                                foreach (int size in new[] { 14, 12, 11, 10 })
+                                {
+                                    ts = size; offArrow = size == 14; float w2 = TextW(t, size), shift = dir.X < 0 ? tw - w2 : 0; float far = cell * 2.6f;
+                                    var more = new List<Vector2>();
+                                    for (float ox = -far - (dir.X > 0 ? 0 : w2 * 0.5f); ox <= far; ox += nud * 0.6f) for (float oy = -far; oy <= far; oy += nud * 0.6f) more.Add(new Vector2(ox, oy));
+                                    foreach (var o in more.OrderBy(o => o.LengthSquared()))
+                                    {
+                                        var c2 = new Vector2(Mathf.Clamp(basis.X + shift + o.X, po.X + 4 * S, po.X + panelW - w2 - 4 * S), Mathf.Clamp(basis.Y + o.Y, po.Y + head + 14 * S, po.Y + panelH - 4 * S));
+                                        if (!Busy(c2)) { at = c2; clear = true; break; }
+                                    }
+                                    if (clear) break;
+                                }
                             if (!clear) { ts = 14; if (dir.X < 0) at.X += tw - TextW(t, 14); }
                             placedLabels.Add(TextRect(t, at, ts, false));
                             exitsShown.Add((to, end));
@@ -1029,7 +1069,7 @@ public partial class ZoneMaps : Node3D
                     DRect(new Rect2(c - Vector2.One * s / 2, Vector2.One * s), MarkColor(m));
                 }
                 foreach (var (t, at, size, col) in exitTexts) Text(t, at, size, col);
-                foreach (var r in mine.OrderBy(r => Centre(r).Y).ThenBy(r => Centre(r).X))   // top of the board first
+                foreach (var r in mine.OrderBy(r => _early.Contains(Key(r)) ? 0 : 1).ThenBy(r => Centre(r).Y).ThenBy(r => Centre(r).X))   // top of the board first
                 {
                     var (m, label) = Classify(r);
                     if (m == Mark.None || label == "") continue;
@@ -1058,7 +1098,7 @@ public partial class ZoneMaps : Node3D
                     var own = new Rect2(c - Vector2.One * half, Vector2.One * half * 2);
                     Vector2 best = c + new Vector2(0, -half - 3 * S); int bestSize = 16; float bestCover = float.MaxValue;
                     bool done = false;
-                    foreach (var (size, offLines, cleanLeader) in new[] { (16, true, true), (14, true, true), (16, false, true), (14, false, true), (12, false, true), (14, false, false), (12, false, false) })
+                    foreach (var (size, offLines, cleanLeader) in new[] { (16, true, true), (14, true, true), (16, false, true), (14, false, true), (12, false, true), (14, false, false), (12, false, false), (11, false, true), (11, false, false), (10, false, true), (10, false, false) })   // (11 and 10: light's six areas on one board, layout 19)
                     {
                         float lw = TextW(label, size), lh = Px(size);
                         var cands = new List<Vector2>
@@ -1087,11 +1127,11 @@ public partial class ZoneMaps : Node3D
                                 if (cleanLeader && lgap > 6 * S && placedLabels.Any(pl => pl != own && pl.Intersects(LeaderBox(rect, own, c)))) continue;
                             }
                             if (cover == 0) { best = cand; bestSize = size; done = true; break; }
-                            if (size == 12 && cover < bestCover) { bestCover = cover; best = cand; bestSize = size; }
+                            if (size == 10 && cover < bestCover) { bestCover = cover; best = cand; bestSize = size; }
                         }
                         if (done) break;
                     }
-                    if (!done) Crowded.Add(label);
+                    if (!done) Crowded.Add(m == Mark.Checkpoint ? $"{label} ({r.GridX},{r.GridY})" : label);
                     var lr = TextRect(label, best, bestSize, true);
                     // a leader line when it ended up clear of its room's square (later labels keep off it)
                     if (GapTo(lr, own) > 6 * S)

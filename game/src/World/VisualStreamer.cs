@@ -23,6 +23,11 @@ public partial class VisualStreamer : Node
     /// <summary>The eye is in (or by) the place this one builds as you go: SCP-087's flights far under its door.</summary>
     static bool InRealm(Entry e, Vector3 eye) => e.Realm is { } r && r.HasPoint(e.ToLocal * eye);
     readonly List<Entry> _realms = new();
+    /// <summary>Told of each thing about to be drawn again (AnnexDetail puts its shapes in).</summary>
+    public System.Action<Node3D>? Showing;
+    /// <summary>A streamed node's centre and reach.</summary>
+    public (Vector3 c, float r)? Where(Node3D n) { foreach (var e in _all) if (e.N == n) return (e.P, e.R); return null; }
+    void Show(Entry e) { Showing?.Invoke(e.N); e.On = true; StreamHidden.Remove(e.N); e.N.Visible = true; _shown.Add(e); }
 
     /// <summary>Rooms bigger than Margin (tunnels far under their own door, the gates' grounds): gone by their box, not their origin.</summary>
     readonly List<Entry> _big = new();
@@ -163,16 +168,16 @@ public partial class VisualStreamer : Node
         foreach (var e in _realms)
             if (!e.On && IsInstanceValid(e.N))
                 foreach (var f in _foci)
-                    if (InRealm(e, f)) { e.On = true; StreamHidden.Remove(e.N); e.N.Visible = true; _shown.Add(e); break; }
+                    if (InRealm(e, f)) { Show(e); break; }
         foreach (var e in _big)
             if (!e.On && IsInstanceValid(e.N))
                 foreach (var f in _foci)
-                    if (Near(e, f, far + 0.3f)) { e.On = true; StreamHidden.Remove(e.N); e.N.Visible = true; _shown.Add(e); break; }
+                    if (Near(e, f, far + 0.3f)) { Show(e); break; }
         if (Strays.Count > 0)
             foreach (var e in _all)
                 if (!e.On && Strays.ContainsKey(e.N) && IsInstanceValid(e.N))
                     foreach (var f in _foci)
-                        if (StrayNear(e.N, f, far + 0.3f)) { e.On = true; StreamHidden.Remove(e.N); e.N.Visible = true; _shown.Add(e); break; }
+                        if (StrayNear(e.N, f, far + 0.3f)) { Show(e); break; }
         int r = (int)Mathf.Ceil(maxIn / Cell);
         foreach (var f in _foci)
         {
@@ -182,14 +187,14 @@ public partial class VisualStreamer : Node
                     if (_grid.TryGetValue((x, z), out var l))
                         foreach (var e in l)
                             if (!e.On && Near(e, f, far + 0.3f) && IsInstanceValid(e.N))
-                            { e.On = true; StreamHidden.Remove(e.N); e.N.Visible = true; _shown.Add(e); }
+                                Show(e);
         }
     }
 
     void ShowAll()
     {
         if (_shown.Count == _all.Count) return;
-        foreach (var e in _all) if (!e.On) { e.On = true; StreamHidden.Remove(e.N); if (IsInstanceValid(e.N)) e.N.Visible = true; _shown.Add(e); }
+        foreach (var e in _all) if (!e.On && IsInstanceValid(e.N)) Show(e);
     }
 
     float _maxR = Margin;

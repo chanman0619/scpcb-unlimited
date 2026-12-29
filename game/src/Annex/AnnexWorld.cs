@@ -216,10 +216,20 @@ public static class AnnexWorld
         return true;
     }
 
+    static WaypointGraph? _wpOf; static int _wpN; static readonly Dictionary<(int, int), List<(Vector3 at, Waypoint w)>> _wpGrid = new();
     static Waypoint? NearClear(Annex a, WaypointGraph g, Vector3 p)
     {
         var near = new List<(float d, Waypoint w)>();
-        foreach (var w in g.All) { if (Mathf.Abs(w.G3.Y - p.Y) > 3) continue; float d = w.G3.DistanceSquaredTo(p); if (d < 100) near.Add((d, w)); }
+        // (from a 10 m grid of them: there are some 17,000, and they stand still)
+        if (_wpOf != g || _wpN != g.All.Count)
+        {
+            _wpOf = g; _wpN = g.All.Count; _wpGrid.Clear();
+            foreach (var w in g.All) { var c = (Mathf.FloorToInt(w.G3.X / 10), Mathf.FloorToInt(w.G3.Z / 10)); if (!_wpGrid.TryGetValue(c, out var l)) _wpGrid[c] = l = new(); l.Add((w.G3, w)); }
+        }
+        int gx = Mathf.FloorToInt(p.X / 10), gz = Mathf.FloorToInt(p.Z / 10);
+        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
+            if (_wpGrid.TryGetValue((gx + i, gz + j), out var cell))
+                foreach (var (at, w) in cell) { if (Mathf.Abs(at.Y - p.Y) > 3) continue; float d = at.DistanceSquaredTo(p); if (d < 100) near.Add((d, w)); }
         if (near.Count == 0) return null;
         near.Sort((x, y) => x.d.CompareTo(y.d));
         // on the same side of a chamber's walls as the thing itself, if there are any (someone in the corridor behind SCP-017's

@@ -39,10 +39,13 @@ public static class TextureCache
         {
             // sniff the format: DDS (the forest's tree1.dds) and odd extensions (decalpd6.dc is a JPEG)
             using var __lp = ScpcbD.Core.LoadProf.T("Tex.Load");
-            Image? img = mipmaps && TakePrefetched(absPath, out var pre) ? pre : LoadImageAny(absPath);
+            if (mipmaps && (TakePrefetched(absPath, out var ready) || (ready = LoadStored(absPath)) != null))
+            {
+                ready!.ResourceName = Path.GetFileName(absPath); NetAssets.Tag(ready, "t:" + absPath); return Cache[absPath] = ready;
+            }
+            Image? img = LoadImageAny(absPath);
             if (img != null && !img.IsEmpty())
             {
-                if (img.IsCompressed()) img.Decompress();
                 if (mipmaps && !img.HasMipmaps()) img.GenerateMipmaps();
                 tex = ImageTexture.CreateFromImage(img);
                 tex.ResourceName = Path.GetFileName(absPath);
@@ -80,10 +83,17 @@ public static class TextureCache
         return MaskedCache[key] = t;
     }
 
-    public static Image? LoadImageAny(string absPath)
+    /// <summary>A texture for the world, with its mipmaps, compressed for the graphics card (TexStore).</summary>
+    static ImageTexture? LoadStored(string absPath)
     {
-        if (!File.Exists(absPath)) return null;
-        var bytes = File.ReadAllBytes(absPath);
+        if (!File.Exists(absPath)) return null; Image? Dec(byte[] b) => Decode(b, absPath);
+        var t = Up(TexStore.Get(absPath, File.ReadAllBytes(absPath), Dec, out bool raw), true); if (raw && t != null) TexStore.Later(absPath, Dec, t); return t;
+    }
+
+    public static Image? LoadImageAny(string absPath) => File.Exists(absPath) ? Decode(File.ReadAllBytes(absPath), absPath) : null;
+
+    static Image? Decode(byte[] bytes, string absPath)
+    {
         var img = new Image();
         Error err;
         if (bytes.Length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8) err = img.LoadJpgFromBuffer(bytes);
@@ -106,26 +116,35 @@ public static class TextureCache
         var seen = new HashSet<string>();
         foreach (var p in absPaths)
             if (!p.Contains("annexgen:") && !Cache.ContainsKey(p) && seen.Add(p) && File.Exists(p)) todo.Add(p);
-        var imgs = new Image?[todo.Count];
-        var pre = new System.Threading.Tasks.Task<Image?>?[todo.Count];
+        var made = new ImageTexture?[todo.Count];
+        var pre = new System.Threading.Tasks.Task<ImageTexture?>?[todo.Count];
         for (int i = 0; i < todo.Count; i++) if (mipmaps) { Used.Add(todo[i]); if (Pending.Remove(todo[i], out var task)) pre[i] = task; }
         System.Threading.Tasks.Parallel.For(0, todo.Count, i =>
         {
-            Image? img = null;
-            if (pre[i] is { } task) try { img = task.Result; } catch { img = null; }
-            img ??= LoadImageAny(todo[i]);
-            if (img != null && !img.IsEmpty() && mipmaps && !img.HasMipmaps()) img.GenerateMipmaps();
-            imgs[i] = img;
+            if (pre[i] is { } task) try { made[i] = task.Result; } catch { }
+            made[i] ??= (mipmaps ? LoadStored(todo[i]) : Up(LoadImageAny(todo[i]), false));
         });
         for (int i = 0; i < todo.Count; i++)
         {
-            if (imgs[i] is not { } img || img.IsEmpty()) continue; // Load will retry and warn
-            var tex = ImageTexture.CreateFromImage(img);
+            if (made[i] is not { } tex) continue; // Load will retry and warn
             tex.ResourceName = Path.GetFileName(todo[i]);
             NetAssets.Tag(tex, "t:" + todo[i]);
             Cache[todo[i]] = tex;
-            img.Dispose();
         }
+    }
+
+    /// <summary>For the memory report: what the caches hold that isn't compressed.</summary>
+    internal static string Census()
+    {
+        var by = new Dictionary<string, (int n, double mb)>(); var big = new List<(double mb, string n)>();
+        foreach (var c in new[] { Cache, MaskedCache }) foreach (var (k, t) in c)
+            if (t is ImageTexture it && GodotObject.IsInstanceValid(it))
+            {
+                var f = it.GetFormat(); double mb = (double)it.GetWidth() * it.GetHeight() * (f == Image.Format.BptcRgba ? 1 : 4) * (c == Cache ? 1.33 : 1) / 1048576; var o = by.GetValueOrDefault((c == Cache ? "" : "masked ") + f);
+                by[(c == Cache ? "" : "masked ") + f] = (o.n + 1, o.mb + mb); if (f != Image.Format.BptcRgba) big.Add((mb, $"{Path.GetFileName(k)} {it.GetWidth()}x{it.GetHeight()}"));
+            }
+        big.Sort((a, b) => b.mb.CompareTo(a.mb)); var s = ""; foreach (var (k, o) in by) s += $"{k} {o.n} = {o.mb:0} MB; "; for (int i = 0; i < 12 && i < big.Count; i++) s += $"{big[i].n} {big[i].mb:0.0}, ";
+        return s;
     }
 
     public static void Clear() { Cache.Clear(); MaskedCache.Clear(); }
@@ -135,7 +154,7 @@ public static class TextureCache
     // used are kept in user://texprefetch.txt; the next run decodes them on worker threads from the main menu on (or
     // from the start of a direct --seed load), so the load itself only makes the textures.
 
-    static readonly Dictionary<string, System.Threading.Tasks.Task<Image?>> Pending = new(System.StringComparer.OrdinalIgnoreCase);
+    static readonly Dictionary<string, System.Threading.Tasks.Task<ImageTexture?>> Pending = new(System.StringComparer.OrdinalIgnoreCase);
     static readonly HashSet<string> Used = new(System.StringComparer.OrdinalIgnoreCase);
     static bool _prefetchStarted;
     const string PrefetchList = "user://texprefetch.txt";
@@ -144,7 +163,7 @@ public static class TextureCache
     public static void StartPrefetch()
     {
         if (_prefetchStarted || System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--no-texprefetch") >= 0) return;
-        _prefetchStarted = true;
+        _prefetchStarted = true; TexStore.Init();
         var list = ProjectSettings.GlobalizePath(PrefetchList);
         if (!File.Exists(list)) return;
         string[] lines;
@@ -155,19 +174,25 @@ public static class TextureCache
             if (p.Length == 0 || Cache.ContainsKey(p) || Pending.ContainsKey(p) || !File.Exists(p)) continue;
             Pending[p] = System.Threading.Tasks.Task.Run(() =>
             {
-                var img = LoadImageAny(p);
-                if (img != null && !img.IsEmpty() && !img.HasMipmaps()) img.GenerateMipmaps();
-                return img;
+                return LoadStored(p);
             });
         }
     }
 
-    static bool TakePrefetched(string absPath, out Image? img)
+    /// <summary>A picture as a texture, on whatever thread this is (the engine puts it on the graphics card from there).</summary>
+    static ImageTexture? Up(Image? img, bool mipmaps)
+    {
+        if (img == null || img.IsEmpty()) return null;
+        if (mipmaps && !img.HasMipmaps()) img.GenerateMipmaps();
+        var t = ImageTexture.CreateFromImage(img); img.Dispose(); return t;
+    }
+
+    static bool TakePrefetched(string absPath, out ImageTexture? img)
     {
         img = null;
         if (!Pending.Remove(absPath, out var task)) return false;
         try { img = task.Result; } catch { return false; }
-        return img != null && !img.IsEmpty();
+        return img != null;
     }
 
     /// <summary>At most this many paths are kept: this run's first, then the last runs' (2026-12-19: the list only ever

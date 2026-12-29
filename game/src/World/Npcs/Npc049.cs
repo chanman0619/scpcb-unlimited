@@ -66,7 +66,7 @@ public partial class Npc049 : CharacterBody3D
     {
         Frame = f;
         if (f < KneelAt) { _anim?.SetFrame(f); return; }
-        _anim?.Invalidate(); _anim?.SetFrame(269); Kneel(f - KneelAt);
+        _anim?.Invalidate(); _anim?.SetFrame(269); Kneel(f - KneelAt); _anim?.Invalidate();
     }
 
     /// <summary>Test (--posedump=path): the posed figures as plain triangles, to be drawn without a window.</summary>

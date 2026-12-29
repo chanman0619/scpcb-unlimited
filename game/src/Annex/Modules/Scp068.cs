@@ -653,7 +653,7 @@ public sealed partial class Scp068 : AnnexModule
         void Visit(Node3D x, Transform3D xt)
         {
             if (x is MeshInstance3D mi && mi.Mesh != null)
-                for (int k = 0; k < mi.Mesh.GetSurfaceCount(); k++)
+                for (int k = (AnnexDetail.Whole(mi.Mesh), 0).Item2; k < mi.Mesh.GetSurfaceCount(); k++)
                 {
                     var m = mi.MaterialOverride ?? mi.GetSurfaceOverrideMaterial(k) ?? mi.Mesh.SurfaceGetMaterial(k);
                     if (m == null) continue;
@@ -684,7 +684,7 @@ public sealed partial class Scp068 : AnnexModule
             if (n is MeshInstance3D mi && mi.Mesh != null)
             {
                 _figMat ??= mi.MaterialOverride as StandardMaterial3D ?? mi.Mesh.SurfaceGetMaterial(0) as StandardMaterial3D;
-                for (int k = 0; k < mi.Mesh.GetSurfaceCount(); k++) st.AppendFrom(mi.Mesh, k, t);
+                AnnexDetail.Fill(mi.Mesh); for (int k = 0; k < mi.Mesh.GetSurfaceCount(); k++) st.AppendFrom(mi.Mesh, k, t);
             }
             foreach (var c in n.GetChildren()) if (c is Node3D c3) Visit(c3, t * c3.Transform);
         }

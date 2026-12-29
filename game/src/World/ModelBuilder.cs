@@ -289,6 +289,7 @@ public static class ModelBuilder
     /// <summary>Each built mesh's surfaces (positions, indices) kept on the CPU, for collision faces: SurfaceGetArrays
     /// reads a mesh back from the GPU (the pocket dimension's throne room ~0.3 s; load time 2026-12-15).</summary>
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ArrayMesh, List<(Vector3[] v, int[] i)>> CpuSurfaces = new();
+    internal static void LoadDone() => CpuSurfaces.Clear();
 
     static ArrayMesh BuildMesh(ModelMesh m, Material?[] mats, int[]? boneIdx = null, float[]? boneW = null)
     {

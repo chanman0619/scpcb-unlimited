@@ -164,7 +164,7 @@ public sealed class Scp153 : AnnexModule
         bool scan = (_scan -= dt) < 0; if (scan) _scan = 0.12f; foreach (var m in _maws)
         {
             if (m.At < 0) continue; var at = _drains[m.At].at; if (m.Shut > 0) { m.Shut -= dt; m.N.Scale = new Vector3(1 + 0.03f * Mathf.Sin(_t * 9), 1 + 0.6f * Mathf.Abs(Mathf.Sin(_t * 3)), 1 + 0.03f * Mathf.Cos(_t * 9)); if (m.Shut <= 0) { m.N.Scale = Vector3.One; Into(m); } continue; } if ((m.Move -= dt) < 0) { if (Players.All.All(p => p.GlobalPosition.DistanceTo(at) > 9)) Into(m); else m.Move = 20; continue; } if (!scan) continue;
-            if (Facility.Items.FirstOrDefault(i => GodotObject.IsInstanceValid(i) && !i.Data.Picked && i.Visible && i.GlobalPosition.DistanceTo(at) < 0.34f) is { } it) { if (Log) GD.Print($"[153] takes {it.Data.Name}"); Gulp(at); SayNear(at, $"The drain shuts on the {it.Data.Name}. It isn't a drain. It swallows, and lies there looking like one again.", 6, 7); AnnexVoid.RemoveItem(A, it); m.Shut = Fed; continue; }
+            if (Facility.Items.FirstOrDefault(i => GodotObject.IsInstanceValid(i) && i.GlobalPosition.DistanceTo(at) < 0.34f && !i.Data.Picked && i.Visible) is { } it) { if (Log) GD.Print($"[153] takes {it.Data.Name}"); Gulp(at); SayNear(at, $"The drain shuts on the {it.Data.Name}. It isn't a drain. It swallows, and lies there looking like one again.", 6, 7); AnnexVoid.RemoveItem(A, it); m.Shut = Fed; continue; }
             foreach (var h in NpcHuman.All.ToList()) { if (!GodotObject.IsInstanceValid(h) || h.IsDead || h.Vanished || ScpAttack.NumberOf(h) != null) continue; float d = new Vector2(h.GlobalPosition.X - at.X, h.GlobalPosition.Z - at.Z).Length(); if (d > 0.45f || Mathf.Abs(h.GlobalPosition.Y - at.Y) > 1.6f || !m.Passed.Add(h.GetInstanceId()) || Rng.Next(5) > 1) continue; Gulp(at); SayNear(at, $"{h.Described} goes down through the floor. It takes about a second. There's a shoe.", 7, 12); if (Log) GD.Print($"[153] took {h.DisplayName}"); h.Vanish(); m.Shut = Fed; break; }
         }
     }
@@ -200,7 +200,7 @@ public sealed class Scp153 : AnnexModule
             foreach (var m in all)
             {
                 if (shown.IsAncestorOf(m)) continue; var bb = m.GlobalTransform * m.GetAabb(); if (!bb.Grow(0.05f).HasPoint(at with { Y = Mathf.Clamp(at.Y, bb.Position.Y, bb.End.Y) }) || bb.End.Y < at.Y - 1 || bb.Position.Y > at.Y + 0.5f) continue;
-                var inv = m.GlobalTransform.AffineInverse(); var h = m.Mesh.GenerateTriangleMesh()?.IntersectSegment(inv * (at + Vector3.Up * 0.5f), inv * (at + Vector3.Down * 1f));
+                var inv = m.GlobalTransform.AffineInverse(); AnnexDetail.Fill(m.Mesh); var h = m.Mesh.GenerateTriangleMesh()?.IntersectSegment(inv * (at + Vector3.Up * 0.5f), inv * (at + Vector3.Down * 1f));
                 if (h is { Count: > 0 } && (m.GlobalTransform * (Vector3)h["position"]).Y is var y && y > top) { top = y; on = $"{m.GetPath().ToString().Split('/').TakeLast(3).Aggregate((x, z) => x + "/" + z)} {m.MaterialOverride?.GetType().Name}"; }
             }
             int meshes = shown.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>().Count(m => m.Mesh != null && m.IsVisibleInTree());

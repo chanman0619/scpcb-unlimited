@@ -17,8 +17,10 @@ public partial class ItemNode : Node3D
     public Node3D Model = null!;
 
     /// <summary>Where it was when this tick first asked (perf 2026-12-24: dozens of people look over every item for gear, guns, cards).</summary>
-    public Vector3 At { get { ulong f = ScpcbD.Core.Tick.Frame; if (f != _atF) { _atF = f; _atV = GlobalPosition; } return _atV; } }
-    ulong _atF = ulong.MaxValue; Vector3 _atV;
+    public Vector3 At => GlobalPosition;
+    /// <summary>Where it is: remembered till it moves (Core/KeptPos.cs).</summary>
+    public new Vector3 GlobalPosition { get => _kept.Has(this, out var v) ? v : _kept.Keep(this, base.GlobalPosition); set { base.GlobalPosition = value; _kept.Forget(); } }
+    ScpcbD.Core.KeptPos _kept;
 
     /// <summary>In flight (AnnexThrow moves it): its own fall waits.</summary>
     public bool Flying;
@@ -147,6 +149,7 @@ public partial class ItemNode : Node3D
     public override void _Ready() => SetNotifyTransform(true);
     public override void _Notification(int what)
     {
+        _kept.Note(this, what);
         if (what == NotificationTransformChanged) Wake();
         else if (what == NotificationVisibilityChanged && Data?.TempName == ScpcbD.Annex.Scp133.Temp && Model != null) ScpcbD.Annex.AnnexModels15.ShowDots(Model, Data.State);   // put down: the dots left
         else if (what == NotificationVisibilityChanged && Data?.TempName == ScpcbD.Annex.Scp158.SoulTemp && Model != null) ScpcbD.Annex.Scp158.WriteLabel(Model, Data.State2);

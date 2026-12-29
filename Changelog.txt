@@ -3,6 +3,25 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.27 (2026-12-28)
+Save files from v0.21 to v0.26.1 are compatible with this version and keep their map; start a new game for the new layout. In multiplayer, every player needs v0.27.
+
+- Light Containment now has six areas instead of four, and holds nearly all of its own SCPs. Before, about a third of them stood in other zones.
+- SCP rooms stand further apart.
+- Zone maps show the areas of Light Containment where they really are.
+- Removed the number signs over SCP doors. The SCP plate beside the door is enough.
+- SCPs are almost always in the wing for their kind of hazard, and so are the original game's SCP rooms.
+- Games load about a third faster.
+- The game uses about 2 GB less memory. The first game after installing still uses the old amount while textures are prepared in the background.
+- The game does less work per frame, most of all with many SCPs out at once.
+
+BugFixes:
+- Fixed SCP-914 and other original SCP rooms standing in the wrong wing.
+- Fixed some rooms counting as part of the wrong area.
+- Fixed labels on the zone maps lying over SCP squares.
+
+----------------------------------------------------------------------------------
+
 v0.26.1 (2026-12-28)
 Save files from v0.21 to v0.26 are compatible with this version. In multiplayer, every player needs v0.26.1.
 

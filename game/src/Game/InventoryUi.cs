@@ -894,10 +894,10 @@ public partial class InventoryUi : Control
                     var mid = Scr(x2 * 8f, z2 * 8f);
                     if (!view.HasPoint(mid)) continue;
                     float l = mid.X - tile / 2, t = mid.Y - tile / 2, r = mid.X + tile / 2, b = mid.Y + tile / 2;
-                    if (!Cell(x2 + 1, z2)) { segs.Add(new Vector2(l + h, t)); segs.Add(new Vector2(l + h, b)); }   // east: the left side
-                    if (!Cell(x2 - 1, z2)) { segs.Add(new Vector2(r - h, t)); segs.Add(new Vector2(r - h, b)); }
-                    if (!Cell(x2, z2 - 1)) { segs.Add(new Vector2(l, t + h)); segs.Add(new Vector2(r, t + h)); }
-                    if (!Cell(x2, z2 + 1)) { segs.Add(new Vector2(l, b - h)); segs.Add(new Vector2(r, b - h)); }
+                    if (!Cell(x2 + 1, z2) || layout.Shut.Contains((x2, z2, 1, 0))) { segs.Add(new Vector2(l + h, t)); segs.Add(new Vector2(l + h, b)); }   // east: the left side
+                    if (!Cell(x2 - 1, z2) || layout.Shut.Contains((x2, z2, -1, 0))) { segs.Add(new Vector2(r - h, t)); segs.Add(new Vector2(r - h, b)); }
+                    if (!Cell(x2, z2 - 1) || layout.Shut.Contains((x2, z2, 0, -1))) { segs.Add(new Vector2(l, t + h)); segs.Add(new Vector2(r, t + h)); }
+                    if (!Cell(x2, z2 + 1) || layout.Shut.Contains((x2, z2, 0, 1))) { segs.Add(new Vector2(l, b - h)); segs.Add(new Vector2(r, b - h)); }
                 }
             if (segs.Count > 0) _cv.DrawMultiline(segs.ToArray(), Color.Color8(30, 30, 30), lw);
         }

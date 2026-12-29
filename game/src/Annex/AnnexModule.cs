@@ -130,6 +130,9 @@ public abstract class AnnexModule
     /// <summary>Co-op and single-player: the module's part about one player (exposure, an affliction running its
     /// course), run every tick for each player in turn with that player in focus - Tick runs once, about the nearest.</summary>
     public virtual void PlayerTick(float ft) { }
+    /// <summary>This one has a PlayerTick of its own.</summary>
+    public bool HasPlayerTick => _hasPt ??= GetType().GetMethod(nameof(PlayerTick), new[] { typeof(float) })!.DeclaringType != typeof(AnnexModule);
+    bool? _hasPt;
 
     /// <summary>After a load restored Afflictions: rebuild whatever goes with them (overlays, sounds, flags).</summary>
     public virtual void AfflictionsRestored() { }
@@ -152,7 +155,7 @@ public abstract class AnnexModule
 
     // ---------------------------------------------------------------- frame helpers
 
-    public Vector3 W(Vector3 local) => Root.ToGlobal(local);
+    public Vector3 W(Vector3 local) { if (!A.Settled) return Root.ToGlobal(local); Stand(); return _fwd * local; }
 
     /// <summary>For a creature walking inside this module: the next point on the way from 'at' to 'goal' (world),
     /// going round the module's inner walls through their doorways. 'walls' are (z of the wall, x of its doorway); the
@@ -179,11 +182,11 @@ public abstract class AnnexModule
     public Vector3 L(Vector3 world)
     {
         if (!A.Settled) return Root.ToLocal(world);
-        ulong f = ScpcbD.Core.Tick.Frame;
-        if (f != _invAt) { _invAt = f; _inv = Root.GlobalTransform.AffineInverse(); }   // a room stands still: asked once a tick, not at every use
-        return _inv * world;
+        Stand(); return _inv * world;
     }
-    ulong _invAt = ulong.MaxValue; Transform3D _inv;
+    ulong _invAt = ulong.MaxValue; Transform3D _inv, _fwd;
+    /// <summary>A room stands still: where, asked once a second, not at every use.</summary>
+    void Stand() { ulong f = ScpcbD.Core.Tick.Frame; if (_invAt != ulong.MaxValue && f - _invAt < 70) return; _invAt = f; _fwd = Root.GlobalTransform; _inv = _fwd.AffineInverse(); }
     public Vector3 PlayerLocal => L(Player.GlobalPosition);
     public Vector3 CamLocal => L(Player.Camera.GlobalPosition);
     public bool PlayerInside => InsideLocal(PlayerLocal);
@@ -848,8 +851,8 @@ public abstract class AnnexModule
         using var __lp = ScpcbD.Core.LoadProf.T("Mod.Model");
         var m = AnnexModels.Make(name)!;
         m.Position = at; m.RotationDegrees = new Vector3(0, yawDeg, 0); m.Scale = Vector3.One * scale; if (Annex.NameProps) m.SetMeta("prop", name);
-        Root.AddChild(m);
-        if (collide) AnnexMesh.Collide(m);
+        using (ScpcbD.Core.LoadProf.T("Mod.Enter")) Root.AddChild(m);
+        if (collide) using (ScpcbD.Core.LoadProf.T("Mod.Collide")) AnnexMesh.Collide(m);
         // any bed can be rested on (SCP-072's card, user 2026-12-14: a Rest action on beds facility-wide)
         if (name == "bed" && !Annex.PhotoMode) AnnexRest.Register(this, m, at + new Vector3(0, 0.62f, 0.45f).Rotated(Vector3.Up, Mathf.DegToRad(yawDeg)), yawDeg);   // head on the pillow (+z)
         return m;

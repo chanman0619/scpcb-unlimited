@@ -182,7 +182,7 @@ public partial class Annex : Node3D
         AnnexFires.Clear(); AnnexWater.Clear(); AnnexVoid.Clear(); AnnexPour.Clear(); AnnexWorld.SafePlaces.Clear(); ScpcbD.World.Npcs.NavMarks.Clear(); AnnexKit.Shiny.Clear(); ScpcbD.World.Npcs.Npc173.WatchedByOthers = null; ScpcbD.World.Npcs.Npc106.ClearStains(); Scp053.Level = 0;
         AnnexEffects.Debuffs.Clear(); ScpcbD.Player.PlayerController.StaminaCaps.Clear();
         AnnexAble.Reset();                         // SCP-076-2
-        AnnexModels10.Preload077();                  // SCP-077's sculpted skull, meshed on a worker thread
+        ModelStore.Preload(); AnnexModels10.Preload077();                  // SCP-077's sculpted skull, meshed on a worker thread
         AnnexScp079.Reset();                       // SCP-079's terminal, its copy, its plug
         ScpcbD.Game.Scp294Ui.Special = null;       // SCP-075's secretion, SCP-077's potato ban
         ScpcbD.Player.PlayerGate.Gate = null;      // SCP-078's slowed hands
@@ -337,7 +337,7 @@ public partial class Annex : Node3D
             m.OutsideMat = ZoneWall(outside?.Zone switch { 2 => "HCZ", 3 => "EZ", 1 => "LCZ", _ => m.Zone });
             m.Kit = new AnnexKit(m.Root) { Cage = m.Zone == "HCZ" };
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            m.Building = true;
+            m.Building = true; AnnexDetail.Defer = true;
             AnnexModule.Reseed(ModuleSeed(f.Layout.Seed, m.Number));
             try
             {
@@ -346,7 +346,7 @@ public partial class Annex : Node3D
                     m.MaybeShzCard(ModuleSeed(f.Layout.Seed, m.Number + "/shzcard"));
             }
             catch (Exception ex) { GD.PushError($"Annex SCP-{m.Number} build failed: {ex}"); }
-            finally { m.Building = false; a.Staffed(m); }
+            finally { m.Building = false; AnnexDetail.Defer = false; a.Staffed(m); }
             using (ScpcbD.Core.LoadProf.T("BuildFront")) a.BuildFront(m);
             ScpcbD.Core.LoadTimer.Mark("~" + m.Number);
         }
@@ -418,7 +418,7 @@ public partial class Annex : Node3D
         var st = Facility?.Streamer;
         if (st == null || !IsInstanceValid(st)) { st = new ScpcbD.World.VisualStreamer { Name = "VisualStreamer" }; AddChild(st); }
         foreach (var m in Modules) if (m.Root != null && IsInstanceValid(m.Root)) { st.AddBounded(m.Root, m.Realm); _roots.Add(m.Root); m.Root.ChildEnteredTree += c => { if (c is Node3D n) _late.Add(n); }; }
-        _streamer = st;
+        _streamer = st; AnnexDetail.Take(this, st);
         foreach (var h in Halls) if (h.Root != null && IsInstanceValid(h.Root)) st.AddBounded(h.Root);
     }
 
@@ -582,7 +582,7 @@ public partial class Annex : Node3D
     void BuildFront(AnnexModule m)
     {
         // The corridor wall is the module's front wall (z = 0, doorway cut there); this adds the
-        // entrance door and its sign. The rest of the module is the module's own Build, which
+        // entrance door and its plate. The rest of the module is the module's own Build, which
         // should leave its side walls open at z = 0 (they meet the corridor wall).
         // The door stands in the middle of the WallT-thick front wall (corridor face z = 0, the
         // module's own face z = WallT). Every SCP's classification poster hangs outside its door.
@@ -591,9 +591,9 @@ public partial class Annex : Node3D
         if (InGrid)
             m.Kit.Wall(new Vector3(m.Width / 2, 0, 0), new Vector3(-m.Width / 2, 0, 0), 3.0f, m.OutsideMat ?? m.WallMat ?? AnnexKit.Mat("whitewall.jpg"),
                 new[] { new AnnexKit.Hole(m.Width / 2 - DoorHoleW / 2, DoorHoleW, 0, DoorHoleH) }, 0.01f, reveals: false);
-        var sign = m.Kit.Plate($"SCP-{m.Number}", new Vector3(0, 2.92f, -0.004f), 180, 0.62f, AnnexPlates.Style.Black);
+        // (no number sign over the door: the SCP's plate says it all, user 2026-12-28)
         var poster = m.Kit.LabelPlate(m.Number, new Vector3(1.75f, 1.6f, -0.004f), 180, 0.8f);
-        if (InGrid) { _outside.Add((m, sign)); _outside.Add((m, poster)); }
+        if (InGrid) _outside.Add((m, poster));
     }
 
     /// <summary>Where the player starts: the corridor's start, facing down it (or at a module's door).</summary>
@@ -944,6 +944,7 @@ public partial class Annex : Node3D
 
     void TryPlayerTick(AnnexModule m, float ft)
     {
+        if (!m.HasPlayerTick) return;
         try { using var __scp = ScpcbD.World.Npcs.NpcHuman.ScpScope(); m.PlayerTick(ft); }
         catch (Exception ex) { GD.PushError(_tickFailed.Add(m.Number + "p") ? $"Annex SCP-{m.Number} player tick: {ex}" : $"Annex SCP-{m.Number} player tick: {ex.Message}"); }
     }

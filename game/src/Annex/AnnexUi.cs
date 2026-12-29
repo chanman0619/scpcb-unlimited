@@ -337,7 +337,7 @@ void fragment(){
         if (icon != null)
         {
             icon = (Image)icon.Duplicate();
-            icon.Convert(Image.Format.Rgba8);
+            if (icon.IsCompressed()) icon.Decompress(); icon.Convert(Image.Format.Rgba8);
             // CB's inventory icons sit on black: let the sheet show through it
             for (int y = 0; y < icon.GetHeight(); y++)
                 for (int x = 0; x < icon.GetWidth(); x++)

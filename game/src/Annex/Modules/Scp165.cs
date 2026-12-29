@@ -110,7 +110,7 @@ public sealed class Scp165 : AnnexModule
     /// <summary>Closed doors don't stop it: it goes underneath.</summary>
     void Under(float dt)
     {
-        if ((_doorT -= dt) > 0) return; _doorT = 0.5f; var skip = new Godot.Collections.Array<Rid>(); foreach (var d in Facility.Doors) if (GodotObject.IsInstanceValid(d) && !d.Open && d.GlobalPosition.DistanceTo(_at) < 4) foreach (var c in d.FindChildren("*", "CollisionObject3D", true, false)) skip.Add(((CollisionObject3D)c).GetRid()); _w.Skip = skip;
+        if ((_doorT -= dt) > 0) return; _doorT = 0.5f; var skip = new Godot.Collections.Array<Rid>(); foreach (var d in AnnexAble.NearDoors(A, _at, 4)) if (GodotObject.IsInstanceValid(d) && !d.Open && d.GlobalPosition.DistanceTo(_at) < 4) foreach (var c in d.FindChildren("*", "CollisionObject3D", true, false)) skip.Add(((CollisionObject3D)c).GetRid()); _w.Skip = skip;
     }
     float _doorT;
     void Feed(float dt)
@@ -158,7 +158,7 @@ public sealed class Scp165 : AnnexModule
             float shut = 0; foreach (float f in _free) { float q = Mathf.Min(1, f / Edge); shut += 1 - q * q; } shut /= Ways; float room = Mathf.Min(1.25f, shut * 1.7f); _swell = Mathf.Lerp(_swell, shut * 0.55f, Mathf.Min(1, dt * 4));
             for (int i = 0; i < Ways; i++) { float to = Mathf.Clamp(_free[i] - 0.04f, 0.16f, Edge * (1 + room)) / Edge - 1; _spread[i] = Mathf.Lerp(_spread[i], to, Mathf.Min(1, dt * (to < _spread[i] ? 14 : 4))); } _sand.SetShaderParameter("spread", _spread); _sand.SetShaderParameter("swell", _swell);
             // a shut door across it
-            DoorNode? door = null; float best = 1.9f * scale; foreach (var d in Facility.Doors) if (GodotObject.IsInstanceValid(d) && !d.Open && Mathf.Abs(d.GlobalPosition.Y - at.Y) < 1.5f && d.GlobalPosition.DistanceTo(at) is var dd && dd < best) { best = dd; door = d; }
+            DoorNode? door = null; float best = 1.9f * scale; foreach (var d in AnnexAble.NearDoors(A, at, best)) if (GodotObject.IsInstanceValid(d) && !d.Open && Mathf.Abs(d.GlobalPosition.Y - at.Y) < 1.5f && d.GlobalPosition.DistanceTo(at) is var dd && dd < best) { best = dd; door = d; }
             if (door != null) { var nrm = (b.Inverse() * door.GlobalBasis.Z.Normalized()) with { Y = 0 }; nrm = nrm.Normalized(); _gap = new Vector4(nrm.X, nrm.Z, nrm.Dot(b.Inverse() * (door.GlobalPosition - at)) / scale, 0); } _gapK = Mathf.MoveToward(_gapK, door != null ? 1 : 0, dt * 5); _gap.W = _gapK; _sand.SetShaderParameter("gap", _gap);
         }
         _sand.SetShaderParameter("speed", _speed); _sand.SetShaderParameter("phase", _roll); var meal = loose && _n.Visible ? Prey((0.75f + 0.65f * (scale - 0.45f) / 0.55f)) : null; if (meal is { } m) { var l = _dune.ToLocal(m with { Y = at.Y }); _biteAt = _biteK < 0.05f ? l : _biteAt.Lerp(l, Mathf.Min(1, dt * 6)); } _biteK = Mathf.MoveToward(_biteK, meal != null ? 1 : 0, dt * 2.2f); _sand.SetShaderParameter("bite", new Vector3(_biteAt.X, _biteAt.Z, _biteK));

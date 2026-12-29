@@ -53,7 +53,8 @@ public static class AnnexPlates
             size = lo;
         }
         int lineH = (int)(size * 1.08f);
-        int H = Mathf.Max(lineH * lines.Length + pad * 2 - 10, 90);
+        int H = (Mathf.Max(lineH * lines.Length + pad * 2 - 10, 90) + 3) / 4 * 4;
+        if (LabelStore.Find(key, W, H) is { } done) return Cache[key] = (done, (float)W / H);
         var (bg, fg, border) = Colors(style);
 
         var vp = new SubViewport { Size = new Vector2I(W, H), TransparentBg = false, RenderTargetUpdateMode = SubViewport.UpdateMode.Once, Disable3D = true };
@@ -100,7 +101,7 @@ public static class AnnexPlates
             Modulate = new Color(0.35f, 0.32f, 0.28f, 0.22f) };
         root.AddChild(grime);
         if (Engine.GetMainLoop() is SceneTree tree) tree.Root.CallDeferred(Node.MethodName.AddChild, vp);
-        var res = ((Texture2D)vp.GetTexture(), (float)W / H);
+        var res = (LabelStore.Take(key, vp), (float)W / H);
         Cache[key] = res;
         return res;
     }

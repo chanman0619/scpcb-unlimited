@@ -228,7 +228,7 @@ public static class EventPropSync
             Strip(copy);
             ScpcbD.World.NetAssets.Strip(copy);   // the game's own meshes and textures go as names
             Own(copy, copy);
-            var ps = new PackedScene();
+            var ps = new PackedScene(); ScpcbD.Annex.AnnexDetail.FillTree(copy);
             if (ps.Pack(copy) != Error.Ok) return null;
             string tmp = $"user://netprop_tx{System.Environment.ProcessId}.scn";   // (two games on one computer: not each other's)
             if (ResourceSaver.Save(ps, tmp, ResourceSaver.SaverFlags.Compress) != Error.Ok) return null;

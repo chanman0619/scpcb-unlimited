@@ -326,5 +326,6 @@ public sealed partial class MapGenerator
                 if (!done) RoomClashesLeft++;
             }
         if (LayoutVersion >= 8) MoveRoomsOffAnnex();
+        BringHome();
     }
 }

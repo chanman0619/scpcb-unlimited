@@ -394,6 +394,10 @@ public partial class PlayerController : CharacterBody3D
     static float Rnd(float a, float b) => a + (float)Rng.NextDouble() * (b - a);
     static int Rand(int a, int b) => Rng.Next(a, b + 1);
 
+    /// <summary>Where it is: remembered till it moves (Core/KeptPos.cs).</summary>
+    public new Vector3 GlobalPosition { get => _kept.Has(this, out var v) ? v : _kept.Keep(this, base.GlobalPosition); set { base.GlobalPosition = value; _kept.Forget(); } }
+    ScpcbD.Core.KeptPos _kept;
+    public override void _Notification(int what) => _kept.Note(this, what);
     public override void _Ready()
     {
         var shape = new CapsuleShape3D { Radius = 0.15f * K, Height = 0.6f * K };

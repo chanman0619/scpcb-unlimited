@@ -175,6 +175,12 @@ public static class AnnexVoid
     /// <summary>The facility's own creatures, loose or not.</summary>
     public static IEnumerable<Node3D> Monsters(Annex a)
     {
+        ulong f = ScpcbD.Core.Tick.Frame; if (_monstersAt != f || _monstersOf != a) { _monsters = FindMonsters(a).ToList(); _monstersAt = f; _monstersOf = a; }   // looked for once a tick, whoever asks
+        foreach (var m in _monsters) if (GodotObject.IsInstanceValid(m)) yield return m;
+    }
+    static List<Node3D> _monsters = new(); static ulong _monstersAt = ulong.MaxValue; static Annex? _monstersOf;
+    static IEnumerable<Node3D> FindMonsters(Annex a)
+    {
         var parents = new HashSet<Node?> { a.Facility, a.Facility.GetParent(), NpcHuman.All.FirstOrDefault(GodotObject.IsInstanceValid)?.GetParent() };
         foreach (var p in parents)
             if (p != null)
@@ -185,7 +191,7 @@ public static class AnnexVoid
     /// <summary>Tests only: a CB monster for a wing that has none, standing still.</summary>
     public static Node3D TestMonster(Annex a, ScpcbD.Player.PlayerController p, Vector3 at)
     {
-        var m = Monsters(a).FirstOrDefault(x => x is Npc173); if (m == null) { m = new Npc173 { Name = "SCP-173-T", Player = p, Facility = a.Facility }; a.Facility.AddChild(m); }
+        var m = Monsters(a).FirstOrDefault(x => x is Npc173); if (m == null) { _monstersAt = ulong.MaxValue; m = new Npc173 { Name = "SCP-173-T", Player = p, Facility = a.Facility }; a.Facility.AddChild(m); }
         m.ProcessMode = Node.ProcessModeEnum.Disabled; m.Visible = true; m.GlobalPosition = at; return m;
     }
 

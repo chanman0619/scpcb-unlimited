@@ -78,7 +78,6 @@ public sealed partial class Scp038 : AnnexModule
             Kit.Box(new Vector3(-hw + 0.08f, 1.8f, 1.2f + i * 0.8f), new Vector3(0.12f, 0.03f, 0.03f), steel, 1f, false);
             Item("Hazmat Suit", "hazmatsuit", new Vector3(-hw + 0.45f, 0.02f, 1.2f + i * 0.8f));
         }
-        Kit.Plate("SCP-038", new Vector3(hw - 0.006f, 2.0f, 2.6f), -90, 0.45f, AnnexPlates.Style.Steel);
         Doc("Document SCP-038", DocText, new Vector3(2.5f, 0.02f, 1.2f));
         Doc("038 Cloning Log", LogText, new Vector3(3.2f, 0.02f, 1.5f));
         Item("9V Battery", "bat", new Vector3(3.6f, 0.02f, 3.0f));

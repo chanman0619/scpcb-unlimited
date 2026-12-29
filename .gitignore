@@ -25,3 +25,6 @@ screenshots/player/
 # Made by the game or by tools; crash reports describe the computer they were made on
 /crash reports/
 __pycache__/
+
+# made by the release script (src/Annex/ModelStore.cs, --bake-models)
+game/assets/annexmodels.bin

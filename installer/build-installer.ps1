@@ -17,6 +17,10 @@ Remove-Item -Recurse -Force (Join-Path $build 'game'), (Join-Path $build 'stage'
 New-Item -ItemType Directory -Force (Join-Path $build 'game') | Out-Null
 Push-Location (Join-Path $root 'game')
 dotnet build | Out-Null
+# the annex's models ready made (src/Annex/ModelStore.cs): fresh from this very code, or the release builds them all at every load
+Remove-Item (Join-Path $root 'game\assets\annexmodels.bin') -ErrorAction SilentlyContinue
+& $Godot --headless --path . --quit-after 30 -- --no-spikelog --allannex --seed=qwerty --bake-models | Out-Null
+if (-not (Test-Path (Join-Path $root 'game\assets\annexmodels.bin'))) { throw 'the models were not baked (assets/annexmodels.bin)' }
 & $Godot --headless --path . --export-release "Windows Desktop" (Join-Path $build 'game\SCPCBUnlimited.exe') | Out-Null
 Pop-Location
 $stage = Join-Path $build 'stage'

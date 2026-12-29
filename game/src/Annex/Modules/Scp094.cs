@@ -330,7 +330,7 @@ public sealed partial class Scp094 : AnnexModule
         // items lying in the hall, thrown or dropped
         foreach (var it in Inv.WorldItems.ToList())
         {
-            if (!GodotObject.IsInstanceValid(it) || it.Data.Picked || !it.Visible) continue;
+            if (!GodotObject.IsInstanceValid(it) || !InHall(L(it.GlobalPosition)) || it.Data.Picked || !it.Visible) continue;   // (where it lies first: most are nowhere near)
             if (TakeTo(it, step, 0.8f))
             {
                 Inv.WorldItems.Remove(it); Facility.Items.Remove(it); it.QueueFree();

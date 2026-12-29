@@ -117,7 +117,7 @@ public sealed class Scp162 : AnnexModule
     }
     void Free(NpcHuman h) { _stuck.Remove(h); h.State = 0; h.GlobalPosition = W(new Vector3(-2.4f, 0.7f, Z1 - 1.2f)); if (Log) GD.Print($"[162] freed {h.DisplayName}"); }
 
-    public override void Tick(float ft) { float dt = ft / 70f; _t += dt; if (Annex.PhotoMode) return; _hh!.Play(PlayerInside); _hh.Hear(this, dt); if ((_look -= dt) <= 0) { _look = 0.25f; People(0.25f); Traps(); } _n.RotationDegrees = new Vector3(0, 0.6f * Mathf.Sin(_t * 0.5f), 0); }
+    public override void Tick(float ft) { float dt = ft / 70f; _t += dt; if (Annex.PhotoMode) return; _hh!.Play(PlayerInside); _hh.Hear(this, dt); if ((_look -= dt) <= 0) { _look = 0.25f; People(0.25f); Traps(); } if (Players.NearestDistance(W(Ball)) < 60) _n.RotationDegrees = new Vector3(0, 0.6f * Mathf.Sin(_t * 0.5f), 0); }
     public override void JoinerTick(float dt) { _hh!.Play(true); _hh.Hear(this, dt); }
     public override void SaveLive(Dictionary<string, string> into) { into[Live.Key("162")] = Live.Of(_taken, _signed); into[Live.Key("162") + ".traps"] = Live.List(_traps, t => Live.Of(t.at)); }
     public override void LoadLive(Dictionary<string, string> from) { if (Live.In(from, "162", 2, out var g)) { _taken = g.I(0); _signed = g.B(1); } foreach (var t in Live.Each(from, "162", ".traps")) Lay(t.V(0)); }

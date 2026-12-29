@@ -69,7 +69,8 @@ public static class AnnexModels
         return MakeNew(name);
     }
 
-    static Node3D? MakeNew(string name)
+    static Node3D? MakeNew(string name) => ModelStore.Take(name) ?? ByCode(name);
+    internal static Node3D? ByCode(string name)
     {
         if (name.StartsWith("comicbook") && int.TryParse(name[9..], out int cid)) return ComicBook(cid);
         using var __lp = ScpcbD.Core.LoadProf.T("Models.Make"); using var __lp2 = ScpcbD.Core.LoadProf.On ? ScpcbD.Core.LoadProf.T("M:" + name) : default;

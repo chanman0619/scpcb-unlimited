@@ -1596,7 +1596,8 @@ public partial class GameRoot : Node3D
     {
         StressTick(delta);   // --netstress
         if (_loadFrames < 3 && ScpcbD.Core.LoadProf.On) GD.Print($"loadprof frame{_loadFrames + 1}: process {Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:0} ms physics {Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000:0} ms, pipelines compiled: mesh {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.PipelineCompilationsMesh)} surface {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.PipelineCompilationsSurface)} draw {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.PipelineCompilationsDraw)} spec {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.PipelineCompilationsSpecialization)}, objects {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalObjectsInFrame)} draws {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} | prof " + string.Join(", ", System.Linq.Enumerable.Take(System.Linq.Enumerable.OrderByDescending(ScpcbD.Core.Prof.Times, k => k.Value), 12).Select(k => $"{k.Key} {k.Value:0}"))); if (ScpcbD.Core.LoadProf.On) ScpcbD.Core.Prof.Times.Clear();
-        if (_loadFrames < 3) { _loadFrames++; ScpcbD.Core.LoadTimer.Mark("frame" + _loadFrames); if (_loadFrames == 3) { ScpcbD.Core.LoadTimer.End(); ScpcbD.World.Decals.Capped = true; } } // through the first frames drawn
+        if (_loadFrames < 3) { _loadFrames++; ScpcbD.Core.LoadTimer.Mark("frame" + _loadFrames); if (_loadFrames == 3) { ScpcbD.Core.LoadTimer.End(); ScpcbD.World.Decals.Capped = true; ScpcbD.Annex.ModelStore.Bake(); ScpcbD.Annex.AnnexMesh.LoadDone(); if (ScpcbD.Annex.Annex.Current is { } dax) ScpcbD.Annex.AnnexDetail.Check(dax); ScpcbD.Core.MemProf.Report("loaded", GetTree().Root); ScpcbD.Core.MemProf.Free(GetTree().Root); } }
+        else if (ScpcbD.Core.MemProf.On && ++_loadFrames == 300) ScpcbD.Core.MemProf.Report("10 s in", GetTree().Root); // through the first frames drawn
         if (ScpcbD.Core.CmdArgs.All.Contains("--frame-spikes"))
         {
             // worst frame each second, and how many frames took over 20 ms (below 50 fps)
@@ -1637,6 +1638,7 @@ public partial class GameRoot : Node3D
         _hud.Text = _hudBase + $"\nroom: {here?.Template.Name ?? "-"} ({gx},{gy})   106: {(Scp106 != null ? (Scp106.State > 0 ? $"under map, {Scp106.State / 70:0}s" : (Scp106.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters).ToString("0.0")) : "-")}   173: {(Scp173 != null ? (Scp173.GlobalPosition.DistanceTo(_player.GlobalPosition) / Units.BlitzToMeters).ToString("0.0") : "-")}   button: {(_interaction.ClosestDoor != null ? "Door" + _interaction.ClosestDoor.Data.Index : "-")}   item: {_inventory.ClosestItem?.Data.Name ?? "-"}   {_atmo.Describe()}   {Engine.GetFramesPerSecond()} fps\n{PopulationLine()}{AnnexHudLine()}";
 
         _frames++;
+        if (_frames == 30) ScpcbD.Core.KeptPos.On = true; else if (_frames < 30) ScpcbD.Core.KeptPos.On = false; else if (_frames % 700 == 0 && ScpcbD.Core.KeptPos.Report() is { Length: > 0 } kr) GD.Print(kr);
         CoopBotsTick();
         NetTick();
         if (_frames % 35 == 0) ScpcbD.Player.DocCollection.Update(_inventory, _facility.Items);   // the Paper Trail achievement

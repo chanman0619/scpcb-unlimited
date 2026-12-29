@@ -33,7 +33,7 @@ public sealed class Scp157 : AnnexModule
     sealed class Mimic
     {
         public int Id; public Node3D N = null!, Blob = null!; public AnnexWorld.Walker W = new(); public Vector3 At, Goal; public bool On; public float Food, Still, Wait, Eat, Think; public PlayerController? Rider; public AudioStreamPlayer3D? S; public Heard? H; public Annex.Clickable Click = null!; public NpcHuman? Meal;
-        public Node3D? Skin; public string Shown = ""; public int Seen = -1;   // (this machine's own view of it)
+        public Node3D? Skin; public string Shown = ""; public int Seen = -1; public bool? Bare;   // (this machine's own view of it)
         public Node3D? Anim, Fore, Mid, Rear; public readonly Node3D[] Feet = new Node3D[14]; public float Sp, Ph, Yaw, Go;
     }
     readonly List<Mimic> _m = new(); float _t, _wake = -1, _dry; bool _dryer, _spilt; Node3D _fan = null!, _lamp = null!, _puddle = null!; AudioStreamPlayer3D? _hum; Heard? _hh; readonly HashSet<(int, ulong)> _told = new();
@@ -94,7 +94,7 @@ public sealed class Scp157 : AnnexModule
         {
             bool on = VisualStreamer.VisibleInTree(g.N) && g.N.Position.Y > -1.5f; if (!on) { if (g.Skin != null) { g.Skin.QueueFree(); g.Skin = null; g.Shown = ""; g.Seen++; } continue; }
             bool near = g.N.GlobalPosition.DistanceTo(me.GlobalPosition) < 14; var move = _step.TryGetValue(g.Id, out var was) ? g.N.GlobalPosition - was : Vector3.Zero; if (move.Length() > 0.6f) move = Vector3.Zero; _step[g.Id] = g.N.GlobalPosition; g.Go = g.Blob.HasMeta("crawl") || move.Length() > 0.004f ? 0.25f : g.Go - dt; bool crawl = g.Go > 0;
-            bool bare = knows || crawl; Hide(g.Blob, !bare); if (bare) { if (g.Skin != null) { g.Skin.QueueFree(); g.Skin = null; g.Shown = ""; } Crawl(g, move, dt); continue; }
+            bool bare = knows || crawl; if (g.Bare != bare) { g.Bare = bare; Hide(g.Blob, !bare); } if (bare) { if (g.Skin != null) { g.Skin.QueueFree(); g.Skin = null; g.Shown = ""; } Crawl(g, move, dt); continue; }
             var want = Guises[Need(me, g)]; if (g.Skin != null && (g.Shown == want.temp || near)) { g.Skin.GlobalPosition = g.N.GlobalPosition + Vector3.Up * 0.02f; continue; }   // (it doesn't change while it's looked at)
             g.Skin?.QueueFree(); g.Skin = null; g.Shown = want.temp; if (ItemTemplates.Find(want.name, want.temp) is not { } t) continue;
             var m = ModelBuilder.Instantiate(GamePaths.Resolve(t.ObjPath)); if (m == null) continue; m.Scale = Vector3.One * t.Scale * Units.BlitzToMeters; if (t.TexPath != "" && Sfx3(t.TexPath) is { } tex) foreach (var mi in m.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>().Concat(m is MeshInstance3D self ? new[] { self } : Array.Empty<MeshInstance3D>())) mi.MaterialOverride = new StandardMaterial3D { AlbedoTexture = tex, Roughness = 0.8f };

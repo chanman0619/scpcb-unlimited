@@ -131,19 +131,23 @@ public sealed class ModelAnimator
     public void SetFrame(float frame)
     {
         if (frame == Frame) return;
+        bool all = Frame == -1 || _scl == null; _scl ??= new Vector3[_tracks.Length]; _pos ??= new Vector3[_tracks.Length];
         Frame = frame;
         for (int b = 0; b < _tracks.Length; b++)
         {
             var t = _tracks[b];
             if (t.Pos.Length == 0 && t.Rot.Length == 0 && t.Scl.Length == 0) continue;
-            var pos = Sample(t.Pos, frame, t.Node.Position);
-            var scl = Sample(t.Scl, frame, t.Node.Scale);
-            var rot = Sample(t.Rot, frame, t.Node.Rotation);
+            // (asked of the engine only where there's no key to take it from: 2026-12-28)
+            var pos = Sample(t.Pos, frame, t.Pos.Length == 0 ? t.Node.Position : default);
+            var scl = Sample(t.Scl, frame, t.Scl.Length == 0 ? t.Node.Scale : default);
+            var rot = Sample(t.Rot, frame, t.Rot.Length == 0 ? t.Node.Rotation : default);
             var local = NMat.CreateScale(scl) * NMat.CreateFromQuaternion(rot) * NMat.CreateTranslation(pos);
             var g = ModelBuilder.Conv(local);
-            _skeleton.SetBonePosePosition(b, g.Origin);
+            // (written only when it changes: most bones only ever turn. Code that moves a bone itself calls Invalidate after)
+            if (all || g.Origin != _pos[b]) { _pos[b] = g.Origin; _skeleton.SetBonePosePosition(b, g.Origin); }
             _skeleton.SetBonePoseRotation(b, g.Basis.GetRotationQuaternion());
-            _skeleton.SetBonePoseScale(b, g.Basis.Scale);
+            var sc = g.Basis.Scale; if (all || !sc.IsEqualApprox(_scl[b])) { _scl[b] = sc; _skeleton.SetBonePoseScale(b, sc); }   // hardly any animation scales a bone
         }
     }
+    Vector3[]? _scl, _pos;
 }

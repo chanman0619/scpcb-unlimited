@@ -37,6 +37,11 @@ public partial class DoorNode : Node3D
     public float OpenState { get => _openState; set { if (_openState != value) { _openState = value; Wake(); } } }
     float _openState;
     public void Wake() { if (!IsPhysicsProcessing()) SetPhysicsProcess(true); }
+    /// <summary>Where it is: remembered till it moves (Core/KeptPos.cs).</summary>
+    public new Vector3 GlobalPosition { get => _kept.Has(this, out var v) ? v : _kept.Keep(this, base.GlobalPosition); set { base.GlobalPosition = value; _kept.Forget(); } }
+    ScpcbD.Core.KeptPos _kept;
+    public override void _Ready() => SetNotifyTransform(true);   // (a door hung on something that moves)
+    public override void _Notification(int what) => _kept.Note(this, what);
     public override void _EnterTree() => Awake.Add(this);
     public override void _ExitTree() => Awake.Remove(this);
     public int FastOpen;
