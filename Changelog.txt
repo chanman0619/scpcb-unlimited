@@ -3,7 +3,8 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
-v0.28 (not released yet)
+v0.28 (2026-12-29)
+Save files from v0.21 to v0.27.2 are compatible with this version and keep their map; start a new game for the new SCPs. In multiplayer, every player needs v0.28.
 
 - Added ten SCPs: SCP-178 ("3-D" Specs), SCP-179 (Sauelsuesor), SCP-180 (Identity Thieving Hat), SCP-181 ("Lucky"), SCP-182 ("Rider"), SCP-183 ("Weaver"), SCP-184 (The Architect), SCP-185 (The Radio), SCP-186 (To End All Wars) and SCP-187 (Double Vision).
 - SCP-178 to SCP-187 are now part of the facility map.
