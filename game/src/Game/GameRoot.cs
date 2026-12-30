@@ -1817,6 +1817,8 @@ public partial class GameRoot : Node3D
         }
         if (_frames == 200 && ScpcbD.Core.CmdArgs.All.Any(x => x.StartsWith("--gate079"))) { GD.Print($"gate079 gate A state3 {_events.Find("gateaentrance")?.State3} exit1 {_events.Find("exit1")?.State3}"); FastExit.Quit(GetTree()); }
         if (_frames >= 100 && ScpcbD.Core.CmdArgs.All.Contains("--cage173")) Cage173(_frames - 100);
+        // --arrivalcheck[=frame]: where new people may turn up, and who is shut in (Population.ArrivalCheck.cs); quits when done
+        if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--arrivalcheck")) is { } arc && _frames == (arc.Length > 15 ? int.Parse(arc[15..]) : 200)) { ScpcbD.World.Npcs.Population.ArrivalCheck(); GetTree().Quit(); }
         // --navreach: can NPCs get into every SCP room (Population.Check.cs); quits when done
         if (_frames == 200 && ScpcbD.Core.CmdArgs.All.Contains("--navreach"))
         {

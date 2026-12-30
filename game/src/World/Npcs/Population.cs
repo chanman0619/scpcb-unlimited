@@ -71,10 +71,17 @@ public static partial class Population
         // sits on the start's level (a stray high waypoint would otherwise leave a person floating)
         void Place(NpcHuman.Kind kind, HumanRole role, RoomInstance room, int key, System.Func<string> name, int texture, string? carried = null, string? skin = null)
         {
+            // (guards at a checkpoint or gate hold it, whatever they can get to from there)
+            bool post = role == HumanRole.Guard && (room.Template.Name.StartsWith("checkpoint") || IsGateRoom(room.Template.Name));
+            var fit = post || !byRoom.TryGetValue(room, out var pts) ? null : pts.Where(w => CanLeave(w, StartKey(role, room.Zone == lcz))).ToList();
             for (int a = 0; a < 8; a++)
-                if (Pick(room) is { } w && MakeP(kind, role, w.G3, key, name(), texture, start.Y * K, carried, skin) is { } h) { using (ScpcbD.Core.LoadProf.T("Pop.Loadout")) Loadout(h, room.Zone == lcz); return; }
+                if ((fit is { Count: > 0 } ? fit[Rng.Next(fit.Count)] : Pick(room)) is { } w && MakeP(kind, role, w.G3, key, name(), texture, start.Y * K, carried, skin) is { } h) { using (ScpcbD.Core.LoadProf.T("Pop.Loadout")) Loadout(h, room.Zone == lcz); return; }
             GD.Print($"Population: no valid spot for {name()}");
         }
+
+        // the rooms ordinary people start in: no SCP's chamber, and a way out of it with the card they get
+        _reach.Clear();
+        bool Fit(RoomInstance r, HumanRole role) => Ordinary(r) && byRoom.TryGetValue(r, out var l) && l.Any(w => CanLeave(w, StartKey(role, r.Zone == lcz)));
 
         // exits the escapees head for
         _guideExit.Clear(); _exits.Clear();
@@ -84,7 +91,7 @@ public static partial class Population
 
         // Class-D area: the LCZ rooms nearest the start (not the start room itself, not an SCP cell)
         var lczRooms = rooms.Where(r => r.Zone == lcz && r != start && byRoom.ContainsKey(r) && NearStart(r) && Safe(r)).OrderBy(r => RoomCentre(r).DistanceTo(RoomCentre(start))).ToList();
-        var dArea = lczRooms.Take(4).ToList();
+        var dArea = lczRooms.Where(r => Fit(r, HumanRole.ClassD)).Take(4).ToList();
         if (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--poplog") >= 0)
             GD.Print($"Population: start {start.Template.Name} zone {start.Zone} Y {start.Y}; zone rooms {rooms.Count(r => r.Zone == lcz)}, with waypoints {rooms.Count(r => r.Zone == lcz && byRoom.ContainsKey(r))}, near start {rooms.Count(r => r.Zone == lcz && byRoom.ContainsKey(r) && NearStart(r))}, safe {lczRooms.Count}; zones {string.Join(",", rooms.GroupBy(r => r.Zone).Select(g => $"{g.Key}:{g.Count()}"))}");
         if (dArea.Count > 0) NpcHuman.HoldPoint = Pick(dArea[0])!.G3;
@@ -114,7 +121,7 @@ public static partial class Population
             foreach (var r in postRooms)
                 if (pass == 0 || r.Template.Name.StartsWith("checkpoint")) posts.Add(r);
         posts.AddRange(inner.Take(4));
-        var patrol = rooms.Where(r => r.Zone != lcz && !posts.Contains(r) && byRoom.ContainsKey(r) && NearStart(r) && Safe(r) && !r.Template.Name.StartsWith("annex")).OrderBy(_ => Rng.Next()).ToList();
+        var patrol = rooms.Where(r => r.Zone != lcz && !posts.Contains(r) && NearStart(r) && Fit(r, HumanRole.Guard)).OrderBy(_ => Rng.Next()).ToList();
         while (posts.Count < GuardCount && patrol.Count > 0) { posts.Add(patrol[0]); patrol.RemoveAt(0); }
         if (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--poplog") >= 0)
             GD.Print("Population: guard posts " + string.Join(", ", posts.Take(GuardCount).GroupBy(r => r).Select(g => $"{g.Key.Template.Name}({g.Key.X / 8:0},{g.Key.Z / 8:0}) x{g.Count()}")));
@@ -128,10 +135,11 @@ public static partial class Population
 
         // scientists: offices and labs in LCZ, a couple in each other zone
         bool Lab(RoomInstance r) => r.Template.Name.Contains("office") || r.Template.Name.Contains("test") || r.Template.Name.Contains("scps") || r.Template.Name.Contains("server") || r.Template.Name.Contains("sroom") || r.Template.Name.Contains("medibay") || r.Template.Name.Contains("cafeteria");
-        var sci = rooms.Where(r => r.Zone == lcz && Lab(r) && byRoom.ContainsKey(r) && NearStart(r) && Safe(r)).OrderBy(_ => Rng.Next()).Take(ScientistCount / 2).ToList();
+        var sci = rooms.Where(r => r.Zone == lcz && Lab(r) && NearStart(r) && Fit(r, HumanRole.Scientist)).OrderBy(_ => Rng.Next()).Take(ScientistCount / 2).ToList();
         foreach (int z in new[] { 0, 1, 2 }.Where(z => z != lcz))
-            sci.AddRange(rooms.Where(r => r.Zone == z && byRoom.ContainsKey(r) && NearStart(r) && Safe(r)).OrderBy(r => Lab(r) ? 0 : 1).ThenBy(_ => Rng.Next()).Take(ScientistCount / 4));
-        while (sci.Count < ScientistCount && lczRooms.Count > 0) sci.Add(lczRooms[Rng.Next(lczRooms.Count)]);
+            sci.AddRange(rooms.Where(r => r.Zone == z && NearStart(r) && Fit(r, HumanRole.Scientist)).OrderBy(r => Lab(r) ? 0 : 1).ThenBy(_ => Rng.Next()).Take(ScientistCount / 4));
+        var sciRest = lczRooms.Where(r => Fit(r, HumanRole.Scientist)).ToList();
+        while (sci.Count < ScientistCount && sciRest.Count > 0) sci.Add(sciRest[Rng.Next(sciRest.Count)]);
         for (int i = 0; i < ScientistCount && i < sci.Count; i++)
         {
             bool woman = SkinRng.NextDouble() < 0.45;

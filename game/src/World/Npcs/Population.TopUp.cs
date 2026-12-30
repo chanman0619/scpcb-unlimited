@@ -54,23 +54,53 @@ public static partial class Population
         if (role != HumanRole.None) Arrive(role);
     }
 
+    /// <summary>The rooms (and their waypoints) a new arrival may turn up in, worked out once a map.</summary>
+    static List<(RoomInstance room, List<Waypoint> at)> ArrivalRooms(RoomInstance start)
+    {
+        if (_arrivalRooms == null || _arrivalMap != _f.GetInstanceId())
+        {
+            _arrivalMap = _f.GetInstanceId();
+            // not a gate (they'd walk straight out), not an SCP's chamber
+            _arrivalRooms = _graph!.All.Where(w => w.Door == null && w.Room is { } r && Ordinary(r) && !IsGateRoom(r.Template.Name)
+                    && System.Math.Abs(r.Y - start.Y) < 30)
+                .GroupBy(w => w.Room!).Select(g => (g.Key, g.ToList())).ToList();
+        }
+        return _arrivalRooms;
+    }
+
+    /// <summary>Somewhere a person may turn up, at the start or later: no SCP's chamber, CB's or an annex one (user 2026-12-30:
+    /// "a lot of respawned npcs are getting stuck inside scp containment chambers": the starting ones were put in annex rooms).</summary>
+    static bool Ordinary(RoomInstance r) => Safe(r) && !IsScpRoom(r) && !MapGenerator.IsAnnex(r.Template);
+    /// <summary>The keycard level a new person of a faction can open doors with (what <see cref="Loadout"/> gives them).</summary>
+    static int StartKey(HumanRole role, bool inLcz) => role switch { HumanRole.Guard => 3, HumanRole.Scientist => inLcz ? 2 : 3, _ => 0 };
+
+    /// <summary>Fewer rooms than this to walk to and the spot is a pocket: a side room behind a door they can't open, or a
+    /// stretch the waypoints don't join to the rest. One spot in six was in one, and whoever turned up there stayed there.</summary>
+    const int PocketRooms = 12;
+    static readonly HashSet<RoomInstance> _leaveSeen = new();
+    static bool CanLeave(Waypoint w, int key)
+    {
+        if (NavOf(_graph) is not { } x) return true;
+        var r = ReachFor(x, key);
+        _leaveSeen.Clear();
+        foreach (int c in StartComps(x, r, w.Id, key))
+            foreach (int a in r.Areas[c])
+                foreach (int i in x.AreaWaypoints[a])
+                    if (x.W[i].Room is { } q && _leaveSeen.Add(q) && _leaveSeen.Count >= PocketRooms) return true;
+        return false;
+    }
+
     static void Arrive(HumanRole role)
     {
         var start = _f.FindRoom("start") ?? _f.Layout.Rooms.FirstOrDefault();
         if (start == null || PlayerRef == null || !GodotObject.IsInstanceValid(PlayerRef)) return;
-        if (_arrivalRooms == null || _arrivalMap != _f.GetInstanceId())
-        {
-            _arrivalMap = _f.GetInstanceId();
-            // not a gate (they'd walk straight out), not an SCP's chamber, not an annex room
-            _arrivalRooms = _graph!.All.Where(w => w.Door == null && w.Room is { } r && Safe(r) && !IsScpRoom(r) && !IsGateRoom(r.Template.Name)
-                    && !r.Template.Name.StartsWith("annex") && System.Math.Abs(r.Y - start.Y) < 30)
-                .GroupBy(w => w.Room!).Select(g => (g.Key, g.ToList())).ToList();
-        }
-        if (_arrivalRooms.Count == 0) return;
+        var rooms = ArrivalRooms(start);
+        if (rooms.Count == 0) return;
         for (int a = 0; a < 12; a++)
         {
-            var (room, at) = _arrivalRooms[Rng.Next(_arrivalRooms.Count)];
-            var p = at[Rng.Next(at.Count)].G3;
+            var (room, at) = rooms[Rng.Next(rooms.Count)];
+            var w = at[Rng.Next(at.Count)]; var p = w.G3;
+            if (!CanLeave(w, StartKey(role, room.Zone == start.Zone))) continue;
             if (Players.NearestDistance(p) < ArrivalDistance || Watched(p)) continue;
             // nobody turns up beside someone else, or beside an SCP that's out
             if (NpcHuman.All.Any(h => GodotObject.IsInstanceValid(h) && !h.IsDead && h.GlobalPosition.DistanceTo(p) < 3)) continue;

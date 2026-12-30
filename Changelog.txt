@@ -3,6 +3,15 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.28.1 (2026-12-30)
+Save files from v0.21 to v0.28 are compatible with this version. People already shut in a containment room in a save stay there; start a new game to be rid of them.
+
+BugFixes:
+- Fixed Class-D and scientists starting the game inside SCP containment rooms.
+- Fixed new arrivals and starting people turning up in places they could not walk out of.
+
+----------------------------------------------------------------------------------
+
 v0.28 (2026-12-29)
 Save files from v0.21 to v0.27.2 are compatible with this version and keep their map; start a new game for the new SCPs. In multiplayer, every player needs v0.28.
 
