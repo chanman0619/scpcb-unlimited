@@ -178,7 +178,7 @@ public partial class ZoneMaps : Node3D
             int k = (_testFrame - 30) / 40, ph = (_testFrame - 30) % 40, step = Mathf.Max(1, _signs.Count / 8); if (_testFrame < 30) return;
             if (k >= 8 || k * step >= _signs.Count) { GD.Print($"wingsigns: {_signs.Count} in the map"); GetTree().Quit(); return; }
             var (sn, nm) = _signs[k * step]; var m = sn.GlobalBasis.Z; var side = new Vector3(-m.Z, 0, m.X);
-            if (ph == 0) { var feet0 = sn.GlobalPosition + m * 1.9f + side * 0.5f; var f0 = GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(feet0, feet0 + Vector3.Down * 3f, 1u)); feet0.Y = (f0.Count > 0 ? ((Vector3)f0["position"]).Y : feet0.Y - 1.9f) + 0.05f; Player.Teleport(feet0, Mathf.Atan2(m.X, m.Z)); Player.PitchDeg = 0; }
+            if (ph == 0) { var feet0 = sn.GlobalPosition + m * 1.9f + side * 0.5f; var f0 = GetWorld3D().DirectSpaceState.Cast(Ray.Q(feet0, feet0 + Vector3.Down * 3f, 1u)); feet0.Y = (f0.Count > 0 ? ((Vector3)f0["position"]).Y : feet0.Y - 1.9f) + 0.05f; Player.Teleport(feet0, Mathf.Atan2(m.X, m.Z)); Player.PitchDeg = 0; }
             if (ph == 36) { System.IO.Directory.CreateDirectory(dir); GetViewport().GetTexture().GetImage().SavePng(System.IO.Path.Combine(dir, $"sign{k}_{nm}.png")); }
             return;
         }
@@ -186,10 +186,10 @@ public partial class ZoneMaps : Node3D
         {
             var n = b.Node.GlobalBasis.Z; n = new Vector3(n.X, 0, n.Z).Normalized();
             var sp = GetWorld3D().DirectSpaceState;
-            var fh = sp.IntersectRay(Ray.Q(b.Node.GlobalPosition + n * 0.1f, b.Node.GlobalPosition + n * 2.2f, 1u));
+            var fh = sp.Cast(Ray.Q(b.Node.GlobalPosition + n * 0.1f, b.Node.GlobalPosition + n * 2.2f, 1u));
             float back = fh.Count == 0 ? 1.7f : Mathf.Min(1.7f, ((Vector3)fh["position"] - b.Node.GlobalPosition).Length() - 0.4f);
             var feet = b.Node.GlobalPosition + n * back;
-            var fl = sp.IntersectRay(Ray.Q(feet, feet + Vector3.Down * 3f, 1u));
+            var fl = sp.Cast(Ray.Q(feet, feet + Vector3.Down * 3f, 1u));
             feet.Y = (fl.Count > 0 ? ((Vector3)fl["position"]).Y : b.Node.GlobalPosition.Y - 1.55f) + 0.05f;
             Player.Teleport(feet, Mathf.Atan2(n.X, n.Z));
             Player.PitchDeg = CmdArgs.All.Contains("--zonemapdown") ? 30 : 0;   // to see the crate under it
@@ -276,7 +276,7 @@ public partial class ZoneMaps : Node3D
                 foreach (float side in new[] { 0f, -0.4f, 0.4f })
                 {
                     var off = dir.Cross(Vector3.Up) * side;
-                    if (space.IntersectRay(Ray.Q(mid + off - dir * 1.5f, mid + off + dir * 1.5f, 1u)).Count == 0) { open = true; break; }
+                    if (space.CastClear(Ray.Q(mid + off - dir * 1.5f, mid + off + dir * 1.5f, 1u))) { open = true; break; }
                 }
                 bool map = mc.Joined(r, a); if (open) _vOpen++;
                 if (open != map) { bad++; GD.Print($"zonemapverify: {r.Template.Name} ({r.GridX},{r.GridY}) - {a.Template.Name} ({a.GridX},{a.GridY}): map {(map ? "joined" : "apart")}, walls {(open ? "open" : "closed")}"); }
@@ -292,7 +292,7 @@ public partial class ZoneMaps : Node3D
                 if (!byCell.TryGetValue((r.GridX + dx, r.GridY + dy), out var a) || r.Adjacent.Contains(a)) continue;
                 var ca = Units.FromBlitz(r.X, r.Y, r.Z); var cb = Units.FromBlitz(a.X, a.Y, a.Z);
                 var mid = (ca + cb) / 2 + Vector3.Up * 1.0f; var dir = ((cb - ca) with { Y = 0 }).Normalized();
-                if (space.IntersectRay(Ray.Q(mid - dir * 1.5f, mid + dir * 1.5f, 1u)).Count == 0)
+                if (space.CastClear(Ray.Q(mid - dir * 1.5f, mid + dir * 1.5f, 1u)))
                 { hidden++; GD.Print($"zonemapverify: OPEN but not adjacent: {r.Template.Name} ({r.GridX},{r.GridY}) - {a.Template.Name} ({a.GridX},{a.GridY})"); }
             }
         GD.Print($"zonemapverify: {hidden} open pairs the layout doesn't link");
@@ -333,7 +333,7 @@ public partial class ZoneMaps : Node3D
     {
         var parent = Facility.RoomNodes.TryGetValue(r, out var rn) ? rn : (Node3D)this;
         var space = GetWorld3D().DirectSpaceState;
-        var down = space.IntersectRay(Ray.Q(at + n * 0.5f, at + n * 0.5f + Vector3.Down * 3f, 1u));
+        var down = space.Cast(Ray.Q(at + n * 0.5f, at + n * 0.5f + Vector3.Down * 3f, 1u));
         if (down.Count == 0) return;
         float floor = ((Vector3)down["position"]).Y;
         var t = n.Cross(Vector3.Up).Normalized();
@@ -414,7 +414,15 @@ public partial class ZoneMaps : Node3D
     }
 
     /// <summary>A flat stretch of wall in the room for a 1.6 m board at eye height, away from doors.</summary>
-    (Vector3 at, Vector3 normal)? Wall(PhysicsDirectSpaceState3D space, RoomInstance r, float bw = BoardW, float bh = BoardH, float eye = 1.55f)
+    // the spots found on the last map, for a reload of it (0.4 s of rays at the same walls)
+    static string _spotsOf = ""; static readonly Dictionary<(int, int, float, float, float), (Vector3, Vector3)?> _spots = new();
+    (Vector3, Vector3)? Spot(RoomInstance r, int kind, float a, float b, float c, System.Func<(Vector3, Vector3)?> find)
+    {
+        if (Facility.MapKey == "") return find(); if (_spotsOf != Facility.MapKey) { _spots.Clear(); _spotsOf = Facility.MapKey; }
+        var key = (r.Index, kind, a, b, c); return _spots.TryGetValue(key, out var had) ? had : _spots[key] = find();
+    }
+    (Vector3 at, Vector3 normal)? Wall(PhysicsDirectSpaceState3D space, RoomInstance r, float bw = BoardW, float bh = BoardH, float eye = 1.55f) => Spot(r, 0, bw, bh, eye, () => FindWall(space, r, bw, bh, eye));
+    (Vector3 at, Vector3 normal)? FindWall(PhysicsDirectSpaceState3D space, RoomInstance r, float bw, float bh, float eye)
     {
         float k = Units.BlitzToMeters;
         var c = Units.FromBlitz(r.X, r.Y, r.Z) + Vector3.Up * eye;
@@ -423,7 +431,7 @@ public partial class ZoneMaps : Node3D
         {
             float ang = a * Mathf.Tau / 16;
             var d = new Vector3(Mathf.Cos(ang), 0, Mathf.Sin(ang));
-            var hit = space.IntersectRay(Ray.Q(c, c + d * 3.4f * k, 1u));
+            var hit = space.Cast(Ray.Q(c, c + d * 3.4f * k, 1u));
             if (hit.Count == 0) continue;
             var p0 = (Vector3)hit["position"]; var n = (Vector3)hit["normal"];
             if (Mathf.Abs(n.Y) > 0.15f || c.DistanceTo(p0) < 0.8f) continue;
@@ -436,10 +444,10 @@ public partial class ZoneMaps : Node3D
                 {
                     var q = p0 + t * (u * (bw + 0.15f)) + Vector3.Up * (v * (bh + 0.1f));
                     var from = q + n * 0.4f;
-                    var h2 = space.IntersectRay(Ray.Q(from, q - n * 0.1f, 1u));
+                    var h2 = space.Cast(Ray.Q(from, q - n * 0.1f, 1u));
                     if (h2.Count == 0 || Mathf.Abs(((Vector3)h2["position"] - q).Dot(n)) > 0.04f || ((Vector3)h2["normal"]).Dot(n) < 0.95f) { flat = false; break; }
                     // and open air in front of it
-                    if (space.IntersectRay(Ray.Q(q + n * 0.03f, q + n * 0.6f, 1u)).Count > 0) { flat = false; break; }
+                    if (space.CastHits(Ray.Q(q + n * 0.03f, q + n * 0.6f, 1u))) { flat = false; break; }
                 }
             if (!flat) continue;
             // inside the room's own cell, and clear of doorways
@@ -458,10 +466,11 @@ public partial class ZoneMaps : Node3D
     /// <summary>A spot near the room's middle for a freestanding board (StandW wide, facing both ways across
     /// <c>along</c>): clear of the lines from the middle out through each open side (where people walk and NPCs
     /// route), of doors and of the walls, with room to stand and read each face.</summary>
-    (Vector3 at, Vector3 along)? Stand(PhysicsDirectSpaceState3D space, RoomInstance r)
+    (Vector3 at, Vector3 along)? Stand(PhysicsDirectSpaceState3D space, RoomInstance r) => Spot(r, 1, 0, 0, 0, () => FindStand(space, r));
+    (Vector3 at, Vector3 along)? FindStand(PhysicsDirectSpaceState3D space, RoomInstance r)
     {
         var c0 = Units.FromBlitz(r.X, r.Y, r.Z);
-        var down = space.IntersectRay(Ray.Q(c0 + Vector3.Up * 1.5f, c0 + Vector3.Down * 1f, 1u));
+        var down = space.Cast(Ray.Q(c0 + Vector3.Up * 1.5f, c0 + Vector3.Down * 1f, 1u));
         if (down.Count == 0) return null;
         var c = c0 with { Y = ((Vector3)down["position"]).Y };
         _joins ??= new MapCanvas { Layout = Facility.Layout };
@@ -474,7 +483,7 @@ public partial class ZoneMaps : Node3D
             for (int i = 0; i <= 12; i++) { var p = p1.Lerp(p2, i / 12f); var qd = q2 - q1; float t = Mathf.Clamp((p - q1).Dot(qd) / qd.LengthSquared(), 0, 1); best = Mathf.Min(best, p.DistanceTo(q1 + qd * t)); }
             return best;
         }
-        float Clear(Vector3 from, Vector3 dir, float max) { var h = space.IntersectRay(Ray.Q(from, from + dir * max, 1u)); return h.Count == 0 ? max : ((Vector3)h["position"] - from).Length(); }
+        float Clear(Vector3 from, Vector3 dir, float max) { var h = space.Cast(Ray.Q(from, from + dir * max, 1u)); return h.Count == 0 ? max : ((Vector3)h["position"] - from).Length(); }
         (Vector3, Vector3)? best = null; float bestD = float.MaxValue;
         foreach (var along in new[] { Vector3.Right, Vector3.Back })
         {
@@ -495,7 +504,7 @@ public partial class ZoneMaps : Node3D
                     foreach (float u in new[] { -0.5f, 0f, 0.5f })
                     {
                         var q = p + along * (u * (StandW + 0.16f));
-                        var fl = space.IntersectRay(Ray.Q(q + Vector3.Up * 0.5f, q + Vector3.Down * 0.4f, 1u));
+                        var fl = space.Cast(Ray.Q(q + Vector3.Up * 0.5f, q + Vector3.Down * 0.4f, 1u));
                         if (fl.Count == 0 || Mathf.Abs(((Vector3)fl["position"]).Y - c.Y) > 0.15f) { ok = false; break; }
                         foreach (float h in new[] { 0.3f, 1.0f, 1.7f })
                             if (Clear(q + Vector3.Up * h, nrm, 0.85f) < 0.85f || Clear(q + Vector3.Up * h, -nrm, 0.85f) < 0.85f) { ok = false; break; }
@@ -610,7 +619,7 @@ public partial class ZoneMaps : Node3D
         if (_open != null)
         {
             bool away = _open.Node.GlobalPosition.DistanceTo(Player.Camera.GlobalPosition) > 2.6f * Units.BlitzToMeters;
-            if (click || away || Input.IsActionJustPressed("ui_cancel") || Player.KillTimer < 0) Close();
+            if (click || away || Input.IsActionJustPressed(Sn.Of("ui_cancel")) || Player.KillTimer < 0) Close();
             return;
         }
         var cam = Player.Camera;
@@ -620,7 +629,7 @@ public partial class ZoneMaps : Node3D
             var to = b.Node.GlobalPosition - cam.GlobalPosition;
             if (to.Length() > 1.4f * Units.BlitzToMeters || to.Normalized().Dot(-cam.GlobalBasis.Z) < 0.85f) continue;
             if (to.Dot(b.Node.GlobalBasis.Z) > 0) continue; // from behind the wall
-            if (space.IntersectRay(Ray.Q(cam.GlobalPosition, b.Node.GlobalPosition + b.Node.GlobalBasis.Z * 0.05f, 1u, new Godot.Collections.Array<Rid> { Player.GetRid() })).Count > 0) continue;
+            if (space.CastHits(Ray.Q(cam.GlobalPosition, b.Node.GlobalPosition + b.Node.GlobalBasis.Z * 0.05f, 1u, new Godot.Collections.Array<Rid> { Player.GetRid() }))) continue;
             if (Interaction != null) Interaction.EventHand = b.Node;
             if (click) Open(b);
             return;

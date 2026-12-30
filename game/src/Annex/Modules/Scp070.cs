@@ -430,7 +430,7 @@ public sealed partial class Scp070 : AnnexModule
         foreach (int s in new[] { -1, 1 })
         {
             var o = at + Vector3.Up * (figY + 1.45f);
-            var h = space.IntersectRay(Ray.Q(o, o + side * s * 1.6f, mask, ex));
+            var h = space.Cast(Ray.Q(o, o + side * s * 1.6f, mask, ex));
             if (h.Count > 0) roomSide = Mathf.Min(roomSide, o.DistanceTo((Vector3)h["position"]));
         }
         if (len < 1e-5f) return step;
@@ -440,7 +440,7 @@ public sealed partial class Scp070 : AnnexModule
             foreach (float hy in new[] { y, figY + 0.4f })
             {
                 var o = at + Vector3.Up * hy + side * lat;
-                var h = space.IntersectRay(Ray.Q(o, o + dir * (len + 0.45f), mask, ex));
+                var h = space.Cast(Ray.Q(o, o + dir * (len + 0.45f), mask, ex));
                 if (h.Count == 0) continue;
                 var n = (Vector3)h["normal"]; n.Y = 0;
                 if (n.LengthSquared() < 0.01f) return Vector3.Zero;
@@ -844,7 +844,7 @@ public sealed partial class Scp070 : AnnexModule
         else _pinTotal = Mathf.Max(0, _pinTotal - ft * 0.5f);
         // hostile SCPs that come for him are torn apart
         if (_st != St.Sedated && Engine.GetPhysicsFrames() % 16 == 0 && Root.GetParent()?.GetParent() is Node gr)
-            foreach (var z in gr.GetChildren().OfType<NpcZombie>())
+            foreach (var z in ScpcbD.World.Npcs.ScpNodes.Under(gr).OfType<NpcZombie>())
                 if (!z.IsDead && z.GlobalPosition.DistanceTo(_body.GlobalPosition) < 3.5f) { z.TakeBullet(999); SayNear(z.GlobalPosition, "SCP-070's chains snap out and take the thing apart.", 4); }
         switch (_st)
         {

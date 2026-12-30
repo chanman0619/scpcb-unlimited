@@ -128,7 +128,7 @@ public static class AnnexScp079
         // beside the cabinet, on open floor: the first side that has floor and no wall between
         var space = a.GetWorld3D().DirectSpaceState;
         var c0 = comp.GlobalPosition;
-        var floor0 = space.IntersectRay(Ray.Q(c0 + Vector3.Up * 0.3f, c0 + Vector3.Down * 4, 1));
+        var floor0 = space.Cast(Ray.Q(c0 + Vector3.Up * 0.3f, c0 + Vector3.Down * 4, 1));
         float fy = floor0.Count > 0 ? ((Vector3)floor0["position"]).Y : c0.Y;
         var at = c0 + comp.GlobalBasis.X.Normalized() * 1.3f;
         bool found = false;
@@ -139,8 +139,8 @@ public static class AnnexScp079
                 var d = new Vector3(dir.X, 0, dir.Z).Normalized();
                 var from = new Vector3(c0.X, fy + 0.3f, c0.Z);
                 var to = from + d * dist;
-                if (space.IntersectRay(Ray.Q(from, to, 1)).Count > 0) continue;
-                var fl = space.IntersectRay(Ray.Q(to, to + Vector3.Down * 2.5f, 1));
+                if (space.CastHits(Ray.Q(from, to, 1))) continue;
+                var fl = space.Cast(Ray.Q(to, to + Vector3.Down * 2.5f, 1));
                 if (fl.Count == 0 || ((Vector3)fl["position"]).Y > fy - 0.4f) continue;   // the desk, not the floor
                 at = (Vector3)fl["position"]; found = true; break;
             }

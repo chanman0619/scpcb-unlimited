@@ -123,7 +123,7 @@ public sealed class Scp131 : AnnexModule
             if (m is Npc173 s && s.ModelVisible && !AnnexVoid.Holds(s) && s.GlobalPosition.DistanceTo(p.P) < SightR)
             {
                 var q = Ray.Q(p.P + Vector3.Up * 0.2f, s.GlobalPosition, 1 | DoorNode.DoorLayer);
-                if (Root.GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0) { p.Watch = s; return; }
+                if (Root.GetWorld3D().DirectSpaceState.CastClear(q)) { p.Watch = s; return; }
             }
     }
 
@@ -221,8 +221,8 @@ public sealed class Scp131 : AnnexModule
                 {
                     p.BumpT = 0.8f; Sfx.Play3D(p.N, AnnexMesh.AssetPath("bump131.wav"), 14, Mathf.Clamp(sp / 5, 0.25f, 1)); if (sp > 3.5f) NpcHuman.Noise(p.P, 7);
                     if (Log) GD.Print($"[131] {p.Name} ran into something at {sp:0.0} m/s");
-                    var dir = flat.Normalized(); var hit = Root.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(from + Vector3.Up * 0.25f, from + Vector3.Up * 0.25f + dir * 0.6f, 1));
-                    if (hit.Count > 0 && Rng.Next(3) == 0 && Root.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(from + Vector3.Up * 0.2f, from + Vector3.Up * 2.1f, 1)).Count == 0)
+                    var dir = flat.Normalized(); var hit = Root.GetWorld3D().DirectSpaceState.Cast(Ray.Q(from + Vector3.Up * 0.25f, from + Vector3.Up * 0.25f + dir * 0.6f, 1));
+                    if (hit.Count > 0 && Rng.Next(3) == 0 && Root.GetWorld3D().DirectSpaceState.CastClear(Ray.Q(from + Vector3.Up * 0.2f, from + Vector3.Up * 2.1f, 1)))
                     { p.WallN = ((Vector3)hit["normal"]) with { Y = 0 }; p.ClimbT = 0; p.V = new Vector3(0, from.Y, 0); return; }
                     p.GoalT = Mathf.Min(p.GoalT, 1.5f);
                 }

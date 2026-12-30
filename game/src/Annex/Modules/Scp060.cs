@@ -411,7 +411,7 @@ public sealed partial class Scp060 : AnnexModule
     bool Reach(Vector3 from, Vector3 to)
     {
         var q = PhysicsRayQueryParameters3D.Create(from + Vector3.Up * 1.2f, to + Vector3.Up * 1.2f, 1 | DoorNode.DoorLayer);
-        return A.GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
+        return A.GetWorld3D().DirectSpaceState.CastClear(q);
     }
 
     void Strangle(float ft)

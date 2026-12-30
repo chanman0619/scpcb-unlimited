@@ -59,8 +59,8 @@ void fragment(){
     ALPHA = alpha * pow(f, power);
 }" };
         var m = new ShaderMaterial { Shader = _softShader };
-        m.SetShaderParameter("alpha", alpha);
-        m.SetShaderParameter("power", power);
+        m.SetShaderParameter(Sn.Of("alpha"), alpha);
+        m.SetShaderParameter(Sn.Of("power"), power);
         return m;
     }
     StandardMaterial3D _black = null!;
@@ -286,7 +286,7 @@ void fragment(){
             {
                 float reach = ShadowLen;
                 var from = _g + Vector3.Up * 0.25f;
-                var hit = A.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(from, from + dir * ShadowLen));
+                var hit = A.GetWorld3D().DirectSpaceState.Cast(PhysicsRayQueryParameters3D.Create(from, from + dir * ShadowLen));
                 if (hit.Count > 0) reach = Mathf.Max(0.2f, from.DistanceTo((Vector3)hit["position"]) - 0.03f);
                 _shadowReach[i] = reach;
             }
@@ -540,7 +540,7 @@ void fragment(){
             if (s.Position.Y > 2.4f) s.Position = new Vector3(Rnd(-0.4f, 0.4f), 0.05f + Rnd(0, 1.4f), Rnd(-0.2f, 0.2f));
         }
         var c = _black.AlbedoColor; c.A = 0.82f + 0.12f * Mathf.Sin(_wob * 0.05f); _black.AlbedoColor = c;
-        _haze?.SetShaderParameter("alpha", 0.32f + 0.08f * Mathf.Sin(_wob * 0.037f + 1));
+        _haze?.SetShaderParameter(Sn.Of("alpha"), 0.32f + 0.08f * Mathf.Sin(_wob * 0.037f + 1));
         foreach (var (w, ph) in _wisps) w.Rotation = new Vector3(0.25f * Mathf.Sin(_wob * 0.027f + ph), 0.3f * Mathf.Sin(_wob * 0.019f + ph * 2), 0.2f * Mathf.Sin(_wob * 0.023f + ph * 3));
     }
 

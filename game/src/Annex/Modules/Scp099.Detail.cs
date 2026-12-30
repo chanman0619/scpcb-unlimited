@@ -114,7 +114,7 @@ Dr. Keane ....... L2 ........ 18:20 .. ----- ....
         var ex = new Godot.Collections.Array<Rid>();
         if (_barrier != null && GodotObject.IsInstanceValid(_barrier)) ex.Add(_barrier.GetRid());
         q.Exclude = ex; System.GC.KeepAlive(ex);   // (else the GC may free it mid-call: Core/MeshArrays.cs)
-        var hit = cam.GetWorld3D().DirectSpaceState.IntersectRay(q);
+        var hit = cam.GetWorld3D().DirectSpaceState.Cast(q);
         return hit.Count == 0 || ((Vector3)hit["position"]).DistanceTo(w) < 0.4f;
     }
 
@@ -217,7 +217,7 @@ Dr. Keane ....... L2 ........ 18:20 .. ----- ....
             Vector3 dir;
             if (watcher) { float a = Rnd(0, Mathf.Tau); dir = new Vector3(Mathf.Cos(a), Rnd(-0.15f, 0.2f), Mathf.Sin(a)).Normalized(); }
             else dir = (-camN.GlobalBasis.Z + camN.GlobalBasis.X * Rnd(-0.9f, 0.9f) + camN.GlobalBasis.Y * Rnd(-0.3f, 0.4f)).Normalized();
-            var hit = space.IntersectRay(Ray.Q(camN.GlobalPosition, camN.GlobalPosition + dir * 8, 1));
+            var hit = space.Cast(Ray.Q(camN.GlobalPosition, camN.GlobalPosition + dir * 8, 1));
             if (hit.Count == 0) continue;
             var pos = (Vector3)hit["position"]; var nrm = (Vector3)hit["normal"];
             if (pos.DistanceTo(camN.GlobalPosition) < 1.5f || Mathf.Abs(nrm.Y) > 0.7f) continue;   // walls and doors

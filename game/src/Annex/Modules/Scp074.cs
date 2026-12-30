@@ -360,7 +360,7 @@ public sealed partial class Scp074 : AnnexModule
             float speed = Rnd(1.2f, 3.2f);
             float life = Rnd(1.0f, 2.6f);
             // they run until a wall, then they're gone anyway
-            var hit = space.IntersectRay(Ray.Q(start + Vector3.Up * 0.05f, start + Vector3.Up * 0.05f + dir * speed * life, 1));
+            var hit = space.Cast(Ray.Q(start + Vector3.Up * 0.05f, start + Vector3.Up * 0.05f + dir * speed * life, 1));
             float stop = hit.Count > 0 ? Mathf.Max(0, ((Vector3)hit["position"]).DistanceTo(start) - 0.06f) : 999f;   // they pile up at the wall, then go too
             var b = Baby(_babyShell, _babyLegs);
             b.TopLevel = true;

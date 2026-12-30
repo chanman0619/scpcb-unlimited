@@ -112,7 +112,9 @@ public partial class NpcHuman
         if (_legs > 0)
         {
             var me = m.L(P);
-            var spots = m.RoomSpots(me).Where(s => Flat(s, me) > 2 && !All.Any(h => h != this && IsInstanceValid(h) && !h.IsDead && Flat(m.L(h.P), s) < 1.4f)).ToList();
+            // the people in the room, once: every person of the map was placed anew for each spot of the floor (5-25 ms)
+            var others = new List<Vector3>(); foreach (var h in All) if (h != this && IsInstanceValid(h) && !h.IsDead) { var o = m.L(h.P); if (m.InsideLocal(o, 1.5f)) others.Add(o); }
+            var spots = m.RoomSpots(me).Where(s => Flat(s, me) > 2 && !others.Any(o => Flat(o, s) < 1.4f)).ToList();
             if (spots.Count > 0)
             {
                 var to = spots[System.Random.Shared.Next(spots.Count)]; SetGoal(Goal.Wander);

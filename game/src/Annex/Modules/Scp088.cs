@@ -229,10 +229,10 @@ public sealed class Scp088 : AnnexModule
         for (int i = 0; i < 2; i++)
         {
             if (Powered) _fans[i].RotateZ(0.35f * ft);
-            if (_lamps[i].MaterialOverride == null || (_lamps[i].GetMeta("on", false).AsBool() != Powered))
+            if (_lamps[i].MaterialOverride == null || (_lamps[i].GetMeta(Sn.Of("on"), false).AsBool() != Powered))
             {
                 _lamps[i].MaterialOverride = AnnexMesh.Solid(Powered ? new Color(0.2f, 0.9f, 0.25f) : new Color(0.9f, 0.15f, 0.1f), 0.4f, 0, 1.5f);
-                _lamps[i].SetMeta("on", Powered);
+                _lamps[i].SetMeta(Sn.Of("on"), Powered);
             }
         }
         if (_hum != null && _hum.Playing != Powered) { if (Powered) _hum.Play(); else _hum.Stop(); }
@@ -452,7 +452,7 @@ public sealed class Scp088 : AnnexModule
             foreach (var f in Fingers)
             {
                 var m = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.001f, BottomRadius = 0.008f, Height = 0.045f, RadialSegments = 6 }, MaterialOverride = claw };
-                m.SetMeta("bone", f + side);
+                m.SetMeta(Sn.Of("bone"), f + side);
                 _fig.AddChild(m); _claws.Add(m);
             }
     }
@@ -504,7 +504,7 @@ public sealed class Scp088 : AnnexModule
         // the claws: on from each fingertip, the way the last joint points
         foreach (var c in _claws)
         {
-            string b = (string)c.GetMeta("bone");
+            string b = (string)c.GetMeta(Sn.Of("bone"));
             var tip = _fig.BoneWorld(b);
             var prev = _fig.BoneWorld(b.Replace("_03", "_02"));
             var d = (tip - prev);

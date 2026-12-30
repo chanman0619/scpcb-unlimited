@@ -141,7 +141,7 @@ public sealed partial class Scp115 : AnnexModule
         var b = new Basis(Vector3.Up, p.Yaw); float want = 0.3f; var top = p.At + Vector3.Up * 0.3f;
         if (_driver != null || Time.GetTicksMsec() < _toldUntil)
         {
-            var hit = Root.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(top, top + b.Z * 0.4f, 1 | DoorNode.DoorLayer));
+            var hit = Root.GetWorld3D().DirectSpaceState.Cast(Ray.Q(top, top + b.Z * 0.4f, 1 | DoorNode.DoorLayer));
             if (hit.Count > 0) want = Mathf.Clamp(top.DistanceTo((Vector3)hit["position"]) - 0.08f, 0.02f, 0.3f);
         }
         _eyeBack = Mathf.Lerp(_eyeBack, want, 1 - Mathf.Exp(-(want < _eyeBack ? 30 : 6) * (float)delta));
@@ -275,7 +275,7 @@ public sealed partial class Scp115 : AnnexModule
     /// <summary>The floor under a point, no higher than a step above where the truck stands (a shelf over it isn't floor). Null: none for 3 m.</summary>
     float? FloorAt(Vector3 at)
     {
-        var top = at with { Y = _fy + Climb }; var hit = Root.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(top, top + Vector3.Down * (3 + Climb), 1));
+        var top = at with { Y = _fy + Climb }; var hit = Root.GetWorld3D().DirectSpaceState.Cast(Ray.Q(top, top + Vector3.Down * (3 + Climb), 1));
         return hit.Count > 0 ? ((Vector3)hit["position"]).Y : null;
     }
 
@@ -287,14 +287,14 @@ public sealed partial class Scp115 : AnnexModule
         foreach (float o in new[] { 0f, -Wid / 2, Wid / 2 })
         {
             var from = _p + Vector3.Up * 0.12f + side * o; float reach = Len / 2 + step + 0.02f;
-            var hit = space.IntersectRay(Ray.Q(from, from + dir * reach, 1 | DoorNode.DoorLayer));
+            using var hit = space.IntersectRay(Ray.Q(from, from + dir * reach, 1 | DoorNode.DoorLayer));
             if (hit.Count == 0) continue;
             var n = hit["collider"].AsGodotObject() as Node; DoorNode? d = null;
             for (var q = n; q != null; q = q.GetParent()) if (q is DoorNode dn) { d = dn; break; }
             if (d != null && _smashed.Contains(d)) continue;      // (its leaves are gone, their colliders are still sliding away)
             var at = (Vector3)hit["position"]; var nor = ((Vector3)hit["normal"]) with { Y = 0 };
             // the front of a stair, with a tread it can get up on behind it
-            if (d == null && space.IntersectRay(Ray.Q(from + Vector3.Up * (Climb - 0.1f), from + Vector3.Up * (Climb - 0.1f) + dir * (reach + 0.08f), 1 | DoorNode.DoorLayer)).Count == 0
+            if (d == null && space.CastClear(Ray.Q(from + Vector3.Up * (Climb - 0.1f), from + Vector3.Up * (Climb - 0.1f) + dir * (reach + 0.08f), 1 | DoorNode.DoorLayer))
                 && FloorAt(at + dir * 0.05f) is { } tread && tread > _fy + 0.02f) continue;
             if (d != null && !d.Open && Mathf.Abs(_v) > 2.4f && d.Data.Kind is not (1 or 3)) { Smash(d); return; }
             float square = nor.LengthSquared() < 0.01f ? 1 : -dir.Dot(nor = nor.Normalized());
@@ -325,7 +325,7 @@ public sealed partial class Scp115 : AnnexModule
         foreach (float e in new[] { 0.36f, -0.36f })
             foreach (int s in new[] { -1, 1 })
             {
-                var from = mid + f * (Len * e); float w = Wid / 2 + 0.012f; var hit = space.IntersectRay(Ray.Q(from, from + side * (s * w), 1));
+                var from = mid + f * (Len * e); float w = Wid / 2 + 0.012f; var hit = space.Cast(Ray.Q(from, from + side * (s * w), 1));
                 if (hit.Count > 0) { float inBy = w - from.DistanceTo((Vector3)hit["position"]); move -= side * (s * Mathf.Min(inBy, 0.8f * dt)); _yaw -= s * Mathf.Sign(e) * Mathf.Min(inBy * 2, 0.8f * dt); }
             }
         var next = _p + move;

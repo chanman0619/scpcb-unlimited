@@ -211,7 +211,7 @@ public sealed class Scp032 : AnnexModule
         for (int i = _crumbs.Count - 1; i > 0; i--)
         {
             var q = ScpcbD.Core.Ray.Q(me + Vector3.Up * 0.5f, _crumbs[i] + Vector3.Up * 0.3f, 1 | DoorNode.DoorLayer);
-            if (space.IntersectRay(q).Count == 0) { _crumbs.RemoveRange(0, i); break; }
+            if (space.CastClear(q)) { _crumbs.RemoveRange(0, i); break; }
         }
         float dp = me.DistanceTo(pp);
         Vector3? goal = dp > 2.2f && _crumbs.Count > 0 ? _crumbs[0] : null;

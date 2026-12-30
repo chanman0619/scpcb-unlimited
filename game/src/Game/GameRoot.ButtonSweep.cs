@@ -22,7 +22,7 @@ public partial class GameRoot
         var byRoom = new System.Collections.Generic.Dictionary<string, int>();
         string[] zn = { "LCZ", "HCZ", "EZ" };
         // how high the player's middle stands over the floor, measured
-        var pdown = space.IntersectRay(Ray.Q(_player.GlobalPosition, _player.GlobalPosition + Vector3.Down * 3f, 1u, new Godot.Collections.Array<Rid> { _player.GetRid() }));
+        var pdown = space.Cast(Ray.Q(_player.GlobalPosition, _player.GlobalPosition + Vector3.Down * 3f, 1u, new Godot.Collections.Array<Rid> { _player.GetRid() }));
         float standOff = pdown.Count > 0 ? _player.GlobalPosition.Y - ((Vector3)pdown["position"]).Y + 0.02f : 0.62f;
         GD.Print($"buttonsweep: player stands {standOff:0.00} m over the floor");
         var capQ = new PhysicsShapeQueryParameters3D { Shape = new CapsuleShape3D { Radius = 0.15f * k * 0.9f, Height = 0.6f * k * 0.9f }, CollisionMask = 1 | DoorNode.DoorLayer | DoorNode.PlayerOnlyLayer };
@@ -42,7 +42,7 @@ public partial class GameRoot
                     {
                         float ang = a * Mathf.Tau / 32;
                         var top = new Vector3(bp.X + Mathf.Cos(ang) * r * k, floor + 1.0f, bp.Z + Mathf.Sin(ang) * r * k);
-                        var down = space.IntersectRay(Ray.Q(top, top + Vector3.Down * 1.6f, 1u));
+                        var down = space.Cast(Ray.Q(top, top + Vector3.Down * 1.6f, 1u));
                         if (down.Count == 0) continue;
                         var origin = (Vector3)down["position"] + Vector3.Up * standOff;
                         capQ.Transform = new Transform3D(Basis.Identity, origin);
@@ -60,7 +60,7 @@ public partial class GameRoot
                     {
                         var fwd = new Vector3(Mathf.Sin(yaw), 0, Mathf.Cos(yaw)) * sgn; // try both, the model's front is unknown
                         var at = new Vector3(bp.X, floor, bp.Z) + fwd * 0.4f * k;
-                        var down = space.IntersectRay(Ray.Q(at + Vector3.Up * 1f, at + Vector3.Down * 0.6f, 1u));
+                        var down = space.Cast(Ray.Q(at + Vector3.Up * 1f, at + Vector3.Down * 0.6f, 1u));
                         var origin = (down.Count > 0 ? (Vector3)down["position"] : at) + Vector3.Up * standOff;
                         capQ.Transform = new Transform3D(Basis.Identity, origin);
                         var blk = space.IntersectShape(capQ, 4);
@@ -117,7 +117,7 @@ public partial class GameRoot
                 float best = 9; string dir = "";
                 foreach (var (ax, name) in new[] { (b.GlobalBasis.Z, "+z"), (-b.GlobalBasis.Z, "-z"), (b.GlobalBasis.X, "+x"), (-b.GlobalBasis.X, "-x") })
                 {
-                    var hit = space.IntersectRay(Ray.Q(bp, bp + ax.Normalized() * 0.6f, 1u));
+                    var hit = space.Cast(Ray.Q(bp, bp + ax.Normalized() * 0.6f, 1u));
                     if (hit.Count > 0) { float dd = ((Vector3)hit["position"]).DistanceTo(bp); if (dd < best) { best = dd; dir = name; } }
                 }
                 bool fl = best > 0.06f;
@@ -143,7 +143,7 @@ public partial class GameRoot
                 float best = 9; Vector3 dir = Vector3.Zero;
                 foreach (var ax in new[] { b.GlobalBasis.Z.Normalized(), -b.GlobalBasis.Z.Normalized() })
                 {
-                    var hit = space.IntersectRay(Ray.Q(bp, bp + ax * 0.2f, 1u));
+                    var hit = space.Cast(Ray.Q(bp, bp + ax * 0.2f, 1u));
                     if (hit.Count > 0 && ((Vector3)hit["position"]).DistanceTo(bp) is var dd && dd < best) { best = dd; dir = ax; }
                 }
                 if (best <= 0.055f || best > 0.12f) continue;

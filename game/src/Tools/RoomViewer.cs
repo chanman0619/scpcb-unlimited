@@ -134,7 +134,7 @@ public partial class RoomViewer : Node3D
 
         // Spawn: the rmesh playerstart if present, else the room origin raised to floor level.
         var spawnMarker = _current.GetNode("Entities").GetChildren().OfType<Marker3D>()
-            .FirstOrDefault(m => (string)m.GetMeta("kind") == "playerstart");
+            .FirstOrDefault(m => (string)m.GetMeta(Sn.Of("kind")) == "playerstart");
         var spawn = spawnMarker?.Position ?? new Vector3(0, 0.05f, 0);
         if (_posOverride is { } po) { _player.Noclip = true; _player.Teleport(po, Mathf.DegToRad(_yawOverride)); }
         else _player.Teleport(spawn);
@@ -151,8 +151,8 @@ public partial class RoomViewer : Node3D
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (e.IsActionPressed("next_room")) LoadRoom(_index + 1);
-        else if (e.IsActionPressed("prev_room")) LoadRoom(_index - 1);
+        if (e.IsActionPressed(Sn.Of("next_room"))) LoadRoom(_index + 1);
+        else if (e.IsActionPressed(Sn.Of("prev_room"))) LoadRoom(_index - 1);
         else if (e is InputEventKey { Pressed: true, Keycode: Key.F12 }) SaveScreenshot($"user://screens/{_rooms[_index].Name}.png");
     }
 

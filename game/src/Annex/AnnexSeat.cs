@@ -96,7 +96,7 @@ public static class AnnexSeat
         {
             var q = PhysicsRayQueryParameters3D.Create(from, from + dir * len, 1, skip);
             q.HitBackFaces = false; q.HitFromInside = false;
-            var r = space.IntersectRay(q);
+            var r = space.Cast(q);
             return r.Count > 0 ? (Vector3)r["position"] : null;
         }
         // which way is the wall: toward the door's plane for a door reader, else the side nearer a wall

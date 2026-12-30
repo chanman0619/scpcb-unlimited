@@ -21,6 +21,7 @@ namespace ScpcbD.World.Npcs;
 /// </summary>
 public partial class Npc106 : Node3D
 {
+    public Npc106() => ScpNodes.Add(this);
 
     const float K = Units.BlitzToMeters;
 
@@ -239,7 +240,7 @@ public partial class Npc106 : Node3D
     bool Visible(Vector3 aB, Vector3 bB)
     {
         var q = ScpcbD.Core.Ray.Q(new Vector3(aB.X, aB.Y, -aB.Z) * K, new Vector3(bB.X, bB.Y, -bB.Z) * K, 1 | DoorNode.DoorLayer);
-        return GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
+        return GetWorld3D().DirectSpaceState.CastClear(q);
     }
 
     void MoveForward(float d)
@@ -527,7 +528,7 @@ public partial class Npc106 : Node3D
                 // Pick 5 units behind the player; appear there, facing them, 2 units further back.
                 var back = Player.GlobalBasis.Z.Normalized();
                 var from = Player.GlobalPosition;
-                var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(from, from + back * 5 * K, 1 | DoorNode.DoorLayer));
+                var hit = GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(from, from + back * 5 * K, 1 | DoorNode.DoorLayer));
                 if (hit.Count > 0)
                 {
                     var hp = (Vector3)hit["position"];
@@ -594,7 +595,7 @@ public partial class Npc106 : Node3D
             var at = GlobalPosition + Vector3.Up * 0.5f;
             // (its own query: Ray.Q's is shared by the whole game)
             _wallQ.From = at - fwd * 0.3f; _wallQ.To = at + fwd * 0.35f;
-            var hit = GetWorld3D().DirectSpaceState.IntersectRay(_wallQ);
+            using var hit = GetWorld3D().DirectSpaceState.IntersectRay(_wallQ);
             bool was = _through;
             _through = hit.Count > 0;
             _dragged = _through && (GodotObject)hit["collider"] is Node n && Heavy(n);
@@ -626,7 +627,7 @@ public partial class Npc106 : Node3D
     /// <summary>Corrosion he leaves on the floor for a few minutes: it slows whoever steps in it and tells him where they are.</summary>
     void Stain(Vector3 g, bool decal)
     {
-        var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(g + Vector3.Up * 0.6f, g + Vector3.Down * 1.5f, 1));
+        var hit = GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(g + Vector3.Up * 0.6f, g + Vector3.Down * 1.5f, 1));
         if (hit.Count > 0) g.Y = ((Vector3)hit["position"]).Y;
         foreach (var s in _stains) if (s.at.DistanceTo(g) < 0.8f) return;
         if (_stains.Count >= 24) _stains.RemoveAt(0);

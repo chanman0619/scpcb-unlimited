@@ -133,7 +133,7 @@ public partial class Interaction : Node
         var bp = pick.GlobalPosition;
         var dir = (bp - from).Normalized();
         var ex = new Godot.Collections.Array<Rid> { exclude };
-        var hit = space.IntersectRay(ScpcbD.Core.Ray.Q(from, from + dir * 0.6f * k, DoorNode.ButtonLayer | DoorNode.DoorLayer, ex));
+        using var hit = space.IntersectRay(ScpcbD.Core.Ray.Q(from, from + dir * 0.6f * k, DoorNode.ButtonLayer | DoorNode.DoorLayer, ex));
         if (hit.Count == 0 || hit["collider"].AsGodotObject() != pick.GetParent()) return false;
         // not from behind the wall it's mounted on (user 2026-12-13: readers through a wall). Refused only when two
         // signs agree: a wall face found right behind the button, and that wall lying behind its yaw (the facing CB
@@ -147,7 +147,7 @@ public partial class Interaction : Node
         }
         var at = (Vector3)hit["position"];
         float clearTo = Mathf.Max(0, from.DistanceTo(at) - 0.25f * k);
-        return clearTo <= 0 || space.IntersectRay(ScpcbD.Core.Ray.Q(from, from + dir * clearTo, 1u, ex)).Count == 0;
+        return clearTo <= 0 || space.CastClear(ScpcbD.Core.Ray.Q(from, from + dir * clearTo, 1u, ex));
     }
 
     static readonly System.Collections.Generic.Dictionary<Vector3I, Vector3> _mounts = new();
@@ -177,13 +177,13 @@ public partial class Interaction : Node
             else for (int i = 0; i < 8; i++) { float a = i * Mathf.Tau / 8; dirs.Add(new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a))); }
             foreach (var d in dirs)
             {
-                var h = space.IntersectRay(ScpcbD.Core.Ray.Q(p, p + d * Reach, 1u, ex));
+                var h = space.Cast(ScpcbD.Core.Ray.Q(p, p + d * Reach, 1u, ex));
                 // only a face turned toward the button counts: a button set into a thick wall otherwise "finds" the back
                 // of the wall's own front face, on the side the player stands
                 if (h.Count == 0 || ((Vector3)h["normal"]).Dot(d) > -0.3f) continue;
                 float dist = p.DistanceTo((Vector3)h["position"]);
                 if (dist >= bestD) continue;
-                var o = space.IntersectRay(ScpcbD.Core.Ray.Q(p, p - d * Reach, 1u, ex));
+                var o = space.Cast(ScpcbD.Core.Ray.Q(p, p - d * Reach, 1u, ex));
                 if (o.Count > 0 && ((Vector3)o["normal"]).Dot(-d) < -0.3f) continue;   // walls both sides: a gap, no telling
                 bestD = dist;
                 back = d;   // into the wall
@@ -242,6 +242,7 @@ public partial class Interaction : Node
             Messages.Show(door.Data.Code != "" ? "The keypad's display is full of a symbol you can't read. None of the keys respond." : "The reader's light flickers through colours it shouldn't have and it won't take the card. Something you're near is scrambling it.", 70 * 4);
             return;
         }
+        if (ScpcbD.Annex.Scp180.Refuses(Player, door)) { Sfx.Play3D(door.Buttons[ClosestButtonIndex]!, "SFX\\Interact\\KeyCardUse2.ogg"); Messages.Show("The camera over the reader looks at you for some time. NO MATCH.", 70 * 5); return; }
         if (ScpcbD.Annex.Scp133.Drill(Player, door, door.Buttons[ClosestButtonIndex])) return;
         if (door.Data.Code != "" && ScpcbD.Annex.Scp117.Hack(Player, door)) return;
         if (door.Data.Code != "" && Inventory?.SelectedItem?.Data.TempName == "scp005")

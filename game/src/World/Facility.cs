@@ -83,9 +83,10 @@ public partial class Facility : Node3D
     public override void _Notification(int what)
     {
         if (what != NotificationPredelete) return;
-        foreach (var p in _protos.Values)
-            if (p != null && IsInstanceValid(p) && !p.IsInsideTree()) p.Free();
-        _protos.Clear();
+        // (kept for the next map, which copies most of the same ones: Handed. What it doesn't use goes when it's built)
+        foreach (var (k, p) in _protos)
+            if (p != null && IsInstanceValid(p) && !p.IsInsideTree() && (NoKeep || !Handed.TryAdd(k, p))) p.Free();
+        _protos.Clear(); if (!NoKeep) foreach (var (k, m) in _rmesh) if (m != null) HandedMesh[k] = m;
         // the re-skinned copies (super heavy, living quarters) too: ~2,000 nodes a load stayed behind (2026-12-22)
         foreach (var p in _skinProtos.Values)
             if (p != null && IsInstanceValid(p) && !p.IsInsideTree()) p.Free();
@@ -371,9 +372,17 @@ public partial class Facility : Node3D
         int boostAt = MapGenerator.LayoutVersion >= 14 ? System.Math.Min(5, BoostAfter) : BoostAfter;
         var avoid = new HashSet<(int, int)>(); var full = new HashSet<int>();
         LastAttempts = 0;
+        // the same map again (a reload, a save): straight to the try that was kept
+        string hintKey = MapHints.Key(seed, mapSize, intro, AnnexSpecs); var hint = MapHints.Find(hintKey); MapHints.Try? won = null;
         for (int attempt = 0; attempt < MaxAnnexAttempts; attempt++)
         {
             LastAttempts++;
+            if (hint != null)
+            {
+                if (attempt > hint.Attempt) break;
+                attempt = hint.Attempt; extra = hint.Extra; avoid = new HashSet<(int, int)>(hint.Avoid);
+            }
+            else
             // still modules left over after BoostAfter tries: their zone is too small on this seed - give each such zone one
             // more region and start again (deterministic, so a save rebuilds the same map; was up to 96 tries, ~37 s)
             if (MapGenerator.LayoutVersion >= 14 && attempt == boostAt && extra == null && full.Count > 0)
@@ -400,6 +409,7 @@ public partial class Facility : Node3D
             // layout 14: a cell where a chamber ran into one of CB's rooms on an earlier try stays empty. SCP-106's room could stand
             // on the same spot every time with some chamber always beside it: 96 tries, two and a half minutes (1 seed in 120)
             if (MapGenerator.LayoutVersion >= 14) gen.AnnexAvoid.UnionWith(avoid);
+            var asked = new MapHints.Try(attempt, extra, avoid.ToArray());
             if (AnnexSpecs != null) gen.AnnexSpecs.AddRange(AnnexSpecs);
             var filler = new RoomFiller(gen, seed) { LoadHeightmap = LoadHeightmap };
             gen.FillRoom = filler.Fill;
@@ -414,13 +424,13 @@ public partial class Facility : Node3D
                 + (MapGenerator.LayoutVersion >= 9 && gen.OfficeUnplaced != null && attempt < (MapGenerator.LayoutVersion >= 12 ? 5 : 6) ? 1 : 0);   // layout 9: no room for the office in front of SCP-106: a few more tries
             if (MapGenerator.LayoutVersion >= 10) score += gen.LockedOut().Count * 20;   // a lockdown lifted only from beyond it: never such a map (the overlap checks may move a room after it's placed)
             if (MapGenerator.LayoutVersion >= 11) score += gen.NamedUnplaced.Count * 20;   // a map without one of CB's own rooms (SCP-895's coffin): try again
-            if (score < bestScore) { bestScore = score; best = (gen, filler, layout, templates); }
+            if (score < bestScore) { bestScore = score; best = (gen, filler, layout, templates); won = asked; }
             if (System.Environment.GetEnvironmentVariable("OVERLAPLOG") == "1") GD.Print($"annex attempt {attempt}: score {score} named [{string.Join(",", gen.NamedUnplaced.Concat(gen.LockedOut()))}] unplaced {gen.AnnexUnplaced.Count} ({string.Join(",", gen.AnnexUnplaced)}) audit left {gen.AuditLeft} [{string.Join("; ", gen.MapOverlaps().Where(o => o.Kind != "room/room").Select(o => $"{o.Kind} {o.A} x {o.B}"))}] audit [{string.Join("; ", gen.AuditHits)}]");
             if (score == 0) break;
             foreach (var num in gen.AnnexUnplaced) if (gen.AnnexSpecs.Find(x => x.Number == num) is { } sp) full.Add(sp.Zone);
             if (MapGenerator.LayoutVersion >= 14) foreach (var o in gen.MapOverlaps()) if (o.Kind == "module/room" && o.Module is { } cell) avoid.Add(cell);
         }
-        var b = best!.Value;
+        var b = best!.Value; if (hint == null && won != null) MapHints.Keep(hintKey, won);
         Templates = b.Item4;
         return Fit((b.Item1, b.Item2, b.Item3));
     }
@@ -475,17 +485,51 @@ public partial class Facility : Node3D
         return texPaths;
     }
 
+    /// <summary>The last game's room templates (user 2026-12-29: faster reloads). --no-keep: built anew every time.</summary>
+    static readonly Dictionary<string, Node3D> Handed = new(); static readonly Dictionary<string, RMesh> HandedMesh = new();
+    internal static readonly bool NoKeep = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--no-keep") >= 0;
+    /// <summary>Names the map being played: what's worked out from its walls alone is kept under it for a reload.</summary>
+    public string MapKey = "";
+
+    // ---- the same map laid out once more, ready for a reload: worked out on a quiet thread when the player dies or opens the pause
+    // menu (1.2 s of a reload; while playing, its garbage would be felt). Only for the very map being played.
+    static (string seed, int size, bool intro)? _playing; static (string key, System.Threading.Tasks.Task<(MapGenerator, RoomFiller, FacilityLayout)?> task, Facility f)? _ahead;
+    public static void Ahead()
+    {
+        if (NoKeep || _playing is not { } p || _me == null || !IsInstanceValid(_me)) return;
+        string key = MapHints.Key(p.seed, p.size, p.intro, AnnexSpecs); if (_ahead is { } a) { if (a.key == key) return; DropAhead(); }
+        var f = new Facility(); foreach (var (k, m) in _me._rmesh) f._rmesh[k] = m; var ini = IniFile.Load(GamePaths.Resolve("Data\\rooms.ini"));
+        var done = new System.Threading.Tasks.TaskCompletionSource<(MapGenerator, RoomFiller, FacilityLayout)?>();
+        new System.Threading.Thread(() => { try { done.SetResult(f.GenerateLayout(ini, p.seed, p.size, p.intro)); } catch (System.Exception e) { GD.Print($"map ahead: {e.Message}"); done.SetResult(null); } }, 16 << 20)
+            { IsBackground = true, Name = "map ahead", Priority = System.Threading.ThreadPriority.BelowNormal }.Start();
+        _ahead = (key, done.Task, f);
+    }
+    static void DropAhead() { if (_ahead is not { } a) return; _ahead = null; a.task.ContinueWith(_ => Callable.From(() => { if (IsInstanceValid(a.f)) a.f.Free(); }).CallDeferred()); }
+    (MapGenerator, RoomFiller, FacilityLayout)? TakeAhead(string seed, int size, bool intro)
+    {
+        if (_ahead is not { } a) return null;
+        if (a.key != MapHints.Key(seed, size, intro, AnnexSpecs)) { DropAhead(); return null; }
+        _ahead = null; var res = a.task.Result; if (res != null) { Templates = a.f.Templates; _lastIni = a.f._lastIni; _lastSeed = seed; _lastSize = size; _lastIntro = intro; }
+        a.f.Free(); return res;
+    }
+    static Facility? _me;
+
     void Build(string seed, int mapSize, bool intro)
     {
+        foreach (var (k, p) in Handed) if (IsInstanceValid(p)) _protos[k] = p;
+        foreach (var (k, m) in HandedMesh) _rmesh[k] = m;
+        Handed.Clear(); HandedMesh.Clear(); _me = this;
         var sw = Stopwatch.StartNew();
         // the sculpted meshes (SCP-077's skull, SCP-076-2) mesh on worker threads while the map generates (load time)
         ScpcbD.Annex.AnnexModels10.Preload077();
         ScpcbD.Annex.AbleModel.Preload(); ScpcbD.Annex.LabelStore.Preload(); ScpcbD.Annex.ModelStore.Preload();
         var ini = IniFile.Load(GamePaths.Resolve("Data\\rooms.ini"));
-        var (gen, filler, layout) = GenerateMeanwhile(ini, seed, mapSize, intro);
+        var (gen, filler, layout) = TakeAhead(seed, mapSize, intro) ?? GenerateMeanwhile(ini, seed, mapSize, intro); _playing = (seed, mapSize, intro);
         Filler = filler;
         ScpcbD.Core.LoadTimer.Mark("generate");
-        Layout = layout;
+        Layout = layout; MapKey = NoKeep ? "" : MapHints.Key(seed, mapSize, intro, AnnexSpecs) + $"|{Layout.Rooms.Count}|{Layout.Doors.Count}";
+        var here = Layout.Rooms.Select(r => r.Template.Name).ToHashSet();
+        foreach (var k in _protos.Keys.Where(k => !here.Contains(k)).ToList()) { if (_protos[k] is { } p && IsInstanceValid(p)) p.Free(); _protos.Remove(k); }
         Init = GameInit.Run(gen, Layout, intro, ScpcbD.Core.Difficulty.Aggressive, ScpcbD.Core.Difficulty.IsChaos ? 1.3f : 1f);
         MapFound = new bool[Layout.Width + 2, Layout.Height + 2];
         ItemFactory = gen.Items;
@@ -547,7 +591,7 @@ public partial class Facility : Node3D
             node.Name = $"{r.Index:000}_{r.Template.Name}";
             node.Position = Units.FromBlitz(r.X, r.Y, r.Z);
             node.Rotation = new Vector3(0, Mathf.DegToRad(r.Angle), 0);
-            node.SetMeta("room_index", r.Index);
+            node.SetMeta(Sn.Of("room_index"), r.Index);
             rooms.AddChild(node);
             Streamer.Add(node, node.Position);   // hidden until the camera comes near (load time)
             RoomNodes[r] = node;
@@ -686,6 +730,8 @@ public partial class Facility : Node3D
         return _skinProtos[(rt.Name, kind)] = copy;
     }
 
+    /// <summary>A CB room as built, to copy (SCP-184's rooms).</summary>
+    public Node3D? Prototype(RoomTemplate rt) => GetProto(rt);
     Node3D? GetProto(RoomTemplate rt)
     {
         if (_protos.TryGetValue(rt.Name, out var p)) return p;
@@ -754,7 +800,7 @@ public partial class Facility : Node3D
                 var ents = node.GetNodeOrNull<Node3D>("Entities");
                 if (ents == null) continue;
                 foreach (var c in ents.GetChildren())
-                    if (c is Node3D m && m.HasMeta("kind") && (string)m.GetMeta("kind") == "waypoint")
+                    if (c is Node3D m && m.HasMeta(Sn.Of("kind")) && (string)m.GetMeta(Sn.Of("kind")) == "waypoint")
                     {
                         var g = node.Transform * (ents.Transform * m.Position);
                         _waypoints.Add(new Vector3(g.X, g.Y, -g.Z) / Units.BlitzToMeters);
@@ -921,7 +967,7 @@ public partial class Facility : Node3D
             list = new();
             if (RoomNodes.TryGetValue(room, out var node) && node.GetNodeOrNull<Node3D>("Triggers") is { } tr)
                 foreach (var c in tr.GetChildren())
-                    if (c is Area3D a) list.Add((a, (string)a.GetMeta("trigger_name")));
+                    if (c is Area3D a) list.Add((a, (string)a.GetMeta(Sn.Of("trigger_name"))));
             _triggers[room] = list;
         }
         foreach (var (a, name) in list)

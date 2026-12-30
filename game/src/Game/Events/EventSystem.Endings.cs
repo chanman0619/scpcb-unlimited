@@ -63,7 +63,7 @@ public partial class EventSystem
         if (made != Error.Ok) return null;
         var shader = new Shader { Code = "shader_type sky;\nuniform samplerCube cube : source_color;\nvoid sky() { COLOR = texture(cube, EYEDIR).rgb; }\n" };
         var mat = new ShaderMaterial { Shader = shader };
-        mat.SetShaderParameter("cube", cube);
+        mat.SetShaderParameter(Sn.Of("cube"), cube);
         return new Sky { SkyMaterial = mat };
     }
 

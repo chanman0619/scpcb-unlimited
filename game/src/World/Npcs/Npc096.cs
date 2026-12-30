@@ -15,6 +15,7 @@ namespace ScpcbD.World.Npcs;
 /// </summary>
 public partial class Npc096 : CharacterBody3D
 {
+    public Npc096() => ScpNodes.Add(this);
 
     const float K = Units.BlitzToMeters;
 
@@ -72,7 +73,7 @@ public partial class Npc096 : CharacterBody3D
     {
         var to = eye - HeadGlobal; to.Y = 0;
         if (to.LengthSquared() < 0.01f || Mathf.RadToDeg(to.AngleTo(FaceDir)) > 70) return false;
-        var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(eye, HeadGlobal, 1 | DoorNode.DoorLayer));
+        var hit = GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(eye, HeadGlobal, 1 | DoorNode.DoorLayer));
         return hit.Count == 0;
     }
 
@@ -88,7 +89,7 @@ public partial class Npc096 : CharacterBody3D
             if (!IsInstanceValid(sc) || sc.FeedEye is not { } eye || sc.ScreenGlobal is not { } scr || !sc.ScreenOn) continue;
             if (scr.DistanceTo(cam.GlobalPosition) > 6 || !cam.IsPositionInFrustum(scr)) continue;
             if (!sc.FeedShows(HeadGlobal) || !FaceToward(eye)) continue;
-            var los = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(cam.GlobalPosition, scr, 1 | DoorNode.DoorLayer));
+            var los = GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(cam.GlobalPosition, scr, 1 | DoorNode.DoorLayer));
             if (los.Count > 0 && ((Vector3)los["position"]).DistanceTo(scr) > 0.3f) continue;
             GD.Print("[096] face seen on a monitor");
             return true;
@@ -186,7 +187,7 @@ public partial class Npc096 : CharacterBody3D
     bool Visible(Vector3 a, Vector3 b)
     {
         var q = ScpcbD.Core.Ray.Q(new Vector3(a.X, a.Y, -a.Z) * K, new Vector3(b.X, b.Y, -b.Z) * K, 1 | DoorNode.DoorLayer);
-        return GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
+        return GetWorld3D().DirectSpaceState.CastClear(q);
     }
 
     /// <summary>Its face is seen: it faces the player within +-limit degrees, the point is on
@@ -290,7 +291,7 @@ public partial class Npc096 : CharacterBody3D
             case 4:
                 BreakDoors();
                 if (Target != null && !IsInstanceValid(Target)) Target = null;
-                if (Target == null && Player.Unhunted) { State = 5; State3 = 0; SetFrame(312); if (_chase != null) { _chase.QueueFree(); _chase = null; } Voice("", 1, 0); break; }   // SCP-156: whoever saw its face is dead
+                if (Target == null && (Player.Unhunted || Player.Decoyed)) { State = 5; State3 = 0; SetFrame(312); if (_chase != null) { _chase.QueueFree(); _chase = null; } Voice("", 1, 0); break; }   // SCP-156: whoever saw its face is dead
                 if (Target != null) { pl = Target.B; dist = me.DistanceTo(pl); }
                 else Voice("SFX\\SCP\\096\\Scream.ogg", 7.5f, dist);
                 if (Target == null && _chase == null)
@@ -492,7 +493,7 @@ public partial class Npc096 : CharacterBody3D
                 var c = pl + new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r);
                 if (!Visible(pl, c)) continue;
                 var g = new Vector3(c.X, c.Y, -c.Z) * K;
-                var down = space.IntersectRay(ScpcbD.Core.Ray.Q(g + Vector3.Up * 0.5f, g + Vector3.Down * 3f, 1));
+                var down = space.Cast(ScpcbD.Core.Ray.Q(g + Vector3.Up * 0.5f, g + Vector3.Down * 3f, 1));
                 if (down.Count == 0) continue;
                 var floor = (Vector3)down["position"];
                 if (Mathf.Abs(floor.Y / K - pl.Y) > 1.2f) continue;
@@ -516,7 +517,7 @@ public partial class Npc096 : CharacterBody3D
         if (LogChase)
         {
             var nextB = _lastSeen ? pl : (PathLocation < _path.Length && _path[PathLocation] is { } nw ? nw.B : pl);
-            var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(GlobalPosition + Vector3.Up * 0.3f, new Vector3(nextB.X, nextB.Y, -nextB.Z) * K + Vector3.Up * 0.3f, 1 | DoorNode.DoorLayer));
+            using var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(GlobalPosition + Vector3.Up * 0.3f, new Vector3(nextB.X, nextB.Y, -nextB.Z) * K + Vector3.Up * 0.3f, 1 | DoorNode.DoorLayer));
             string what = hit.Count > 0 ? ((Node)hit["collider"]).GetPath().ToString().Split('/')[^2..].Aggregate((x, y) => x + "/" + y) : "nothing";
             var nd = Facility.Doors.Where(IsInstanceValid).OrderBy(d => d.GlobalPosition.DistanceTo(GlobalPosition)).FirstOrDefault();
             GD.Print($"[096chase] stuck x{_stuckN} at {me:0.0}, target {pl.DistanceTo(me):0.0} away (dy {pl.Y - me.Y:0.0}), {(_lastSeen ? "running straight" : $"path {PathStatus} #{PathLocation} -> {nextB:0.0}")}, blocked by {what}; nearest door {(nd == null ? "-" : $"#{nd.Data.Index} {nd.GlobalPosition.DistanceTo(GlobalPosition):0.00}m open {nd.Open} locked {nd.Locked} elev {nd.IsElevatorDoor}")}; touching [{string.Join(", ", Enumerable.Range(0, GetSlideCollisionCount()).Select(i => ((Node)GetSlideCollision(i).GetCollider()).GetPath().ToString().Split('/')[^2..].Aggregate((x, y) => x + "/" + y) + " n" + GetSlideCollision(i).GetNormal().ToString("0.0")))}] mask {CollisionMask} vel {Velocity:0.00} frame {Frame:0} speed {CurrSpeed:0.000} seen {_lastSeen} noDirect {_noDirect:0} pathTimer {PathTimer:0}");

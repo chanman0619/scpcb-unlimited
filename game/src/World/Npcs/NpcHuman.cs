@@ -48,7 +48,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     Vector3 _motionFrom; bool _motionInit; float _motionV;
     /// <summary>The name shown in messages. Node names can't hold "." (Godot turns "Dr. Navarro" into "Dr_ Navarro":
     /// user report 2026-12-12), so a module's named NPC keeps its real name here.</summary>
-    public string DisplayName { get => _displayName ?? Name.ToString(); set { _displayName = value; if (!_dNumSet) { _dNum = null; ApplyPatch(); } } }
+    public string DisplayName { get => _displayName ?? NodeName; set { _displayName = value; if (!_dNumSet) { _dNum = null; ApplyPatch(); } } }
 
     string? _dNum; bool _dNumSet;
     string? _tex;   // the CB texture LoadModel put on (null = the model's own)
@@ -111,7 +111,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
         if (LidTest >= 0) v = LidTest;
         if (Mathf.IsEqualApprox(v, _lidShown)) return;
         _lidShown = v;
-        foreach (var mi in _lidMeshes) if (GodotObject.IsInstanceValid(mi)) mi.SetInstanceShaderParameter("blink", v);
+        foreach (var mi in _lidMeshes) if (GodotObject.IsInstanceValid(mi)) mi.SetInstanceShaderParameter(Sn.Of("blink"), v);
     }
     string? _displayName;
     public void MoveLocal(float right, float forward)
@@ -240,7 +240,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
                 _ => Type switch { Kind.ClassD => LeaderMarks.Style.Sash, Kind.Clerk => LeaderMarks.Style.Glasses, _ => LeaderMarks.Style.GuardHelmet } });
         }
         if (_marks == null) return;
-        _marks.Visible = on;
+        _marks.Visible = on; if (on && Hatted && Type == Kind.Guard) _marks.Bare();
         _marks.SetCard(on ? System.Math.Min(card, BestCard(Pack)) : 0);
     }
 
@@ -649,7 +649,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     bool Visible(Vector3 a, Vector3 b)
     {
         var q = ScpcbD.Core.Ray.Q(new Vector3(a.X, a.Y, -a.Z) * K, new Vector3(b.X, b.Y, -b.Z) * K, 1 | DoorNode.DoorLayer);
-        return GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
+        return GetWorld3D().DirectSpaceState.CastClear(q);
     }
 
     public int FindPath(Vector3 targetB)
@@ -671,7 +671,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     public bool NoGun;
     bool _gunChecked;
 
-    public override void _PhysicsProcess(double delta)
+    void PhysicsTick(double delta)   // (_PhysicsProcess: NpcHuman.0First.cs)
     {
         using var __pp = ScpcbD.Core.LoadProf.T("PP.NpcHuman");
         if (_grudgeT > 0) _grudgeT--;

@@ -93,7 +93,7 @@ public sealed class Scp157 : AnnexModule
         foreach (var g in _m)
         {
             bool on = VisualStreamer.VisibleInTree(g.N) && g.N.Position.Y > -1.5f; if (!on) { if (g.Skin != null) { g.Skin.QueueFree(); g.Skin = null; g.Shown = ""; g.Seen++; } continue; }
-            bool near = g.N.GlobalPosition.DistanceTo(me.GlobalPosition) < 14; var move = _step.TryGetValue(g.Id, out var was) ? g.N.GlobalPosition - was : Vector3.Zero; if (move.Length() > 0.6f) move = Vector3.Zero; _step[g.Id] = g.N.GlobalPosition; g.Go = g.Blob.HasMeta("crawl") || move.Length() > 0.004f ? 0.25f : g.Go - dt; bool crawl = g.Go > 0;
+            bool near = g.N.GlobalPosition.DistanceTo(me.GlobalPosition) < 14; var move = _step.TryGetValue(g.Id, out var was) ? g.N.GlobalPosition - was : Vector3.Zero; if (move.Length() > 0.6f) move = Vector3.Zero; _step[g.Id] = g.N.GlobalPosition; g.Go = g.Blob.HasMeta(Sn.Of("crawl")) || move.Length() > 0.004f ? 0.25f : g.Go - dt; bool crawl = g.Go > 0;
             bool bare = knows || crawl; if (g.Bare != bare) { g.Bare = bare; Hide(g.Blob, !bare); } if (bare) { if (g.Skin != null) { g.Skin.QueueFree(); g.Skin = null; g.Shown = ""; } Crawl(g, move, dt); continue; }
             var want = Guises[Need(me, g)]; if (g.Skin != null && (g.Shown == want.temp || near)) { g.Skin.GlobalPosition = g.N.GlobalPosition + Vector3.Up * 0.02f; continue; }   // (it doesn't change while it's looked at)
             g.Skin?.QueueFree(); g.Skin = null; g.Shown = want.temp; if (ItemTemplates.Find(want.name, want.temp) is not { } t) continue;
@@ -107,7 +107,7 @@ public sealed class Scp157 : AnnexModule
     /// the feelers walk in waves down either side. Lying still it breathes, and one feeler or another tries the floor.</summary>
     void Crawl(Mimic g, Vector3 move, float dt)
     {
-        if (g.Anim == null || dt <= 0) return; bool show = g.Blob.HasMeta("crawl"); float d = show ? 0.85f * dt : new Vector2(move.X, move.Z).Length(); g.Sp = Mathf.Lerp(g.Sp, Mathf.Min(1, d / dt / 0.75f), Mathf.Min(1, dt * 6)); g.Ph += d * 15f / g.Blob.Scale.X + dt * 0.4f; if (d > 0.002f && !show) g.Yaw = Mathf.LerpAngle(g.Yaw, Mathf.Atan2(-move.X, -move.Z) - g.N.GlobalRotation.Y, Mathf.Min(1, dt * 5));
+        if (g.Anim == null || dt <= 0) return; bool show = g.Blob.HasMeta(Sn.Of("crawl")); float d = show ? 0.85f * dt : new Vector2(move.X, move.Z).Length(); g.Sp = Mathf.Lerp(g.Sp, Mathf.Min(1, d / dt / 0.75f), Mathf.Min(1, dt * 6)); g.Ph += d * 15f / g.Blob.Scale.X + dt * 0.4f; if (d > 0.002f && !show) g.Yaw = Mathf.LerpAngle(g.Yaw, Mathf.Atan2(-move.X, -move.Z) - g.N.GlobalRotation.Y, Mathf.Min(1, dt * 5));
         float s = g.Sp, p = g.Ph, br = Mathf.Sin(_t * 1.7f + g.Id * 2) * (1 - s); g.Anim.Rotation = new Vector3(0, g.Yaw + 0.13f * s * Mathf.Sin(p * 0.5f), 0);
         void Lump(Node3D n, float y, float z, float lag, float reach, float hump) { float w = p - lag, a = Mathf.Sin(w), up = Mathf.Max(0, Mathf.Cos(w)); n.Position = new Vector3(n.Position.X, y + s * up * hump, z - s * a * reach); n.Scale = new Vector3(1 - 0.1f * s * a + 0.02f * br, 1 + s * (0.24f * up - 0.1f * Mathf.Max(0, a)) + 0.045f * br, 1 + 0.24f * s * a - 0.01f * br); n.Rotation = new Vector3(s * 0.3f * Mathf.Cos(w + 0.6f), 0, 0.08f * s * Mathf.Sin(p * 0.5f + lag)); }
         Lump(g.Fore!, 0.062f, -0.105f, 0, 0.05f, 0.022f); Lump(g.Mid!, 0.07f, 0, 1.15f, 0.028f, 0.034f); Lump(g.Rear!, 0.058f, 0.115f, 2.3f, 0.046f, 0.026f);

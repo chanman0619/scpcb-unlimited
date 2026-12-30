@@ -120,7 +120,7 @@ public partial class SecurityCam : Node3D
     public bool FeedShows(Vector3 p)
     {
         if (_cam == null || !ScreenOn || !_cam.IsPositionInFrustum(p)) return false;
-        var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(_cam.GlobalPosition, p, 1 | DoorNode.DoorLayer));
+        var hit = GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(_cam.GlobalPosition, p, 1 | DoorNode.DoorLayer));
         return hit.Count == 0 || ((Vector3)hit["position"]).DistanceTo(p) < 0.3f;
     }
 

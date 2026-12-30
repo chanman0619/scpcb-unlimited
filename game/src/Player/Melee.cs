@@ -96,7 +96,7 @@ public partial class Melee : Node
             if (d > Reach + 0.6f) continue;   // a little further: they're down by your knees
             float dot = to.Normalized().Dot(fwd);
             if (dot < 0.75f) continue;
-            var hit = cam.GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(cam.GlobalPosition, chest, 1 | DoorNode.DoorLayer));
+            var hit = cam.GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(cam.GlobalPosition, chest, 1 | DoorNode.DoorLayer));
             if (hit.Count > 0) continue;
             float score = dot - d * 0.2f;
             if (score > bestScore) { bestScore = score; best = c; }
@@ -141,7 +141,7 @@ public partial class Melee : Node
             if (d > Reach + 0.4f) continue;
             float dot = to.Normalized().Dot(fwd);
             if (dot < (h.KnockedOut > 0 ? 0.8f : 0.7f)) continue;
-            var hit = cam.GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(cam.GlobalPosition, chest, 1 | DoorNode.DoorLayer));
+            var hit = cam.GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(cam.GlobalPosition, chest, 1 | DoorNode.DoorLayer));
             if (hit.Count > 0) continue;
             float score = dot - d * 0.2f;
             if (score > bestScore) { bestScore = score; best = h; }

@@ -79,10 +79,13 @@ public partial class CbAtmosphere : WorldEnvironment
 
     // light positions/intensities (room lights never move); re-read every 5 s in case rooms were added or freed
     readonly System.Collections.Generic.List<(Vector3 pos, float i)> _lights = new();
-    int _lightsAge;
+    int _lightsAge, _lightsOf = -1;
     static readonly StringName LvIntensity = "lv_intensity";
     void RefreshLights()
     {
+        int n0 = GetTree().GetNodeCountInGroup(RMeshBuilder.LightGroup);
+        if (n0 == _lightsOf && _lights.Count > 0) { _lightsAge = 350; return; }   // (none come or gone: going through them all took 8 ms)
+        _lightsOf = n0;
         _lights.Clear();
         foreach (var n in GetTree().GetNodesInGroup(RMeshBuilder.LightGroup))
             if (n is Node3D m) _lights.Add((m.GlobalPosition, (float)m.GetMeta(LvIntensity)));

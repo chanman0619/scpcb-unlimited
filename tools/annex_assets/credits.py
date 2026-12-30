@@ -163,6 +163,16 @@ A = [
 ("175", 'Treasure Map', "gscshoyru", []),
 ("176", 'Observable Time Loop', "Aelanna", []),
 ("177", 'Checkmate', "Unknown Author, rewritten by Anonymous", []),
+("178", '"3-D" Specs', "91stCataclysm", []),
+("179", 'Sauelsuesor', "Dr Reach", []),
+("180", 'Identity Thieving Hat', "FritzWillie", []),
+("181", '"Lucky"', "cyrus013m", ["tunedtoadeadchannel"]),
+("182", '"Rider"', "Yours Truly", ["Pair Of Ducks, Josef Kald, and Doctor Whiteface"]),
+("183", '"Weaver"', "HK-016", []),
+("184", 'The Architect', "Dr Gears", []),
+("185", 'The Radio', "Dilzo", []),
+("186", 'To End All Wars', "djkaktus, based on SCP-186 by Kalinin", []),
+("187", 'Double Vision', "far2", []),
 ]
 
 def entry(n, title, by, rw):

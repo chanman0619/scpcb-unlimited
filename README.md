@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/images/logo.png" alt="SCP - Containment Breach Unlimited" width="620"></p>
 
 <p align="center"><b>SCP - Containment Breach v1.3.11, rebuilt in Godot 4 (C#), with a much bigger facility,
-151 new SCPs, a living population of staff and Class-D, and new ways to play.</b></p>
+161 new SCPs, a living population of staff and Class-D, and new ways to play.</b></p>
 
 <p align="center">
 <img src="docs/images/gallery/main-menu.jpg" alt="Main menu" width="400">
@@ -59,7 +59,7 @@ New games take about 10 to 15 seconds to load on the test machine. Allow longer 
 
 ## Major features
 
-- **151 new SCPs.** Each has a containment room built from its article's containment procedures. Most come with readable documents, NPC interactions and its own way out of containment.
+- **161 new SCPs.** Each has a containment room built from its article's containment procedures. Most come with readable documents, NPC interactions and its own way out of containment.
 - **A bigger facility.** The map is made of several Light, Heavy and Entrance Zone regions, joined by checkpoints, with tram hubs, signs and zone maps. Several gates lead out.
 - **A living population.**
   - Class-D, scientists, guards and MTF are in groups with leaders who know parts of the map.
@@ -79,7 +79,7 @@ New games take about 10 to 15 seconds to load on the test machine. Allow longer 
 ## New SCPs
 
 <details>
-<summary>All 151 new SCPs (click to expand)</summary>
+<summary>All 161 new SCPs (click to expand)</summary>
 
 | SCP | Title |
 |---|---|
@@ -234,6 +234,16 @@ New games take about 10 to 15 seconds to load on the test machine. Allow longer 
 | SCP-175 | Treasure Map |
 | SCP-176 | Observable Time Loop |
 | SCP-177 | Checkmate |
+| SCP-178 | "3-D" Specs |
+| SCP-179 | Sauelsuesor |
+| SCP-180 | Identity Thieving Hat |
+| SCP-181 | "Lucky" |
+| SCP-182 | "Rider" |
+| SCP-183 | "Weaver" |
+| SCP-184 | The Architect |
+| SCP-185 | The Radio |
+| SCP-186 | To End All Wars |
+| SCP-187 | Double Vision |
 
 </details>
 

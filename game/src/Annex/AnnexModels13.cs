@@ -83,7 +83,7 @@ public static class AnnexModels13
     static void Ball104(Node3D r)
     {
         Inst(new SphereMesh { Radius = BallR - 0.0035f, Height = (BallR - 0.0035f) * 2, RadialSegments = 48, Rings = 24 }, new StandardMaterial3D { AlbedoTexture = Lines104(), Roughness = 0.75f }, r, V(0, BallR, 0));
-        var glass = Inst(new SphereMesh { Radius = BallR, Height = BallR * 2, RadialSegments = 48, Rings = 24 }, Own("glass104"), r, V(0, BallR, 0)); glass.SetMeta("own_mat", true);
+        var glass = Inst(new SphereMesh { Radius = BallR, Height = BallR * 2, RadialSegments = 48, Rings = 24 }, Own("glass104"), r, V(0, BallR, 0)); glass.SetMeta(Sn.Of("own_mat"), true);
     }
 
     /// <summary>A material with its own shader, which the view in the hand keeps ("own_mat", depth_squash).</summary>
@@ -196,7 +196,7 @@ public static class AnnexModels13
         Box(r, V(0, CageR * 1.97f + 0.0014f, -CageR * 0.27f), V(0.055f, 0.0012f, 0.006f), Dark, V(-16, 0, 0));
         Ball(r, V(0, CageR, 0), 0.006f, AnnexKit.Flat(Colors.Black, true));
         var lens = new MeshInstance3D { Name = "Ring", Mesh = new QuadMesh { Size = new Vector2(0.4f, 0.4f) }, MaterialOverride = Own("hole123"), Position = V(0, CageR, 0), ExtraCullMargin = 0.3f, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        lens.SetMeta("own_mat", true); r.AddChild(lens);
+        lens.SetMeta(Sn.Of("own_mat"), true); r.AddChild(lens);
     }
 
     static ArrayMesh? _hubs;

@@ -14,6 +14,15 @@ public static class Ray
     [System.ThreadStatic] static bool _excluding;
     static readonly Godot.Collections.Array<Rid> NoExclude = new();
 
+    /// <summary>Does it hit anything? Its answer is an engine object that .NET must otherwise finalise later: thousands a second made
+    /// the collector's pauses 15-20 ms (2026-12-29). For anything asked every tick use these two, not IntersectRay.</summary>
+    public static bool Hits(PhysicsDirectSpaceState3D sp, Vector3 from, Vector3 to, uint mask = uint.MaxValue, Godot.Collections.Array<Rid>? exclude = null)
+    { using var h = sp.IntersectRay(Q(from, to, mask, exclude)); return h.Count > 0; }
+    static readonly Variant KPos = "position", KNormal = "normal";
+    /// <summary>Where it hits, and the way that surface faces.</summary>
+    public static bool Hit(PhysicsDirectSpaceState3D sp, Vector3 from, Vector3 to, out Vector3 at, out Vector3 normal, uint mask = uint.MaxValue, Godot.Collections.Array<Rid>? exclude = null)
+    { using var h = sp.IntersectRay(Q(from, to, mask, exclude)); if (h.Count == 0) { at = to; normal = default; return false; } at = (Vector3)h[KPos]; normal = (Vector3)h[KNormal]; return true; }
+
     public static PhysicsRayQueryParameters3D Q(Vector3 from, Vector3 to, uint collisionMask = uint.MaxValue, Godot.Collections.Array<Rid>? exclude = null)
     {
         var q = _q ??= new PhysicsRayQueryParameters3D();

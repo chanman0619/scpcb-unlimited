@@ -73,11 +73,12 @@ public partial class NpcHuman
     public static string ScpKind(Node3D n) => n switch
     {
         Npc173 => "173", Npc106 => "106", Npc096 => "096", Npc049 => "049", NpcZombie => "049-2", Npc008 => "008", Npc939 => "939",
-        _ => n.GetType().Name == "Npc966" ? "966" : "",
+        Npc966 => "966",
+        _ => ThreatFor(n) is { } t && KindOf(t) is var k && Rules.ContainsKey(k) ? k : "",   // the annex's (NpcHuman.Rules.cs)
     };
 
     /// <summary>Containment rooms and the SCP each holds (what the staff working near them know).</summary>
-    public static string? ScpOfRoom(Sim.Map.RoomInstance r) => RoomScp.TryGetValue(r.Template.Name, out var k) ? k : null;
+    public static string? ScpOfRoom(Sim.Map.RoomInstance r) => RoomScp.TryGetValue(r.Template.Name, out var k) ? k : AnnexScpOf(r) is { } a && Rules.ContainsKey(a) ? a : null;
     static readonly Dictionary<string, string> RoomScp = new(System.StringComparer.OrdinalIgnoreCase)
     {
         ["173"] = "173", ["room106"] = "106", ["coffin106"] = "106", ["lockroom096"] = "096", ["room2servers"] = "096",
@@ -93,6 +94,8 @@ public partial class NpcHuman
         {
             foreach (var r in Population.ScpRoomsInRegion(home.Zone, home.Region))
                 if (RoomScp.TryGetValue(r.Template.Name, out var k)) Learn(k, Role == HumanRole.Scientist ? 0.7f : 0.6f);
+            foreach (var r in Population.AllRooms)
+                if (r.Zone == home.Zone && r.Region == home.Region && AnnexScpOf(r) is { } ak && Rules.ContainsKey(ak)) Learn(ak, Role == HumanRole.Scientist ? 0.7f : 0.6f);
             if (home.Zone == 1) Learn("173", 0.6f); // CB zones: 1 = light containment
             if (home.Zone == 2 && Know("049") > 0) Learn("049-2", 0.6f);
         }
@@ -101,8 +104,8 @@ public partial class NpcHuman
 
     // ---------------------------------------------------------------- reacting
 
-    enum Tactic { None, Stare, LookAway, Quiet, Lure, Flee }
-    static Tactic TacticFor(string kind) => kind switch { "173" => Tactic.Stare, "096" => Tactic.LookAway, "939" => Tactic.Quiet, "106" => Tactic.Lure, _ => Tactic.Flee };
+    enum Tactic { None, Stare, LookAway, Quiet, Lure, Flee, Still, Together, Avoid }
+    static Tactic TacticFor(string kind) => kind switch { "173" => Tactic.Stare, "096" => Tactic.LookAway, "939" => Tactic.Quiet, "106" => Tactic.Lure, _ => RuleFor(kind)?.Tactic ?? Tactic.Flee };
 
     Tactic _tactic;
     Node3D? _counterScp;
@@ -169,7 +172,7 @@ public partial class NpcHuman
     {
         // moving tactics: keep with the leader (it's doing it); staring: stare too
         // luring: each goes through the gate on their own ahead of the leader, who stays back as the bait
-        if (t is Tactic.Stare or Tactic.Lure) StartCounter(t, n);
+        if (t is Tactic.Stare or Tactic.Lure or Tactic.Still or Tactic.Together) StartCounter(t, n);
         else { _tactic = t; _counterScp = n; _panicked = false; if (Group != null && _goal != Goal.Group) SetGoal(Goal.Group); _running = t is Tactic.Lure or Tactic.Flee; }
     }
 
@@ -236,6 +239,7 @@ public partial class NpcHuman
             return 0;
         }
         if (_goalTimer > 0) _goalTimer--;
+        if (_tactic == Tactic.Avoid && d > (RuleFor(ScpKind(n))?.Keep ?? 8) + 3) { _tactic = Tactic.None; SetGoal(Goal.Idle); _thinkTimer = 0; return 0; }
         bool sees = d < 26 && LineOfSight(P + Vector3.Up * 1.5f, at + Vector3.Up);
         if (sees) _goalTimer = Mathf.Max(_goalTimer, 70 * 3);
         if (_goalTimer <= 0 || d > 30) { _tactic = Tactic.None; SetGoal(Goal.Idle); _thinkTimer = 0; return 0; }
@@ -278,14 +282,17 @@ public partial class NpcHuman
                 TurnTo(at, 2);      // the walker turned it toward the way; eyes back on it
                 return Mathf.Min(w, 0.008f);   // slowly (~1.1 m/s)
             }
+            case Tactic.Still: return ActStill(at, d);
+            case Tactic.Together: return ActTogether(at);
             case Tactic.LookAway:
             case Tactic.Quiet:
+            case Tactic.Avoid:
             {
                 _running = false;
-                if (FleeDue(140)) { if (FleeTarget() is { } ft) { _route.Clear(); _route.AddRange(ft); _routeGoal = ft[^1]; } }
+                if (FleeDue(140)) { if (_tactic == Tactic.Avoid) FleeOrSlip(at, d); else if (FleeTarget() is { } ft) { _route.Clear(); _route.AddRange(ft); _routeGoal = ft[^1]; } }
                 if (_route.Count == 0) return 0;
                 float w = Walk();
-                // never facing 096 while going: walk the route, head turned away
+                // never facing 096 (or SCP-023, SCP-080) while going: walk the route, head turned away
                 if (_tactic == Tactic.LookAway && _route.Count > 0)
                 {
                     var away = P - at; away.Y = 0;
@@ -329,7 +336,7 @@ public partial class NpcHuman
             }
             default:
                 _running = Stamina > 10;
-                if (FleeDue(140)) { if (FleeTarget() is { } ft) { _route.Clear(); _route.AddRange(ft); _routeGoal = ft[^1]; } }
+                if (FleeDue(140)) FleeOrSlip(at, d);
                 return Walk();
         }
     }
@@ -353,7 +360,7 @@ public partial class NpcHuman
                 var fw = ab.Normalized(); var side = new Vector2(-fw.Y, fw.X);
                 var off = near - a2; if (off.LengthSquared() > 1e-4f && off.Dot(side) < 0) side = -side;
                 // the side with more room
-                float Room(Vector2 sd) { var from = at + Vector3.Up * 0.8f; var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(from, from + new Vector3(sd.X, 0, sd.Y) * (r + 0.6f), 1u)); return hit.Count == 0 ? r + 0.6f : ((Vector3)hit["position"] - from).Length(); }
+                float Room(Vector2 sd) { var from = at + Vector3.Up * 0.8f; var hit = GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(from, from + new Vector3(sd.X, 0, sd.Y) * (r + 0.6f), 1u)); return hit.Count == 0 ? r + 0.6f : ((Vector3)hit["position"] - from).Length(); }
                 float here = Room(side), there = Room(-side);
                 if (there > here + 0.2f) { side = -side; here = there; }
                 var p2 = a2 + side * Mathf.Min(r, here - 0.4f);

@@ -15,17 +15,39 @@ public static class Smoke
     /// gateway airlocks' gas (user report 2026-12-10: the rooms' smoke was white).</summary>
     public const string SmokeBlack = "GFX\\smoke.png", SmokeWhite = "GFX\\smoke2.png";
 
+    static Shader? _puff;
+    /// <summary>
+    /// The puffs' own material. The engine draws the particles that haven't started yet (and those that have ended) too:
+    /// solid black, at the emitter, so every cloud of white steam began and ended as a black lump (found 2026-12-29).
+    /// Those are dropped here, by their colour. Soft where a puff meets a wall ("soft": over how many metres). "sized": the particles' own scale counts; CB's jets have always been drawn at their full size.
+    /// </summary>
+    public static ShaderMaterial Puff(Texture2D? tex, float soft, bool sized = false)
+    {
+        _puff ??= new Shader { Code = """
+            shader_type spatial;
+            render_mode blend_mix, depth_draw_never, unshaded, cull_disabled, shadows_disabled;
+            uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_disable;
+            uniform sampler2D depth : hint_depth_texture, repeat_disable, filter_nearest;
+            uniform float soft = 0.6; uniform bool sized = false;
+            void vertex() {
+                float size = max(COLOR.r, max(COLOR.g, COLOR.b)) < 0.0005 ? 0.0 : sized ? length(MODEL_MATRIX[0].xyz) : 1.0;
+                float a = INSTANCE_CUSTOM.x; vec2 v = mat2(vec2(cos(a), -sin(a)), vec2(sin(a), cos(a))) * VERTEX.xy * size;
+                MODELVIEW_MATRIX = VIEW_MATRIX * mat4(vec4(INV_VIEW_MATRIX[0].xyz, 0.0), vec4(INV_VIEW_MATRIX[1].xyz, 0.0), vec4(INV_VIEW_MATRIX[2].xyz, 0.0), MODEL_MATRIX[3]);
+                VERTEX = vec3(v, 0.0);
+            }
+            void fragment() {
+                vec4 c = texture(tex, UV) * COLOR; ALBEDO = c.rgb;
+                vec4 w = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth, SCREEN_UV).r, 1.0);
+                ALPHA = c.a * clamp(1.0 - smoothstep(w.z / w.w + soft, w.z / w.w, VERTEX.z), 0.0, 1.0);
+            }
+            """ };
+        var m = new ShaderMaterial { Shader = _puff }; if (tex != null) m.SetShaderParameter("tex", tex); m.SetShaderParameter("soft", soft); m.SetShaderParameter("sized", sized); return m;
+    }
+
     public static CpuParticles3D Emit(Node parent, Vector3 blitzPos, Vector3 blitzDir, float speed, float sizeChange, float randAngle, float duration = 0, string texture = SmokeBlack)
     {
         float alpha = texture == SmokeBlack ? 0.5f : 0.3f;
-        var mat = new StandardMaterial3D
-        {
-            AlbedoTexture = TextureCache.Load(GamePaths.Resolve(texture)),
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            BillboardMode = BaseMaterial3D.BillboardModeEnum.Particles, VertexColorUseAsAlbedo = true,
-            // soft particles: a grown puff fades where it meets a wall instead of showing a straight edge
-            ProximityFadeEnabled = true, ProximityFadeDistance = 0.6f,
-        };
+        var mat = Puff(TextureCache.Load(GamePaths.Resolve(texture)), 0.6f);
         // the quad is the puff's final size and the curve grows it from a fraction to 1: CPUParticles3D
         // clamps the scale curve to 0..1, so a curve rising past 1 left every puff at its start size
         float grow = 1 + sizeChange * 70 * 3 / 0.05f;

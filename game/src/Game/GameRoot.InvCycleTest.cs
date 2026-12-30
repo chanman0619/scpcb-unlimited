@@ -209,7 +209,7 @@ public partial class GameRoot
             foreach (var dir in new[] { Vector3.Right, Vector3.Left, Vector3.Forward, Vector3.Back })
             {
                 var to = at + dir * 1.0f + Vector3.Up * 0.5f;
-                if (_player.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(at + Vector3.Up * 0.5f, to, 1)).Count == 0) { best = at + dir * 1.0f; break; }
+                if (_player.GetWorld3D().DirectSpaceState.CastClear(PhysicsRayQueryParameters3D.Create(at + Vector3.Up * 0.5f, to, 1))) { best = at + dir * 1.0f; break; }
             }
             _player.Teleport(best + Vector3.Up * 0.1f, 0);
         }

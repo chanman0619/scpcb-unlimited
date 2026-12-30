@@ -28,8 +28,13 @@ public static class Players
     public static bool FocusIsLocal => Focus == null || Focus.IsLocal;
 
     public static bool Multi => All.Count > 1;
+    /// <summary>What the host calls the player at this machine, on a machine that joined (-1: this is the host's). Every machine counts its own
+    /// players from 0, so a number out of a message from the host is only ever compared through IsMe (2026-12-29: joined players never got
+    /// what SCP-156, 165, 168, 174, 178 and 182 show to one player alone).</summary>
+    public static int HostSlot = -1;
+    public static bool IsMe(float slot) => Local is { } me && (int)slot == (HostSlot >= 0 ? HostSlot : me.Slot);
 
-    public static void Clear() { All.Clear(); Local = null; _focus = null; }
+    public static void Clear() { All.Clear(); Local = null; _focus = null; HostSlot = -1; }
 
     public static void Add(PlayerController p)
     {

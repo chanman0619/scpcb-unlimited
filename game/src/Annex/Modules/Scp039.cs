@@ -566,7 +566,7 @@ public sealed partial class Scp039 : AnnexModule
     void TalkBlind()
     {
         var root = Player.GetParent();
-        var scps = root?.GetChildren().OfType<Node3D>().Where(n => n is Npc173 or Npc106 or Npc096 && n.Visible).ToList() ?? new();
+        var scps = ScpcbD.World.Npcs.ScpNodes.Under(root).Where(n => n is Npc173 or Npc106 or Npc096 && n.Visible).ToList();
         string warn;
         if (scps.Count == 0) warn = "\"It's quiet. Just the troop, tapping. Nothing heavy moving. Nothing that drags.\"";
         else

@@ -150,7 +150,7 @@ public sealed class Scp043 : AnnexModule
         var loose = new List<string>();
         foreach (var parent in new Node?[] { Facility, Facility.GetParent() })
             if (parent != null)
-                foreach (var c in parent.GetChildren())
+                foreach (var c in ScpcbD.World.Npcs.ScpNodes.Under(parent))
                     if (c is Node3D n && n.Visible && c.GetType().Name is "Npc173" or "Npc106" or "Npc096" or "Npc049" or "Npc939" or "Npc966")
                     {
                         var room = ScpcbD.World.Npcs.Population.RoomAt(n.GlobalPosition);

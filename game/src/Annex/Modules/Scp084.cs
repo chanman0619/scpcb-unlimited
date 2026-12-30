@@ -316,7 +316,7 @@ public sealed class Scp084 : AnnexModule
     bool Blocked(Vector3 a, Vector3 b)
     {
         var q = PhysicsRayQueryParameters3D.Create(a with { Y = a.Y + 0.2f }, b with { Y = a.Y + 0.2f }, 1 | DoorNode.DoorLayer);
-        return A.GetWorld3D().DirectSpaceState.IntersectRay(q).Count > 0;
+        return A.GetWorld3D().DirectSpaceState.CastHits(q);
     }
 
     void Flicker(float ft)

@@ -29,7 +29,7 @@ public static class Decals
     /// down), just above it. Null when there's no floor below.</summary>
     public static CbDecal? SpawnOnFloor(Node3D from, int id, Vector3 at, float size, float alpha = 1)
     {
-        var hit = from.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(at + Vector3.Up * 0.1f, at + Vector3.Down * 3f, 1));
+        var hit = from.GetWorld3D().DirectSpaceState.Cast(Ray.Q(at + Vector3.Up * 0.1f, at + Vector3.Down * 3f, 1));
         if (hit.Count == 0) return null;
         var p = (Vector3)hit["position"];
         var parent = from.GetParent();

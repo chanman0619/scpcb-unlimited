@@ -71,7 +71,7 @@ public sealed class ModelAnimator
     /// <summary>The model's first skinned mesh node and its instance (same naming as the builder).</summary>
     static (ModelNode?, MeshInstance3D?) FindSkinned(ModelNode n, Node3D inst)
     {
-        if (inst is MeshInstance3D mi && mi.HasMeta("skinned")) return (n, mi);
+        if (inst is MeshInstance3D mi && mi.HasMeta(Sn.Of("skinned"))) return (n, mi);
         int ci = 0;
         foreach (var c in n.Children)
         {
@@ -85,7 +85,7 @@ public sealed class ModelAnimator
         }
         // The builder may have put the skinned node at the root.
         foreach (var c in inst.GetChildren())
-            if (c is MeshInstance3D m && m.HasMeta("skinned")) return (n.Mesh != null ? n : FirstMesh(n), m);
+            if (c is MeshInstance3D m && m.HasMeta(Sn.Of("skinned"))) return (n.Mesh != null ? n : FirstMesh(n), m);
         return (null, null);
     }
 

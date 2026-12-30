@@ -888,6 +888,9 @@ public partial class InventoryUi : Control
             float lw = Mathf.Max(1f, zoom), h = lw / 2;
             var segs = new System.Collections.Generic.List<Vector2>();
             var view = clip.Grow(tile);
+            // a wall between two rooms that touch (Shut) belongs to both: one of them draws it, or it is twice as thick as the
+            // others (user 2026-12-29). The east and north sides always do, the west and south ones if the room beyond isn't drawn
+            bool Drawn(int gx, int gz) => Cell(gx, gz) && (full || Facility.MapFound[gx, gz]);
             for (int x2 = Mathf.Max(0, pcx - reach); x2 <= Mathf.Min(W, pcx + reach); x2++)
                 for (int z2 = Mathf.Max(0, pcz - reach); z2 <= Mathf.Min(H, pcz + reach); z2++)
                 {
@@ -896,9 +899,9 @@ public partial class InventoryUi : Control
                     if (!view.HasPoint(mid)) continue;
                     float l = mid.X - tile / 2, t = mid.Y - tile / 2, r = mid.X + tile / 2, b = mid.Y + tile / 2;
                     if (!Cell(x2 + 1, z2) || layout.Shut.Contains((x2, z2, 1, 0))) { segs.Add(new Vector2(l + h, t)); segs.Add(new Vector2(l + h, b)); }   // east: the left side
-                    if (!Cell(x2 - 1, z2) || layout.Shut.Contains((x2, z2, -1, 0))) { segs.Add(new Vector2(r - h, t)); segs.Add(new Vector2(r - h, b)); }
+                    if (!Cell(x2 - 1, z2) || (layout.Shut.Contains((x2, z2, -1, 0)) && !Drawn(x2 - 1, z2))) { segs.Add(new Vector2(r - h, t)); segs.Add(new Vector2(r - h, b)); }
                     if (!Cell(x2, z2 - 1) || layout.Shut.Contains((x2, z2, 0, -1))) { segs.Add(new Vector2(l, t + h)); segs.Add(new Vector2(r, t + h)); }
-                    if (!Cell(x2, z2 + 1) || layout.Shut.Contains((x2, z2, 0, 1))) { segs.Add(new Vector2(l, b - h)); segs.Add(new Vector2(r, b - h)); }
+                    if (!Cell(x2, z2 + 1) || (layout.Shut.Contains((x2, z2, 0, 1)) && !Drawn(x2, z2 + 1))) { segs.Add(new Vector2(l, b - h)); segs.Add(new Vector2(r, b - h)); }
                 }
             if (segs.Count > 0) _cv.DrawMultiline(segs.ToArray(), Color.Color8(30, 30, 30), lw);
         }

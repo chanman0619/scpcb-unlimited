@@ -134,7 +134,7 @@ public sealed class Scp128 : AnnexModule
 
     // ---------------------------------------------------------------- the thing itself
 
-    bool Clear(Vector3 a, Vector3 b) => Root.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(a, b, 1 | DoorNode.DoorLayer)).Count == 0;
+    bool Clear(Vector3 a, Vector3 b) => Root.GetWorld3D().DirectSpaceState.CastClear(Ray.Q(a, b, 1 | DoorNode.DoorLayer));
 
     /// <summary>What it throws at: somebody it can see, or a wall.</summary>
     (Vector3 at, bool person) Aim(Vector3 from)
@@ -249,7 +249,7 @@ public sealed class Scp128 : AnnexModule
                         foreach (var p in Players.All) if (Players.Usable(p, false) && p.KillTimer >= 0 && Near(p.GlobalPosition, p0, p1, b.R)) { Struck(b.Mass, sp, p, null, p0); b.V *= -0.15f; p1 = p0; break; }
                         foreach (var n in NpcHuman.All.ToList()) if (GodotObject.IsInstanceValid(n) && !n.IsDead && n.Visible && ScpAttack.NumberOf(n) == null && Near(n.GlobalPosition, p0, p1, b.R)) { Struck(b.Mass, sp, null, n, p0); b.V *= -0.15f; p1 = p0; break; }
                     }
-                    var hit = Root.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(p0, p1 + b.V.Normalized() * b.R, 1 | DoorNode.DoorLayer));
+                    var hit = Root.GetWorld3D().DirectSpaceState.Cast(Ray.Q(p0, p1 + b.V.Normalized() * b.R, 1 | DoorNode.DoorLayer));
                     if (hit.Count > 0)
                     {
                         var nrm = (Vector3)hit["normal"]; p1 = (Vector3)hit["position"] + nrm * b.R; if (sp > 5) { Sfx.Play3D(b.N, AnnexMesh.AssetPath("clang128.wav"), 16, Mathf.Clamp(sp / 20, 0.2f, 1)); NpcHuman.Noise(p0, 9); }

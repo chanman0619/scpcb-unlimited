@@ -30,7 +30,7 @@ public partial class Annex
                     var p = d.GlobalPosition + across * side * off + Vector3.Up * 1.2f;
                     var q = PhysicsRayQueryParameters3D.Create(p + normal * 0.35f, p - normal * 0.35f, 1);
                     var q2 = PhysicsRayQueryParameters3D.Create(p - normal * 0.35f, p + normal * 0.35f, 1);
-                    if (space.IntersectRay(q).Count == 0 && space.IntersectRay(q2).Count == 0) { missing += $"{(side < 0 ? "L" : "R")}{off:0.00} "; }
+                    if (space.CastClear(q) && space.CastClear(q2)) { missing += $"{(side < 0 ? "L" : "R")}{off:0.00} "; }
                 }
             if (missing == "") continue;
             bad++;

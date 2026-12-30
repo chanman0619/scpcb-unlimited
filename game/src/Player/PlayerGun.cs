@@ -61,7 +61,7 @@ public partial class PlayerGun : Node
         if (Guns.GunMesh is { } m)
         {
             var mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/viewmodel.gdshader") };
-            if (Guns.Texture is { } t) mat.SetShaderParameter("albedo_tex", t);
+            if (Guns.Texture is { } t) mat.SetShaderParameter(Sn.Of("albedo_tex"), t);
             _mesh = new MeshInstance3D { Mesh = m, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Name = "P90" };
             _view.AddChild(_mesh);
         }
@@ -319,6 +319,7 @@ public partial class PlayerGun : Node
         if (npcHit.Count > 0 && npcHit["collider"].AsGodotObject() is Node3D other && other is not NpcHuman && other is not NpcMtf)
         { best = from.DistanceTo((Vector3)npcHit["position"]); who = other; }
 
+        ScpcbD.Annex.Scp183.Bullet(from, from + dir * best);
         float dmg = live ? 20 : Guns.RoundDamage();
         switch (who)
         {

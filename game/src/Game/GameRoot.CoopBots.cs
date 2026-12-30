@@ -276,11 +276,11 @@ public partial class GameRoot
             {
                 var dir = new Vector3(Mathf.Cos(k * Mathf.Tau / 16), 0, Mathf.Sin(k * Mathf.Tau / 16));
                 var eye = knob.GlobalPosition + dir * 0.6f * Units.BlitzToMeters;
-                var floor = space.IntersectRay(ScpcbD.Core.Ray.Q(eye, eye + Vector3.Down * 3f, 1));
+                var floor = space.Cast(ScpcbD.Core.Ray.Q(eye, eye + Vector3.Down * 3f, 1));
                 if (floor.Count == 0) continue;
                 var feet = (Vector3)floor["position"];
                 var cam = feet + Vector3.Up * (bot.Camera.GlobalPosition.Y - bot.GlobalPosition.Y + 0.3f * Units.BlitzToMeters);
-                var hit = space.IntersectRay(ScpcbD.Core.Ray.Q(cam, knob.GlobalPosition, 1));
+                var hit = space.Cast(ScpcbD.Core.Ray.Q(cam, knob.GlobalPosition, 1));
                 if (hit.Count > 0 && ((Vector3)hit["position"]).DistanceTo(knob.GlobalPosition) > 0.3f) continue;   // its own shape is fine
                 bot.Teleport(feet + Vector3.Up * 0.05f, 0); bot.Room = r914; cb.Hold = true;
                 GD.Print($"mp914test: bot by the knob ({cam.DistanceTo(knob.GlobalPosition) / Units.BlitzToMeters:0.00} units), local in {_player.Room?.Template.Name}, setting {_events.Setting914}");
@@ -313,11 +313,11 @@ public partial class GameRoot
                 {
                     var dir = new Vector3(Mathf.Cos(k * Mathf.Tau / 8), 0, Mathf.Sin(k * Mathf.Tau / 8));
                     var eye = n + dir * Mathf.Min(0.9f, c.Range * Units.BlitzToMeters * 0.5f);
-                    var floor = space.IntersectRay(ScpcbD.Core.Ray.Q(eye + Vector3.Up * 0.2f, eye + Vector3.Down * 2.5f, 1));
+                    var floor = space.Cast(ScpcbD.Core.Ray.Q(eye + Vector3.Up * 0.2f, eye + Vector3.Down * 2.5f, 1));
                     if (floor.Count == 0) continue;
                     var feet = (Vector3)floor["position"];
                     var camAt = feet + Vector3.Up * (bot.Camera.GlobalPosition.Y - bot.GlobalPosition.Y + 0.3f * Units.BlitzToMeters);
-                    if (space.IntersectRay(ScpcbD.Core.Ray.Q(camAt, n, 1)).Count > 0) continue;
+                    if (space.CastHits(ScpcbD.Core.Ray.Q(camAt, n, 1))) continue;
                     _ctSpot = c; _ctDone.Add(c); _ctTried++;
                     bot.Teleport(feet + Vector3.Up * 0.05f, 0);
                     bot.Room = _facility.RoomAt(bot.GlobalPosition) ?? bot.Room;

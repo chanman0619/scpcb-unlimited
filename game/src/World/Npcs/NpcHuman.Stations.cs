@@ -67,6 +67,7 @@ public partial class NpcHuman
     /// <summary>From Decide/DecideGuard once fights and flight are dealt with: true while it's on a job (or starts one).</summary>
     bool DecideStation()
     {
+        using var __lp = ScpcbD.Core.LoadProf.T("d.DecideStation");
         if (_job != null)
         {
             if (_goal == Goal.Station) return true;

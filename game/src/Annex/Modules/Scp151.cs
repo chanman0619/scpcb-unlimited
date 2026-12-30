@@ -62,7 +62,7 @@ public sealed class Scp151 : AnnexModule
     });
     public override bool UseItem(ItemNode it)
     {
-        if (it.Data.TempName == O2) return Breathe(it, "medical oxygen"); if (it.Data.TempName != Pic) return false; var cam = Player.Camera; var from = cam.GlobalPosition; var dir = -cam.GlobalBasis.Z; dir.Y = 0; dir = dir.Normalized(); var hit = A.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(from, from + dir * 1.9f, 1));
+        if (it.Data.TempName == O2) return Breathe(it, "medical oxygen"); if (it.Data.TempName != Pic) return false; var cam = Player.Camera; var from = cam.GlobalPosition; var dir = -cam.GlobalBasis.Z; dir.Y = 0; dir = dir.Normalized(); var hit = A.GetWorld3D().DirectSpaceState.Cast(Ray.Q(from, from + dir * 1.9f, 1));
         if (hit.Count == 0) { Say("Hold it up to a wall to hang it.", 4); return true; } var n = (Vector3)hit["normal"]; if (Mathf.Abs(n.Y) > 0.2f) { Say("It won't hang there.", 3); return true; } n.Y = 0; n = n.Normalized(); var p = (Vector3)hit["position"]; float fl = AnnexWorld.Floor(A, Player.GlobalPosition); _at = L(new Vector3(p.X, fl + 1.5f, p.Z) + n * 0.04f); _hung = true; _yaw = YawToward(Vector3.Zero, n) - RootYawDeg; _carried = false; _covered = false; Inv.RemoveItem(it); Put(); Sound("SFX\\Interact\\PickItem2.ogg", _at, 8);
         if (InsideLocal(_at) && _at.DistanceTo(Easel + Vector3.Up * 1.4f) < 1.2f) Stand(); Say("You hang it with your eyes shut, take the cloth off by feel, and turn round before you open them.", 6); _look = -2.5f; if (Log) GD.Print($"[151] hung at {_at:0.0} yaw {_yaw:0}"); return true;
     }

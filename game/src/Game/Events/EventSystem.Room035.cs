@@ -309,7 +309,7 @@ public partial class EventSystem
         float a = Mathf.DegToRad(n.Yaw + 90);
         var dir = new Vector3(Mathf.Cos(a), 0, -Mathf.Sin(a));
         var from = n.GlobalPosition + Vector3.Up * 0.2f;
-        if (n.GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(from, from + dir * 0.9f, 1 | DoorNode.DoorLayer)).Count > 0) return;
+        if (n.GetWorld3D().DirectSpaceState.CastHits(ScpcbD.Core.Ray.Q(from, from + dir * 0.9f, 1 | DoorNode.DoorLayer))) return;
         n.GlobalPosition += dir * 0.03f + Vector3.Up * 0.004f;
         _still035 = 12; _at035 = n.GlobalPosition;
     }

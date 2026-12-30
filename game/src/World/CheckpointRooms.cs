@@ -42,11 +42,11 @@ public static class CheckpointRooms
             for (int i = 0; i < mi.Mesh.GetSurfaceCount(); i++)
             {
                 if ((mi.GetSurfaceOverrideMaterial(i) ?? mi.Mesh.SurfaceGetMaterial(i)) is not ShaderMaterial sm) continue;
-                if (!sm.HasMeta("diffuse_name") || (string)sm.GetMeta("diffuse_name") != Atlas) continue;
+                if (!sm.HasMeta(Sn.Of("diffuse_name")) || (string)sm.GetMeta(Sn.Of("diffuse_name")) != Atlas) continue;
                 if (!Swapped.TryGetValue((sm, panel), out var sw))
                 {
                     var c = (ShaderMaterial)sm.Duplicate();
-                    c.SetShaderParameter("diffuse_tex", tex);
+                    c.SetShaderParameter(Sn.Of("diffuse_tex"), tex);
                     Swapped[(sm, panel)] = sw = c;
                 }
                 mi.SetSurfaceOverrideMaterial(i, sw);

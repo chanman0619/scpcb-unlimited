@@ -420,7 +420,7 @@ public partial class EventSystem
                     // CB drops him from here onto the floor by the window; he's posed by the script from
                     // now on, so stand him on the floor and keep the desk from shoving him every tick
                     var at = new Vector3(r.X - 1190 * RS, 450 * RS, r.Z + 456 * RS);
-                    var down = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(Units.FromBlitz(at.X, at.Y, at.Z), Units.FromBlitz(at.X, at.Y - 3, at.Z), 1));
+                    var down = GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(Units.FromBlitz(at.X, at.Y, at.Z), Units.FromBlitz(at.X, at.Y - 3, at.Z), 1));
                     if (down.Count > 0) at.Y = ((Vector3)down["position"]).Y / K + 0.32f;
                     sci2.PlaceAt(at);
                     sci2.Gravity = false; sci2.CollisionMask = 0; sci2.CollisionLayer = 0;
@@ -625,7 +625,7 @@ public partial class EventSystem
     {
         if (Scp173 == null) return false;
         var q = ScpcbD.Core.Ray.Q(Player.Camera.GlobalPosition, Scp173.GlobalPosition + new Vector3(0, 0.5f * K, 0), 1 | DoorNode.DoorLayer, new Godot.Collections.Array<Rid> { Player.GetRid() });
-        return GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
+        return GetWorld3D().DirectSpaceState.CastClear(q);
     }
 
     float _173Drag;
@@ -714,7 +714,7 @@ public partial class EventSystem
             if (_in[i] is { } n && IsInstanceValid(n))
             {
                 var g = n.GlobalPosition;
-                var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(g + Vector3.Up * 0.3f, g + Vector3.Down * 5f, 1));
+                var hit = GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(g + Vector3.Up * 0.3f, g + Vector3.Down * 5f, 1));
                 string gap = hit.Count > 0 ? (g.Y - ((Vector3)hit["position"]).Y).ToString("0.00") + "m" : "none";
                 float lowBone = float.MaxValue;
                 foreach (var sk in n.FindChildren("*", "Skeleton3D", true, false))

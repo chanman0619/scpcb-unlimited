@@ -65,17 +65,17 @@ public static class NetAssets
     {
         if (n is MeshInstance3D mi)
         {
-            if (TagOf(mi.Mesh) is { } t) { mi.SetMeta("netmesh", t); mi.Mesh = null; }
+            if (TagOf(mi.Mesh) is { } t) { mi.SetMeta(Sn.Of("netmesh"), t); mi.Mesh = null; }
             else if (mi.Mesh is PrimitiveMesh pm && StripMat(pm.Material) is { } pmm) { var pc = (PrimitiveMesh)pm.Duplicate(); pc.Material = pmm; mi.Mesh = pc; }
             if (StripMat(mi.MaterialOverride) is { } mo) mi.MaterialOverride = mo;
             if (mi.Mesh != null) for (int i = 0; i < mi.GetSurfaceOverrideMaterialCount(); i++)
                 if (StripMat(mi.GetSurfaceOverrideMaterial(i)) is { } so) mi.SetSurfaceOverrideMaterial(i, so);
         }
         if (n is MultiMeshInstance3D mmi && mmi.Multimesh is { } mm && TagOf(mm.Mesh) is { } mmt)
-        { var c = (MultiMesh)mm.Duplicate(); c.Mesh = null; c.SetMeta("netmesh", mmt); mmi.Multimesh = c; }
+        { var c = (MultiMesh)mm.Duplicate(); c.Mesh = null; c.SetMeta(Sn.Of("netmesh"), mmt); mmi.Multimesh = c; }
         if (n is GeometryInstance3D gi && n is not MeshInstance3D && StripMat(gi.MaterialOverride) is { } gmo) gi.MaterialOverride = gmo;
-        if (n is CollisionShape3D cs && TagOf(cs.Shape) is { } st) { cs.SetMeta("netshape", st); cs.Shape = null; }
-        if (n is Sprite3D sp && TagOf(sp.Texture) is { } spt) { sp.SetMeta("nettex", spt); sp.Texture = null; }
+        if (n is CollisionShape3D cs && TagOf(cs.Shape) is { } st) { cs.SetMeta(Sn.Of("netshape"), st); cs.Shape = null; }
+        if (n is Sprite3D sp && TagOf(sp.Texture) is { } spt) { sp.SetMeta(Sn.Of("nettex"), spt); sp.Texture = null; }
         foreach (var c in n.GetChildren()) Strip(c);
     }
 
@@ -86,18 +86,18 @@ public static class NetAssets
         string? a = TagOf(bm.AlbedoTexture), e = TagOf(bm.EmissionTexture), nm = TagOf(bm.NormalTexture);
         if (a == null && e == null && nm == null) return null;
         var c = (BaseMaterial3D)bm.Duplicate();
-        if (a != null) { c.AlbedoTexture = null; c.SetMeta("nettex", a); }
-        if (e != null) { c.EmissionTexture = null; c.SetMeta("netemit", e); }
-        if (nm != null) { c.NormalTexture = null; c.SetMeta("netnorm", nm); }
+        if (a != null) { c.AlbedoTexture = null; c.SetMeta(Sn.Of("nettex"), a); }
+        if (e != null) { c.EmissionTexture = null; c.SetMeta(Sn.Of("netemit"), e); }
+        if (nm != null) { c.NormalTexture = null; c.SetMeta(Sn.Of("netnorm"), nm); }
         return c;
     }
     static int RestoreMat(Material? m)
     {
         if (m is not BaseMaterial3D bm) return 0;
         int miss = 0;
-        if (bm.HasMeta("nettex")) { if (Find(bm.GetMeta("nettex").AsString()) is Texture2D t) bm.AlbedoTexture = t; else miss++; }
-        if (bm.HasMeta("netemit")) { if (Find(bm.GetMeta("netemit").AsString()) is Texture2D t) bm.EmissionTexture = t; else miss++; }
-        if (bm.HasMeta("netnorm")) { if (Find(bm.GetMeta("netnorm").AsString()) is Texture2D t) bm.NormalTexture = t; else miss++; }
+        if (bm.HasMeta(Sn.Of("nettex"))) { if (Find(bm.GetMeta(Sn.Of("nettex")).AsString()) is Texture2D t) bm.AlbedoTexture = t; else miss++; }
+        if (bm.HasMeta(Sn.Of("netemit"))) { if (Find(bm.GetMeta(Sn.Of("netemit")).AsString()) is Texture2D t) bm.EmissionTexture = t; else miss++; }
+        if (bm.HasMeta(Sn.Of("netnorm"))) { if (Find(bm.GetMeta(Sn.Of("netnorm")).AsString()) is Texture2D t) bm.NormalTexture = t; else miss++; }
         return miss;
     }
 
@@ -105,17 +105,17 @@ public static class NetAssets
     public static int Restore(Node n)
     {
         int missing = 0;
-        if (n.HasMeta("netmesh")) { if (Find(n.GetMeta("netmesh").AsString()) is Mesh m && n is MeshInstance3D mi) mi.Mesh = m; else missing++; }
+        if (n.HasMeta(Sn.Of("netmesh"))) { if (Find(n.GetMeta(Sn.Of("netmesh")).AsString()) is Mesh m && n is MeshInstance3D mi) mi.Mesh = m; else missing++; }
         if (n is GeometryInstance3D gi) missing += RestoreMat(gi.MaterialOverride);
         if (n is MeshInstance3D mo)
         {
             if (mo.Mesh is PrimitiveMesh pm) missing += RestoreMat(pm.Material);
             if (mo.Mesh != null) for (int i = 0; i < mo.GetSurfaceOverrideMaterialCount(); i++) missing += RestoreMat(mo.GetSurfaceOverrideMaterial(i));
         }
-        if (n is MultiMeshInstance3D mmi && mmi.Multimesh is { } mm && mm.HasMeta("netmesh"))
-        { if (Find(mm.GetMeta("netmesh").AsString()) is Mesh m2) mm.Mesh = m2; else missing++; }
-        if (n.HasMeta("netshape")) { if (Find(n.GetMeta("netshape").AsString()) is Shape3D s && n is CollisionShape3D cs) cs.Shape = s; else missing++; }
-        if (n is Sprite3D sp && n.HasMeta("nettex")) { if (Find(n.GetMeta("nettex").AsString()) is Texture2D t) sp.Texture = t; else missing++; }
+        if (n is MultiMeshInstance3D mmi && mmi.Multimesh is { } mm && mm.HasMeta(Sn.Of("netmesh")))
+        { if (Find(mm.GetMeta(Sn.Of("netmesh")).AsString()) is Mesh m2) mm.Mesh = m2; else missing++; }
+        if (n.HasMeta(Sn.Of("netshape"))) { if (Find(n.GetMeta(Sn.Of("netshape")).AsString()) is Shape3D s && n is CollisionShape3D cs) cs.Shape = s; else missing++; }
+        if (n is Sprite3D sp && n.HasMeta(Sn.Of("nettex"))) { if (Find(n.GetMeta(Sn.Of("nettex")).AsString()) is Texture2D t) sp.Texture = t; else missing++; }
         foreach (var c in n.GetChildren()) missing += Restore(c);
         return missing;
     }

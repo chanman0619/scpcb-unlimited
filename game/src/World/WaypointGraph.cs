@@ -42,6 +42,59 @@ public sealed class WaypointGraph
 
     public static WaypointGraph Build(Facility f, PhysicsDirectSpaceState3D space)
     {
+        if (f.MapKey != "" && f.MapKey == _keptKey && FromKept(f) is { } had) { if (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--keptcheck") >= 0) CheckKept(had, BuildNew(f, space)); return had; }
+        var g = BuildNew(f, space); Keep(g, f); return g;
+    }
+
+    // ---- the last map's network, for a reload of it (its links are thousands of rays at the same walls: 0.8 s)
+    static string _keptKey = ""; static (Vector3 b, int room, int door, int approach, bool annex, int[] to, float[] dist)[] _kept = System.Array.Empty<(Vector3, int, int, int, bool, int[], float[])>();
+
+    static void Keep(WaypointGraph g, Facility f)
+    {
+        _keptKey = ""; if (f.MapKey == "") return;
+        var rooms = new Dictionary<RoomInstance, int>(); for (int i = 0; i < f.Layout.Rooms.Count; i++) rooms[f.Layout.Rooms[i]] = i;
+        var doors = new Dictionary<DoorInstance, int>(); for (int i = 0; i < f.Layout.Doors.Count; i++) doors[f.Layout.Doors[i]] = i;
+        var at = new Dictionary<Waypoint, int>(); for (int i = 0; i < g.All.Count; i++) at[g.All[i]] = i;
+        var k = new (Vector3, int, int, int, bool, int[], float[])[g.All.Count];
+        for (int i = 0; i < k.Length; i++)
+        {
+            var w = g.All[i]; var to = new int[Waypoint.MaxLinks];
+            for (int j = 0; j < to.Length; j++) if (w.Connected[j] is not { } c) to[j] = -1; else if (at.TryGetValue(c, out int n)) to[j] = n; else return;
+            int R(RoomInstance? r) => r == null ? -1 : rooms.GetValueOrDefault(r, -2); int D(DoorInstance? d) => d == null ? -1 : doors.GetValueOrDefault(d, -2);
+            k[i] = (w.B, R(w.Room), D(w.Door), D(w.Approach), w.Annex, to, (float[])w.Dist.Clone()); if (k[i].Item2 == -2 || k[i].Item3 == -2 || k[i].Item4 == -2) return;
+        }
+        _kept = k; _keptKey = f.MapKey;
+    }
+
+    static WaypointGraph? FromKept(Facility f)
+    {
+        var g = new WaypointGraph(); var rs = f.Layout.Rooms; var ds = f.Layout.Doors;
+        foreach (var k in _kept)
+        {
+            if (k.room >= rs.Count || k.door >= ds.Count || k.approach >= ds.Count) return null;
+            var w = new Waypoint { B = k.b, Room = k.room < 0 ? null : rs[k.room], Door = k.door < 0 ? null : ds[k.door], Approach = k.approach < 0 ? null : ds[k.approach], Annex = k.annex };
+            k.dist.CopyTo(w.Dist, 0); g.All.Add(w);
+        }
+        for (int i = 0; i < _kept.Length; i++) for (int j = 0; j < Waypoint.MaxLinks; j++) if (_kept[i].to[j] is >= 0 and var n) g.All[i].Connected[j] = g.All[n];
+        return g;
+    }
+
+    /// <summary>--keptcheck: the kept network against one worked out again.</summary>
+    static void CheckKept(WaypointGraph a, WaypointGraph b)
+    {
+        int bad = System.Math.Abs(a.All.Count - b.All.Count), n = System.Math.Min(a.All.Count, b.All.Count);
+        var ia = new Dictionary<Waypoint, int>(); var ib = new Dictionary<Waypoint, int>(); for (int i = 0; i < a.All.Count; i++) ia[a.All[i]] = i; for (int i = 0; i < b.All.Count; i++) ib[b.All[i]] = i;
+        for (int i = 0; i < n; i++)
+        {
+            var p = a.All[i]; var q = b.All[i]; bool same = p.B.DistanceTo(q.B) < 0.001f && p.Room == q.Room && p.Door == q.Door && p.Approach == q.Approach && p.Annex == q.Annex;
+            for (int j = 0; j < Waypoint.MaxLinks && same; j++) same = (p.Connected[j] is { } c ? ia[c] : -1) == (q.Connected[j] is { } d ? ib[d] : -1);
+            if (!same && bad++ < 5) GD.Print($"[kept] point {i} differs: {p.B} in {p.Room?.Template.Name} / {q.B} in {q.Room?.Template.Name}");
+        }
+        GD.Print($"[kept] waypoints {n}, {bad} differ");
+    }
+
+    static WaypointGraph BuildNew(Facility f, PhysicsDirectSpaceState3D space)
+    {
         var g = new WaypointGraph();
         _tight.Clear();
         foreach (var r in f.Layout.Rooms)
@@ -49,7 +102,7 @@ public sealed class WaypointGraph
             foreach (var w in r.Waypoints) g.All.Add(new Waypoint { B = new Vector3(w.X, w.Y, w.Z), Room = r });
             if (f.RoomNodes.TryGetValue(r, out var node) && node.GetNodeOrNull<Node3D>("Entities") is { } ents)
                 foreach (var c in ents.GetChildren())
-                    if (c is Node3D m && m.HasMeta("kind") && (string)m.GetMeta("kind") == "waypoint")
+                    if (c is Node3D m && m.HasMeta(Sn.Of("kind")) && (string)m.GetMeta(Sn.Of("kind")) == "waypoint")
                     {
                         var gp = node.Transform * (ents.Transform * m.Position);
                         g.All.Add(new Waypoint { B = new Vector3(gp.X, gp.Y, -gp.Z) / K, Room = r });
@@ -82,7 +135,7 @@ public sealed class WaypointGraph
                 var at = new Vector3(dx + along.X * side, d.Y + 0.18f, dz + along.Z * side);
                 var from = new Vector3(dx, d.Y + 0.18f, dz) * new Vector3(K, K, -K);
                 var to = at * new Vector3(K, K, -K);
-                if (space.IntersectRay(ScpcbD.Core.Ray.Q(from, to + (to - from).Normalized() * 0.4f, 1)).Count > 0) continue; // a wall right there
+                if (space.CastHits(ScpcbD.Core.Ray.Q(from, to + (to - from).Normalized() * 0.4f, 1))) continue; // a wall right there
                 RoomInstance? ar = null; float abest = 99;
                 foreach (var r in f.Layout.Rooms)
                 {
@@ -127,11 +180,11 @@ public sealed class WaypointGraph
                 for (float z = z0 + 0.25f; z < z1; z += step)
                 {
                     var top = new Vector3(x, 1.2f, z) * new Vector3(K, K, -K);
-                    var hit = space.IntersectRay(ScpcbD.Core.Ray.Q(top, top + Vector3.Down * 3.4f, 1));
+                    var hit = space.Cast(ScpcbD.Core.Ray.Q(top, top + Vector3.Down * 3.4f, 1));
                     if (hit.Count == 0) continue;
                     var fl = (Vector3)hit["position"];
                     if (Mathf.Abs(fl.Y) > 1.0f || ((Vector3)hit["normal"]).Y < 0.8f) continue;   // only floors near ground level
-                    if (space.IntersectRay(ScpcbD.Core.Ray.Q(fl + Vector3.Up * 0.1f, fl + Vector3.Up * 1.9f, 1)).Count > 0) continue;   // under something
+                    if (space.CastHits(ScpcbD.Core.Ray.Q(fl + Vector3.Up * 0.1f, fl + Vector3.Up * 1.9f, 1))) continue;   // under something
                     q.Transform = new Transform3D(Basis.Identity, fl + Vector3.Up * 0.95f);
                     if (space.IntersectShape(q, 1).Count > 0) continue;   // in a prop or a wall
                     g.All.Add(new Waypoint { B = new Vector3(fl.X / K, fl.Y / K + 0.18f, -fl.Z / K), Room = r, Annex = true });
@@ -194,13 +247,13 @@ public sealed class WaypointGraph
                 // an SCP room's grid point: to its four neighbours only, and to a door only from close by (else a
                 // door's links all went to one side's many points within 7 units)
                 if ((w.Annex && w2.Door != null || w2.Annex && w.Door != null) && dist > 2.2f) continue;
-                if (annexPair && w.Door == null && w2.Door == null && (dist > (w.Approach != null || w2.Approach != null ? 3.5f : 1.6f) || space.IntersectRay(ScpcbD.Core.Ray.Q(w.G3, w2.G3, 1 | DoorNode.DoorLayer)).Count > 0)) continue;   // grid neighbours only (and diagonals), not through a shut annex door
+                if (annexPair && w.Door == null && w2.Door == null && (dist > (w.Approach != null || w2.Approach != null ? 3.5f : 1.6f) || space.CastHits(ScpcbD.Core.Ray.Q(w.G3, w2.G3, 1 | DoorNode.DoorLayer)))) continue;   // grid neighbours only (and diagonals), not through a shut annex door
                 // EntityVisible with doors hidden: rooms/props (layer 1) and other waypoints block.
                 var q = ScpcbD.Core.Ray.Q(w.G3, w2.G3, 1);
                 // up or down a flight of stairs the floor-level line runs into the steps: a link still, if a body's
                 // height above it is clear and there's floor under it all the way (room2sl's monitoring room: user
                 // 2026-12-14 "npcs cannot path to the lever")
-                if (space.IntersectRay(q).Count > 0 && !(Mathf.Abs(w.G3.Y - w2.G3.Y) > 0.4f && StairLink(space, w.G3, w2.G3))) continue;
+                if (space.CastHits(q) && !(Mathf.Abs(w.G3.Y - w2.G3.Y) > 0.4f && StairLink(space, w.G3, w2.G3))) continue;
                 // a link through a doorway must be wide enough for a body, not just a line: two more
                 // rays half a body-width to each side (else a diagonal clips the frame)
                 if ((w.Door != null || w2.Door != null) && !approachPair && !Wide(space, w.G3, w2.G3)) continue;
@@ -226,7 +279,7 @@ public sealed class WaypointGraph
                 float dist = w.B.DistanceTo(w2.B);
                 if (dist >= bd || Mathf.Abs(w.B.Y - w2.B.Y) > 1f) continue;
                 var up = Vector3.Up * 0.45f;
-                if (space.IntersectRay(ScpcbD.Core.Ray.Q(w.G3 + up, w2.G3 + up, 1)).Count > 0 || !Wide(space, w.G3 + up, w2.G3 + up, 0.25f)) continue;
+                if (space.CastHits(ScpcbD.Core.Ray.Q(w.G3 + up, w2.G3 + up, 1)) || !Wide(space, w.G3 + up, w2.G3 + up, 0.25f)) continue;
                 int free = 0; foreach (var c in w2.Connected) if (c == null) free++;
                 if (free == 0) continue;
                 best = w2; bd = dist;
@@ -242,7 +295,7 @@ public sealed class WaypointGraph
                         if (w2 == w || w2.Annex || w2.Door == w.Approach || w2.Approach == w.Approach || w.B.DistanceTo(w2.B) >= 16f) continue;
                         near++;
                         if (Mathf.Abs(w.B.Y - w2.B.Y) > 1f) { yy++; continue; }
-                        if (space.IntersectRay(ScpcbD.Core.Ray.Q(w.G3, w2.G3, 1)).Count > 0) { ray++; continue; }
+                        if (space.CastHits(ScpcbD.Core.Ray.Q(w.G3, w2.G3, 1))) { ray++; continue; }
                         if (!Wide(space, w.G3, w2.G3)) { wide++; continue; }
                         full++;
                     }
@@ -273,14 +326,14 @@ public sealed class WaypointGraph
             var b = w.B + dir * t;
             var g = new Vector3(b.X * K, b.Y * K, -b.Z * K);
             var pg = new Vector3(prev.X * K, prev.Y * K, -prev.Z * K);
-            if (space.IntersectRay(ScpcbD.Core.Ray.Q(pg + up, g + up, 1)).Count > 0) return null;   // a wall: give up
+            if (space.CastHits(ScpcbD.Core.Ray.Q(pg + up, g + up, 1))) return null;   // a wall: give up
             prev = b;
             foreach (var w2 in All)
             {
                 if (w2 == w || w2.Annex || w2.Approach == door || w2.Door == door || w2.Room != null && MapGenerator.IsAnnex(w2.Room.Template)) continue;
                 float dist = b.DistanceTo(w2.B);
                 if (dist >= 7f || Mathf.Abs(b.Y - w2.B.Y) > 1f) continue;
-                if (space.IntersectRay(ScpcbD.Core.Ray.Q(g + up, w2.G3 + up, 1)).Count > 0 || !Wide(space, g + up, w2.G3 + up, 0.25f)) continue;
+                if (space.CastHits(ScpcbD.Core.Ray.Q(g + up, w2.G3 + up, 1)) || !Wide(space, g + up, w2.G3 + up, 0.25f)) continue;
                 int free = 0; foreach (var c in w2.Connected) if (c == null) free++;
                 if (free == 0) continue;
                 var nw = new Waypoint { B = b, Room = w.Room };
@@ -313,7 +366,7 @@ public sealed class WaypointGraph
         {
             var o = c + step * off;
             foreach (float h in new[] { 0.3f, 1.0f, 1.6f })
-                if (space.IntersectRay(ScpcbD.Core.Ray.Q(o + Vector3.Up * h - dir * 0.6f, o + Vector3.Up * h + dir * 0.6f, 1)).Count > 0) return false;
+                if (space.CastHits(ScpcbD.Core.Ray.Q(o + Vector3.Up * h - dir * 0.6f, o + Vector3.Up * h + dir * 0.6f, 1))) return false;
             return true;
         }
         // load time (2026-12-19): one box over every ray the width search below would cast (0.65 m each side of the
@@ -421,13 +474,13 @@ public sealed class WaypointGraph
         float run = new Vector2(b.X - a.X, b.Z - a.Z).Length(), rise = Mathf.Abs(b.Y - a.Y);
         if (rise > run * 1.0f + 0.3f) return false;
         var up = Vector3.Up * 0.9f;
-        if (space.IntersectRay(ScpcbD.Core.Ray.Q(a + up, b + up, 1)).Count > 0) return false;
+        if (space.CastHits(ScpcbD.Core.Ray.Q(a + up, b + up, 1))) return false;
         int n = Mathf.Max(4, (int)(run / 0.4f));
         float last = 0;
         for (int i = 1; i < n; i++)
         {
             var p = a.Lerp(b, i / (float)n);
-            var h = space.IntersectRay(ScpcbD.Core.Ray.Q(p + up, p + Vector3.Down * 1.4f, 1));
+            var h = space.Cast(ScpcbD.Core.Ray.Q(p + up, p + Vector3.Down * 1.4f, 1));
             if (h.Count == 0 || ((Vector3)h["normal"]).Y < 0.5f) return false;
             float y = ((Vector3)h["position"]).Y;
             if (i > 1 && Mathf.Abs(y - last) > 0.75f) return false;
@@ -443,7 +496,7 @@ public sealed class WaypointGraph
         if (d.LengthSquared() < 1e-4f) return true;
         var side = d.Normalized().Cross(Vector3.Up) * half;
         foreach (float s in new[] { 1f, -1f })
-            if (space.IntersectRay(ScpcbD.Core.Ray.Q(a + side * s, b + side * s, 1)).Count > 0) return false;
+            if (space.CastHits(ScpcbD.Core.Ray.Q(a + side * s, b + side * s, 1))) return false;
         return true;
     }
 
@@ -472,7 +525,7 @@ public sealed class WaypointGraph
         var to = new Vector3(b.X, b.Y, -b.Z) * K;
         // (from the point to the spot: a wall's faces only stop a ray from outside)
         // and not up on something: a squad dropped onto the machinery in the middle of room3gw never got down
-        var under = space.IntersectRay(Ray.Q(to, to + Vector3.Down * 4, 1u));
+        var under = space.Cast(Ray.Q(to, to + Vector3.Down * 4, 1u));
         float floor = under.Count == 0 ? float.MinValue : ((Vector3)under["position"]).Y;
         bool Fits(Waypoint w)
         {
@@ -480,7 +533,7 @@ public sealed class WaypointGraph
             var q = new PhysicsShapeQueryParameters3D { Shape = new SphereShape3D { Radius = 0.35f }, Transform = new Transform3D(Basis.Identity, new Vector3(to.X, w.G3.Y + 0.2f, to.Z)), CollisionMask = 1u };
             return space.IntersectShape(q, 1).Count == 0;
         }
-        if (!stuck) foreach (var (_, w) in near.Take(40)) if (floor < w.G3.Y + 0.25f && space.IntersectRay(Ray.Q(w.G3 + Vector3.Up * 0.2f, to, 1u)).Count == 0 && Fits(w)) return b;
+        if (!stuck) foreach (var (_, w) in near.Take(40)) if (floor < w.G3.Y + 0.25f && space.CastClear(Ray.Q(w.G3 + Vector3.Up * 0.2f, to, 1u)) && Fits(w)) return b;
         bool Good(Waypoint w) => w.Door == null && w.Connected[0] != null;
         var at = near.FirstOrDefault(x => Good(x.w) && x.w.Room == room).w ?? near.FirstOrDefault(x => Good(x.w)).w;
         return at == null ? b : at.B + new Vector3(0, 0.15f, 0);

@@ -121,6 +121,6 @@ public sealed class AnnexDoorBurn
     public static bool Clear(Annex a, Vector3 from, Vector3 to)
     {
         var q = PhysicsRayQueryParameters3D.Create(from + Vector3.Up * 1.0f, to + Vector3.Up * 1.0f, 1 | DoorNode.DoorLayer);
-        return a.GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
+        return a.GetWorld3D().DirectSpaceState.CastClear(q);
     }
 }

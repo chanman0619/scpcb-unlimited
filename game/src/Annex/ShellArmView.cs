@@ -35,7 +35,7 @@ public partial class ShellArmView : Node3D
     void Build()
     {
         if (_meshes == null) { _meshes = new(); foreach (var p in _task!.Result) _meshes[p.Name] = AnnexSdf.Build(p.Mesh); }
-        var sh = GD.Load<Shader>("res://shaders/viewmodel.gdshader"); ShaderMaterial Mat(float rough, float spec) { var m = new ShaderMaterial { Shader = sh }; m.SetShaderParameter("vcol", true); m.SetShaderParameter("rough", rough); m.SetShaderParameter("metal", 0f); m.SetShaderParameter("spec", spec); m.SetShaderParameter("fill", 0.3f); return m; }
+        var sh = GD.Load<Shader>("res://shaders/viewmodel.gdshader"); ShaderMaterial Mat(float rough, float spec) { var m = new ShaderMaterial { Shader = sh }; m.SetShaderParameter(Sn.Of("vcol"), true); m.SetShaderParameter(Sn.Of("rough"), rough); m.SetShaderParameter(Sn.Of("metal"), 0f); m.SetShaderParameter(Sn.Of("spec"), spec); m.SetShaderParameter(Sn.Of("fill"), 0.3f); return m; }
         var shell = Mat(0.74f, 0.22f); var cloth = Mat(1f, 0.1f); var by = new Dictionary<string, Node3D> { [""] = this };
         foreach (var p in _task!.Result) { var n = new MeshInstance3D { Name = p.Name, Mesh = _meshes[p.Name], MaterialOverride = p.Cloth ? cloth : shell, Position = p.At, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Layers = AnnexHeldView.ViewLayer }; by[p.Parent].AddChild(n); by[p.Name] = n; _bits.Add((p, n)); }
         Scale = Vector3.One * ShellArmShape.Scale;

@@ -18,6 +18,7 @@ namespace ScpcbD.World.Npcs;
 /// </summary>
 public partial class Npc173 : CharacterBody3D
 {
+    public Npc173() => ScpNodes.Add(this);
     const float K = Units.BlitzToMeters;
 
     /// <summary>The player this one is about: retargeted each tick to the nearest (co-op; Players.Retarget).</summary>
@@ -126,7 +127,7 @@ public partial class Npc173 : CharacterBody3D
     public bool ModelInView() => InView();
     readonly ScpPrey _prey = new("173");
     /// <summary>A clear line from it to a point (Godot metres).</summary>
-    bool VisibleTo(Vector3 g) => GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(GlobalPosition, g, 1 | DoorNode.DoorLayer)).Count == 0;
+    bool VisibleTo(Vector3 g) => GetWorld3D().DirectSpaceState.CastClear(ScpcbD.Core.Ray.Q(GlobalPosition, g, 1 | DoorNode.DoorLayer));
     /// <summary>Someone other than the player is watching it (SCP annex: a collared puppet holding a stare).</summary>
     public static System.Func<Npc173, bool>? WatchedByOthers;
     /// <summary>HideEntity/ShowEntity Curr173\obj.</summary>
@@ -188,7 +189,7 @@ public partial class Npc173 : CharacterBody3D
         var eye = Player.Camera.GlobalPosition; var space = GetWorld3D().DirectSpaceState; var box = _box3; var t = _obj.GlobalTransform; var c = box.GetCenter();
         bool old = false;
         foreach (var local in new[] { new Vector3(c.X, box.End.Y * 0.92f + box.Position.Y * 0.08f, c.Z), c, new Vector3(c.X, box.Position.Y + box.Size.Y * 0.1f, c.Z) })
-            if (space.IntersectRay(ScpcbD.Core.Ray.Q(eye, t * local, 1 | DoorNode.DoorLayer)).Count == 0) { old = true; break; }
+            if (space.CastClear(ScpcbD.Core.Ray.Q(eye, t * local, 1 | DoorNode.DoorLayer))) { old = true; break; }
         return (true, old, EyeLine());
     }
 
@@ -224,7 +225,7 @@ public partial class Npc173 : CharacterBody3D
                 {
                     var local = new Vector3(box.Position.X + box.Size.X * fx, box.Position.Y + box.Size.Y * fy, box.Position.Z + box.Size.Z * fz);
                     if (local.DistanceTo(new Vector3(c.X, local.Y, c.Z)) > 0.01f && !cam.IsPositionInFrustum(t * local)) continue;
-                    if (space.IntersectRay(ScpcbD.Core.Ray.Q(eye, t * local, 1 | DoorNode.DoorLayer)).Count == 0) return true;
+                    if (space.CastClear(ScpcbD.Core.Ray.Q(eye, t * local, 1 | DoorNode.DoorLayer))) return true;
                 }
         var fwd = mid - eye; fwd.Y = 0;
         fwd = fwd.LengthSquared() < 1e-6f ? -cam.GlobalBasis.Z : fwd.Normalized();
@@ -239,7 +240,7 @@ public partial class Npc173 : CharacterBody3D
                     var p = mid + fwd * depth + right * Mathf.Lerp(lo, hi, fu);
                     p.Y = Mathf.Lerp(yLo, yHi, fv);
                     if (!cam.IsPositionInFrustum(p)) continue;
-                    if (space.IntersectRay(ScpcbD.Core.Ray.Q(eye, p, 1 | DoorNode.DoorLayer)).Count == 0) return true;
+                    if (space.CastClear(ScpcbD.Core.Ray.Q(eye, p, 1 | DoorNode.DoorLayer))) return true;
                 }
         return false;
     }
@@ -286,14 +287,14 @@ public partial class Npc173 : CharacterBody3D
     bool Visible()
     {
         var q = ScpcbD.Core.Ray.Q(GlobalPosition, Player.GlobalPosition, 1 | DoorNode.DoorLayer);
-        return GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
+        return GetWorld3D().DirectSpaceState.CastClear(q);
     }
 
     /// <summary>Debug: what blocks 173's line of sight to the player, or "" when clear.</summary>
     public string SightBlocker()
     {
         var q = ScpcbD.Core.Ray.Q(GlobalPosition, Player.GlobalPosition, 1 | DoorNode.DoorLayer);
-        var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
+        using var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
         return hit.Count == 0 ? "" : ((Node)(GodotObject)hit["collider"]).GetPath() + " @" + ((Vector3)hit["position"] / K).ToString("0.00");
     }
 
@@ -620,7 +621,7 @@ public partial class Npc173 : CharacterBody3D
                     var to = new Vector3(bp.X, bp.Y, bp.Z) - eye;
                     if (to.Length() > 0.5f + Speed * 0.6f) continue;
                     var ge = new Vector3(eye.X, eye.Y, -eye.Z) * K; var gb = new Vector3(bp.X, bp.Y, -bp.Z) * K;
-                    var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(ge, ge + (gb - ge) * 0.9f, 1 | DoorNode.DoorLayer));
+                    var hit = GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(ge, ge + (gb - ge) * 0.9f, 1 | DoorNode.DoorLayer));
                     if (hit.Count > 0) continue;
                     Sfx.Play3D(this, "SFX\\Door\\DoorOpen173.ogg");
                     d.Use(null, false);

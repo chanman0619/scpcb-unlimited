@@ -67,7 +67,7 @@ public partial class TranqGun : Node
         Material Mat(Color c, float fill = 0.3f)
         {
             var m = new ShaderMaterial { Shader = shader };
-            m.SetShaderParameter("tint", c); m.SetShaderParameter("fill", fill);
+            m.SetShaderParameter(Sn.Of("tint"), c); m.SetShaderParameter(Sn.Of("fill"), fill);
             return m;
         }
         _dartInBreech = Build(_view, Mat);

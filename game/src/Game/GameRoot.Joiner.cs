@@ -214,7 +214,9 @@ public partial class GameRoot
     /// <summary>A passing effect of an annex room (AnnexModule.Fx), on every joined player's machine.</summary>
     void SendFx(string id, string fx, float[] a)
     {
-        using var ms = new MemoryStream(); using var w = new BinaryWriter(ms); w.Write(EvFx); w.Write(id); w.Write(fx); w.Write((byte)a.Length); foreach (var f in a) w.Write(f); w.Flush();
+        using var ms = new MemoryStream(); using var w = new BinaryWriter(ms); w.Write(EvFx); w.Write(id); w.Write(fx); w.Write((byte)a.Length); foreach (var f in a) w.Write(f);
+        // (who is who: a joined machine's number in the lobby, and what the host's rooms call that player)
+        var who = _remotes.Values.Where(x => x.Pc != null).ToList(); w.Write((byte)who.Count); foreach (var x in who) { w.Write((byte)x.Slot); w.Write((byte)x.Pc!.Slot); } w.Flush();
         CoopNet.I?.SendEvent(ms.ToArray());
     }
     /// <summary>Host: the blood, bullet holes and SCP-106's stains made since last tick, as they are now (their maker turns and grows them
@@ -892,7 +894,7 @@ public partial class GameRoot
                 OnHold(r);
                 return true;
             case EvDecal: ApplyDecal(r); return true;
-            case EvFx: { string id = r.ReadString(), fx = r.ReadString(); var a = new float[r.ReadByte()]; for (int i = 0; i < a.Length; i++) a[i] = r.ReadSingle(); ScpcbD.Annex.Annex.Current?.Modules.FirstOrDefault(m => m.Number == id)?.PlayFx(fx, a); return true; }
+            case EvFx: { string id = r.ReadString(), fx = r.ReadString(); var a = new float[r.ReadByte()]; for (int i = 0; i < a.Length; i++) a[i] = r.ReadSingle(); for (int i = r.ReadByte(); i > 0; i--) { int net = r.ReadByte(), host = r.ReadByte(); if (net == CoopNet.MySlot) Players.HostSlot = host; } ScpcbD.Annex.Annex.Current?.Modules.FirstOrDefault(m => m.Number == id)?.PlayFx(fx, a); return true; }
             case EvMirror: ScpcbD.Annex.AnnexRoomSync.Apply(r); return true;
             case EvEventProp: ScpcbD.Game.Events.EventPropSync.Apply(_events, r); return true;
             case EvAble: ScpcbD.Annex.AnnexAble.NetApply(r.ReadByte()); return true;

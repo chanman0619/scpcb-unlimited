@@ -18,11 +18,36 @@ public static class Sfx
     public static AudioStream? Get(string cbPath)
     {
         if (Cache.TryGetValue(cbPath, out var s)) return s;
+        using var __lp = LoadProf.T("Sfx.Load");
         var abs = GamePaths.Resolve(cbPath);
+        if (_ready.TryRemove(Key(abs), out s)) return Cache[cbPath] = s;
         // .wav: our own synthesised sounds (an absolute path, e.g. assets/annex)
         s = !System.IO.File.Exists(abs) ? null : abs.EndsWith(".wav", System.StringComparison.OrdinalIgnoreCase) ? AudioStreamWav.LoadFromFile(abs) : AudioStreamOggVorbis.LoadFromFile(abs);
         if (s == null) GD.PushWarning($"Sound not found: {cbPath}");
         return Cache[cbPath] = s;
+    }
+
+    // the short sounds, read ahead on a thread of their own once the map is up: read at first use they stopped the game for
+    // 6-28 ms each (2026-12-29). About 170 MB; music, radio and ambience are still read when wanted.
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, AudioStream> _ready = new(System.StringComparer.OrdinalIgnoreCase);
+    static bool _warmed; static string Key(string abs) => System.IO.Path.GetFullPath(abs);
+    public static void Warm()
+    {
+        if (_warmed || System.Array.IndexOf(CmdArgs.All, "--no-sfxwarm") >= 0) return; _warmed = true;
+        var files = new List<string>(); var had = new HashSet<string>(Cache.Keys.Select(k => { try { return Key(GamePaths.Resolve(k)); } catch { return k; } }), System.StringComparer.OrdinalIgnoreCase);
+        void Dir(string d, string what) { if (System.IO.Directory.Exists(d)) files.AddRange(System.IO.Directory.EnumerateFiles(d, what, System.IO.SearchOption.AllDirectories)); }
+        var annex = System.IO.Path.GetDirectoryName(ScpcbD.Annex.AnnexMesh.AssetPath("x.wav")); if (annex != null) Dir(annex, "*.wav");
+        foreach (var d in new[] { "Character", "Door", "General", "Horror", "Interact", "Room", "SCP", "Step" }) Dir(GamePaths.Resolve("SFX\\" + d), "*.ogg");
+        new System.Threading.Thread(() =>
+        {
+            var t = System.Diagnostics.Stopwatch.StartNew(); int n = 0; long bytes = 0;
+            foreach (var f in files)
+            {
+                var k = Key(f); if (had.Contains(k)) continue;
+                try { AudioStream? s = f.EndsWith(".wav", System.StringComparison.OrdinalIgnoreCase) ? AudioStreamWav.LoadFromFile(f) : AudioStreamOggVorbis.LoadFromFile(f); if (s != null) { _ready[k] = s; n++; bytes += new System.IO.FileInfo(f).Length; } } catch { }
+            }
+            GD.Print($"sounds read ahead: {n}, {bytes >> 20} MB, {t.ElapsedMilliseconds} ms on a thread of their own");
+        }) { IsBackground = true, Name = "sounds", Priority = System.Threading.ThreadPriority.BelowNormal }.Start();
     }
 
     /// <summary>Network co-op (host): every positional sound, so the ones near a joined player can be sent to them

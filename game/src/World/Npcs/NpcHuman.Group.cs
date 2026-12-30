@@ -43,7 +43,7 @@ public partial class NpcHuman
 
     /// <summary>Free to join a group: what it is doing is travelling or standing about.</summary>
     bool CanJoin => CanStay && !Down && !Surrendered
-        && _goal is Goal.Idle or Goal.Wander or Goal.Escape or Goal.Explore or Goal.Group or Goal.Hold or Goal.Return;
+        && _goal is Goal.Idle or Goal.Wander or Goal.Escape or Goal.Explore or Goal.Group or Goal.Hold or Goal.Return or Goal.Recall;
 
     /// <summary>Still one of the group (fights, flights and errands don't break it up; death, giving up,
     /// arrest or turning into something else do).</summary>
@@ -310,6 +310,7 @@ public partial class NpcHuman
             if (PlayerOrderedBy == h) PlayerOrderedBy = null;
             h._targetNpc = null; h._targetPlayer = false; h.SetGoal(Goal.Idle);
         }
+        if (g.Members.Count > 0 && g.Members[0] is { } first && IsInstanceValid(first)) { h.Tell(first); first.Tell(h); }
         h.Group = g; g.Members.Add(h);
         if (GroupLog) GD.Print($"[GROUP] {h.Name} joined {g.Role} group of {g.Members.Count}");
     }
@@ -426,7 +427,7 @@ public partial class NpcHuman
             var target = lead.P + right * off.X - fwd * off.Y;
             // a spot inside a wall comes in to the open side of it
             var from = lead.P + Vector3.Up * 0.5f;
-            var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(from, target + Vector3.Up * 0.5f, 1 | DoorNode.DoorLayer));
+            var hit = GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(from, target + Vector3.Up * 0.5f, 1 | DoorNode.DoorLayer));
             if (hit.Count > 0) { var hp = (Vector3)hit["position"]; var back = (from - hp); back.Y = 0; target = new Vector3(hp.X, target.Y, hp.Z) + back.Normalized() * 0.4f; }
             _gTarget = target;
             _gSees = P.DistanceTo(lead.P) < 7 && LineOfSight(P + Vector3.Up * 0.5f, target + Vector3.Up * 0.5f)

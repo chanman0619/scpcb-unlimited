@@ -29,7 +29,7 @@ public partial class Screenshots : Node
 
     public override void _Input(InputEvent e)
     {
-        if (_pending || !e.IsActionPressed("screenshot") || e.IsEcho()) return;
+        if (_pending || !e.IsActionPressed(Sn.Of("screenshot")) || e.IsEcho()) return;
         Take();
     }
 

@@ -345,7 +345,7 @@ public sealed partial class Scp017 : AnnexModule
                 if (d.LengthSquared() > 0.01f && NoUv(feet + d.Normalized()))
                 {
                     d = d.Normalized();
-                    var hit = Root.GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(feet + Vector3.Up * 0.3f, feet + Vector3.Up * 0.3f + d * 0.7f, DoorNode.DoorLayer));
+                    var hit = Root.GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(feet + Vector3.Up * 0.3f, feet + Vector3.Up * 0.3f + d * 0.7f, DoorNode.DoorLayer));
                     if (hit.Count > 0)
                     {
                         // straight through its leaf, not along the slant it came by

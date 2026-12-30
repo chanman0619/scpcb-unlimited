@@ -204,7 +204,7 @@ public sealed class Scp107 : AnnexModule
         if (_at == null || _rain == null || _splash == null) return;
         var m = Middle();
         _at.GlobalPosition = m;
-        var up = Root.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(m + Vector3.Up * 0.5f, m + Vector3.Up * 6, 1));
+        var up = Root.GetWorld3D().DirectSpaceState.Cast(Ray.Q(m + Vector3.Up * 0.5f, m + Vector3.Up * 6, 1));
         float h = up.Count > 0 ? Mathf.Min(((Vector3)up["position"]).Y - m.Y - 0.12f, 3f) : 3f;
         _rain.Position = Vector3.Up * h; _rain.Lifetime = Mathf.Max(0.15f, (h - 0.1f) / 7f);
         _splash.Position = Vector3.Up * 0.02f;

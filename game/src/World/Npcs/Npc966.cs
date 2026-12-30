@@ -144,7 +144,7 @@ public partial class Npc966 : NpcBasic, IShootable, IMeleeable
         else if (State3 < 900) State3 = Mathf.Max(State3 - 0.2f, 0);
         if (State != 10) LastDist = 0; // LastSeen
         // someone nearer than the player (user design 2026-12-10): hunted the same way
-        if (Player.Unhunted) { dist = 9999; State3 = Mathf.Min(State3, 900); }   // SCP-156
+        if (Player.Unhunted || Player.Decoyed) { dist = 9999; State3 = Mathf.Min(State3, 900); }   // SCP-156
         var prey = _prey.Pick(me, dist, 8);
         if (prey != null) { pl = prey.B + new Vector3(0, 0.3f, 0); dist = me.DistanceTo(pl); if (State is 5 or 6) State = 8; }
 

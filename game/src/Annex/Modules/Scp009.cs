@@ -128,7 +128,7 @@ void fragment() {
         for (int i = 0; i < MistLayers; i++)
         {
             var mm = new ShaderMaterial { Shader = mistShader, RenderPriority = i };
-            mm.SetShaderParameter("fade", Mathf.Pow(1f - (float)i / MistLayers, 1.5f));
+            mm.SetShaderParameter(Sn.Of("fade"), Mathf.Pow(1f - (float)i / MistLayers, 1.5f));
             var sheet = new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(Width - 0.04f, cz1 - cz0 - 0.02f) }, Position = new Vector3(0, 0, (cz0 + cz1) / 2),
                 MaterialOverride = mm, Visible = false, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
             Root.AddChild(sheet);

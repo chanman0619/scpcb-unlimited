@@ -164,7 +164,7 @@ public sealed class Scp041 : AnnexModule
     {
         foreach (var parent in new Node?[] { Facility, Facility.GetParent() })
             if (parent != null)
-                foreach (var c in parent.GetChildren())
+                foreach (var c in ScpcbD.World.Npcs.ScpNodes.Under(parent))
                     if (c is Node3D n && n.Visible && n.GlobalPosition.Y > -20)
                     {
                         string? nm = c.GetType().Name switch

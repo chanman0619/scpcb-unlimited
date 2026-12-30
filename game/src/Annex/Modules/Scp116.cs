@@ -108,7 +108,7 @@ public sealed class Scp116 : AnnexModule
     {
         var f = -Player.GlobalBasis.Z with { Y = 0 }; f = f.LengthSquared() < 0.01f ? Vector3.Forward : f.Normalized();
         var from = Player.GlobalPosition + Vector3.Down * 0.25f;
-        var hit = Root.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(from, from + f * 0.95f, 1 | DoorNode.DoorLayer));
+        var hit = Root.GetWorld3D().DirectSpaceState.Cast(Ray.Q(from, from + f * 0.95f, 1 | DoorNode.DoorLayer));
         var at = hit.Count > 0 ? from + f * Mathf.Max(0, from.DistanceTo((Vector3)hit["position"]) - 0.4f) : from + f * 0.65f;
         _at = at with { Y = AnnexWorld.Floor(A, at) }; _yaw = Mathf.Atan2(f.X, f.Z);
         _by = null; _carry = false; Place(); Own(false);

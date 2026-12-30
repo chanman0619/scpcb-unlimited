@@ -108,7 +108,7 @@ public static partial class Population
         var space = ((Node3D)_parent).GetWorld3D().DirectSpaceState;
         foreach (var pl in Players.All)
             if (GodotObject.IsInstanceValid(pl) && pl.GlobalPosition.DistanceTo(p) < 90
-                && space.IntersectRay(Ray.Q(pl.GlobalPosition + Vector3.Up * 0.8f, p + Vector3.Up * 1.2f, 1 | DoorNode.DoorLayer)).Count == 0) return true;
+                && space.CastClear(Ray.Q(pl.GlobalPosition + Vector3.Up * 0.8f, p + Vector3.Up * 1.2f, 1 | DoorNode.DoorLayer))) return true;
         return false;
     }
 

@@ -239,7 +239,7 @@ public static partial class Population
         if (_parent == null || !GodotObject.IsInstanceValid((GodotObject)_parent)) return null;   // no population this game (--no-population): SCP-056's breach spawns nobody
         // a valid stand needs a floor a short way below the point; a stray high waypoint has none
         var space = ((Node3D)_parent).GetWorld3D().DirectSpaceState;
-        var hit = space.IntersectRay(ScpcbD.Core.Ray.Q(at + Vector3.Up * 1.5f, at + Vector3.Down * 6f, 1));
+        var hit = space.Cast(ScpcbD.Core.Ray.Q(at + Vector3.Up * 1.5f, at + Vector3.Down * 6f, 1));
         if (hit.Count == 0) return null;
         var pos = (Vector3)hit["position"] + Vector3.Up * ((kind == NpcHuman.Kind.Guard ? 0.2f : 0.32f) * K);
         // a stand far above/below the start floor reads as a floating person; reject it so the
@@ -509,7 +509,7 @@ public static partial class Population
     {
         var r = c.Room;
         if (r == null || r == w.Room) return 0;
-        return n.Role switch
+        return (n.RemembersDanger(r) ? 60 : 0) + (n.AvoidsChamber(r) ? 200 : 0) + n.Role switch
         {
             HumanRole.Scientist => IsDangerRoom(r) ? 400 : 0,
             HumanRole.Guard => n.KnowsScpRoom(r) ? 400 : 0,

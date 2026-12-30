@@ -95,7 +95,7 @@ public sealed class Scp117 : AnnexModule
     {
         var cam = Eye(Player); var from = cam.Origin; var dir = -cam.Basis.Z;
         var space = Root.GetWorld3D().DirectSpaceState;
-        var wall = space.IntersectRay(Ray.Q(from, from + dir * 12, 1 | DoorNode.DoorLayer));
+        var wall = space.Cast(Ray.Q(from, from + dir * 12, 1 | DoorNode.DoorLayer));
         float reach = wall.Count > 0 ? from.DistanceTo((Vector3)wall["position"]) : 12;
 
         // the test bench

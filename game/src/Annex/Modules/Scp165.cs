@@ -74,7 +74,7 @@ public sealed class Scp165 : AnnexModule
         if (it.Data.TempName == Flame) return true; if (it.Data.TempName != FlameGun.Fuel) return false; Say($"A canister of thickened fuel and something to push it out with, {FlameGun.Left(it)}% full. Hold the flamethrower and press R, or combine the two.", 5); Inv.SelectedItem = null; return true;
     }
     internal void Flamed(int slot, Vector3 at, Vector3 dir) => Fx("flame", slot, at.X, at.Y, at.Z, dir.X, dir.Y, dir.Z);
-    public override void PlayFx(string fx, float[] a) { if (fx == "flame" && Players.Local?.Slot != (int)a[0]) FlameJet.Feed(A, (int)a[0], new Vector3(a[1], a[2], a[3]), new Vector3(a[4], a[5], a[6]), 0.36f); }
+    public override void PlayFx(string fx, float[] a) { if (fx == "flame" && !Players.IsMe(a[0])) FlameJet.Feed(A, (int)a[0], new Vector3(a[1], a[2], a[3]), new Vector3(a[4], a[5], a[6]), 0.36f); }
     float _heat;
     /// <summary>A moment (dt) of flame from here, this way, stopped by a wall at 'far'.</summary>
     internal void Burnt(Vector3 from, Vector3 dir, float far, float dt)
@@ -89,6 +89,7 @@ public sealed class Scp165 : AnnexModule
 
     // ---------------------------------------------------------------- the dune
 
+    static readonly StringName Nbite = "bite", Ngap = "gap", Nnow = "now", Nphase = "phase", Nspeed = "speed", Nspread = "spread", Nswell = "swell";   // (a name made anew each time is an engine object each time)
     static bool Quiet(PlayerController p) => new Vector2(p.Velocity.X, p.Velocity.Z).Length() < 0.25f || p.Crouch;
     /// <summary>How far off it notices this one: breath close by, footsteps from a long way.</summary>
     static float Hears(PlayerController p) { float v = new Vector2(p.Velocity.X, p.Velocity.Z).Length(); return !p.Huntable ? 0 : Quiet(p) ? 0 : v > 3.2f ? 26 : 15; }
@@ -149,19 +150,19 @@ public sealed class Scp165 : AnnexModule
     }
     void View(float dt)
     {
-        if (_sand == null || dt <= 0) return; var at = _n.GlobalPosition; float v = (at - _seen).Length() / dt; if (v > 12) v = 0; _seen = at; bool loose = !_lamps[0].Visible || v > 0.05f; if (Held && _rode <= 0) loose = false; _speed = Mathf.MoveToward(_speed, loose ? Mathf.Clamp(v / 0.9f, 0, 1) : 0, dt * 1.6f); _roll += dt * (v * 3.4f + 0.25f); _sand.SetShaderParameter("now", _t); _grit.Emitting = _speed > 0.3f; float scale = Mathf.Max(0.2f, _dune.Scale.X);
+        if (_sand == null || dt <= 0) return; var at = _n.GlobalPosition; float v = (at - _seen).Length() / dt; if (v > 12) v = 0; _seen = at; bool loose = !_lamps[0].Visible || v > 0.05f; if (Held && _rode <= 0) loose = false; _speed = Mathf.MoveToward(_speed, loose ? Mathf.Clamp(v / 0.9f, 0, 1) : 0, dt * 1.6f); _roll += dt * (v * 3.4f + 0.25f); _sand.SetShaderParameter(Nnow, _t); _grit.Emitting = _speed > 0.3f; float scale = Mathf.Max(0.2f, _dune.Scale.X);
         // what's round it: eight feelers a tick, a full turn three times over in a quarter of a second
         if (loose || _speed > 0 || _swell > 0.01f)
         {
             var b = _dune.GlobalBasis.Orthonormalized(); var sp = A.GetWorld3D().DirectSpaceState; float reach = Edge * 2.4f * scale; var from = at + Vector3.Up * 0.16f;
-            for (int i = 0; i < 8; i++) { _ray = (_ray + 7) % Ways; float a = _ray * Mathf.Tau / Ways; var hit = sp.IntersectRay(Ray.Q(from, from + b * new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * reach, 1)); _free[_ray] = hit.Count > 0 ? from.DistanceTo((Vector3)hit["position"]) / scale : 99; }
+            for (int i = 0; i < 8; i++) { _ray = (_ray + 7) % Ways; float a = _ray * Mathf.Tau / Ways; _free[_ray] = Ray.Hit(sp, from, from + b * new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * reach, out var hit, out _, 1) ? from.DistanceTo(hit) / scale : 99; }
             float shut = 0; foreach (float f in _free) { float q = Mathf.Min(1, f / Edge); shut += 1 - q * q; } shut /= Ways; float room = Mathf.Min(1.25f, shut * 1.7f); _swell = Mathf.Lerp(_swell, shut * 0.55f, Mathf.Min(1, dt * 4));
-            for (int i = 0; i < Ways; i++) { float to = Mathf.Clamp(_free[i] - 0.04f, 0.16f, Edge * (1 + room)) / Edge - 1; _spread[i] = Mathf.Lerp(_spread[i], to, Mathf.Min(1, dt * (to < _spread[i] ? 14 : 4))); } _sand.SetShaderParameter("spread", _spread); _sand.SetShaderParameter("swell", _swell);
+            for (int i = 0; i < Ways; i++) { float to = Mathf.Clamp(_free[i] - 0.04f, 0.16f, Edge * (1 + room)) / Edge - 1; _spread[i] = Mathf.Lerp(_spread[i], to, Mathf.Min(1, dt * (to < _spread[i] ? 14 : 4))); } _sand.SetShaderParameter(Nspread, _spread); _sand.SetShaderParameter(Nswell, _swell);
             // a shut door across it
             DoorNode? door = null; float best = 1.9f * scale; foreach (var d in AnnexAble.NearDoors(A, at, best)) if (GodotObject.IsInstanceValid(d) && !d.Open && Mathf.Abs(d.GlobalPosition.Y - at.Y) < 1.5f && d.GlobalPosition.DistanceTo(at) is var dd && dd < best) { best = dd; door = d; }
-            if (door != null) { var nrm = (b.Inverse() * door.GlobalBasis.Z.Normalized()) with { Y = 0 }; nrm = nrm.Normalized(); _gap = new Vector4(nrm.X, nrm.Z, nrm.Dot(b.Inverse() * (door.GlobalPosition - at)) / scale, 0); } _gapK = Mathf.MoveToward(_gapK, door != null ? 1 : 0, dt * 5); _gap.W = _gapK; _sand.SetShaderParameter("gap", _gap);
+            if (door != null) { var nrm = (b.Inverse() * door.GlobalBasis.Z.Normalized()) with { Y = 0 }; nrm = nrm.Normalized(); _gap = new Vector4(nrm.X, nrm.Z, nrm.Dot(b.Inverse() * (door.GlobalPosition - at)) / scale, 0); } _gapK = Mathf.MoveToward(_gapK, door != null ? 1 : 0, dt * 5); _gap.W = _gapK; _sand.SetShaderParameter(Ngap, _gap);
         }
-        _sand.SetShaderParameter("speed", _speed); _sand.SetShaderParameter("phase", _roll); var meal = loose && _n.Visible ? Prey((0.75f + 0.65f * (scale - 0.45f) / 0.55f)) : null; if (meal is { } m) { var l = _dune.ToLocal(m with { Y = at.Y }); _biteAt = _biteK < 0.05f ? l : _biteAt.Lerp(l, Mathf.Min(1, dt * 6)); } _biteK = Mathf.MoveToward(_biteK, meal != null ? 1 : 0, dt * 2.2f); _sand.SetShaderParameter("bite", new Vector3(_biteAt.X, _biteAt.Z, _biteK));
+        _sand.SetShaderParameter(Nspeed, _speed); _sand.SetShaderParameter(Nphase, _roll); var meal = loose && _n.Visible ? Prey((0.75f + 0.65f * (scale - 0.45f) / 0.55f)) : null; if (meal is { } m) { var l = _dune.ToLocal(m with { Y = at.Y }); _biteAt = _biteK < 0.05f ? l : _biteAt.Lerp(l, Mathf.Min(1, dt * 6)); } _biteK = Mathf.MoveToward(_biteK, meal != null ? 1 : 0, dt * 2.2f); _sand.SetShaderParameter(Nbite, new Vector3(_biteAt.X, _biteAt.Z, _biteK));
         // and it can be heard at it (each machine its own: nothing to send)
         if (meal is { } w && (_sound -= dt) <= 0) { _sound = Rnd(0.85f, 1.35f); int n; do n = Rand(0, 3); while (n == _last); _last = n; Sfx.Play3D(_n, AnnexMesh.AssetPath($"bite165_{n}.wav"), 14, 0.95f); }
     }

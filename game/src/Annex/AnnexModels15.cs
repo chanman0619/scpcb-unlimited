@@ -241,7 +241,7 @@ public static class AnnexModels15
         {
             Box(r, V(x, 0.87f, 0), V(w, 1.5f, t), m); foreach (int s in new[] { -1, 1 }) Box(r, V(x + s * (w / 2 + 0.02f), 0.9f, 0), V(0.035f, 1.56f, 0.12f), fr);
             // (HoleMark: one that goes right through can be looked through, AnnexHoleView)
-            if (!see) foreach (var (hx, hy, d) in holes) if (d >= 1) foreach (int s in new[] { -1, 1 }) { var e = Sub(r, "HoleMark", V(x + hx, hy, s * (t / 2 - 0.0015f))); if (s < 0) e.RotationDegrees = V(0, 180, 0); e.SetMeta("thick", t); }
+            if (!see) foreach (var (hx, hy, d) in holes) if (d >= 1) foreach (int s in new[] { -1, 1 }) { var e = Sub(r, "HoleMark", V(x + hx, hy, s * (t / 2 - 0.0015f))); if (s < 0) e.RotationDegrees = V(0, 180, 0); e.SetMeta(Sn.Of("thick"), t); }
             foreach (var (hx, hy, d) in holes) foreach (int s in new[] { -1, 1 }) { if (d < 1 && s > 0) continue; Cyl(r, V(x + hx, hy, s * (t / 2 + 0.001f)), 0.025f, 0.004f, see ? Glass(0.9f, new Color(0.02f, 0.03f, 0.03f)) : k, V(90, 0, 0), 36); }
             Box(r, V(x, 0.2f, -t / 2 - 0.006f), V(0.2f, 0.09f, 0.004f), Paper);
         }

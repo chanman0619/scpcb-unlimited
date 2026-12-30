@@ -49,7 +49,7 @@ public partial class NpcHuman
         if (HostileScp(n)) return true;
         var t = ThreatFor(n);
         if (t == null || !t.Hostile) return false;
-        return !(Role == HumanRole.Guard && t.Target != null && HasGun);
+        return !WouldShoot(t);
     }
 
     /// <summary>Hurt by an annex SCP (bites, a ball, pipe contents, disease): health off, fear up,
@@ -104,6 +104,13 @@ public partial class NpcHuman
         SetGoal(HasGun ? Goal.Shoot : Goal.Fight);
     }
 
+    /// <summary>Something put on their head, its origin at the eyes (SCP-187).</summary>
+    public Node3D? WearOnHead(System.Func<float, Node3D> build) => _obj == null ? null : LeaderMarks.AttachAtEyes(_obj, GlobalBasis * Vector3.Forward, build);
+
+    /// <summary>SCP-180 on their head (a leader's helmet comes off for it).</summary>
+    public Node3D? WearHat(System.Func<Node3D, Vector3, Node3D?> put) { if (_obj == null) return null; var h = put(_obj, GlobalBasis * Vector3.Forward); _hat = h; if (Type == Kind.Guard && _marks is { Visible: true }) _marks.Bare(); return h; }
+    Node3D? _hat; bool Hatted => _hat != null && GodotObject.IsInstanceValid(_hat) && !_hat.IsQueuedForDeletion();
+
     /// <summary>Whatever fight they were in, they stop (SCP-114 in another body; SCP-088's stare). True if they were in one.</summary>
     public bool StandDown() { if (_goal is not (Goal.Fight or Goal.Shoot)) return false; _targetNpc = null; _targetPlayer = false; Berserk = false; SetGoal(Goal.Idle); return true; }
 
@@ -114,14 +121,14 @@ public partial class NpcHuman
     bool ShootAnnexThreat(Vector3 eye)
     {
         if (Shoot966(eye)) return true;   // anyone armed with night vision (NpcHuman.Gear.cs)
-        if (Role != HumanRole.Guard || Down || AnnexThreats.Count == 0) return false;
+        if (Down || AnnexThreats.Count == 0) return false;
         if ((_annexShotCd -= 10) > 0) return false;
         var gun = Gun;
         if (gun == null || gun.Data.State <= 0) return false;
         AnnexThreat? best = null; float bd = 14;
         foreach (var t in AnnexThreats)
         {
-            if (t.Target == null || !t.IsActive) continue;
+            if (t.Target == null || !t.IsActive || !WouldShoot(t)) continue;
             float d = P.DistanceTo(t.Node.GlobalPosition);
             if (d < bd && LineOfSight(eye, t.Node.GlobalPosition + Vector3.Up * 0.3f)) { bd = d; best = t; }
         }

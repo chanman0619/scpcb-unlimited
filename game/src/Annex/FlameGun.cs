@@ -63,7 +63,7 @@ public partial class FlameGun : Node
     {
         _view = new Node3D { Name = "FlameView", Visible = false }; Player.Camera.AddChild(_view); if (!Player.IsLocal) return;
         _model = AnnexModels.Make(Gun)!; _view.AddChild(_model); _can = _model.FindChild("Can", true, false) as Node3D; _needle = _model.FindChild("Needle", true, false) as Node3D; _pilot = _model.FindChild("Pilot", true, false) as Node3D; _trig = _model.FindChild("Trigger", true, false) as Node3D; _canAt = _can?.Position ?? default;
-        AnnexHeldView.ToViewModel(_model); if (_pilot != null) foreach (var c in _pilot.GetChildren()) if (c is MeshInstance3D { MaterialOverride: ShaderMaterial m } mi) { m.SetShaderParameter("fill", 1.6f); mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; }
+        AnnexHeldView.ToViewModel(_model); if (_pilot != null) foreach (var c in _pilot.GetChildren()) if (c is MeshInstance3D { MaterialOverride: ShaderMaterial m } mi) { m.SetShaderParameter(Sn.Of("fill"), 1.6f); mi.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; }
         var up = new Vector3(0, 0.97f, -0.242f); var fwd = new Vector3(0, -0.242f, -0.97f); var grip = new Vector3(0, -0.045f, 0.058f);
         ViewHands.Build(_view, new ViewHands.Grip
         {
@@ -114,7 +114,7 @@ public partial class FlameGun : Node
         var cam = Player.Camera; var from = cam.GlobalPosition; var dir = -cam.GlobalBasis.Z; if (Player.IsLocal) FlameJet.Feed(Room.A, Player.Slot, cam.GlobalTransform * Muzzle, dir);
         if ((_burn += dt) < Step) return; _burn -= Step; g.Data.State = Mathf.Min(Full, g.Data.State + 1); if (puppet) return;
         if ((_tell -= Step) <= 0) { _tell = 0.24f; Room.Flamed(Player.Slot, cam.GlobalTransform * Muzzle, dir); }
-        var hit = cam.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(from, from + dir * Reach, 1 | DoorNode.DoorLayer)); float far = hit.Count > 0 ? from.DistanceTo((Vector3)hit["position"]) : Reach;
+        var hit = cam.GetWorld3D().DirectSpaceState.Cast(Ray.Q(from, from + dir * Reach, 1 | DoorNode.DoorLayer)); float far = hit.Count > 0 ? from.DistanceTo((Vector3)hit["position"]) : Reach;
         if ((_noise -= Step) <= 0) { _noise = 0.6f; NpcHuman.Noise(from, 12); }
         foreach (var h in NpcHuman.All.ToList()) if (Live.Here(h) && !h.IsDead && In(from, dir, far, h.GlobalPosition, 0.35f) && (ScpAttack.NumberOf(h) is not { } num || ScpAttack.Allows(num))) { h.Hurt(7); NpcHuman.PlayerLastAttackMs = Time.GetTicksMsec(); }
         Room.Burnt(from, dir, far, Step);

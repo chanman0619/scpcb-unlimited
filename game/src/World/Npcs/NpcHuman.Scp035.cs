@@ -333,7 +333,7 @@ public partial class NpcHuman
         Is035 = false; WearsScp = false;
         var at = GlobalPosition + GlobalBasis.Z * -0.45f;
         var space = GetWorld3D().DirectSpaceState;
-        var hit = space.IntersectRay(ScpcbD.Core.Ray.Q(at + Vector3.Up * 0.5f, at + Vector3.Down * 3, 1));
+        var hit = space.Cast(ScpcbD.Core.Ray.Q(at + Vector3.Up * 0.5f, at + Vector3.Down * 3, 1));
         var floor = hit.Count > 0 ? (Vector3)hit["position"] : at with { Y = at.Y - 0.32f * K };
         CallDeferred(MethodName.ChangeTexture, 7);
         Scp035Mask.Drop(GetParent(), floor, Player);

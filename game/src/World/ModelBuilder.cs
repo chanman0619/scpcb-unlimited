@@ -229,7 +229,7 @@ public static class ModelBuilder
             : new Node3D();
         node.Name = string.IsNullOrEmpty(n.Name) ? "node" : n.Name.Replace(":", "_").Replace("/", "_").Replace("@", "_");
         node.Transform = Conv(n.Local);
-        if (n.BoneWeights != null) node.SetMeta("bone", true);
+        if (n.BoneWeights != null) node.SetMeta(Sn.Of("bone"), true);
         foreach (var c in n.Children) node.AddChild(BuildNode(data, c, mats));
         return node;
     }
@@ -282,7 +282,7 @@ public static class ModelBuilder
         mi.AddChild(sk);
         mi.Skin = skin;
         mi.Skeleton = new NodePath("Skeleton");
-        mi.SetMeta("skinned", true);
+        mi.SetMeta(Sn.Of("skinned"), true);
         return mi;
     }
 
@@ -380,10 +380,10 @@ public static class ModelBuilder
             // Baked set pieces (*_hb.b3d etc.) use the same lightmap blending as rmesh rooms.
             var diff = layers[lm == 0 ? 1 : 0];
             var sm = new ShaderMaterial { Shader = _lightmapShader ??= GD.Load<Shader>("res://shaders/rmesh_lightmapped.gdshader") };
-            sm.SetShaderParameter("lightmap_tex", layers[lm].img ?? TextureCache.White);
-            sm.SetShaderParameter("diffuse_tex", diff.img ?? TextureCache.White);
-            sm.SetShaderParameter("has_lightmap", layers[lm].img != null);
-            sm.SetShaderParameter("diffuse_mul", 2f);
+            sm.SetShaderParameter(Sn.Of("lightmap_tex"), layers[lm].img ?? TextureCache.White);
+            sm.SetShaderParameter(Sn.Of("diffuse_tex"), diff.img ?? TextureCache.White);
+            sm.SetShaderParameter(Sn.Of("has_lightmap"), layers[lm].img != null);
+            sm.SetShaderParameter(Sn.Of("diffuse_mul"), 2f);
             result = sm;
         }
         else

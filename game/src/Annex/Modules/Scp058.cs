@@ -305,7 +305,7 @@ public sealed partial class Scp058 : AnnexModule
 
     float? CeilingOver(Vector3 p)
     {
-        var hit = _beast.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(p + Vector3.Up * 0.5f, p + Vector3.Up * 6, 1));
+        var hit = _beast.GetWorld3D().DirectSpaceState.Cast(Ray.Q(p + Vector3.Up * 0.5f, p + Vector3.Up * 6, 1));
         return hit.Count > 0 ? ((Vector3)hit["position"]).Y : null;
     }
 

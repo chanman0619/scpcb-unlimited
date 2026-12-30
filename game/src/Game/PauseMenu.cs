@@ -24,6 +24,7 @@ public partial class PauseMenu : Control
 
     public void ShowDeath()
     {
+        ScpcbD.World.Facility.Ahead();   // (a load is likely next)
         if (Death) return;
         Death = true;
         _canLoad = CanLoad?.Invoke() ?? false;
@@ -85,6 +86,7 @@ public partial class PauseMenu : Control
 
     public void Toggle()
     {
+        ScpcbD.World.Facility.Ahead();
         Open = !Open;
         _options = false; _achv = false; _waitBind = null;
         ScpcbD.Core.Menus.Pause(this, Open);

@@ -165,12 +165,12 @@ public static class GameSettings
     {
         switch (n)
         {
-            case AudioStreamPlayer a when a.Bus == "Master" && !a.HasMeta("direct"): a.Bus = "Sfx"; break;
+            case AudioStreamPlayer a when a.Bus == "Master" && !a.HasMeta(Sn.Of("direct")): a.Bus = "Sfx"; break;
             case AudioStreamPlayer3D a:
                 a.AreaMask = 0;   // nothing here has audio areas: without this every playing sound asks the physics engine for one each tick
-                if (a.Bus == "Master" && !a.HasMeta("direct")) a.Bus = "Sfx";
+                if (a.Bus == "Master" && !a.HasMeta(Sn.Of("direct"))) a.Bus = "Sfx";
                 break;
-            case AudioStreamPlayer2D a when a.Bus == "Master" && !a.HasMeta("direct"): a.Bus = "Sfx"; break;
+            case AudioStreamPlayer2D a when a.Bus == "Master" && !a.HasMeta(Sn.Of("direct")): a.Bus = "Sfx"; break;
         }
     }
 

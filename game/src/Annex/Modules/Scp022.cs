@@ -401,8 +401,8 @@ public sealed partial class Scp022 : AnnexModule
         if (Annex.PhotoMode || _photoShots) return;
         foreach (var h in NpcHuman.All)
         {
-            if (!GodotObject.IsInstanceValid(h) || h.IsDead || h.Vanished || h == _rising || h.ScpTag == "022-1" || _walkers.Any(w => w.N == h)) continue;
-            var l = L(h.GlobalPosition);
+            if (!GodotObject.IsInstanceValid(h) || h.IsDead || h.Vanished || h == _rising || h.ScpTag == "022-1" || IsWalker(h)) continue;
+            var l = L(h.At);
             if (!InsideLocal(l) || l.Z <= Vz + WallT / 2 + 0.25f || l.Y >= UpY - 0.5f) continue;
             Sound("SFX\\Door\\Door2Close1.ogg", new Vector3(l.X, 1f, l.Z), 10, 0.8f);
             GD.Print($"[022] {h.Name} stepped into the morgue and vanished");
@@ -411,6 +411,7 @@ public sealed partial class Scp022 : AnnexModule
         }
     }
 
+    bool IsWalker(NpcHuman h) { foreach (var w in _walkers) if (w.N == h) return true; return false; }
     NpcHuman? _rising;
     Vector3 _trayTop;          // where the body lies: the tray's outer end, on its top
 
@@ -742,7 +743,7 @@ public sealed partial class Scp022 : AnnexModule
         var dir = (side + (p.GlobalPosition - n.GlobalPosition).Normalized() * 0.5f).Normalized();
         var from = p.GlobalPosition + Vector3.Up * 0.5f;
         float dist = 2.2f;
-        var hit = p.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(from, from + dir * dist, 1));
+        var hit = p.GetWorld3D().DirectSpaceState.Cast(Ray.Q(from, from + dir * dist, 1));
         if (hit.Count > 0) dist = Mathf.Max(0, from.DistanceTo((Vector3)hit["position"]) - 0.4f);
         _throwFrom = p.GlobalPosition; _throwTo = p.GlobalPosition + dir * dist; _throwT = 0.0001f;
         Sound("SFX\\SCP\\049\\0492Breath.ogg", L(n.GlobalPosition), 8, 1f);

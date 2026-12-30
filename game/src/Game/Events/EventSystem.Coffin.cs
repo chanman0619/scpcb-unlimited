@@ -236,7 +236,7 @@ public partial class EventSystem
     bool SeeFromCamera(Vector3 target)
     {
         var q = ScpcbD.Core.Ray.Q(Player.Camera.GlobalPosition, target, 1 | DoorNode.DoorLayer, new Godot.Collections.Array<Rid> { Player.GetRid() });
-        var hit = GetWorld3D().DirectSpaceState.IntersectRay(q);
+        var hit = GetWorld3D().DirectSpaceState.Cast(q);
         return hit.Count == 0 || ((Vector3)hit["position"]).DistanceTo(target) < 0.1f * K;
     }
 }

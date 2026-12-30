@@ -40,7 +40,7 @@ public sealed partial class Scp158
     List<Node3D> Loose(string kind)
     {
         // (the events make these mid-game: looked for now and then, only while the machine is of any use)
-        if (_t > _cbT || !_cbLoose.ContainsKey(kind)) { _cbT = _t + 3; _cbLoose["939"] = new(); _cbLoose["066"] = new(); void Look(Node n, int deep) { foreach (var c in n.GetChildren()) { if (c is Npc939) _cbLoose["939"].Add((Node3D)c); else if (c is Npc066) _cbLoose["066"].Add((Node3D)c); else if (deep > 0) Look(c, deep - 1); } } Look(A.GetTree().Root, 5); }
+        if (_t > _cbT || !_cbLoose.ContainsKey(kind)) { _cbT = _t + 3; _cbLoose["939"] = new(); _cbLoose["066"] = new(); foreach (var c in ScpcbD.World.Npcs.ScpNodes.InTree()) { if (c is Npc939) _cbLoose["939"].Add(c); else if (c is Npc066) _cbLoose["066"].Add(c); } }
         return _cbLoose[kind];
     }
 

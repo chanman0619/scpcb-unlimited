@@ -505,7 +505,7 @@ public sealed partial class Scp065 : AnnexModule
         var fwd = -_crawler!.Basis.Z; var to = (plw - at) with { Y = 0 };
         if (to.LengthSquared() > 1e-4f && fwd.Dot(to.Normalized()) < -0.5f) return false;
         var from = W(at + Vector3.Up * 0.85f);
-        var hit = Root.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(from, Player.Camera.GlobalPosition, 1 | DoorNode.DoorLayer));
+        var hit = Root.GetWorld3D().DirectSpaceState.Cast(Ray.Q(from, Player.Camera.GlobalPosition, 1 | DoorNode.DoorLayer));
         return hit.Count == 0;
     }
 

@@ -14,6 +14,7 @@ namespace ScpcbD.World.Npcs;
 /// </summary>
 public partial class Npc939 : CharacterBody3D
 {
+    public Npc939() => ScpNodes.Add(this);
 
     const float K = Units.BlitzToMeters;
 
@@ -80,7 +81,7 @@ public partial class Npc939 : CharacterBody3D
     bool Visible(Vector3 a, Vector3 b)
     {
         var q = ScpcbD.Core.Ray.Q(new Vector3(a.X, a.Y, -a.Z) * K, new Vector3(b.X, b.Y, -b.Z) * K, 1 | DoorNode.DoorLayer);
-        return GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
+        return GetWorld3D().DirectSpaceState.CastClear(q);
     }
 
     bool VoicePlaying => _voice != null && IsInstanceValid(_voice) && _voice.Playing;

@@ -185,7 +185,7 @@ public sealed partial class Scp095 : AnnexModule
         var list = new List<Node3D>();
         var root = NpcHuman.All.FirstOrDefault(GodotObject.IsInstanceValid)?.GetParent();
         if (root == null) return list;
-        foreach (var c in root.GetChildren()) if (c is Npc173 or Npc106 or Npc049 or Npc096) list.Add((Node3D)c);
+        foreach (var c in ScpcbD.World.Npcs.ScpNodes.Under(root)) if (c is Npc173 or Npc106 or Npc049 or Npc096) list.Add((Node3D)c);
         return list;
     }
 

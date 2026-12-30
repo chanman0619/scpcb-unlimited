@@ -125,7 +125,7 @@ public sealed class Scp174 : AnnexModule
     static StandardMaterial3D? _dread;
     public override void PlayFx(string fx, float[] a)
     {
-        if (fx != "eye" || Players.Local is not { } me || me.Slot != (int)a[0] || (int)a[1] < 0 || (int)a[1] >= NpcHuman.All.Count) return; var n = NpcHuman.All[(int)a[1]]; _dread ??= new StandardMaterial3D { AlbedoColor = new Color(0.05f, 0, 0, 0.72f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = 1, MetallicSpecular = 0 };
+        if (fx != "eye" || Players.Local is not { } me || !Players.IsMe(a[0]) || (int)a[1] < 0 || (int)a[1] >= NpcHuman.All.Count) return; var n = NpcHuman.All[(int)a[1]]; _dread ??= new StandardMaterial3D { AlbedoColor = new Color(0.05f, 0, 0, 0.72f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = 1, MetallicSpecular = 0 };
         var ms = n.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>().Where(m => m.MaterialOverlay == null).ToList(); foreach (var m in ms) m.MaterialOverlay = _dread; var tw = A.CreateTween(); tw.TweenInterval(5); tw.TweenCallback(Callable.From(() => { foreach (var m in ms) if (GodotObject.IsInstanceValid(m) && m.MaterialOverlay == _dread) m.MaterialOverlay = null; })); Sfx.Play2D(me, AnnexMesh.AssetPath("dread174.wav"), 0.5f);
     }
     public override bool HeldClick(ItemNode held) { if (held.Data.TempName != Temp) return false; if (_line <= 0) { _cd = Mathf.Min(_cd, 0); if (_story < 0 && _bond < 18) _bond = 18.5f; Speak(); } return true; }

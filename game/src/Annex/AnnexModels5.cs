@@ -377,7 +377,7 @@ public static class AnnexModels5
         // the dish, the crystal, the lens and its guard
         Cyl(r, Z(-0.1095f), 0.027f, 0.002f, Solid(new Color(0.34f, 0.32f, 0.42f), 0.25f, 0.5f), x90, 40); Torus(r, Z(-0.1108f), 0.0165f, 0.001f, steel, x90); Cyl(r, Z(-0.1125f), 0.0062f, 0.007f, Solid(new Color(0.42f, 0.18f, 0.85f), 0.2f, 0, 0.9f), x90, 6, 0.002f);
         for (int i = 0; i < 3; i++) { float a = Mathf.DegToRad(30 + i * 60); var d = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0) * 0.0295f; Tube(r, new[] { Z(-0.1135f) + d, Z(-0.1215f), Z(-0.1135f) - d }, _ => 0.001f, steel, 16, 6); }
-        var g = new Node3D { Name = "Glow" }; r.AddChild(g); foreach (var (rad, z, p, c) in new[] { (0.0262f, -0.1112f, 0.75f, new Color(0.42f, 0.16f, 1f)), (0.0105f, -0.1135f, 1.3f, new Color(0.75f, 0.6f, 1f)) }) { var m = Ball(g, Z(z), rad, AnnexModels18.Glow154(p, c), new Vector3(1, 1, 0.22f)); m.SetMeta("own_mat", true); m.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; }
+        var g = new Node3D { Name = "Glow" }; r.AddChild(g); foreach (var (rad, z, p, c) in new[] { (0.0262f, -0.1112f, 0.75f, new Color(0.42f, 0.16f, 1f)), (0.0105f, -0.1135f, 1.3f, new Color(0.75f, 0.6f, 1f)) }) { var m = Ball(g, Z(z), rad, AnnexModels18.Glow154(p, c), new Vector3(1, 1, 0.22f)); m.SetMeta(Sn.Of("own_mat"), true); m.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; }
     }
 
     static void Tincture(Node3D r)

@@ -23,7 +23,7 @@ public partial class GameRoot
         var p = pl.GlobalPosition;
         var eye = pl.Camera.GlobalPosition;
         bool Near(Node3D n, float m) => IsInstanceValid(n) && n.IsInsideTree() && n.GlobalPosition.DistanceTo(p) < m
-            && GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(eye, n.GlobalPosition + Vector3.Up, 1)).Count == 0;
+            && GetWorld3D().DirectSpaceState.CastClear(ScpcbD.Core.Ray.Q(eye, n.GlobalPosition + Vector3.Up, 1));
         if (Scp173 is { } s173 && s173.Idle == 0 && Near(s173, 12)) return true;
         if (Scp106 is { } s106 && !s106.Idle && s106.State <= 0 && (s106.ChasesPlayer || s106.PlayerDistance < 8) && (s106.Player == pl || !ScpcbD.Player.Players.Multi)) return true;
         foreach (var h in NpcHuman.All) if (h.FightsPlayer && h.GlobalPosition.DistanceTo(p) < 15) return true;

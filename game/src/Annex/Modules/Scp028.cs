@@ -154,7 +154,7 @@ public sealed class Scp028 : AnnexModule
     List<Node3D> ScpsLoose()
     {
         var root = NpcHuman.All.FirstOrDefault(GodotObject.IsInstanceValid)?.GetParent();
-        return root == null ? new() : root.GetChildren().Where(n => n is Npc173 or Npc106 or Npc096 or Npc049 && n is Node3D { Visible: true }).Cast<Node3D>().ToList();
+        return root == null ? new() : ScpcbD.World.Npcs.ScpNodes.Under(root).Where(n => n is Npc173 or Npc106 or Npc096 or Npc049 && n is Node3D { Visible: true }).Cast<Node3D>().ToList();
     }
 
     static string ItemLore(string t, string name) => t switch

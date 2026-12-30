@@ -37,6 +37,8 @@ public static partial class Population
         public readonly Dictionary<(int, int), List<int>> Grid = new();
         /// <summary>Each room's plain (not door) waypoints, nearest its middle first.</summary>
         public readonly Dictionary<RoomInstance, int[]> RoomMids = new();
+        /// <summary>Every step from one area into the next: from which point, the two areas, the doors either way (-1: none).</summary>
+        public (int u, int au, int ac, int door, int back)[]? Cross; public DoorInstance[] CrossDoors = System.Array.Empty<DoorInstance>();
         public const float Cell = 4f; // metres
 
         public (int, int) CellOf(Vector3 g) => ((int)Mathf.Floor(g.X / Cell), (int)Mathf.Floor(g.Z / Cell));
@@ -196,40 +198,58 @@ public static partial class Population
         public List<int>[] Areas = null!;
         public List<(int at, DoorInstance door)>[] Edge = null!;
         public ulong Ms;
+        public NavIndex? Of; public bool[] Doors = System.Array.Empty<bool>();   // the map and the shut doors it was worked out from
         /// <summary>Partial routes worked out already: (region, goal waypoint) to (furthest point, wait point, door).</summary>
         public readonly Dictionary<(int, int), (int best, int wait, DoorInstance? door)> Partial = new();
     }
     static readonly Dictionary<int, Reachability> _reach = new();
     const ulong ReachMs = 1000;
 
+    static bool[] _shutNow = System.Array.Empty<bool>();
+    static (int u, int au, int ac, int door, int back)[] Crossings(NavIndex x)
+    {
+        var no = new Dictionary<DoorInstance, int>(); var l = new List<(int, int, int, int, int)>();
+        int No(DoorInstance? d) { if (d == null) return -1; if (!no.TryGetValue(d, out int i)) no[d] = i = no.Count; return i; }
+        foreach (var portals in x.AreaPortals)
+            foreach (int u in portals)
+                for (int k = 0; k < x.Nb[u].Length; k++)
+                    if (x.Area[x.Nb[u][k]] != x.Area[u]) l.Add((u, x.Area[u], x.Area[x.Nb[u][k]], No(x.Ng[u][k]), No(x.Ng[x.Nb[u][k]][x.Back[u][k]])));
+        x.CrossDoors = new DoorInstance[no.Count]; foreach (var (d, i) in no) x.CrossDoors[i] = d;
+        return l.ToArray();
+    }
+
     static Reachability ReachFor(NavIndex x, int key)
     {
         ulong now = Time.GetTicksMsec();
         if (_reach.TryGetValue(key, out var r) && now - r.Ms < ReachMs && r.Comp.Length == x.AreaCount) return r;
         long t0 = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        using var __lp = ScpcbD.Core.LoadProf.T("nav.reachmap");
         int A = x.AreaCount;
         var parent = new int[A];
         for (int i = 0; i < A; i++) parent[i] = i;
         int Find(int i) { while (parent[i] != i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; }
         var shut = new List<(int at, DoorInstance door)>();
-        foreach (var portals in x.AreaPortals)
-            foreach (int u in portals)
+        // (the crossings between areas, listed once, and each door asked once: 4 ms of every reach map was looking them up again)
+        x.Cross ??= Crossings(x);
+        if (_shutNow.Length < x.CrossDoors.Length) _shutNow = new bool[x.CrossDoors.Length];
+        for (int i = 0; i < x.CrossDoors.Length; i++) _shutNow[i] = Shut(key, x.CrossDoors[i]);
+        // no door between areas changed since: the map stands, and everything worked out from it (the furthest point toward
+        // each goal: 10-20 ms for a far one, thrown away every second before)
+        if (r != null && r.Of == x && r.Comp.Length == A && System.MemoryExtensions.SequenceEqual<bool>(r.Doors, System.MemoryExtensions.AsSpan(_shutNow, 0, x.CrossDoors.Length))) { r.Ms = now; return r; }
+        foreach (var (u, au, ac, dn, bn) in x.Cross)
             {
-                for (int k = 0; k < x.Nb[u].Length; k++)
                 {
-                    int ci = x.Nb[u][k];
-                    if (x.Area[ci] == x.Area[u]) continue;
-                    if (x.Ng[u][k] is { } door && Shut(key, door)) { if (!_narrow.Contains(door)) shut.Add((u, door)); continue; }
+                    if (dn >= 0 && _shutNow[dn]) { var door = x.CrossDoors[dn]; if (!_narrow.Contains(door)) shut.Add((u, door)); continue; }
                     // join only where it can be crossed both ways: a doorway's own waypoint is gated on
                     // the way in but free on the way out, and must not join the rooms either side of a
                     // shut door (someone standing in it is handled by StartComps)
-                    if (x.Ng[ci][x.Back[u][k]] is { } bdoor && Shut(key, bdoor)) continue;
-                    int p = Find(x.Area[u]), q = Find(x.Area[ci]);
+                    if (bn >= 0 && _shutNow[bn]) continue;
+                    int p = Find(au), q = Find(ac);
                     if (p != q) parent[p] = q;
                 }
             }
         r ??= new Reachability();
-        r.Partial.Clear();
+        r.Partial.Clear(); r.Of = x; r.Doors = _shutNow[..x.CrossDoors.Length];
         r.Comp = new int[A];
         var ids = new Dictionary<int, int>();
         for (int i = 0; i < A; i++)
@@ -308,6 +328,7 @@ public static partial class Population
     /// </summary>
     static bool PortalSearch(NavIndex x, NpcHuman n, int a, int b, int limit = 3000)
     {
+        using var __lp = ScpcbD.Core.LoadProf.T(b < 0 ? "nav.everywhere" : "nav.coarse");
         Scratch(x.W.Length, x.AreaCount);
         _gen++; _blocked.Clear(); _reached.Clear(); _open.Clear();
         _stamp[a] = _gen; _cost[a] = 0; _par[a] = -1;
@@ -355,6 +376,7 @@ public static partial class Population
     /// <paramref name="anywhere"/>). Returns whether b was reached; the path is left in _par.</summary>
     static bool WaypointSearch(NavIndex x, NpcHuman n, int a, int b, bool anywhere, int limit = 6000)
     {
+        using var __lp = ScpcbD.Core.LoadProf.T("nav.fine");
         _gen++; _open.Clear();
         _stamp[a] = _gen; _cost[a] = 0; _par[a] = -1;
         _open.Enqueue(a, 0);
@@ -402,6 +424,7 @@ public static partial class Population
         _budgetCalls++;
         long b0 = System.Diagnostics.Stopwatch.GetTimestamp();
         long t0 = ScpcbD.Core.Prof.On ? b0 : 0;
+        using var __lp = ScpcbD.Core.LoadProf.T("nav.route");
         try { return RouteInner(n, from, to); }
         finally
         {
@@ -429,14 +452,20 @@ public static partial class Population
     /// and the leg into the one <c>to</c> is in (tail); the facility's own route joins them. Null outside modules.</summary>
     public static System.Func<Vector3, Vector3, (List<Vector3> head, List<Vector3> tail)?>? AnnexRoute;
 
+    /// <summary>Whether either end is inside an annex SCP's room.</summary>
+    public static System.Func<Vector3, Vector3, bool>? AnnexAt;
+
     static List<Vector3>? RouteInner(NpcHuman n, Vector3 from, Vector3 to)
     {
+        // the grid's way first when it's an SCP room's floor at either end: working out the exit path beforehand, to throw it
+        // away, was 5-20 ms a time (hundreds of rays)
+        if (AnnexAt?.Invoke(from, to) == true && GridRoute(n, from, to) is { } gr) return gr;
+        using var __la = ScpcbD.Core.LoadProf.T("nav.annex");
         if (AnnexRoute?.Invoke(from, to) is { } ar)
         {
             // an SCP room's own floor grid first (its points are linked round its walls and furniture): the module's
             // exit path is straight lines door to door, and from a corner a quarter of them ran into a wall or a desk
             // (navreach 2026-12-15: 190 of 840 points). The exit path stays for points the grid doesn't join up.
-            if (GridRoute(n, from, to) is { } gr) return gr;
             // the grid covers both ends but doesn't join them (a sealed chamber, a shut door): as far as it goes, not the
             // exit path's straight lines through the chamber wall (SCP-003's sealed cell, navreach 2026-12-15)
             if (Nav(n) is { } nx && NearestWp(nx, from, 2.2f) >= 0 && NearestWp(nx, to, 2.2f) >= 0) return RouteCore(n, from, to);
@@ -463,8 +492,8 @@ public static partial class Population
         var prev = from;
         foreach (var pt in r)
         {
-            if (sp.IntersectRay(ScpcbD.Core.Ray.Q(prev + Vector3.Up * 0.45f, pt + Vector3.Up * 0.45f, 1)).Count > 0
-                || sp.IntersectRay(ScpcbD.Core.Ray.Q(prev + Vector3.Up * 1.1f, pt + Vector3.Up * 1.1f, 1)).Count > 0) { GridFail = $"leg into a wall at {pt.ToString("0.0")}"; return null; }
+            if (sp.CastHits(ScpcbD.Core.Ray.Q(prev + Vector3.Up * 0.45f, pt + Vector3.Up * 0.45f, 1))
+                || sp.CastHits(ScpcbD.Core.Ray.Q(prev + Vector3.Up * 1.1f, pt + Vector3.Up * 1.1f, 1))) { GridFail = $"leg into a wall at {pt.ToString("0.0")}"; return null; }
             prev = pt;
         }
         return r;
@@ -476,11 +505,11 @@ public static partial class Population
         LastBlock = null;
         var x = Nav(n);
         if (x == null || x.W.Length == 0) return straight;
-        int a = NearestWp(x, from, 8), b = NearestWp(x, to, 8);
+        int a, b; using (ScpcbD.Core.LoadProf.T("nav.near")) { a = NearestWp(x, from, 8); b = NearestWp(x, to, 8); }
         if (a < 0 || b < 0) return straight;
         // close by: straight there, if the straight line is clear (navreach 2026-12-15: from just inside an SCP room's door
         // to just outside it the line cut the wall beside the frame)
-        if (a == b || from.DistanceTo(to) < 4 && n.GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(from + Vector3.Up * 0.45f, to + Vector3.Up * 0.45f, 1)).Count == 0) return straight;
+        if (a == b || from.DistanceTo(to) < 4 && n.GetWorld3D().DirectSpaceState.CastClear(ScpcbD.Core.Ray.Q(from + Vector3.Up * 0.45f, to + Vector3.Up * 0.45f, 1))) return straight;
 
         var reach = ReachFor(x, n.DoorLevel);
         var comps = StartComps(x, reach, a, n.DoorLevel);
@@ -505,6 +534,7 @@ public static partial class Population
             var key = (comps.Count == 1 ? comps[0] : -1 - comps[0] * 64 - comps.Count, b);
             if (!reach.Partial.TryGetValue(key, out var part))
             {
+                using var __pp = ScpcbD.Core.LoadProf.T("nav.partial");
                 int best0 = -1; float bd = float.MaxValue;
                 _edges.Clear();
                 foreach (int ca in comps)
@@ -537,6 +567,7 @@ public static partial class Population
             // nowhere: stay on the network (a straight line at the goal walks them into walls)
             if (!WaypointSearch(x, n, a, target, true)) { if (NavLog) GD.Print($"[NAV] {n.Name}: no waypoint route at all"); return new List<Vector3> { x.W[a].G3 }; }
         }
+        using var __pt = ScpcbD.Core.LoadProf.T("nav.tail");
         var path = full ? new List<Vector3> { to } : new List<Vector3>();
         for (int w = target; w != a && w >= 0; w = _par[w]) path.Insert(0, x.W[w].G3);
         // the start waypoint is left out (they're usually beside it), but when it's a corner the
@@ -547,7 +578,7 @@ public static partial class Population
             var sp = n.GetWorld3D().DirectSpaceState; var up = Vector3.Up * 0.3f;
             // (the foot of the server room's stairs is kept: the line up from beside it passes over the stair's side, a body doesn't)
             bool stairFoot = aw.Room?.Template.Name == "room3servers2" && Mathf.Abs(path[0].Y - aw.G3.Y) > 1f;
-            if (stairFoot || !WaypointGraph.Wide(sp, from + up, path[0] + up, 0.28f) || sp.IntersectRay(ScpcbD.Core.Ray.Q(from + up, path[0] + up, 1)).Count > 0) path.Insert(0, aw.G3);
+            if (stairFoot || !WaypointGraph.Wide(sp, from + up, path[0] + up, 0.28f) || sp.CastHits(ScpcbD.Core.Ray.Q(from + up, path[0] + up, 1))) path.Insert(0, aw.G3);
         }
         // the waypoint nearest the goal can lie beyond it (a door past the goal): skip it when the
         // goal is in plain reach from the point before (no overshoot and walk back)
@@ -556,7 +587,7 @@ public static partial class Population
             var before = path.Count >= 3 ? path[^3] : from;
             var space = n.GetWorld3D().DirectSpaceState;
             var lift = Vector3.Up * 0.3f;
-            if (before.DistanceTo(to) < before.DistanceTo(path[^2]) + path[^2].DistanceTo(to) - 0.5f && WaypointGraph.Wide(space, before + lift, to + lift) && space.IntersectRay(ScpcbD.Core.Ray.Q(before + lift, to + lift, 1)).Count == 0)
+            if (before.DistanceTo(to) < before.DistanceTo(path[^2]) + path[^2].DistanceTo(to) - 0.5f && WaypointGraph.Wide(space, before + lift, to + lift) && space.CastClear(ScpcbD.Core.Ray.Q(before + lift, to + lift, 1)))
                 path.RemoveAt(path.Count - 2);
         }
         return path;
@@ -567,6 +598,7 @@ public static partial class Population
     public static (bool reach, DoorInstance? block) Reach(NpcHuman n, Vector3 from, Vector3 to, int level = -1)
     {
         long t0 = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        using var __lp = ScpcbD.Core.LoadProf.T("nav.reach");
         try { return ReachInner(n, from, to, level < 0 ? n.DoorLevel : level); }
         finally { if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("(nav reach)", t0); }
     }
@@ -594,6 +626,7 @@ public static partial class Population
     public static Dictionary<RoomInstance, (Vector3 at, float cost)> ReachableRooms(NpcHuman n)
     {
         long t0 = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+        using var __lp = ScpcbD.Core.LoadProf.T("nav.rooms");
         try { return ReachableInner(n); }
         finally { if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("(nav rooms)", t0); }
     }

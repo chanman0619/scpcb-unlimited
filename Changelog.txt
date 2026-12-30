@@ -3,6 +3,25 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.28 (not released yet)
+
+- Added ten SCPs: SCP-178 ("3-D" Specs), SCP-179 (Sauelsuesor), SCP-180 (Identity Thieving Hat), SCP-181 ("Lucky"), SCP-182 ("Rider"), SCP-183 ("Weaver"), SCP-184 (The Architect), SCP-185 (The Radio), SCP-186 (To End All Wars) and SCP-187 (Double Vision).
+- SCP-178 to SCP-187 are now part of the facility map.
+- People remember the keycards, weapons, first aid, bodies and guards they have seen, go back for what they need, and tell those they join.
+- People know what to do about many more SCPs, and learn it by watching.
+- Hurt people use the first aid they carry.
+- Reloading takes about a quarter less time, and far less on maps that took long to make.
+- The installer prepares the textures, so the first game starts faster.
+- The game does less work per frame and has fewer short hitches.
+
+BugFixes:
+- Fixed some walls on the S-NAV being thicker than the others.
+- Fixed people walking into furniture on their way out of some SCP rooms.
+- Fixed black lumps inside clouds of steam and smoke.
+- Fixed players who join a game not getting what SCP-156, SCP-165, SCP-168 and SCP-174 show to one player only.
+
+----------------------------------------------------------------------------------
+
 v0.27.2 (2026-12-28)
 Save files from v0.21 to v0.27.1 are compatible with this version.
 

@@ -148,7 +148,7 @@ void fragment(){ vec2 p=vec2(UV.x,1.0-UV.y); float flesh=smoothstep(0.012,-0.02,
     /// <summary>Set glue: clear and hardly there where it's thin, amber where it's thick (its depth, cm, in UV.x), a few bubbles in it.</summary>
     static ShaderMaterial SealMat => _seal ??= new ShaderMaterial { Shader = new Shader { Code = "shader_type spatial; render_mode cull_disabled, depth_draw_always; varying vec3 p; float h(vec2 q){return fract(sin(dot(q,vec2(12.9,78.2)))*43758.5);} void vertex(){ p=VERTEX; } void fragment(){ float t=UV.x; vec2 q=p.xy*340.0; vec2 c=floor(q); vec2 o=vec2(h(c),h(c+9.0))*0.5+0.25; float bub=step(0.93,h(c+4.0))*smoothstep(0.22,0.12,length(fract(q)-o))*smoothstep(0.15,0.4,t); float rim=smoothstep(0.02,0.09,t)*smoothstep(0.24,0.1,t); ALBEDO=mix(mix(vec3(0.42,0.36,0.24),vec3(0.36,0.235,0.075),smoothstep(0.1,0.65,t)),vec3(0.62,0.56,0.4),max(rim*0.3,bub*0.6)); ALPHA=smoothstep(0.0,0.09,t)*mix(0.42,0.9,smoothstep(0.1,0.6,t)); ROUGHNESS=0.2; SPECULAR=0.6; }" } };
     static StandardMaterial3D Set => _set ??= new StandardMaterial3D { AlbedoColor = new Color(0.38f, 0.26f, 0.1f, 0.78f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = 0.2f, MetallicSpecular = 0.6f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };
-    static void Seal170(Node3D r, int seed) { var m = new StandardMaterial3D { AlbedoColor = new Color(0.17f, 0.175f, 0.185f), Roughness = 0.6f, Metallic = 0.25f, CullMode = BaseMaterial3D.CullModeEnum.Disabled }; foreach (int p in new[] { 0, 1 }) { var i = Inst(Seam(seed, p), p == 0 ? m : SealMat, r); i.SetMeta("no_merge", true); i.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; } }
+    static void Seal170(Node3D r, int seed) { var m = new StandardMaterial3D { AlbedoColor = new Color(0.17f, 0.175f, 0.185f), Roughness = 0.6f, Metallic = 0.25f, CullMode = BaseMaterial3D.CullModeEnum.Disabled }; foreach (int p in new[] { 0, 1 }) { var i = Inst(Seam(seed, p), p == 0 ? m : SealMat, r); i.SetMeta(Sn.Of("no_merge"), true); i.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off; } }
     /// <summary>What's round somebody's shoes.</summary>
     static void Pool(Node3D r) { var m = (StandardMaterial3D)Set.Duplicate(); m.Roughness = 0.42f; m.MetallicSpecular = 0.4f; m.AlbedoColor = new Color(0.25f, 0.165f, 0.06f, 0.82f); foreach (int k in new[] { -1, 1 }) { var n = Inst(AnnexMeshX.Puddle(0.155f, 170 + k, 40, 0.006f), m, r, V(k * 0.165f, 0.004f + k * 0.0012f, -0.03f)); n.Scale = V(0.85f, 1, 1.25f); } }
 
@@ -262,7 +262,7 @@ void fragment(){ vec2 p=(UV-0.5)*2.0; float d=length(p); float a=atan(p.y,p.x); 
         });
         for (int i = 0; i < 4; i++)
         {
-            var sat = new ShaderMaterial { Shader = SatShader }; sat.SetShaderParameter("seed", 3.1f + i * 7.7f); sat.SetShaderParameter("cut", i % 2); var at = new[] { V(0.24f, 0.7815f, -0.13f), V(-0.1f, 0.7827f, -0.11f), V(0.28f, 0.7839f, 0.14f), V(-0.2f, 0.7851f, 0.13f) }[i];
+            var sat = new ShaderMaterial { Shader = SatShader }; sat.SetShaderParameter(Sn.Of("seed"), 3.1f + i * 7.7f); sat.SetShaderParameter(Sn.Of("cut"), i % 2); var at = new[] { V(0.24f, 0.7815f, -0.13f), V(-0.1f, 0.7827f, -0.11f), V(0.28f, 0.7839f, 0.14f), V(-0.2f, 0.7851f, 0.13f) }[i];
             Inst(new PlaneMesh { Size = new Vector2(0.3f, 0.24f) }, sat, r, at, V(0, new[] { 4, -9, 172, -3 }[i], 0));
         }
     }

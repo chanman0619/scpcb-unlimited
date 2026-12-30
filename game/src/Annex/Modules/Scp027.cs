@@ -209,7 +209,7 @@ public sealed partial class Scp027 : AnnexModule
         if (doorShut && InCell(L(h.GlobalPosition)) != InCell(PlayerLocal)) return false;
         var from = h.GlobalPosition + Vector3.Up * 1.0f;
         var to = Player.GlobalPosition + Vector3.Up * 0.4f;
-        var hit = Root.GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(from, to, 1 | DoorNode.DoorLayer, new Godot.Collections.Array<Rid> { Player.GetRid(), h.GetRid() }));
+        var hit = Root.GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(from, to, 1 | DoorNode.DoorLayer, new Godot.Collections.Array<Rid> { Player.GetRid(), h.GetRid() }));
         return hit.Count == 0;
     }
 
@@ -348,7 +348,7 @@ public sealed partial class Scp027 : AnnexModule
     public override void JoinerTick(float dt)
     {
         foreach (var r in ScpcbD.Game.Events.EventPropSync.Roots)
-            if (r.Name.ToString().Contains("Swarm027Roaming") && !r.HasMeta("flies")) { r.SetMeta("flies", true); r.AddChild(new Swarm { Name = "Swarm027", Density = 0.7f }); }
+            if (r.Name.ToString().Contains("Swarm027Roaming") && !r.HasMeta(Sn.Of("flies"))) { r.SetMeta(Sn.Of("flies"), true); r.AddChild(new Swarm { Name = "Swarm027", Density = 0.7f }); }
     }
 
     void RoamTick(float ft)

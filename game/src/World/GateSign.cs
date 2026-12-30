@@ -94,10 +94,10 @@ public static class GateSign
             if (mi.Mesh == null) continue;
             for (int i = 0; i < mi.Mesh.GetSurfaceCount(); i++)
                 if ((mi.GetSurfaceOverrideMaterial(i) ?? mi.Mesh.SurfaceGetMaterial(i)) is ShaderMaterial sm
-                    && sm.GetShaderParameter("diffuse_tex").AsGodotObject() is Texture2D d && d.ResourceName == "miscsigns2.jpg")
+                    && sm.GetShaderParameter(Sn.Of("diffuse_tex")).AsGodotObject() is Texture2D d && d.ResourceName == "miscsigns2.jpg")
                 {
                     var copy = (ShaderMaterial)sm.Duplicate();
-                    copy.SetShaderParameter("diffuse_tex", tex);
+                    copy.SetShaderParameter(Sn.Of("diffuse_tex"), tex);
                     mi.SetSurfaceOverrideMaterial(i, copy);
                     n++;
                     // where the panel is (for --gatesign-look): the triangles whose UVs are on the GATE A panel

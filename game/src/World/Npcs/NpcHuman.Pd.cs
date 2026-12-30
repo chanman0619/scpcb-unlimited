@@ -236,7 +236,7 @@ public partial class NpcHuman
         float ya = Mathf.DegToRad(_yaw + 90);
         var ahead = GlobalPosition + new Vector3(Mathf.Cos(ya), 0, -Mathf.Sin(ya)) * 0.7f;
         var q = Ray.Q(ahead + Vector3.Up * 0.3f, ahead + Vector3.Down * 1.6f, 1);
-        return GetWorld3D().DirectSpaceState.IntersectRay(q).Count > 0;
+        return GetWorld3D().DirectSpaceState.CastHits(q);
     }
 
     /// <summary>True when the NPC has made no progress for 2 s (distance not shrinking, or for

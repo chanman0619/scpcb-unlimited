@@ -11,6 +11,7 @@ namespace ScpcbD.World.Npcs;
 /// </summary>
 public abstract partial class NpcBasic : CharacterBody3D
 {
+    protected NpcBasic() => ScpNodes.Add(this);
 
     protected const float K = Units.BlitzToMeters, RS = 8f / 2048f;
     /// <summary>The player this one is about: retargeted each tick to the nearest (co-op; Players.Retarget).</summary>
@@ -93,8 +94,8 @@ public abstract partial class NpcBasic : CharacterBody3D
     protected static float WrapAngle(float a) => Mathf.Wrap(a, 0, 360);
 
     protected bool Visible(Vector3 a, Vector3 b) =>
-        GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(new Vector3(a.X, a.Y, -a.Z) * K, new Vector3(b.X, b.Y, -b.Z) * K, 1 | DoorNode.DoorLayer,
-            new Godot.Collections.Array<Rid> { GetRid(), Player.GetRid() })).Count == 0;
+        GetWorld3D().DirectSpaceState.CastClear(ScpcbD.Core.Ray.Q(new Vector3(a.X, a.Y, -a.Z) * K, new Vector3(b.X, b.Y, -b.Z) * K, 1 | DoorNode.DoorLayer,
+            new Godot.Collections.Array<Rid> { GetRid(), Player.GetRid() }));
 
     protected bool InView(Vector3 b) => Player.Camera.IsPositionInFrustum(new Vector3(b.X, b.Y, -b.Z) * K);
 
@@ -107,7 +108,7 @@ public abstract partial class NpcBasic : CharacterBody3D
     /// <summary>MeNPCSeesPlayer: 0 no, 1 seen, 2 heard.</summary>
     protected int SeesPlayer(bool disableSoundOnCrouch = false)
     {
-        if (Player.Unhunted) return 0;   // SCP-156
+        if (Player.Unhunted || Player.Decoyed) return 0;   // SCP-156
         var me = B; var pl = PB;
         if (me.DistanceTo(pl) > 8.0f - Player.CrouchState + Player.PlayerSoundVolume) return 0;
         float dy = DeltaYawToPlayer();

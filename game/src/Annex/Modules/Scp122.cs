@@ -192,7 +192,7 @@ public sealed class Scp122 : AnnexModule
         foreach (float a in edge ? new[] { 27f, -27f, 33f, -33f, 15f, -15f } : new[] { 0f, 12f, -12f })
         {
             var d = f.Rotated(Vector3.Up, Mathf.DegToRad(a)); var from = who.GlobalPosition;
-            var hit = Root.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(from, from + d * (want + 0.6f), 1 | DoorNode.DoorLayer));
+            var hit = Root.GetWorld3D().DirectSpaceState.Cast(Ray.Q(from, from + d * (want + 0.6f), 1 | DoorNode.DoorLayer));
             float r = hit.Count > 0 ? Mathf.Min(want, from.DistanceTo((Vector3)hit["position"]) - 0.6f) : want;
             if (r > bd + 0.4f) { bd = r; best = from + d * r; }
         }

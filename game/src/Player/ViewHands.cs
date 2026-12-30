@@ -38,8 +38,8 @@ public static class ViewHands
     static ShaderMaterial Mat(Color c, float fill, float rough, float metal = 0)
     {
         var m = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/viewmodel.gdshader") };
-        m.SetShaderParameter("tint", c); m.SetShaderParameter("fill", fill);
-        m.SetShaderParameter("rough", rough); m.SetShaderParameter("metal", metal);
+        m.SetShaderParameter(Sn.Of("tint"), c); m.SetShaderParameter(Sn.Of("fill"), fill);
+        m.SetShaderParameter(Sn.Of("rough"), rough); m.SetShaderParameter(Sn.Of("metal"), metal);
         return m;
     }
 
@@ -171,16 +171,16 @@ public static class ViewHands
         // no self-lit fill (user 2026-12-12: "make sure they are not brightened"): lit by the room like everything else
         SkinTextures();
         var skin = Mat(Skin, 0f, 0.62f);
-        skin.SetShaderParameter("albedo_tex", _skinTex); skin.SetShaderParameter("normal_tex", _skinNrm);
-        skin.SetShaderParameter("use_normal", true); skin.SetShaderParameter("normal_depth", 0.16f);
-        skin.SetShaderParameter("triplanar", true); skin.SetShaderParameter("tri_scale", 9f); skin.SetShaderParameter("spec", 0.3f);
+        skin.SetShaderParameter(Sn.Of("albedo_tex"), _skinTex); skin.SetShaderParameter(Sn.Of("normal_tex"), _skinNrm);
+        skin.SetShaderParameter(Sn.Of("use_normal"), true); skin.SetShaderParameter(Sn.Of("normal_depth"), 0.16f);
+        skin.SetShaderParameter(Sn.Of("triplanar"), true); skin.SetShaderParameter(Sn.Of("tri_scale"), 9f); skin.SetShaderParameter(Sn.Of("spec"), 0.3f);
         if (g.Glove) skin = Mat(new Color(0.42f, 0.25f, 0.11f), 0.05f, 0.95f);
         float fat = g.Glove ? 1.2f : 1f;   // the padding
         List<Vector2> Pad(List<Vector2> r) { if (g.Glove) for (int i = 0; i < r.Count; i++) r[i] *= fat; return r; }
         // nails (user 2026-12-12: "the fingernails need to look a little more better"): a pinkish, slightly glossy nail plate
         // set into the fingertip, curved across, with a paler free edge at the tip
-        var nail = Mat(new Color(0.92f, 0.7f, 0.64f), 0f, 0.28f); nail.SetShaderParameter("spec", 0.55f);
-        var nailTip = Mat(new Color(0.9f, 0.78f, 0.72f), 0f, 0.35f); nailTip.SetShaderParameter("spec", 0.5f);
+        var nail = Mat(new Color(0.92f, 0.7f, 0.64f), 0f, 0.28f); nail.SetShaderParameter(Sn.Of("spec"), 0.55f);
+        var nailTip = Mat(new Color(0.9f, 0.78f, 0.72f), 0f, 0.35f); nailTip.SetShaderParameter(Sn.Of("spec"), 0.5f);
         var nailMesh = new SphereMesh { Radius = 0.5f, Height = 1f, RadialSegments = 16, Rings = 8 };
         // the nail is a shell moulded to the fingertip (user 2026-12-12: "the nails still dont fit the fingers" - flat chips were
         // wider than the finger and stood off it): it follows the finger's own oval section, bulges just proud of the skin at the
@@ -265,7 +265,7 @@ public static class ViewHands
         // the forearm, into the cuff and the sleeve: a node at the wrist, so a moving hand's arm can be turned to run off
         // the screen the right way ("rest": which way it lies as built)
         var toElbow = (g.Elbow - wrist).Normalized(); float reach = g.Elbow.DistanceTo(wrist);
-        var arm = new Node3D { Position = wrist }; arm.SetMeta("rest", toElbow); parent.AddChild(arm);
+        var arm = new Node3D { Position = wrist }; arm.SetMeta(Sn.Of("rest"), toElbow); parent.AddChild(arm);
         void Arm(Mesh m, Material mat) => arm.AddChild(new MeshInstance3D { Mesh = m, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
         var armPts = new List<Vector3> { toElbow * 0.005f, toElbow * 0.03f, toElbow * 0.06f };
         var armRad = new List<Vector2> { new(0.025f, 0.019f), new(0.026f, 0.02f), new(0.028f, 0.022f) };

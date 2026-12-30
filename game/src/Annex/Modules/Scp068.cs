@@ -412,7 +412,7 @@ public sealed partial class Scp068 : AnnexModule
         const float Look = 0.8f;
         float Clear(Vector3 dir)
         {
-            var hit = space.IntersectRay(Ray.Q(from, from + dir * Look, 1 | DoorNode.DoorLayer));
+            var hit = space.Cast(Ray.Q(from, from + dir * Look, 1 | DoorNode.DoorLayer));
             return hit.Count > 0 ? from.DistanceTo((Vector3)hit["position"]) - Body : Look - Body;
         }
         var dirs = new[] { want, want.Rotated(Vector3.Up, 0.6f), want.Rotated(Vector3.Up, -0.6f), want.Rotated(Vector3.Up, 1.3f), want.Rotated(Vector3.Up, -1.3f) };
@@ -453,7 +453,7 @@ public sealed partial class Scp068 : AnnexModule
 
     float FloorAt(Vector3 p)
     {
-        var hit = Root.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(p + Vector3.Up * 0.5f, p + Vector3.Down * 3, 1));
+        var hit = Root.GetWorld3D().DirectSpaceState.Cast(Ray.Q(p + Vector3.Up * 0.5f, p + Vector3.Down * 3, 1));
         return hit.Count > 0 ? ((Vector3)hit["position"]).Y : Root.GlobalPosition.Y;
     }
 
@@ -473,7 +473,7 @@ public sealed partial class Scp068 : AnnexModule
     {
         var c = System.Globalization.CultureInfo.InvariantCulture;
         // the dormant ones it leaves behind: x,y,z,yaw,pose,hp each, ';' between
-        var st = _statues.Where(GodotObject.IsInstanceValid).Select(n => string.Join(",", new float[] { n.GlobalPosition.X, n.GlobalPosition.Y, n.GlobalPosition.Z, n.Rotation.Y, (int)n.GetMeta("pose", 0), _statueHp.GetValueOrDefault(n, 3) }.Select(v => v.ToString("R", c))));
+        var st = _statues.Where(GodotObject.IsInstanceValid).Select(n => string.Join(",", new float[] { n.GlobalPosition.X, n.GlobalPosition.Y, n.GlobalPosition.Z, n.Rotation.Y, (int)n.GetMeta(Sn.Of("pose"), 0), _statueHp.GetValueOrDefault(n, 3) }.Select(v => v.ToString("R", c))));
         if (st.Any()) into["Annex068.statues"] = string.Join(";", st);
         // the box and the figure (user 2026-12-21: "scp-068's box spawns in again after a reload"): carried off (it's an
         // item now, saved with the others), open, the figure taken out or awake and wandering
@@ -737,7 +737,7 @@ public sealed partial class Scp068 : AnnexModule
             hd = hd.Normalized();
             var from = new Vector3(pos[k].X, floor + 0.15f, pos[k].Z);
             if (door) from -= hd * 0.1f;   // from inside the door's own (now empty) plane
-            var hit = space.IntersectRay(Ray.Q(from, from + hd * 3f, 1));
+            var hit = space.Cast(Ray.Q(from, from + hd * 3f, 1));
             room[k] = hit.Count > 0 ? Mathf.Max(0, from.DistanceTo((Vector3)hit["position"]) - 0.12f) : 3f;
         }
         var node = new MultiMeshInstance3D { Multimesh = mm, Name = "Fill068" };
@@ -1139,7 +1139,7 @@ public sealed partial class Scp068 : AnnexModule
         {
             _gSeeT = 10;
             var eye = at + Vector3.Up * 1.7f;
-            _gSees = pd < 10 && Root.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(eye, Player.Camera.GlobalPosition, 1 | DoorNode.DoorLayer)).Count == 0;
+            _gSees = pd < 10 && Root.GetWorld3D().DirectSpaceState.CastClear(Ray.Q(eye, Player.Camera.GlobalPosition, 1 | DoorNode.DoorLayer));
         }
         // metal first (user 2026-12-15: "targets the player instead of metal now"): it turns on you only when you
         // carry metal, come within arm's reach, or there's no metal left it can get to and it sees you
@@ -1271,7 +1271,7 @@ public sealed partial class Scp068 : AnnexModule
         var body = new StaticBody3D { CollisionLayer = 1, CollisionMask = 0 };
         body.AddChild(new CollisionShape3D { Shape = new CylinderShape3D { Radius = 0.45f, Height = 2.0f - drop }, Position = Vector3.Up * (1.0f - drop / 2) });
         n.AddChild(body);
-        _statues.Add(n); _statueHp[n] = 3; n.SetMeta("pose", pose);
+        _statues.Add(n); _statueHp[n] = 3; n.SetMeta(Sn.Of("pose"), pose);
         if (Log) GD.Print($"[068] dormant giant ({Poses[pose].name}) at {L(at):0.0}");
         return n;
     }

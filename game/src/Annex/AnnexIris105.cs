@@ -47,7 +47,7 @@ public static partial class AnnexIris105
             if (d > Range || d < 3.5f) return false;   // too close: the hand has no room (and she's right there)
             if (Mathf.RadToDeg(v.AngleTo(Dir)) > Fov / 2) return false;
             var q = Ray.Q(Eye, p, 1u | DoorNode.DoorLayer);
-            return a.GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
+            return a.GetWorld3D().DirectSpaceState.CastClear(q);
         }
     }
 
@@ -939,7 +939,7 @@ void fragment() {
             AnnexMesh.Box(n, new Vector3(-W / 2 + B / 2, 0.06f, 0), new Vector3(B, Hh - 0.32f, 0.01f), white);
             AnnexMesh.Box(n, new Vector3(W / 2 - B / 2, 0.06f, 0), new Vector3(B, Hh - 0.32f, 0.01f), white);
             var hole = new ShaderMaterial { Shader = HoleShader };
-            if (From.Pic != null) hole.SetShaderParameter("pic", From.Pic);
+            if (From.Pic != null) hole.SetShaderParameter(Sn.Of("pic"), From.Pic);
             var q = new MeshInstance3D { Mesh = new QuadMesh { Size = new Vector2(W - 2 * B, Hh - 0.32f) }, MaterialOverride = hole, Position = new Vector3(0, 0.06f, 0), RotationDegrees = new Vector3(0, 180, 0) };
             n.AddChild(q);
             return n;

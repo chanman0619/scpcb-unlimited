@@ -450,7 +450,7 @@ public partial class GameRoot : INetGame
                 for (int k = 0; k < 16; k++)
                 {
                     float yaw = k * Mathf.Tau / 16; var dir = new Vector3(-Mathf.Sin(yaw), 0, -Mathf.Cos(yaw));
-                    var hit = GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(from, from + dir * 40f, 1));
+                    var hit = GetWorld3D().DirectSpaceState.Cast(Ray.Q(from, from + dir * 40f, 1));
                     float d = hit.Count > 0 ? from.DistanceTo((Vector3)hit["position"]) : 40f;
                     if (d > best) { best = d; bestYaw = yaw; }
                 }
@@ -481,8 +481,8 @@ public partial class GameRoot : INetGame
         _useWasNet = down;
         if (Input.IsKeyPressed(Key.R) && Input.MouseMode == Input.MouseModeEnum.Captured) _sendButtons |= 4;
         if (KeyBinds.Held("sprint")) _sendButtons |= 8;   // (keys some SCPs watch: SCP-015/016/065 sprinting, 046 blinking, 092 walking)
-        if (Input.IsActionJustPressed("blink")) _sendButtons |= 16;
-        if (Input.IsActionPressed("move_forward")) _sendButtons |= 32;
+        if (Input.IsActionJustPressed(Sn.Of("blink"))) _sendButtons |= 16;
+        if (Input.IsActionPressed(Sn.Of("move_forward"))) _sendButtons |= 32;
         _sendDragX += _interaction.LastMouseDx; _sendDragY += _interaction.LastMouseDy;
         if (_frames % 2 != 0) return;
         var g = Spectating ? _specCam!.GlobalPosition : _player.GlobalPosition;   // dead and watching: my ears are the camera

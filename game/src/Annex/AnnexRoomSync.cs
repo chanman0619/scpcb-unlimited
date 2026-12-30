@@ -317,16 +317,16 @@ public static class AnnexRoomSync
                 // SCP-054 in red ice: the colour alone would lose its rock texture, so its own material goes on here
                 if (alb == Scp054.RedColor)
                 {
-                    if (!g.HasMeta("beforeRed")) g.SetMeta("beforeRed", g.MaterialOverride is { } was ? Variant.From(was) : Variant.From(0));
+                    if (!g.HasMeta(Sn.Of("beforeRed"))) g.SetMeta(Sn.Of("beforeRed"), g.MaterialOverride is { } was ? Variant.From(was) : Variant.From(0));
                     g.MaterialOverride = Scp054.RedMat;
                     Applied++; continue;
                 }
-                if (g.HasMeta("beforeRed")) { g.MaterialOverride = g.GetMeta("beforeRed").Obj as Material; g.RemoveMeta("beforeRed"); }
+                if (g.HasMeta(Sn.Of("beforeRed"))) { g.MaterialOverride = g.GetMeta(Sn.Of("beforeRed")).Obj as Material; g.RemoveMeta(Sn.Of("beforeRed")); }
                 // their own material (the built one may be shared with other meshes)
-                if (g.MaterialOverride is not StandardMaterial3D sm || !sm.HasMeta("mirror"))
+                if (g.MaterialOverride is not StandardMaterial3D sm || !sm.HasMeta(Sn.Of("mirror")))
                 {
                     sm = g.MaterialOverride is StandardMaterial3D o ? (StandardMaterial3D)o.Duplicate() : new StandardMaterial3D();
-                    sm.SetMeta("mirror", true);
+                    sm.SetMeta(Sn.Of("mirror"), true);
                     g.MaterialOverride = sm;
                 }
                 sm.AlbedoColor = alb; sm.Emission = em; sm.EmissionEnergyMultiplier = ee; sm.EmissionEnabled = emOn;

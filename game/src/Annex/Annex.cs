@@ -62,18 +62,19 @@ public partial class Annex : Node3D
         new Scp146(), new Scp147(), new Scp149(), new Scp150(), new Scp151(), new Scp152(), new Scp153(), new Scp154(), new Scp155(),
         new Scp156(), new Scp157(), new Scp158(), new Scp159(), new Scp160(), new Scp162(), new Scp163(), new Scp164(), new Scp165(),
         new Scp167(), new Scp168(), new Scp169(), new Scp170(), new Scp171(), new Scp172(), new Scp174(), new Scp175(), new Scp176(), new Scp177(),
+        new Scp178(), new Scp179(), new Scp180(), new Scp181(), new Scp182(), new Scp183(), new Scp184(), new Scp185(), new Scp186(), new Scp187(),
     };
 
     /// <summary>The batch under test: the --annex wing holds these (user 2026-12-09: the same test
     /// corridor as before, its rooms swapped for the SCPs being tested). --annex-set=all, or a list
     /// (002,005,...), picks others; a module named by --annex=NNN, --annex-photo, --annex-test or
     /// --annex-shots is always added.</summary>
-    public static readonly string[] TestBatch = { "167", "168", "169", "170", "171", "172", "174", "175", "176", "177" };   // 2026-12-28: 167-177 (173 is a CB change);   // was: { "156", "157", "158", "159", "160", "162", "163", "164", "165" };   // 2026-12-27: 156-165 (161 and 166 are skipped);   // was: { "146", "147", "149", "150", "151", "152", "153", "154", "155" };   // 2026-12-26: 146-155 (148 has no room);   // was: { "136", "137", "138", "139", "140", "141", "142", "143", "144", "145" };   // 2026-12-25: 136-145;    // 2026-12-23: 125-135 (130 skipped); // 2026-12-23: the second round of the 101-200 batch (the first, 101-123, signed off 2026-12-22)   // 2026-12-22: the first round of the 101-200 batch (106 and 173 are CB changes)
+    public static readonly string[] TestBatch = { "178", "179", "180", "181", "182", "183", "184", "185", "186", "187" };   // 2026-12-29: 178-187;   // was: { "167", "168", "169", "170", "171", "172", "174", "175", "176", "177" };   // 2026-12-28: 167-177 (173 is a CB change);   // was: { "156", "157", "158", "159", "160", "162", "163", "164", "165" };   // 2026-12-27: 156-165 (161 and 166 are skipped);   // was: { "146", "147", "149", "150", "151", "152", "153", "154", "155" };   // 2026-12-26: 146-155 (148 has no room);   // was: { "136", "137", "138", "139", "140", "141", "142", "143", "144", "145" };   // 2026-12-25: 136-145;    // 2026-12-23: 125-135 (130 skipped); // 2026-12-23: the second round of the 101-200 batch (the first, 101-123, signed off 2026-12-22)   // 2026-12-22: the first round of the 101-200 batch (106 and 173 are CB changes)
 
     /// <summary>Modules kept out of the generated map until the user has fully tested them in the annex test wing
     /// (user 2026-12-14: "until ive tested them fully in the annex do not add them to the map generator"). They are
     /// still built in --annex runs; remove a number here once the user has signed it off.</summary>
-    public static readonly HashSet<string> NotInMap = ScpcbD.Core.CmdArgs.All.Contains("--allannex") ? new() : new() { };   // 167-172 and 174-177 signed off 2026-12-28 ("these scps are approved for the map generator")   // 156-160 and 162-165 signed off 2026-12-27 ("add these scps to the map generator")   // 146-155 signed off 2026-12-27 ("these scps are ready to be added to the map generator")   // (--allannex: a test map with those waiting in it)   // 136-145 signed off 2026-12-26 ("add the latest annex scps to the map generator")   // 125-129 and 131-135 signed off 2026-12-25 ("publish this version with these annex scps")   // 114-122 and 124 signed off 2026-12-23 ("go thru adding these scps into the map generator")   // 101, 103, 104, 107, 109, 111, 113, 123 signed off 2026-12-22 ("add these scps to the map generator")   // 091-099 signed off 2026-12-18 ("load these scps in to the map generator")   // 081-090 batch signed off 2026-12-17 ("load them into the map generator")   // 061-070 signed off 2026-12-15; 072-080 signed off 2026-12-16 ("add all scps to the map generator")
+    public static readonly HashSet<string> NotInMap = ScpcbD.Core.CmdArgs.All.Contains("--allannex") ? new() : new() { };   // 178-187 signed off 2026-12-29 ("i would add these scps to the map gen as approved")   // 167-172 and 174-177 signed off 2026-12-28 ("these scps are approved for the map generator")   // 156-160 and 162-165 signed off 2026-12-27 ("add these scps to the map generator")   // 146-155 signed off 2026-12-27 ("these scps are ready to be added to the map generator")   // (--allannex: a test map with those waiting in it)   // 136-145 signed off 2026-12-26 ("add the latest annex scps to the map generator")   // 125-129 and 131-135 signed off 2026-12-25 ("publish this version with these annex scps")   // 114-122 and 124 signed off 2026-12-23 ("go thru adding these scps into the map generator")   // 101, 103, 104, 107, 109, 111, 113, 123 signed off 2026-12-22 ("add these scps to the map generator")   // 091-099 signed off 2026-12-18 ("load these scps in to the map generator")   // 081-090 batch signed off 2026-12-17 ("load them into the map generator")   // 061-070 signed off 2026-12-15; 072-080 signed off 2026-12-16 ("add all scps to the map generator")
 
     /// <summary>The SCPs a layout version brought into the map: a save made on an older layout is rebuilt from its seed without
     /// them, or its whole facility would come out differently. Every sign-off from here on needs a new
@@ -87,6 +88,7 @@ public partial class Annex : Node3D
         ["146"] = 13, ["147"] = 13, ["149"] = 13, ["150"] = 13, ["151"] = 13, ["152"] = 13, ["153"] = 13, ["154"] = 13, ["155"] = 13,
         ["156"] = 14, ["157"] = 14, ["158"] = 14, ["159"] = 14, ["160"] = 14, ["162"] = 14, ["163"] = 14, ["164"] = 14, ["165"] = 14,
         ["167"] = 17, ["168"] = 17, ["169"] = 17, ["170"] = 17, ["171"] = 17, ["172"] = 17, ["174"] = 17, ["175"] = 17, ["176"] = 17, ["177"] = 17,
+        ["178"] = 20, ["179"] = 20, ["180"] = 20, ["181"] = 20, ["182"] = 20, ["183"] = 20, ["184"] = 20, ["185"] = 20, ["186"] = 20, ["187"] = 20,
     };
 
     /// <summary>Temporary test-wing rooms for SCPs that have no annex room in play (user 2026-12-16): SCP-076 (Able
@@ -157,7 +159,7 @@ public partial class Annex : Node3D
 
     static void ResetHooks()
     {
-        ScpcbD.World.Npcs.Population.AnnexRoute = AnnexRoute;   // NPCs route through annex modules' doors
+        ScpcbD.World.Npcs.Population.AnnexAt = (p, q) => { if (Current is { } a) foreach (var m in a.Modules) if (m.InsideLocal(m.L(p)) || m.InsideLocal(m.L(q))) return true; return false; }; ScpcbD.World.Npcs.Population.AnnexRoute = AnnexRoute;   // NPCs route through annex modules' doors
         ScpcbD.Player.Electronics.Jams.Clear();
         AnnexExtinguisher.Sprayed = null;
         ScpcbD.Player.Inventory.ExtraCombine = null;   // SCP-010's battery swap, SCP-067's pen-on-pad (chained)
@@ -206,14 +208,14 @@ public partial class Annex : Node3D
                 for (float z = 0.9f; z <= m.Depth - 0.5f; z += 0.8f)
                 {
                     var top = m.W(new Vector3(x, 1.6f, z));
-                    var fl = space.IntersectRay(ScpcbD.Core.Ray.Q(top, top + Vector3.Down * 1.9f, 1));
+                    var fl = space.Cast(ScpcbD.Core.Ray.Q(top, top + Vector3.Down * 1.9f, 1));
                     if (fl.Count == 0) continue;
                     var floor = (Vector3)fl["position"];
                     if (m.L(floor).Y > 0.35f) continue;   // on a prop, not the floor
                     // standing room: nothing within 0.25 m at knee height
                     bool cramped = false;
                     foreach (var d in new[] { Vector3.Right, Vector3.Left, Vector3.Forward, Vector3.Back })
-                        if (space.IntersectRay(ScpcbD.Core.Ray.Q(floor + Vector3.Up * 0.4f, floor + Vector3.Up * 0.4f + d * 0.25f, 1)).Count > 0) cramped = true;
+                        if (space.CastHits(ScpcbD.Core.Ray.Q(floor + Vector3.Up * 0.4f, floor + Vector3.Up * 0.4f + d * 0.25f, 1))) cramped = true;
                     if (cramped) continue;
                     pts++;
                     var path = m.ExitPath(m.L(floor));
@@ -223,7 +225,7 @@ public partial class Annex : Node3D
                         var nxt = wp with { Y = floor.Y };
                         bool hit = false;
                         foreach (float h in new[] { 0.4f, 1.2f })
-                            if (space.IntersectRay(ScpcbD.Core.Ray.Q(cur + Vector3.Up * h, nxt + Vector3.Up * h, 1)).Count > 0) hit = true;
+                            if (space.CastHits(ScpcbD.Core.Ray.Q(cur + Vector3.Up * h, nxt + Vector3.Up * h, 1))) hit = true;
                         if (hit)
                         {
                             bad++;
@@ -717,7 +719,7 @@ public partial class Annex : Node3D
             for (int k = 0; k < 24; k++)
             {
                 float a = k * Mathf.Tau / 24; var p = new Vector3(at.X + Mathf.Cos(a) * r, 0, at.Z + Mathf.Sin(a) * r);
-                var down = space.IntersectRay(ScpcbD.Core.Ray.Q(p with { Y = at.Y + 0.35f }, p with { Y = at.Y - 3f }, 1, ex)); if (down.Count == 0) continue;
+                var down = space.Cast(ScpcbD.Core.Ray.Q(p with { Y = at.Y + 0.35f }, p with { Y = at.Y - 3f }, 1, ex)); if (down.Count == 0) continue;
                 p.Y = ((Vector3)down["position"]).Y; body.Transform = new Transform3D(Basis.Identity, p + Vector3.Up * 0.85f);
                 if (space.IntersectShape(body, 1).Count > 0) continue;
                 Player.GlobalPosition = p + Vector3.Up * 0.66f;
@@ -815,7 +817,7 @@ public partial class Annex : Node3D
                 }
                 if (t0 > t1 || t0 > c.Range) continue;
                 var at = cam.GlobalPosition + fwd * Mathf.Max(0, t0 - 0.05f);
-                var occ = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(cam.GlobalPosition, at, 1, new Godot.Collections.Array<Rid> { Player.GetRid() }));
+                var occ = GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(cam.GlobalPosition, at, 1, new Godot.Collections.Array<Rid> { Player.GetRid() }));
                 if (occ.Count > 0) continue;
                 float sc = 1.0f - t0 * 0.01f;
                 if (sc > bestScore) { bestScore = sc; best = c; }
@@ -826,7 +828,7 @@ public partial class Annex : Node3D
             if (d > c.Range) continue;
             float dot = to.Normalized().Dot(fwd);
             if (dot < 0.86f) continue;
-            var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(cam.GlobalPosition, c.Node.GlobalPosition, 1, new Godot.Collections.Array<Rid> { Player.GetRid() }));
+            var hit = GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(cam.GlobalPosition, c.Node.GlobalPosition, 1, new Godot.Collections.Array<Rid> { Player.GetRid() }));
             if (hit.Count > 0 && ((Vector3)hit["position"]).DistanceTo(c.Node.GlobalPosition) > 0.45f) continue;
             if (hit.Count > 0 && ScpcbD.Player.Interaction.BehindMount(GetWorld3D().DirectSpaceState, c.Node.GlobalPosition, cam.GlobalPosition, Player.GetRid())) continue;   // through the wall it's on
             float score = dot - d * 0.01f;
@@ -859,7 +861,7 @@ public partial class Annex : Node3D
         GetNodeOrNull("LoadShotSpot")?.Free(); var cam = eye ?? Player.Camera.GlobalPosition;
         var from = cam + (target - cam) with { Y = 0 } * 0.25f;
         // up to just under the ceiling (at most 1.4 m): a spot inside it lights nothing
-        var up = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(from, from + Vector3.Up * 1.6f, 1u));
+        var up = GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(from, from + Vector3.Up * 1.6f, 1u));
         from += Vector3.Up * (up.Count > 0 ? Mathf.Max(0.1f, ((Vector3)up["position"]).Y - from.Y - 0.15f) : 1.4f);
         var spot = new SpotLight3D { Name = "LoadShotSpot", SpotAngle = cone, SpotRange = 30, SpotAttenuation = 0.6f, LightEnergy = LoadArg("--loadlamp=", 7f), ShadowEnabled = !Args.Contains("--loadnoshadow"), LightColor = new Color(1f, 0.97f, 0.92f) };
         AddChild(spot);
@@ -882,7 +884,7 @@ public partial class Annex : Node3D
         var ex = new Godot.Collections.Array<Rid> { Player.GetRid() };
         Vector3? Ray(AnnexModule m, Vector3 from, Vector3 to)
         {
-            var h = space.IntersectRay(ScpcbD.Core.Ray.Q(m.W(from), m.W(to), 1, ex));
+            var h = space.Cast(ScpcbD.Core.Ray.Q(m.W(from), m.W(to), 1, ex));
             return h.Count > 0 ? m.L((Vector3)h["position"]) : null;
         }
         const float frame = 0.95f; // the door frame's half width, with a margin
@@ -969,8 +971,10 @@ public partial class Annex : Node3D
     public bool Settled => _frame > 3;
     /// <summary>Dev (--modprof, with --loadprof --tickanat): the time of each room's own tick.</summary>
     static readonly bool ModProf = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--modprof") >= 0;
+    int _gridAt;
     void AnnexPhysics(double delta)
     {
+        if (_frame > 60 && _gridAt < Modules.Count && Modules[_gridAt].GridAhead(0.4)) _gridAt++;   // (the rooms' floor grids, bit by bit)
         if (ScpcbD.Game.GameRoot.NetPuppet) { JoinerAnnex(); return; }   // co-op client: the host runs the annex SCPs
         float ft = (float)delta * 70f * TimeScale;
         if (++_physFrames == 120 && Args.Contains("--annex-lightscan")) AnnexWorld.LightAt(this, Player.GlobalPosition);
@@ -1222,8 +1226,8 @@ public partial class Annex : Node3D
         {
             if (!IsInstanceValid(c) || Modules.Find(x => x.Root.IsAncestorOf(c)) is not { } m) continue;
             var at = c.GlobalPosition; var from = at + Vector3.Down * 0.12f;
-            var up = space.IntersectRay(ScpcbD.Core.Ray.Q(from, from + Vector3.Up * 3, 1)); float gap = up.Count > 0 ? ((Vector3)up["position"]).Y - at.Y : 99;
-            float See(Vector3 d) { var h = space.IntersectRay(ScpcbD.Core.Ray.Q(from, from + d * 30, 1 | DoorNode.DoorLayer)); return h.Count > 0 ? ((Vector3)h["position"]).DistanceTo(from) : 30; }
+            var up = space.Cast(ScpcbD.Core.Ray.Q(from, from + Vector3.Up * 3, 1)); float gap = up.Count > 0 ? ((Vector3)up["position"]).Y - at.Y : 99;
+            float See(Vector3 d) { var h = space.Cast(ScpcbD.Core.Ray.Q(from, from + d * 30, 1 | DoorNode.DoorLayer)); return h.Count > 0 ? ((Vector3)h["position"]).DistanceTo(from) : 30; }
             var look = c.Looks; float level = See((look with { Y = 0 }).Normalized());
             GD.Print($"[camaudit] SCP-{m.Number} at {m.L(at):0.00} gap {gap * 100:0.0} cm, sees {See(look):0.0} m, level {level:0.0} m, looks at {m.L(from + look * See(look)):0.0}{(Mathf.Abs(gap) > 0.012f ? " FLOATING" : "")}{(level < 2 ? " FACING A WALL" : "")}");
         }
@@ -1266,6 +1270,7 @@ public partial class Annex : Node3D
         AnnexScp079.JoinerTick(this, 1);
         if (OutLog && _frame % 700 == 0) OutReport($"joiner{_frame}");
         if (_frame % 140 == 0 && Args.Contains("--netloose")) foreach (var h in ScpcbD.World.Npcs.NpcHuman.All.Where(h => IsInstanceValid(h) && h.IsInsideTree() && h.DisplayName.Contains("Agent"))) GD.Print($"[netguard] t{Time.GetUnixTimeFromSystem() % 1000:0.0} {h.DisplayName} {h.GlobalPosition:0.0} frame {h.Frame:0} {(h.IsVisibleInTree() ? "shown" : "hidden")}");
+        if (_frame % 140 == 0 && Args.Contains("--netdescribe")) foreach (var m in Modules) GD.Print($"[mine] {m.Number}: {m.Describe()} | {Messages.Text}");   // a room as this machine has it
         LooseLog(); if (_frame % 350 == 0 && Args.Contains("--netloose")) GD.Print($"[netloose] own view: carried {AnnexHeldView.JoinerCarried} ticks, on the shoulder {AnnexHeldView.JoinerPerched} ticks");
         AnnexRoomSync.DropLocal();
         AnnexUvLamp.Tick(this); foreach (var m in Modules) m.JoinerTick(1 / 70f);

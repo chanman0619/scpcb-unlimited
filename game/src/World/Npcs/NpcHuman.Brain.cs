@@ -102,23 +102,25 @@ public partial class NpcHuman
     /// <summary>Where escorted Class-D are taken (the Class-D area), Godot metres.</summary>
     public static Vector3 HoldPoint;
     /// <summary>The player (a Class-D) in guards' eyes: hostile until, detained, last time they hit someone.</summary>
-    public static float PlayerHostile { get => Me?.GuardHostile ?? 0; set { if (Me is { } p) p.GuardHostile = value; } }
+    public static float PlayerHostile { get => Truce ? 0 : Me?.GuardHostile ?? 0; set { if (Me is { } p) p.GuardHostile = value; } }
     public static float PlayerDetainedTimer { get => Me?.GuardDetained ?? 0; set { if (Me is { } p) p.GuardDetained = value; } }
     /// <summary>Co-op: these three are each player's own; they read the focused player's (the NPC's target while it thinks).</summary>
     static ScpcbD.Player.PlayerController? Me => ScpcbD.Player.Players.Focus;
     /// <summary>SCP-034: who the player looks like right now (null = themself, a Class-D). As a guard or a
     /// scientist they aren't ordered about or shot for carrying weapons.</summary>
     public static HumanRole? PlayerDisguise { get => Me?.Disguise; set { if (Me is { } p) p.Disguise = value; } }
-    static bool PlayerPassesAsStaff => PlayerDisguise is HumanRole.Guard or HumanRole.Scientist;
+    static bool PlayerPassesAsStaff => PlayerDisguise is HumanRole.Guard or HumanRole.Scientist || Me?.Face180 != null;
     /// <summary>SCP-034 (user 2026-12-12: "allow the player or npc pass by groups or other factions that would normally be
     /// hostile to them"): while the player wears a face, nobody who'd be hostile picks them out - until they attack.</summary>
-    public static bool PlayerDisguised => (PlayerDisguise != null || Me?.NewFace == true || ScpcbD.Annex.Scp141.Innocent(Me)) && Time.GetTicksMsec() - PlayerLastAttackMs > 3000;
+    public static bool PlayerDisguised => (PlayerDisguise != null || Me?.Strange180 == true || Me?.NewFace == true || ScpcbD.Annex.Scp141.Innocent(Me)) && Time.GetTicksMsec() - PlayerLastAttackMs > 3000;
 
     /// <summary>An NPC wearing a face cut with SCP-034: how everyone else reads it (its real role still drives its own
     /// choices and its group).</summary>
     public HumanRole? Disguise;
     float _disguiseT; NpcHuman? _disguiseDonor;
-    public HumanRole Seen => Disguise ?? Role;
+    public HumanRole Seen => Face180 ?? Disguise ?? Role;
+    /// <summary>SCP-180: taken for somebody else (null = no; None = for a thing).</summary>
+    public HumanRole? Face180;
     (Kind type, string model, string? tex, string skin)? _ownLook;
 
     /// <summary>An NPC carrying SCP-034 nicks the first person of another kind it gets close to and wears their face for
@@ -186,7 +188,7 @@ public partial class NpcHuman
 
     // ---------------------------------------------------------------- brain state (not saved)
 
-    enum Goal { Idle, Wander, Escape, Flee, Fight, Comply, Follow, Hold, Order, Escort, Shoot, Return, Surrender, Explore, Fetch, Loot, Group, Counter, Party, Station }
+    enum Goal { Idle, Wander, Escape, Flee, Fight, Comply, Follow, Hold, Order, Escort, Shoot, Return, Surrender, Explore, Fetch, Loot, Group, Counter, Party, Station, Recall }
     Goal _goal = Goal.Idle;
     float _goalTimer, _thinkTimer = (float)System.Random.Shared.NextDouble() * 20, _attackCd, _reloadCd, _barkCd, _orderTimer, _stuckTimer;
     readonly List<Vector3> _route = new();
@@ -323,8 +325,8 @@ public partial class NpcHuman
         if (Coasting()) { CoastTick(ref move); _coasted = true; return; }
         bool __p = ScpcbD.Core.Prof.On; long __t0 = __p ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         MapTick();
-        if (--_thinkTimer <= 0) { _thinkTimer = 10; Perceive(); if (CopyOfPlayer) CopyThink(); if (__p) { ScpcbD.Core.Prof.Add("(npc perceive)", __t0); __t0 = System.Diagnostics.Stopwatch.GetTimestamp(); } Decide(); if (__p) { ScpcbD.Core.Prof.Add("(npc decide)", __t0); __t0 = System.Diagnostics.Stopwatch.GetTimestamp(); } }
-        Act(ref move);
+        if (--_thinkTimer <= 0) { _thinkTimer = 10; using (ScpcbD.Core.LoadProf.T("npc.perceive")) Perceive(); if (CopyOfPlayer) CopyThink(); if (__p) { ScpcbD.Core.Prof.Add("(npc perceive)", __t0); __t0 = System.Diagnostics.Stopwatch.GetTimestamp(); } using (ScpcbD.Core.LoadProf.T("npc.decide")) { var __was = _goal; long __d = ScpcbD.Core.LoadProf.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0; _dMs = 0; _dm = System.Diagnostics.Stopwatch.GetTimestamp(); _dk = 0; Decide(); DM(-1); if (__d != 0 && System.Diagnostics.Stopwatch.GetElapsedTime(__d).TotalMilliseconds > 5) GD.Print($"[slowdecide] after {_dWorst} ({_dMs:0.0}) {Name} {Role} {__was}>{_goal} {System.Diagnostics.Stopwatch.GetElapsedTime(__d).TotalMilliseconds:0.0} ms, group {Group?.Members.Count ?? 0}, party {InParty}, cut {_cutDoor != null}, control {_needControl != null}"); } if (__p) { ScpcbD.Core.Prof.Add("(npc decide)", __t0); __t0 = System.Diagnostics.Stopwatch.GetTimestamp(); } }
+        using (ScpcbD.Core.LoadProf.T(ScpcbD.Core.LoadProf.On ? ActName[(int)_goal] : "")) Act(ref move);
         // a sound behind them: someone standing about turns to look (on the move, their path has their facing)
         if (_heardT > 0) { _heardT--; if (!_seesPlayer && CurrSpeed < 0.004f && !Down) TurnTo(_heardAt, 5); }
         if (__p) ScpcbD.Core.Prof.Add(ScpcbD.Core.Prof.Detail ? "(npc act " + _goal + ")" : "(npc act)", __t0);
@@ -427,8 +429,11 @@ public partial class NpcHuman
             if (d > (known || trained ? 24 : 16)) continue;
             if (!known && !LineOfSight(eye, n.GlobalPosition + Vector3.Up)) continue;
             float scare = Mathf.Max(0, 16 - d) * (Role == HumanRole.Guard ? (known ? 0.35f : 0.7f) : 1.4f);
+            if (trained && ThreatFor(n) is { Hostile: false }) scare = 0;   // they know it does nothing by itself
             Fear = Mathf.Min(100, Fear + scare);
             if (scare > bestScare) { bestScare = scare; _threat = n.GlobalPosition; _hasThreat = true; }
+            WatchThreat(n, d);
+            if (scare > 0 && HostileScp(n) || ThreatFor(n) is { Hostile: true }) RememberDanger(n.GlobalPosition);
             // a hostile SCP on the loose that they can see (or a guard knows is close): everyone runs,
             // guards included (user design 2026-12-09); a pistol or a P90 doesn't stop these
             if (!Fearless && RunsFrom(n) && (d < (trained ? 22 : 14) && (!known || d < 9 || LineOfSight(eye, n.GlobalPosition + Vector3.Up))))
@@ -450,6 +455,7 @@ public partial class NpcHuman
             }
         }
         ShootAnnexThreat(eye);
+        Remember(eye);
         // noises
         ulong now = Time.GetTicksMsec();
         foreach (var (at, loud, ms) in Noises)
@@ -475,7 +481,7 @@ public partial class NpcHuman
             ScpCache.Clear();
             var root = GetParent();
             if (root != null)
-                foreach (var c in root.GetChildren())
+                foreach (var c in ScpNodes.Under(root))
                     if (c is Node3D n3 && n3.Visible && n3.GetType().Namespace == "ScpcbD.World.Npcs" && n3 is not NpcHuman && n3 is not NpcMtf
                         && n3.GetType().Name is not ("NpcApache" or "NpcTentacle" or "NpcDummy" or "NpcBasic") && n3.GlobalPosition.Y > -20)
                         ScpCache.Add(n3);
@@ -490,54 +496,58 @@ public partial class NpcHuman
     bool LineOfSight(Vector3 a, Vector3 b)
     {
         var q = ScpcbD.Core.Ray.Q(a, b, 1 | DoorNode.DoorLayer);
-        return GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
+        return GetWorld3D().DirectSpaceState.CastClear(q);
     }
 
     // ---------------------------------------------------------------- decisions
 
     float FleeAt => Role switch { HumanRole.Guard => 88, HumanRole.Scientist => 45, _ => 60 };
 
+    T Timed<T>(string name, System.Func<NpcHuman, T> f) { using var __lp = ScpcbD.Core.LoadProf.T(name); return f(this); }
+    static readonly bool DMOn = ScpcbD.Core.LoadProf.On; static long _dm; static int _dk, _dWorst; static double _dMs;
+    static void DM(int k) { if (!DMOn) return; long n = System.Diagnostics.Stopwatch.GetTimestamp(); double ms = (n - _dm) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; if (ms > _dMs) { _dMs = ms; _dWorst = _dk; } _dm = n; _dk = k; }
     void Decide()
     {
-        if (Is035 && Decide035()) return;
-        if (_shunT > 0 && (_shunT -= 10f / 70) <= 0) NoGroup = false;   // the scare from SCP-035 has worn off
+        DM(1); if (Is035 && Decide035()) return;
+        DM(2); if (_shunT > 0 && (_shunT -= 10f / 70) <= 0) NoGroup = false;   // the scare from SCP-035 has worn off
         Scp034Tick();
-        if (_needControl != null && _goal is not (Goal.Flee or Goal.Fight or Goal.Shoot or Goal.Surrender) && TryLiftLockdown()) return;
-        if (_goalTimer > 0) _goalTimer -= 10;
+        DM(3); if (_needControl != null && _goal is not (Goal.Flee or Goal.Fight or Goal.Shoot or Goal.Surrender) && TryLiftLockdown()) return;
+        DM(4); if (_goalTimer > 0) _goalTimer -= 10;
         // badly hurt and still being hurt: give up
-        if (Role != HumanRole.Guard && !Is035 && !Berserk && !_groupFight && Health < 35 && Fear > 50 && !(Role == HumanRole.ClassD && _targetPlayer && _goal is Goal.Fight or Goal.Shoot)) { SetGoal(Goal.Surrender); Surrendered = true; return; }
-        if (Surrendered && Health >= 40) Surrendered = false;
+        DM(5); if (Role != HumanRole.Guard && !Is035 && !Berserk && !_groupFight && Health < 35 && Fear > 50 && !(Role == HumanRole.ClassD && _targetPlayer && _goal is Goal.Fight or Goal.Shoot)) { SetGoal(Goal.Surrender); Surrendered = true; return; }
+        DM(6); if (Surrendered && Health >= 40) Surrendered = false;
 
-        if (_goal == Goal.Counter && _goalTimer > 0) return; // working a counter (or frozen at a sight)
-        if (Role == HumanRole.Guard && InParty && Chamber == null)
+        DM(7); if (TreatSelf()) return;
+        DM(8); if (_goal == Goal.Counter && _goalTimer > 0) return; // working a counter (or frozen at a sight)
+        DM(9); if (Role == HumanRole.Guard && InParty && Chamber == null)
         {
             _targetPlayer = false;
             if (_goal is Goal.Shoot or Goal.Fight && TargetValid()) return;
             DecideParty(); return;
         }
-        if (Role == HumanRole.Guard) { DecideGuard(); return; }
+        DM(10); if (Role == HumanRole.Guard) { DecideGuard(); return; }
 
         // fight back against whoever is beating on us, or run
-        if (_goal == Goal.Fight && _targetNpc is { } foe && ((foe.Down && !IsRivalLeader(foe)) || foe.IsDead || P.DistanceTo(foe.P) > (Group != null ? 14 : 6))) { _targetNpc = null; SetGoal(Goal.Idle); }
-        if (_goal is Goal.Fight or Goal.Shoot && _targetPlayer && (!Player.Huntable || P.DistanceTo(PlayerPos) > 12)) { _targetPlayer = false; SetGoal(Goal.Idle); }
+        DM(11); if (_goal == Goal.Fight && _targetNpc is { } foe && ((foe.Down && !IsRivalLeader(foe)) || foe.IsDead || P.DistanceTo(foe.P) > (Group != null ? 14 : 6))) { _targetNpc = null; SetGoal(Goal.Idle); }
+        DM(12); if (_goal is Goal.Fight or Goal.Shoot && _targetPlayer && (!Player.Huntable || P.DistanceTo(PlayerPos) > 12)) { _targetPlayer = false; SetGoal(Goal.Idle); }
         // a Class-D who's been hit by the player keeps hitting back (user design 2026-12-09); other fights break off when spent or scared
-        if (_groupFight && _targetPlayer && PlayerShowsWeapon) _groupFight = false; // the player drew a weapon: ordinary nerve again
+        DM(13); if (_groupFight && _targetPlayer && PlayerShowsWeapon) _groupFight = false; // the player drew a weapon: ordinary nerve again
         bool grudge = ((Role == HumanRole.ClassD || Berserk) && _targetPlayer) || _groupFight;
-        if (_goal == Goal.Fight && !grudge && (Stamina < 15 || Fear > FleeAt + 15)) SetGoal(Goal.Flee, 70 * 6);
-        if (_goal == Goal.Fight && HasGun) SetGoal(Goal.Shoot);
-        if (_goal is Goal.Fight or Goal.Shoot) return;
+        DM(14); if (_goal == Goal.Fight && !grudge && (Stamina < 15 || Fear > FleeAt + 15)) SetGoal(Goal.Flee, 70 * 6);
+        DM(15); if (_goal == Goal.Fight && HasGun) SetGoal(Goal.Shoot);
+        DM(16); if (_goal is Goal.Fight or Goal.Shoot) return;
         // SCP-914, SCP-030: a machine job (user 2026-12-20; NpcHuman.Stations.cs)
-        if (_goal is not (Goal.Flee or Goal.Surrender or Goal.Comply or Goal.Follow) && DecideStation()) return;
+        DM(17); if (_goal is not (Goal.Flee or Goal.Surrender or Goal.Comply or Goal.Follow) && DecideStation()) return;
 
         // a guard's order
-        if (_goal == Goal.Comply || _goal == Goal.Follow)
+        DM(18); if (_goal == Goal.Comply || _goal == Goal.Follow)
         {
             if (_leader == null || _leader.Down || !IsInstanceValid(_leader)) { _leader = null; SetGoal(Goal.Idle); }
             return;
         }
         // scientists: a guard protects them, so they follow a guard they can see (even with a D nearby)
         // instead of fleeing; D-class and others run from D-class, SCPs and gunfire (but never from guards)
-        if (Role == HumanRole.Scientist)
+        DM(19); if (Role == HumanRole.Scientist)
         {
             var g = _seen.Find(x => x.Seen == HumanRole.Guard && !x.Down && P.DistanceTo(x.P) < 16);
             if (g != null && Fear > 12)
@@ -548,16 +558,16 @@ public partial class NpcHuman
             }
         }
         // following a leader who knows the SCP: do as told, no panic (user design 2026-12-10)
-        if (_tactic != Tactic.None && _goal == Goal.Group && Group is { } og && og.Leader != this && IsInstanceValid(og.Leader) && !og.Leader.Down) return;
-        if (_hasThreat && Fear > FleeAt) { SetGoal(Goal.Flee, 70 * 5); return; }
-        if (_goal == Goal.Flee && _goalTimer > 0) return;
+        DM(20); if (_tactic != Tactic.None && _goal == Goal.Group && Group is { } og && og.Leader != this && IsInstanceValid(og.Leader) && !og.Leader.Down) return;
+        DM(21); if (_hasThreat && Fear > FleeAt) { SetGoal(Goal.Flee, 70 * 5); return; }
+        DM(22); if (_goal == Goal.Flee && _goalTimer > 0) return;
         // one of the player's group (NpcHuman.Party.cs)
-        if (InParty) { DecideParty(); return; }
+        DM(23); if (InParty) { DecideParty(); return; }
 
         // a body nearby with something worth taking (user design 2026-12-09): a Class-D goes through
         // its pockets once nobody in authority is watching (and right after knocking someone down)
         // everyone else only for gear (user 2026-12-20), and openly
-        if (_goal != Goal.Loot && (Role != HumanRole.ClassD || !_seen.Exists(g => g.Seen == HumanRole.Guard && !g.Down)) && FindLoot(10) is { } body)
+        DM(24); if (_goal != Goal.Loot && (Role != HumanRole.ClassD || !_seen.Exists(g => g.Seen == HumanRole.Guard && !g.Down)) && FindLoot(10) is { } body)
         {
             _lootBody = body; SetGoal(Goal.Loot, 70 * 15);
             var bp = body.Body.GlobalPosition;
@@ -565,9 +575,9 @@ public partial class NpcHuman
             if (PopLog) GD.Print($"[LOOT] {Name} goes to search {body.Body.Name}");
             return;
         }
-        if (_goal == Goal.Loot && _goalTimer > 0 && _lootBody != null) return;
+        DM(25); if (_goal == Goal.Loot && _goalTimer > 0 && _lootBody != null) return;
         // gear lying nearby (night vision, S-NAV, radio, a battery, a first aid kit): anyone picks it up
-        if (_goal != Goal.Fetch && FindKit(10) is { } kit)
+        DM(26); if (_goal != Goal.Fetch && FindKit(10) is { } kit)
         {
             SetGoal(Goal.Fetch); _fetch = kit; _routeGoal = kit.GlobalPosition;
             if (!PlanTo(kit.GlobalPosition)) { _route.Clear(); _route.Add(kit.GlobalPosition); }
@@ -575,7 +585,7 @@ public partial class NpcHuman
             return;
         }
         // a gun on the floor nearby: Class-D (and scared scientists) arm themselves with it
-        if ((Role == HumanRole.ClassD || (Role == HumanRole.Scientist && Fear > 20)) && !HasGun && _goal != Goal.Fetch && FindGun(10) is { } gun)
+        DM(27); if ((Role == HumanRole.ClassD || (Role == HumanRole.Scientist && Fear > 20)) && !HasGun && _goal != Goal.Fetch && FindGun(10) is { } gun)
         {
             SetGoal(Goal.Fetch); _fetch = gun; _routeGoal = gun.GlobalPosition;
             if (!PlanTo(gun.GlobalPosition)) { _route.Clear(); _route.Add(gun.GlobalPosition); }
@@ -583,34 +593,36 @@ public partial class NpcHuman
         }
         // Class-D: violence on scientists (rob for a keycard) and on armed guards they've crossed with,
         // never on unarmed people — so a D robs a lone scientist only when no guard is watching
-        if (Role == HumanRole.ClassD && Aggression > (_cutDoor != null ? 0.45f : 0.7f) && Fear < 40 && Stamina > 40 && KeyLevel < 3)
+        DM(28); if (Role == HumanRole.ClassD && Aggression > (_cutDoor != null ? 0.45f : 0.7f) && Fear < 40 && Stamina > 40 && KeyLevel < 3)
             foreach (var h in _seen)
                 if (h.Seen == HumanRole.Scientist && !h.Down && P.DistanceTo(h.P) < 9 && !_seen.Exists(g => g.Role == HumanRole.Guard && !g.Down))
                 { _targetNpc = h; _targetPlayer = false; SetGoal(Goal.Fight); Bark(null); return; }
         // in a group and not its leader: keep a place beside it (NpcHuman.Group.cs)
-        if (Group is { } grp && grp.Leader != this && !(_goal == Goal.Fetch && _fetch != null && IsInstanceValid(_fetch) && _route.Count > 0))
+        DM(29); if (Group is { } grp && grp.Leader != this && !(_goal == Goal.Fetch && _fetch != null && IsInstanceValid(_fetch) && _route.Count > 0))
         { if (_goal != Goal.Group) SetGoal(Goal.Group); return; }
-        if (_goal is Goal.Wander or Goal.Escape && _route.Count > 0) return;
-        if (_goal == Goal.Idle && _goalTimer > 0) return;
-        if (PopLog && Role != HumanRole.Guard && _wdiag.Add(this))
+        DM(30); if (_goal == Goal.Recall && _route.Count > 0) return;   // on the way to something remembered (NpcHuman.Plan.cs)
+        DM(31); if (_goal is not Goal.Fetch && DecidePlan()) return;
+        DM(32); if (_goal is Goal.Wander or Goal.Escape && _route.Count > 0) return;
+        DM(33); if (_goal == Goal.Idle && _goalTimer > 0) return;
+        DM(34); if (PopLog && Role != HumanRole.Guard && _wdiag.Add(this))
         {
             var wpt = Population.WanderPoint(this);
             var ext = Population.ExitFor(this);
             System.Func<System.Nullable<Vector3>, string> rr = t => t is { } tp ? (Population.Route(this, P, tp) is { } r ? r.Count + "pts" : "NONE") : "n/a";
             GD.Print($"[W] {Name} role={Role} key={KeyLevel} wp={(wpt is { } w ? w.ToString("0") : "null")} Rwp={rr(wpt)} ex={(ext is { } e ? e.ToString("0") : "null")} Rex={rr(ext)}");
         }
-        if (Detained && Role == HumanRole.ClassD) { SetGoal(Goal.Idle, 70 * 10); if (P.DistanceTo(HoldPoint) > 6) PlanTo(HoldPoint); return; }
-        if (_goal == Goal.Fetch && _fetch != null && IsInstanceValid(_fetch) && _route.Count > 0) return;
-        if (DecideExplore()) return;
+        DM(35); if (Detained && Role == HumanRole.ClassD) { SetGoal(Goal.Idle, 70 * 10); if (P.DistanceTo(HoldPoint) > 6) PlanTo(HoldPoint); return; }
+        DM(36); if (_goal == Goal.Fetch && _fetch != null && IsInstanceValid(_fetch) && _route.Count > 0) return;
+        DM(37); if (DecideExplore()) return;
         // head for the way out (design: every human is actively trying to reach a route to the gate);
         // a little wander keeps it from reading as a lockstep march, and a full idle only when stuck.
         // SetGoal must come BEFORE PlanTo: it clears the route on a goal change, so planning first
         // handed the NPC a route that SetGoal immediately wiped (why most Class-D never moved).
-        var ext2 = Population.ExitFor(this);
+        DM(38); var ext2 = Timed("d.exit", Population.ExitFor);
         // no gate known yet (map memory, NpcHuman.Map.cs): look round the edge of what it knows, toward the way out
-        if (ext2 == null && Role != HumanRole.Guard && Population.FrontierFor(this) is { } edge)
+        DM(39); if (ext2 == null && Role != HumanRole.Guard && Timed("d.frontier", Population.FrontierFor) is { } edge)
         { SetGoal(Goal.Escape); if (PlanTo(edge)) return; }
-        if (ext2 is { } exit)
+        DM(40); if (ext2 is { } exit)
         {
             SetGoal(Goal.Escape);
             bool ok = PlanTo(exit);
@@ -620,9 +632,9 @@ public partial class NpcHuman
             if (_cutDoor != null && (KnownShut(_cutDoor) || Crowded(_cutDoor))) { if (StartExplore()) return; }
             else if (ok) return;
         }
-        var wp2 = Population.WanderPoint(this);
-        if (wp2 is { } wp) { SetGoal(Goal.Wander); if (PlanTo(wp)) return; }
-        if (PopLog && Role == HumanRole.ClassD)
+        DM(41); var wp2 = Timed("d.wander", Population.WanderPoint);
+        DM(42); if (wp2 is { } wp) { SetGoal(Goal.Wander); if (PlanTo(wp)) return; }
+        DM(43); if (PopLog && Role == HumanRole.ClassD)
         {
             string es = ext2 is { } ve ? ve.ToString("0") : "null";
             string ws = wp2 is { } vw ? vw.ToString("0") : "null";
@@ -635,11 +647,12 @@ public partial class NpcHuman
 
     void DecideGuard()
     {
-        if (_hasThreat && Fear > FleeAt) { _targetNpc = null; _targetPlayer = false; SetGoal(Goal.Flee, 70 * 5); return; }
-        if (_goal == Goal.Flee && _goalTimer > 0) return;
+        using var __lq = ScpcbD.Core.LoadProf.T("d.DecideGuard");
+        DM(44); if (_hasThreat && Fear > FleeAt) { _targetNpc = null; _targetPlayer = false; SetGoal(Goal.Flee, 70 * 5); return; }
+        DM(45); if (_goal == Goal.Flee && _goalTimer > 0) return;
         // 1) lethal: a Class-D carrying a weapon/SCP/high key, one already hostile, or a hostile
         //    player — guards gun those down instead of capturing (user design, 2026-11-30)
-        if (_goal != Goal.Shoot || !TargetValid())
+        DM(46); if (_goal != Goal.Shoot || !TargetValid())
         {
             NpcHuman? lethal = null; float best = 999;
             foreach (var h in _seen)
@@ -648,12 +661,12 @@ public partial class NpcHuman
             if (playerHostile && P.DistanceTo(PlayerPos) < best) { _targetNpc = null; _targetPlayer = true; SetGoal(Goal.Shoot); Bark("SFX\\Character\\MTF\\ThereHeIs" + (1 + System.Random.Shared.Next(5)) + ".ogg"); return; }
             if (lethal != null) { _targetNpc = lethal; _targetPlayer = false; SetGoal(Goal.Shoot); return; }
         }
-        if (_goal == Goal.Shoot) { if (!TargetValid() || (_targetPlayer && !PlayerIsHostile() && PlayerHostile <= 0 && !ShootsPlayerOnSight)) { SetGoal(Goal.Return); _targetPlayer = false; _targetNpc = null; } return; }
-        if (Chamber is { } room) { ChamberRound(room); return; }   // posted in an SCP's room (NpcHuman.Chamber.cs)
-        if (_goal is Goal.Order or Goal.Escort) return;
-        if (_needControl != null && _goal is Goal.Idle or Goal.Hold or Goal.Return && GuardGoToControls()) return;
+        DM(47); if (_goal == Goal.Shoot) { if (!TargetValid() || (_targetPlayer && !PlayerIsHostile() && PlayerHostile <= 0 && !ShootsPlayerOnSight)) { SetGoal(Goal.Return); _targetPlayer = false; _targetNpc = null; } return; }
+        DM(48); if (Chamber is { } room) { ChamberRound(room); return; }   // posted in an SCP's room (NpcHuman.Chamber.cs)
+        DM(49); if (_goal is Goal.Order or Goal.Escort) return;
+        DM(50); if (_needControl != null && _goal is Goal.Idle or Goal.Hold or Goal.Return && GuardGoToControls()) return;
         // on the way to the controls that lift a lockdown, or to a keycard they know is lying somewhere
-        if (_goal is Goal.Explore or Goal.Fetch && (_needControl != null || _fetch != null))
+        DM(51); if (_goal is Goal.Explore or Goal.Fetch && (_needControl != null || _fetch != null))
         {
             if (_route.Count > 0) return;
             if (_goal == Goal.Fetch) GiveUpFetch(); else _fetch = null;
@@ -664,7 +677,7 @@ public partial class NpcHuman
             _needControl = null; _fetch = null; SetGoal(Goal.Idle);
         }
         // in a group: a follower keeps its place; a leader with scientists in tow takes them to a gate
-        if (Group is { } grp)
+        DM(52); if (Group is { } grp)
         {
             if (grp.Leader != this) { if (_goal != Goal.Group) SetGoal(Goal.Group); return; }
             if (grp.HasScientists && !EscortResting && Population.GuideExit(this) is { } safe)
@@ -677,12 +690,12 @@ public partial class NpcHuman
 
         post:
         // gear lying about or on a body (NpcHuman.Gear.cs), then SCP-914 / SCP-030 (NpcHuman.Stations.cs): user 2026-12-20
-        if (_goal != Goal.Escape && GearUp()) return;   // a guard on post (Hold) steps away for it too
-        if (_goal != Goal.Escape && DecideStation()) return;
+        DM(53); if (_goal != Goal.Escape && GearUp()) return;   // a guard on post (Hold) steps away for it too
+        DM(54); if (_goal != Goal.Escape && DecideStation()) return;
 
         // 2) help scientists escape: escort a scared/fleeing scientist out to the nearest gate; only if
         //    no other guard already has them (guards protect staff and the way out, design 2026-11-30)
-        if (Group == null && !EscortResting && Population.GuideExit(this) is { } exit)
+        DM(55); if (Group == null && !EscortResting && Population.GuideExit(this) is { } exit)
         {
             // (one who already follows this guard too: they came over for protection, and the two just stood there)
             var sci = WardFollows ? _ward : All.Find(s => s.Seen == HumanRole.Scientist && !s.Down && s._leader == this && s._goal == Goal.Follow && P.DistanceTo(s.P) < 20)   // behind their back too
@@ -703,7 +716,7 @@ public partial class NpcHuman
         }
 
         // 3) capture a loose, clean Class-D: order them, then escort them back to their cells
-        if (_seesPlayer && !PlayerPassesAsStaff && !PlayerDisguised && PlayerOrderedBy == null && PlayerDetainedTimer <= 0 && P.DistanceTo(PlayerPos) < 14)
+        DM(56); if (_seesPlayer && !Truce && !PlayerPassesAsStaff && !PlayerDisguised && PlayerOrderedBy == null && PlayerDetainedTimer <= 0 && P.DistanceTo(PlayerPos) < 14)
         { _targetPlayer = true; _targetNpc = null; _toExit = false; PlayerOrderedBy = this; _orderTimer = 70 * 5; SetGoal(Goal.Order); Order(); return; }
         foreach (var h in _seen)
             if (h.Seen == HumanRole.ClassD && !h.Down && !h.Surrendered && !h.Detained && !LethalTo(h) && h._leader == null && (h.Group == null || NoGroups) && P.DistanceTo(h.P) < 12 && !All.Exists(g => g != this && g._targetNpc == h))
@@ -712,7 +725,7 @@ public partial class NpcHuman
         // 4) patrol (user 2026-12-17: "mtf guards do not move in hcz and ez"): held at the post with nothing to do, they
         //    walk a round of a few rooms of their wing (and of any zone whose map they've read), stopping a moment in each,
         //    then come back to the post. Anything above (a threat, a scientist to escort, a loose Class-D) breaks it off.
-        if (_patrolLegs > 0)
+        DM(57); if (_patrolLegs > 0)
         {
             if (_goal == Goal.Wander && _route.Count > 0) return;                 // on the way
             if (_goal == Goal.Idle && _goalTimer > 0) return;                     // looking round the room
@@ -720,7 +733,7 @@ public partial class NpcHuman
             _patrolLegs = 0;
         }
         // hold the post (or get back to it)
-        if (P.DistanceTo(Home) > 2.5f)
+        DM(58); if (P.DistanceTo(Home) > 2.5f)
         {
             if (_goal != Goal.Return || _route.Count == 0)
             {
@@ -759,18 +772,22 @@ public partial class NpcHuman
         return true;
     }
 
-    bool TargetValid() => _targetPlayer ? Player.Huntable : _targetNpc != null && IsInstanceValid(_targetNpc) && !_targetNpc.Down;
+    /// <summary>The --annex test wing played by hand: guards leave the player alone, whatever they do (user 2026-12-29: "disable targeting for guards in
+    /// the scp annex"). --annex-guards puts them back; the automatic tests keep them, unless given --annex-truce. Never in a real game.</summary>
+    public static readonly bool Truce = ScpcbD.Core.CmdArgs.All is var ar && (System.Array.IndexOf(ar, "--annex-truce") >= 0 || System.Array.Exists(ar, a => a == "--annex" || a.StartsWith("--annex="))
+        && !System.Array.Exists(ar, a => a == "--annex-guards" || a.StartsWith("--annex-test") || a.StartsWith("--annex-shots") || a.StartsWith("--annex-photo")));
+    bool TargetValid() => _targetPlayer ? Player.Huntable && !(Truce && Role == HumanRole.Guard && !Berserk) : _targetNpc != null && IsInstanceValid(_targetNpc) && !_targetNpc.Down;
 
     /// <summary>Guards shoot to kill on sight (user 2026-12-17: "change brain function for players making them shoot to
     /// kill on sight"): a guard who sees the player opens fire, no challenge, no orders, no escort back to the cells.
     /// Passing as staff (a guard's or scientist's clothes) or SCP-034's borrowed face still fools them, until the player
     /// attacks someone. --guardscapture brings back CB-style capture (stop, hands up, escorted back).</summary>
     public static bool KillOnSight = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--guardscapture") < 0;
-    bool ShootsPlayerOnSight => KillOnSight && Role == HumanRole.Guard && !PlayerPassesAsStaff && !PlayerDisguised;
+    bool ShootsPlayerOnSight => KillOnSight && !Truce && Role == HumanRole.Guard && !PlayerPassesAsStaff && !PlayerDisguised;
 
     static bool PlayerIsHostile()
     {
-        if (PlayerDisguised) return false;
+        if (PlayerDisguised || Truce) return false;
         if (PlayerHostile > 0) return true;
         return false;
     }
@@ -865,6 +882,7 @@ public partial class NpcHuman
         CloseBehind();
         if (ScpcbD.Core.Prof.Detail) ScpcbD.Core.Prof.Add("(npc closebehind)", __c);
         if (TeslaSafety()) { move = 0; return; }
+        if (TreatTick()) { CurrSpeed = 0; move = 0; return; }
         float want = 0;
         switch (_goal)
         {
@@ -925,6 +943,7 @@ public partial class NpcHuman
                 // the route ran out short of it, or it's taking too long / too many re-plans: not reachable from here
                 else if (_route.Count == 0 || _fetchPlans > 6 || Engine.GetPhysicsFrames() - _fetchSince > 70 * 25) { GiveUpFetch(); SetGoal(Goal.Idle, 70); }
                 break;
+            case Goal.Recall: want = ActRecall(); break;
             case Goal.Loot: want = ActLoot(); break;
             case Goal.Counter: want = ActCounter(); break;
             case Goal.Group: { long __a = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0; want = ActGroup(); if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("(group follow)", __a); break; }
@@ -934,7 +953,7 @@ public partial class NpcHuman
             case Goal.Escort: want = ActEscort(); if (_toExit) want = LeaderPace(want); break;
             case Goal.Shoot: want = ActShoot(); break;
         }
-        if (_goal is Goal.Escape or Goal.Wander or Goal.Explore or Goal.Return) want = LeaderPace(want);
+        if (_goal is Goal.Escape or Goal.Wander or Goal.Explore or Goal.Return or Goal.Recall) want = LeaderPace(want);
         want = Leash(want); if (want <= 0 && Chamber != null && _route.Count > 0 && Leash(1) <= 0) _route.Clear();   // (its room ends here)
         if (Health < 50) want *= 0.75f;
         if (Crouching && CopyOfPlayer) want = Mathf.Min(want, 0.012f);
@@ -1082,6 +1101,7 @@ public partial class NpcHuman
 
     List<Vector3>? FleeTarget(float? pass = null)
     {
+        using var __lp = ScpcbD.Core.LoadProf.T("d.FleeTarget");
         if (Chamber is { } room) return ChamberFlee(room);
         if (Population.GraphFor(this) is not { } g) return null;
         float here = new Vector2(P.X - _threat.X, P.Z - _threat.Z).Length();
@@ -1363,6 +1383,7 @@ public partial class NpcHuman
     /// </summary>
     bool DecideExplore()
     {
+        using var __lq = ScpcbD.Core.LoadProf.T("d.DecideExplore");
         if (_goal != Goal.Explore) return false;
         if (_cutDoor != null && IsInstanceValid(_cutDoor) && ((_cutDoor.Open && _cutDoor.OpenState > 90) || CanOpen(_cutDoor)))
         {
@@ -1389,6 +1410,7 @@ public partial class NpcHuman
     /// the shut checkpoint and goes back for the way out.</summary>
     bool TryLiftLockdown()
     {
+        using var __lq = ScpcbD.Core.LoadProf.T("d.TryLiftLockdown");
         if (_needControl == null || Population.RoomNamedAt(_needControl, P) is not { } here) return false;
         // in the room: the controls themselves (room2sl's lever is up in the monitoring room) - walk to them
         // (user 2026-12-14: "npcs cannot path to the lever to shutdown the checkpoint lockdown")
@@ -1426,6 +1448,7 @@ public partial class NpcHuman
     DoorNode? _noCardDoor; ulong _noCardUntil;
     bool GuardClearWay()
     {
+        using var __lq = ScpcbD.Core.LoadProf.T("d.GuardClearWay");
         if (Role != HumanRole.Guard || _cutDoor is not { } d || !IsInstanceValid(d)) return false;
         if (d.Locked && d.Data.Room is { } cpr && ScpcbD.Game.Events.EventSystem.ControlRoomFor(cpr.Template.Name) is { } ctl)
         {
@@ -1490,6 +1513,7 @@ public partial class NpcHuman
     /// </summary>
     bool StartExplore()
     {
+        using var __lp = ScpcbD.Core.LoadProf.T("d.StartExplore");
         var map = Population.ReachableRooms(this);
         Sim.Map.RoomInstance? pick = null; Vector3 at = default; float bs = float.MaxValue;
         foreach (var (r, (wp, cost)) in map)
@@ -1497,7 +1521,9 @@ public partial class NpcHuman
             // the control room it has already been in (it knows it now) is worth a second visit
             if (_searched.Contains(r) && !(_needControl != null && r.Template.Name == _needControl)) continue;
             if (Role == HumanRole.Scientist && Population.IsDangerRoom(r)) continue;
+            if (AvoidsChamber(r) && !(_needControl != null && r.Template.Name == _needControl)) continue;   // they know what's in there
             float sc = cost;
+            if (RemembersDanger(r)) sc += 200;
             if (_needControl != null && r.Template.Name == _needControl) sc -= 100000; // been told where to go
             else if (Role == HumanRole.Scientist && r.Template.Name.Contains("office")) sc *= 0.7f;
             sc += 80 * All.Count(h => h != this && h._exploreRoom == r);
@@ -1587,6 +1613,7 @@ public partial class NpcHuman
     /// <summary>The nearest body in sight (a human or MTF, dead or knocked out) carrying something it wants.</summary>
     ILootable? FindLoot(float range)
     {
+        using var __lq = ScpcbD.Core.LoadProf.T("d.FindLoot");
         ILootable? best = null; float bd = range;
         void Try(ILootable l)
         {
@@ -1642,9 +1669,10 @@ public partial class NpcHuman
     /// <summary>A loaded gun lying in sight nearby (one dropped by a dead guard), or null.</summary>
     ItemNode? FindGun(float range)
     {
+        using var __lp = ScpcbD.Core.LoadProf.T("d.FindGun");
         var P = this.P;
         ItemNode? best = null; float bd = range;
-        foreach (var it in Facility.Items)
+        foreach (var it in UsefulNear())
         {
             if (!IsInstanceValid(it) || it.Data.Picked || !ScpcbD.World.Guns.IsGun(it.Data.TempName) || it.Data.State + it.Data.State2 <= 0) continue;
             var ip = it.At; float d = ip.DistanceTo(P);
@@ -1755,7 +1783,7 @@ public partial class NpcHuman
             var space = GetWorld3D().DirectSpaceState;
             bool clear = true;
             foreach (float h in new[] { 0.4f, 1.0f, 1.6f })
-                if (space.IntersectRay(ScpcbD.Core.Ray.Q(PlayerPos + Vector3.Up * h, to + away * 0.4f + Vector3.Up * h, 1 | DoorNode.DoorLayer)).Count > 0) { clear = false; break; }
+                if (space.CastHits(ScpcbD.Core.Ray.Q(PlayerPos + Vector3.Up * h, to + away * 0.4f + Vector3.Up * h, 1 | DoorNode.DoorLayer))) { clear = false; break; }
             if (clear) Player.GlobalPosition = to;
         }
     }
@@ -1841,6 +1869,7 @@ public partial class NpcHuman
     public void Die()
     {
         if (IsDead || Undying || (ScpProof && ScpActing > 0)) return;   // no SCP kills it
+        if (Spared?.Invoke() == true) { Health = Mathf.Max(Health, 25); return; }
         if (System.Environment.GetEnvironmentVariable("DEATHLOG") == "1") GD.Print($"deathlog: {Name} ({Role}) dies at {GlobalPosition} in {Facility?.RoomAt(GlobalPosition)?.Template.Name ?? "?"}\n{System.Environment.StackTrace}");
         Health = 0; IsDead = true; KnockedOut = 0; CurrSpeed = 0; _route.Clear(); _goal = Goal.Idle; Surrendered = false;
         ShowLid();   // eyes shut
@@ -1864,6 +1893,8 @@ public partial class NpcHuman
 
     /// <summary>Any human's death (SCP-069 follows the most recent one). Cleared per game by Annex.ResetHooks.</summary>
     public static System.Action<NpcHuman>? OnDied;
+    /// <summary>About to die: true and it doesn't happen (SCP-181).</summary>
+    public System.Func<bool>? Spared;
 
     /// <summary>Beaten unconscious: falls, drops a keycard if it carries one, comes round later.</summary>
     public void KnockOut()
@@ -2208,6 +2239,7 @@ public partial class NpcHuman
     public string NavByKey => NavByKeys[(int)_goal];
     bool PlanTo(Vector3 goal)
     {
+        using var __lp = ScpcbD.Core.LoadProf.T("d.PlanTo");
         ulong tick = Engine.GetPhysicsFrames();
         if (tick != _planTick) { _planTick = tick; _plansThisTick = 0; }
         // a frame in which the whole population re-plans at once (their idle timers all expire together)

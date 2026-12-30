@@ -24,7 +24,7 @@ public partial class Annex
             var things = new System.Collections.Generic.List<(string what, Aabb box)>();
             void Add(string what, Node3D n) { var b = n.GlobalTransform * AnnexModule.MeshBox(n); things.Add((what, b)); if (list) GD.Print($"align SCP-{m.Number} {what} at {m.L(b.GetCenter()).ToString("0.00")} size {b.Size.ToString("0.00")}"); }
             foreach (var (n, what) in m.WallMounts) if (GodotObject.IsInstanceValid(n)) Add("\"" + what + "\"", n);
-            foreach (var c in m.Root.GetChildren()) if (c is Node3D n && n.HasMeta("readout") && !m.WallMounts.Any(w => w.node == n)) Add("readout", n);
+            foreach (var c in m.Root.GetChildren()) if (c is Node3D n && n.HasMeta(Sn.Of("readout")) && !m.WallMounts.Any(w => w.node == n)) Add("readout", n);
             foreach (var cam in SecurityCam.All) if (GodotObject.IsInstanceValid(cam) && cam.ScreenHolder is { } h && GodotObject.IsInstanceValid(h) && m.InsideLocal(m.L(h.GlobalPosition))) Add("camera screen", h);
             foreach (var d in Facility.Doors)
             {
@@ -32,7 +32,7 @@ public partial class Annex
                 for (int i = 0; i < 2; i++) if (d.Buttons[i] is { } b)
                 {
                     Add("button" + i, b); var box = things[^1].box; var at = box.GetCenter(); var dl = d.GlobalTransform.AffineInverse() * at; var front = (d.GlobalBasis.Z.Normalized() * Mathf.Sign(dl.Z)).Normalized(); var side = front.Cross(Vector3.Up);
-                    foreach (int s in new[] { -1, 1 }) { var from = at + front * 0.05f; var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(from, from + side * s * 0.16f, 1u)); if (hit.Count > 0) { bad++; GD.Print($"align SCP-{m.Number} button{i} at {m.L(at).ToString("0.00")} is {from.DistanceTo((Vector3)hit["position"]) * 100:0} cm from a side wall"); } }
+                    foreach (int s in new[] { -1, 1 }) { var from = at + front * 0.05f; var hit = space.Cast(PhysicsRayQueryParameters3D.Create(from, from + side * s * 0.16f, 1u)); if (hit.Count > 0) { bad++; GD.Print($"align SCP-{m.Number} button{i} at {m.L(at).ToString("0.00")} is {from.DistanceTo((Vector3)hit["position"]) * 100:0} cm from a side wall"); } }
                     if (space.IntersectPoint(new PhysicsPointQueryParameters3D { Position = at + front * 0.06f, CollisionMask = 1 }).Count > 0) { bad++; GD.Print($"align SCP-{m.Number} button{i} at {m.L(at).ToString("0.00")} is INSIDE a wall"); }
                 }
             }
@@ -48,7 +48,7 @@ public partial class Annex
         foreach (var m in Modules)
             foreach (var (n, what) in m.WallMounts)
             {
-                if (!GodotObject.IsInstanceValid(n) || !n.HasMeta("plate")) continue;
+                if (!GodotObject.IsInstanceValid(n) || !n.HasMeta(Sn.Of("plate"))) continue;
                 seen++;
                 var box = n.GetChildren().OfType<MeshInstance3D>().Select(c => c.Mesh).OfType<BoxMesh>().FirstOrDefault();
                 var size = box?.Size ?? new Vector3(0.5f, 0.3f, 0.01f);
@@ -66,7 +66,7 @@ public partial class Annex
                 {
                     var corner = c0 + n.GlobalBasis.X.Normalized() * sx * size.X;
                     var qc = PhysicsRayQueryParameters3D.Create(corner + front * 0.02f, corner + front * 0.35f, 1u | DoorNode.DoorLayer);
-                    if (space.IntersectRay(qc).Count > 0) { why += $"{(sx < 0 ? "left" : "right")} edge covered; "; }
+                    if (space.CastHits(qc)) { why += $"{(sx < 0 ? "left" : "right")} edge covered; "; }
                 }
                 // on a door's frame or where its leaves run
                 foreach (var d in Facility.Doors)
@@ -89,11 +89,11 @@ public partial class Annex
         foreach (var m in Modules)
         {
             var mounts = m.WallMounts.Where(w => GodotObject.IsInstanceValid(w.node)).Select(w => (n: w.node, w.what)).ToList();
-            foreach (var c in m.Root.GetChildren()) if (c is Node3D r && r.HasMeta("readout") && !mounts.Any(w => w.n == r)) mounts.Add((r, "readout"));
+            foreach (var c in m.Root.GetChildren()) if (c is Node3D r && r.HasMeta(Sn.Of("readout")) && !mounts.Any(w => w.n == r)) mounts.Add((r, "readout"));
             foreach (var (n, what) in mounts)
             {
                 seen++;
-                float s = n.HasMeta("plate") || n.HasMeta("readout") ? 1 : -1;   // annex wall models face -z
+                float s = n.HasMeta(Sn.Of("plate")) || n.HasMeta(Sn.Of("readout")) ? 1 : -1;   // annex wall models face -z
                 var f = n.GlobalBasis.Z.Normalized() * s; var c0 = n.GlobalPosition; var l = m.L(c0);
                 var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(c0 + f * 0.6f, c0 + f * 0.005f, 1u));
                 string why = hit.Count > 0 && c0.DistanceTo((Vector3)hit["position"]) > 0.03f ? $"behind {((Node)hit["collider"]).Name}, {c0.DistanceTo((Vector3)hit["position"]):0.00} m in front of it" : l.Z < 0.2f && m.InsideLocal(l) ? "on the corridor side of the front wall" : "";

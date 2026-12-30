@@ -35,7 +35,7 @@ public partial class Annex
 
     static string BaseName(Node n)
     {
-        if (n.HasMeta("prop") && n.GetMeta("prop").AsString() is var tag && PropRules.ContainsKey(tag)) return tag;
+        if (n.HasMeta(Sn.Of("prop")) && n.GetMeta(Sn.Of("prop")).AsString() is var tag && PropRules.ContainsKey(tag)) return tag;
         var s = n.Name.ToString().TrimStart('@');
         int at = s.IndexOf('@'); if (at > 0) s = s[..at];
         if (PropRules.ContainsKey(s)) return s;

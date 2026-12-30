@@ -16,7 +16,7 @@ public static class TexStore
     public static readonly bool Off = Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--no-texstore") >= 0;
     const uint Magic = 0x32374342, Before = 0x31374342;   // "BC72"; "BC71": v0.27's, see Clear0
     static string? _dir;
-    static string Dir { get { if (_dir == null) { var d = ProjectSettings.GlobalizePath("user://texstore"); Directory.CreateDirectory(d); _dir = d; } return _dir; } }
+    static string Dir { get { if (_dir == null) { var d = Array.Find(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--texstore=")) is { } t ? t[11..] : ProjectSettings.GlobalizePath("user://texstore"); Directory.CreateDirectory(d); _dir = d; } return _dir; } }
     /// <summary>On the main thread, before any worker asks.</summary>
     public static void Init() { if (!Off) try { _ = Dir; } catch (Exception e) { GD.PushWarning($"texstore: {e.Message}"); } }
 
@@ -78,6 +78,30 @@ public static class TexStore
             catch (Exception) { }
     }
     public static int Waiting => Queue.Count;
+
+    /// <summary>--fill-textures: every picture the world is made with, compressed now, on all the processor's cores; the installer's last step
+    /// (user 2026-12-29), so the first game starts like any other. What's there already is left. False when something couldn't be written.</summary>
+    public static bool FillAll()
+    {
+        if (Off) return true; Init(); var sw = System.Diagnostics.Stopwatch.StartNew(); var files = new System.Collections.Generic.List<string>();
+        void Add(string dir, SearchOption deep) { if (Directory.Exists(dir)) foreach (var f in Directory.EnumerateFiles(dir, "*", deep)) if (Picture(f)) files.Add(f); }
+        Add(ScpcbD.Core.GamePaths.Res("res://assets/annex"), SearchOption.AllDirectories); Add(ScpcbD.Core.GamePaths.Resolve("GFX"), SearchOption.TopDirectoryOnly);
+        foreach (var d in new[] { "map", "items", "npcs", "screens", "895pics" }) Add(ScpcbD.Core.GamePaths.Resolve("GFX\\" + d), SearchOption.AllDirectories);
+        int made = 0, had = 0, plain = 0, failed = 0;
+        System.Threading.Tasks.Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(files, System.Collections.Concurrent.EnumerablePartitionerOptions.NoBuffering), path =>
+        {
+            try
+            {
+                var bytes = File.ReadAllBytes(path); var file = Place(path, bytes); if (File.Exists(file)) { System.Threading.Interlocked.Increment(ref had); return; }
+                var img = TextureCache.LoadImageAny(path); if (img == null || img.IsEmpty() || !Fits(img)) { img?.Dispose(); System.Threading.Interlocked.Increment(ref plain); return; }
+                int w = img.GetWidth(), h = img.GetHeight(); if (!img.HasMipmaps()) img.GenerateMipmaps(); img.Convert(Image.Format.Rgba8); var px = img.GetData(); img.Dispose();
+                Write(file, Encode(px, w, h), w, h); if (File.Exists(file)) System.Threading.Interlocked.Increment(ref made); else System.Threading.Interlocked.Increment(ref failed);
+            }
+            catch (Exception) { System.Threading.Interlocked.Increment(ref failed); }
+        });
+        GD.Print($"fill-textures: {files.Count} pictures, {made} compressed, {had} there already, {plain} left as they are, {failed} failed, {sw.Elapsed.TotalSeconds:0.0} s"); return failed == 0;
+    }
+    static bool Picture(string f) => Path.GetExtension(f).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".tga" or ".dds" or ".dc";
 
     static string NamedPlace(string name) { ulong h = 1469598103934665603UL; foreach (char c in name) h = (h ^ c) * 1099511628211UL; return Path.Combine(Dir, $"n{h:x16}.bc7"); }
     /// <summary>A picture the game drew itself and put here under a name (LabelStore).</summary>

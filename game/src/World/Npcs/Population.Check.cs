@@ -102,7 +102,7 @@ public static partial class Population
                         foreach (float h in new[] { 0.45f, 1.1f })
                         {
                             var a = path[k] + Vector3.Up * h; var b = path[k + 1] + Vector3.Up * h;
-                            var res = space.IntersectRay(Ray.Q(a, b, 1));
+                            var res = space.Cast(Ray.Q(a, b, 1));
                             if (res.Count > 0) hit = Mathf.Min(hit, ((Vector3)res["position"]).DistanceTo(a) / Mathf.Max(0.01f, a.DistanceTo(b)));
                         }
                         if (hit < 1)
@@ -122,7 +122,7 @@ public static partial class Population
                         if (Mathf.Abs(l.X) > 3 || l.Z < -3 || l.Z > 3.5f || Mathf.Abs(l.Y) > 2) continue;
                         if (w.Approach != null && !w.Annex)
                             foreach (int j in Enumerable.Range(0, N).Where(j => j != i && !x.W[j].Annex).OrderBy(j => x.W[j].B.DistanceTo(w.B)).Take(6))
-                                GD.Print($"navdbg {m.Number}:   near {j} {x.W[j].Room?.Template.Name} door {x.W[j].Door?.Index} appr {x.W[j].Approach?.Index} dist {x.W[j].B.DistanceTo(w.B):0.0}u ray {(space.IntersectRay(Ray.Q(w.G3, x.W[j].G3, 1)).Count == 0 ? "clear" : "blocked")} links {x.Nb[j].Length}");
+                                GD.Print($"navdbg {m.Number}:   near {j} {x.W[j].Room?.Template.Name} door {x.W[j].Door?.Index} appr {x.W[j].Approach?.Index} dist {x.W[j].B.DistanceTo(w.B):0.0}u ray {(space.CastClear(Ray.Q(w.G3, x.W[j].G3, 1)) ? "clear" : "blocked")} links {x.Nb[j].Length}");
                         GD.Print($"navdbg {m.Number}: wp {i} local {l.ToString("0.00")} door {w.Door?.Index} appr {w.Approach?.Index} annex {w.Annex} room {w.Room?.Template.Name} main {Find(i) == main} -> " + string.Join(", ", x.Nb[i].Select(c => $"{c}@{m.L(x.W[c].G3).ToString("0.0")}")));
                     }
                 if (mp == 0) GD.Print($"navreach: MODULE {m.Number}: no floor points inside");

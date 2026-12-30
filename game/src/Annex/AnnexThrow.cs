@@ -39,7 +39,7 @@ public sealed class AnnexThrow
         var dir = -cam.GlobalBasis.Z;
         // out of the hand: a little to the right and below the eye, unless that's inside a wall
         var eye = cam.GlobalPosition; var from = eye + dir * (0.35f + r) + cam.GlobalBasis.X * 0.12f - Vector3.Up * 0.12f;
-        if (cam.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(eye, from + (from - eye).Normalized() * r, ItemNode.MapMask)).Count > 0) from = eye;
+        if (cam.GetWorld3D().DirectSpaceState.CastHits(Ray.Q(eye, from + (from - eye).Normalized() * r, ItemNode.MapMask))) from = eye;
         return Launch(item, from, dir * speed + Vector3.Up * 1.4f, r, p);
     }
 
@@ -86,7 +86,7 @@ public sealed class AnnexThrow
             float len = step.Length();
             if (len < 1e-6f) continue;
             var from = P; var d = step / len;
-            var hit = space.IntersectRay(Ray.Q(P, P + step + d * R, mask));
+            var hit = space.Cast(Ray.Q(P, P + step + d * R, mask));
             bool floor = false;
             if (hit.Count > 0)
             {
@@ -104,7 +104,7 @@ public sealed class AnnexThrow
             }
             else P += step;
             // never let it sink into the floor as it rolls
-            var down = space.IntersectRay(Ray.Q(P, P + Vector3.Down * (R + 0.01f), mask));
+            var down = space.Cast(Ray.Q(P, P + Vector3.Down * (R + 0.01f), mask));
             if (down.Count > 0) { floor = true; P = P with { Y = ((Vector3)down["position"]).Y + R + 0.002f }; if (V.Y < 0) V.Y = 0; }
             if (floor) V *= 1 - 0.9f * h;                                        // rolling
             var flat = V with { Y = 0 };

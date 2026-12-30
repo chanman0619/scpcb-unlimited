@@ -71,7 +71,7 @@ public sealed partial class Scp167
     {
         if (held.Data.State >= Reel) { Say("There's no twine left on it.", 3); return; } if (Surface(Player, 2.6f) is not { } s || Mathf.Abs(s.n.Y) > 0.3f) { Say($"Click a wall with it to tie one end there, and the wall across from it for the other. {Reel - (int)held.Data.State} lengths left.", 5); return; }
         var at = s.p + s.n * 0.004f; at.Y = AnnexWorld.Floor(A, s.p + s.n * 0.15f) + 0.21f; if (!_pins.TryGetValue(Player.Slot, out var p) || p.DistanceTo(at) > 7) { _pins[Player.Slot] = at; Sfx.Play3D(Player, AnnexMesh.AssetPath("stick157.wav"), 4); Say("One end tied, at the height of a shin. Now the other side.", 4); return; }
-        if (p.DistanceTo(at) < 0.6f) { Say("Not to itself. The other side of the way.", 3); return; } _pins.Remove(Player.Slot); var d = (at - p).Normalized(); if (Mathf.Abs(at.Y - p.Y) > 0.5f || A.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(p + d * 0.05f, at - d * 0.05f, 1 | DoorNode.DoorLayer)).Count > 0) { Say("There's something in between. The twine comes away again.", 4); return; }
+        if (p.DistanceTo(at) < 0.6f) { Say("Not to itself. The other side of the way.", 3); return; } _pins.Remove(Player.Slot); var d = (at - p).Normalized(); if (Mathf.Abs(at.Y - p.Y) > 0.5f || A.GetWorld3D().DirectSpaceState.CastHits(Ray.Q(p + d * 0.05f, at - d * 0.05f, 1 | DoorNode.DoorLayer))) { Say("There's something in between. The twine comes away again.", 4); return; }
         held.Data.State++; String(p, at); Sfx.Play3D(Player, AnnexMesh.AssetPath("stick157.wav"), 4); Say("Taut. You'd have to be looking for it.", 4);
     }
     void String(Vector3 p, Vector3 q)

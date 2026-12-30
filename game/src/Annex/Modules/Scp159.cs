@@ -102,7 +102,7 @@ public sealed class Scp159 : AnnexModule
             foreach (var (dx, dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
             {
                 var k = (c.Item1 + dx, c.Item2 + dz); if (_cells.Contains(k)) continue; var to = seed + new Vector3(k.Item1 * Cell, 1.15f, k.Item2 * Cell);
-                if (doors.FirstOrDefault(d => Crosses(d, from, to)) is { } door) { if (!_near.Contains(door)) _near.Add(door); continue; } if (space.IntersectRay(Ray.Q(from, to, 1)).Count > 0 || space.IntersectRay(Ray.Q(to, to + Vector3.Down * 1.9f, 1)).Count == 0) continue;
+                if (doors.FirstOrDefault(d => Crosses(d, from, to)) is { } door) { if (!_near.Contains(door)) _near.Add(door); continue; } if (space.CastHits(Ray.Q(from, to, 1)) || space.CastClear(Ray.Q(to, to + Vector3.Down * 1.9f, 1))) continue;
                 _cells.Add(k); q.Enqueue(k); if (_cells.Count > MaxCells) return "This isn't a room so much as a place where the corridor is wider.";
             }
         }

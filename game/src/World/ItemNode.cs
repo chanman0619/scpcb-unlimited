@@ -167,7 +167,7 @@ public partial class ItemNode : Node3D
         Data.DropSpeed -= 0.0004f;
         float dy = Data.DropSpeed;
         var from = GlobalPosition + Vector3.Up * 0.02f * k;
-        var hit = space.IntersectRay(ScpcbD.Core.Ray.Q(from, GlobalPosition + Vector3.Up * (dy - 0.01f) * k, MapMask));
+        var hit = space.Cast(ScpcbD.Core.Ray.Q(from, GlobalPosition + Vector3.Up * (dy - 0.01f) * k, MapMask));
         if (hit.Count > 0)
         {
             // Collided with the map: rest on it (radius 0.01). Already lying there: asleep until something moves it.
@@ -181,7 +181,7 @@ public partial class ItemNode : Node3D
         else
         {
             // ShouldEntitiesFall: only fall if there is ground somewhere below (LinePick 10 units).
-            var below = space.IntersectRay(ScpcbD.Core.Ray.Q(GlobalPosition, GlobalPosition + Vector3.Down * 10f * k, MapMask));
+            var below = space.Cast(ScpcbD.Core.Ray.Q(GlobalPosition, GlobalPosition + Vector3.Down * 10f * k, MapMask));
             if (below.Count > 0)
                 GlobalPosition += new Vector3(Data.XSpeed, dy, -Data.ZSpeed) * k;
             else { Data.DropSpeed = Data.XSpeed = Data.ZSpeed = 0; _restTicks = 35; SyncToData(); SetPhysicsProcess(false); return; }   // nothing below: stays put

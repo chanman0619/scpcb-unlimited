@@ -53,12 +53,12 @@ public sealed class Scp133 : AnnexModule
         Model("crate133", new Vector3(-hw + 0.85f, 0, 6.6f), 90, true); Model("crate133", new Vector3(-hw + 0.85f, 0, 4.7f), 90, true);
         var tw = Model("testwall133", new Vector3(1.55f, 0, 7.35f), 0, true);
         // every end that can be looked into, on whichever machine this is
-        var marks = tw.FindChildren("HoleMark*", "Node3D", true, false).Cast<Node3D>().Concat(tw.FindChildren("@Node3D*", "Node3D", true, false).Cast<Node3D>().Where(x => x.HasMeta("thick"))).Distinct().Select(x => (x, (float)x.GetMeta("thick"))).ToArray();
+        var marks = tw.FindChildren("HoleMark*", "Node3D", true, false).Cast<Node3D>().Concat(tw.FindChildren("@Node3D*", "Node3D", true, false).Cast<Node3D>().Where(x => x.HasMeta(Sn.Of("thick")))).Distinct().Select(x => (x, (float)x.GetMeta(Sn.Of("thick")))).ToArray();
         IEnumerable<(Node3D, float)> Ends()
         {
             foreach (var m in marks) yield return m;
             foreach (var h in _holes) if (h.Ok) { float t = h.A.GlobalPosition.DistanceTo(h.B.GlobalPosition); yield return (h.A, t); yield return (h.B, t); }
-            if (ScpcbD.Game.GameRoot.NetPuppet) foreach (var r in ScpcbD.Game.Events.EventPropSync.Roots) if (r.HasMeta("thick")) yield return (r, (float)r.GetMeta("thick"));   // the host's
+            if (ScpcbD.Game.GameRoot.NetPuppet) foreach (var r in ScpcbD.Game.Events.EventPropSync.Roots) if (r.HasMeta(Sn.Of("thick"))) yield return (r, (float)r.GetMeta(Sn.Of("thick")));   // the host's
         }
         A.AddChild(_view = new AnnexHoleView { Ends = Ends });
         Model("desk", new Vector3(hw - 0.5f, 0, 2.6f), 90, true); Kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(hw - 1.35f, 0, 2.6f), -90, 1f, true);
@@ -118,7 +118,7 @@ public sealed class Scp133 : AnnexModule
     {
         if (held.Data.TempName != Temp || A.Ui.DialogOpen) return false;
         var cam = Player.Camera; var from = cam.GlobalPosition; var dir = -cam.GlobalBasis.Z.Normalized(); var space = Root.GetWorld3D().DirectSpaceState;
-        var hit = space.IntersectRay(Ray.Q(from, from + dir * Arm, 1 | DoorNode.DoorLayer)); float wall = hit.Count > 0 ? from.DistanceTo((Vector3)hit["position"]) : Arm;
+        using var hit = space.IntersectRay(Ray.Q(from, from + dir * Arm, 1 | DoorNode.DoorLayer)); float wall = hit.Count > 0 ? from.DistanceTo((Vector3)hit["position"]) : Arm;
         // somebody
         foreach (var h in NpcHuman.All.ToList())
         {
@@ -161,10 +161,10 @@ public sealed class Scp133 : AnnexModule
         var space = Root.GetWorld3D().DirectSpaceState;
         for (float d = 0.08f; d <= Thick + 0.16f; d += 0.08f)
         {
-            var o = at - n * d; var h = space.IntersectRay(Ray.Q(o, at + n * 0.01f, 1 | DoorNode.DoorLayer)); if (h.Count == 0) continue;
+            var o = at - n * d; var h = space.Cast(Ray.Q(o, at + n * 0.01f, 1 | DoorNode.DoorLayer)); if (h.Count == 0) continue;
             var p = (Vector3)h["position"]; if (((Vector3)h["normal"]).Normalized().Dot(n) > -0.8f || p.DistanceTo(at) > Thick || p.DistanceTo(o) < 0.005f) continue;
             // and there is somewhere there to look into, not the hollow inside a wall
-            var open = space.IntersectRay(Ray.Q(p - n * 0.01f, p - n * 0.5f, 1 | DoorNode.DoorLayer)); if (open.Count > 0) continue;
+            var open = space.Cast(Ray.Q(p - n * 0.01f, p - n * 0.5f, 1 | DoorNode.DoorLayer)); if (open.Count > 0) continue;
             return p;
         }
         return null;
@@ -182,7 +182,7 @@ public sealed class Scp133 : AnnexModule
         return h;
     }
     /// <summary>How thick the wall is, told to the joined players along with the hole.</summary>
-    static void Deep(HoleAt h) { float t = h.A.GlobalPosition.DistanceTo(h.B.GlobalPosition); h.A.SetMeta("thick", t); h.B.SetMeta("thick", t); }
+    static void Deep(HoleAt h) { float t = h.A.GlobalPosition.DistanceTo(h.B.GlobalPosition); h.A.SetMeta(Sn.Of("thick"), t); h.B.SetMeta(Sn.Of("thick"), t); }
     void Look(Node3D far, Node3D near)
     {
         var d = (far.GlobalPosition - near.GlobalPosition).Normalized(); var e = far.GlobalPosition + d * 0.03f; A.Ui.Peek(e.X, e.Y, e.Z, d.X, d.Y, d.Z);
@@ -252,7 +252,7 @@ public sealed class Scp133 : AnnexModule
                 if (_tst == 2) { Player.Teleport(W(new Vector3(-1.6f, 0.7f, 0.65f)), Mathf.DegToRad(RootYawDeg)); }
                 if (_tst == 3) { Aim(W(new Vector3(-1.6f, 1.4f, 0))); P($"wall {HeldClick(Inv.SelectedItem!)}"); Player.Teleport(W(new Vector3(0, 0.7f, 0.8f)), Mathf.DegToRad(RootYawDeg)); }
                 if (_tst == 4) { Aim(W(new Vector3(0.15f, 1.5f, 0))); P($"door {HeldClick(Inv.SelectedItem!)}"); }
-                if (_tst is 5 or 7) P($"{(_tst == 5 ? "before" : "after")}: " + string.Join(" | ", _holes.Select(h => $"{h.A.GlobalPosition:0.00} {h.B.GlobalPosition:0.00} thick {(float)h.A.GetMeta("thick"):0.000} door {h.Door} ok {h.Ok}")));
+                if (_tst is 5 or 7) P($"{(_tst == 5 ? "before" : "after")}: " + string.Join(" | ", _holes.Select(h => $"{h.A.GlobalPosition:0.00} {h.B.GlobalPosition:0.00} thick {(float)h.A.GetMeta(Sn.Of("thick")):0.000} door {h.Door} ok {h.Ok}")));
                 if (_tst == 5) { var d = new Dictionary<string, string>(); SaveLive(d); LoadLive(d); } break;
             case "tour":    // every way a hole is seen, one picture each into --shotdir=
             {

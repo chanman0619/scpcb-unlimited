@@ -244,38 +244,55 @@ public abstract class AnnexModule
 
     Vector3 CellLocal(int i, int k) => new(-Width / 2 + (i + 0.5f) * GridCell, 0, (k + 0.5f) * GridCell);
 
-    void BuildGrid()
+    void BuildGrid() { var g = _gridWork ?? GridSteps(); _gridWork = null; while (g.MoveNext()) { } }
+    IEnumerator<int>? _gridWork;
+    /// <summary>A little of the grid, a couple of ticks in every few, so it's there before anybody needs it: made in one go it was a 5-12 ms tick
+    /// the first time somebody walked in each room. True when it's done.</summary>
+    internal bool GridAhead(double ms)
+    {
+        if (_walk != null) return true; _gridWork ??= GridSteps(); long t = System.Diagnostics.Stopwatch.GetTimestamp();
+        while (System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds < ms) if (!_gridWork.MoveNext()) { _gridWork = null; return true; }
+        return false;
+    }
+    IEnumerator<int> GridSteps()
     {
         var space = Root.GetWorld3D().DirectSpaceState;
         _gw = Mathf.Max(1, (int)(Width / GridCell)); _gd = Mathf.Max(1, (int)(Depth / GridCell));
-        _walk = new bool[_gw, _gd]; _links = new byte[_gw, _gd];
+        var walk = new bool[_gw, _gd]; var links = new byte[_gw, _gd];
         var floors = new Vector3[_gw, _gd];
         for (int i = 0; i < _gw; i++)
+        {
+            yield return i;
             for (int k = 0; k < _gd; k++)
             {
                 var top = W(CellLocal(i, k) + Vector3.Up * 1.6f);
-                var fl = space.IntersectRay(ScpcbD.Core.Ray.Q(top, top + Vector3.Down * 1.9f, 1));
+                var fl = space.Cast(ScpcbD.Core.Ray.Q(top, top + Vector3.Down * 1.9f, 1));
                 if (fl.Count == 0) continue;
                 var f = (Vector3)fl["position"];
                 if (Mathf.Abs(L(f).Y) > 0.3f) continue;   // a prop's top, or no floor at room level
                 bool clear = true;
                 var knee = f + Vector3.Up * 0.4f;
                 foreach (var d in new[] { Root.GlobalBasis.X, -Root.GlobalBasis.X, Root.GlobalBasis.Z, -Root.GlobalBasis.Z })
-                    if (space.IntersectRay(ScpcbD.Core.Ray.Q(knee, knee + d.Normalized() * 0.25f, 1)).Count > 0) { clear = false; break; }
-                _walk[i, k] = clear; floors[i, k] = f;
+                    if (space.CastHits(ScpcbD.Core.Ray.Q(knee, knee + d.Normalized() * 0.25f, 1))) { clear = false; break; }
+                walk[i, k] = clear; floors[i, k] = f;
             }
+        }
         for (int i = 0; i < _gw; i++)
+        {
+            yield return i;
             for (int k = 0; k < _gd; k++)
             {
-                if (!_walk[i, k]) continue;
+                if (!walk[i, k]) continue;
                 for (int d = 0; d < 4; d += 2)   // E and N; the reverse links are set with them
                 {
                     int ni = i + GridDirs[d].dx, nk = k + GridDirs[d].dz;
-                    if (ni >= _gw || nk >= _gd || !_walk[ni, nk]) continue;
+                    if (ni >= _gw || nk >= _gd || !walk[ni, nk]) continue;
                     if (!Clear(space, floors[i, k], floors[ni, nk], 0) || !Clear(space, floors[ni, nk], floors[i, k], 0)) continue;   // both ways: a cell centred inside a wall sees out of it, not in
-                    _links[i, k] |= (byte)(1 << d); _links[ni, nk] |= (byte)(1 << (d + 1));
+                    links[i, k] |= (byte)(1 << d); links[ni, nk] |= (byte)(1 << (d + 1));
                 }
             }
+        }
+        _walk = walk; _links = links;
     }
 
     /// <summary>Rays at knee and chest height from a to b (world, feet level), offset sideways by <paramref name="half"/>
@@ -286,7 +303,20 @@ public abstract class AnnexModule
         side = side.LengthSquared() < 1e-6f ? Vector3.Zero : new Vector3(-side.Z, 0, side.X).Normalized() * half;
         foreach (float h in new[] { 0.4f, 1.2f })
             foreach (var o in half > 0 ? new[] { side, -side } : new[] { Vector3.Zero })
-                if (space.IntersectRay(ScpcbD.Core.Ray.Q(a + Vector3.Up * h + o, b + Vector3.Up * h + o, 1)).Count > 0) return false;
+                if (space.CastHits(ScpcbD.Core.Ray.Q(a + Vector3.Up * h + o, b + Vector3.Up * h + o, 1))) return false;
+        return true;
+    }
+
+    /// <summary>The straight line between two spots runs over the grid's walkable cells (its ends aside: somebody may stand close to a
+    /// table). Asked before the rays: most far-off corners fail it, and the rays for all of them were 5-20 ms a path.</summary>
+    bool OverFloor(Vector3 a, Vector3 b)
+    {
+        float len = new Vector2(b.X - a.X, b.Z - a.Z).Length();
+        for (float t = 0.6f; t < len - 0.6f; t += 0.2f)
+        {
+            var p = a.Lerp(b, t / len); int i = Mathf.FloorToInt((p.X + Width / 2) / GridCell), k = Mathf.FloorToInt(p.Z / GridCell);
+            if (i < 0 || k < 0 || i >= _gw || k >= _gd || !_walk![i, k]) return false;
+        }
         return true;
     }
 
@@ -338,7 +368,7 @@ public abstract class AnnexModule
         {
             int far = at + 1;
             for (int j = cells.Count - 1; j > at + 1; j--)
-                if (Clear(space, W(cells[at]), W(cells[j]), 0.22f)) { far = j; break; }
+                if (OverFloor(cells[at], cells[j]) && Clear(space, W(cells[at]), W(cells[j]), 0.22f)) { far = j; break; }
             path.Add(W(cells[far]));
             at = far;
         }
@@ -354,14 +384,23 @@ public abstract class AnnexModule
     /// (locked, or on a card or a code: what's behind it is what they guard).</summary>
     bool ShutBetween(Vector3 a, Vector3 b)
     {
-        foreach (var d in _within ??= Facility.Doors.Where(x => GodotObject.IsInstanceValid(x) && InsideLocal(L(x.GlobalPosition), -0.3f)).ToList())
+        foreach (var (at, n) in _shutDoors)
         {
-            if (!GodotObject.IsInstanceValid(d) || d.Open || !d.Locked && d.Data.KeyCard == 0 && d.Data.Code == "" && d.Data.Kind != 3) continue;
-            var at = L(d.GlobalPosition); var n = (Root.GlobalBasis.Orthonormalized().Inverse() * d.GlobalBasis.Z) with { Y = 0 }; n = n.Normalized();
             float sa = (a - at).Dot(n), sb = (b - at).Dot(n); if (sa * sb > 0) continue;
             var x = a.Lerp(b, Mathf.Abs(sa - sb) < 1e-4f ? 0 : sa / (sa - sb)) - at; x.Y = 0; if (x.Length() < 1.1f) return true;
         }
         return false;
+    }
+    readonly List<(Vector3 at, Vector3 n)> _shutDoors = new();
+    /// <summary>The shut ones as they are now, for a whole search (asking the engine at every step of it took 8 ms a walk).</summary>
+    void LookAtDoors()
+    {
+        _shutDoors.Clear();
+        foreach (var d in _within ??= Facility.Doors.Where(x => GodotObject.IsInstanceValid(x) && InsideLocal(L(x.GlobalPosition), -0.3f)).ToList())
+        {
+            if (!GodotObject.IsInstanceValid(d) || d.Open || !d.Locked && d.Data.KeyCard == 0 && d.Data.Code == "" && d.Data.Kind != 3) continue;
+            var n = (Root.GlobalBasis.Orthonormalized().Inverse() * d.GlobalBasis.Z) with { Y = 0 }; _shutDoors.Add((L(d.GlobalPosition), n.Normalized()));
+        }
     }
 
     /// <summary>The cells joined to the one at <paramref name="start0"/>, and the way back to it from each.</summary>
@@ -371,7 +410,7 @@ public abstract class AnnexModule
         if (Mathf.Abs(start0.Y) > 1.6f) return null;
         if (_walk == null) BuildGrid();
         if (NearestCell(start0, 3) is not { } s) return null;
-        start = s; var prev = new Dictionary<(int, int), (int, int)> { [s] = s }; var q = new Queue<(int, int)>(); q.Enqueue(s);
+        LookAtDoors(); start = s; var prev = new Dictionary<(int, int), (int, int)> { [s] = s }; var q = new Queue<(int, int)>(); q.Enqueue(s);
         while (q.Count > 0)
         {
             var c = q.Dequeue(); if (c == until) break; var a = CellLocal(c.Item1, c.Item2);
@@ -400,7 +439,7 @@ public abstract class AnnexModule
         var space = Root.GetWorld3D().DirectSpaceState; var path = new List<Vector3>(); int at = 0;
         bool Straight(Vector3 a, Vector3 b)
         {
-            if (!Clear(space, W(a), W(b), 0.34f) || ShutBetween(a, b)) return false;
+            if (!OverFloor(a, b) || ShutBetween(a, b) || !Clear(space, W(a), W(b), 0.34f)) return false;
             for (float t = 0; t <= 1; t += 0.4f / Mathf.Max(a.DistanceTo(b), 0.4f)) if (GuardKeepsOff(a.Lerp(b, t)) && !GuardKeepsOff(a)) return false;
             return true;
         }
@@ -430,7 +469,7 @@ public abstract class AnnexModule
         var cam = Player.Camera;
         if (!cam.IsPositionInFrustum(w) || cam.GlobalPosition.DistanceTo(w) > maxDist) return false;
         var q = ScpcbD.Core.Ray.Q(cam.GlobalPosition, w, 1);
-        var hit = cam.GetWorld3D().DirectSpaceState.IntersectRay(q);
+        var hit = cam.GetWorld3D().DirectSpaceState.Cast(q);
         return hit.Count == 0 || ((Vector3)hit["position"]).DistanceTo(w) < 0.4f;
     }
 
@@ -850,7 +889,7 @@ public abstract class AnnexModule
     {
         using var __lp = ScpcbD.Core.LoadProf.T("Mod.Model");
         var m = AnnexModels.Make(name)!;
-        m.Position = at; m.RotationDegrees = new Vector3(0, yawDeg, 0); m.Scale = Vector3.One * scale; if (Annex.NameProps) m.SetMeta("prop", name);
+        m.Position = at; m.RotationDegrees = new Vector3(0, yawDeg, 0); m.Scale = Vector3.One * scale; if (Annex.NameProps) m.SetMeta(Sn.Of("prop"), name);
         using (ScpcbD.Core.LoadProf.T("Mod.Enter")) Root.AddChild(m);
         if (collide) using (ScpcbD.Core.LoadProf.T("Mod.Collide")) AnnexMesh.Collide(m);
         // any bed can be rested on (SCP-072's card, user 2026-12-14: a Rest action on beds facility-wide)
@@ -938,7 +977,7 @@ public abstract class AnnexModule
         }
     }
     /// <summary>A wall or a shut door between this machine's listener and a spot.</summary>
-    protected bool WallBetween(Vector3 at) => Root.GetViewport()?.GetCamera3D() is { } c && A.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(c.GlobalPosition, at, 1 | DoorNode.DoorLayer)).Count > 0;
+    protected bool WallBetween(Vector3 at) => Root.GetViewport()?.GetCamera3D() is { } c && Ray.Hits(A.GetWorld3D().DirectSpaceState, c.GlobalPosition, at, 1 | DoorNode.DoorLayer);
     public AudioStreamPlayer3D? Loop(string cbPath, Vector3 local, float rangeBlitz = 10f, float volumeDb = 0)
     {
         var stream = Sfx.Get(cbPath);

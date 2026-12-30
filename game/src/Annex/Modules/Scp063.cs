@@ -269,7 +269,7 @@ public sealed class Scp063 : AnnexModule
         }
         // the heap on the floor below: a low mound with a few clumps, grown in as the grit lands
         var floorY = center.Y - half.Y;
-        var hit = Root.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(center, center + Vector3.Down * 4, 1));
+        var hit = Root.GetWorld3D().DirectSpaceState.Cast(Ray.Q(center, center + Vector3.Down * 4, 1));
         if (hit.Count > 0) floorY = ((Vector3)hit["position"]).Y;
         var pile = new Node3D { Name = "Dust063" };
         host.AddChild(pile);

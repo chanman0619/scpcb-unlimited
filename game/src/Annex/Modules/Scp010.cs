@@ -516,7 +516,7 @@ public sealed partial class Scp010 : AnnexModule
         var from = cam.GlobalPosition; var to = from - cam.GlobalBasis.Z * 25f;
         var space = cam.GetWorld3D().DirectSpaceState;
         var ex = new Godot.Collections.Array<Rid> { Player.GetRid() };
-        var hit = space.IntersectRay(ScpcbD.Core.Ray.Q(from, to, 1 | 8, ex));
+        using var hit = space.IntersectRay(ScpcbD.Core.Ray.Q(from, to, 1 | 8, ex));
         if (hit.Count == 0) return (null, null);
         if (hit["collider"].AsGodotObject() is NpcHuman h) return (null, h);
         // allow a near miss on a person standing by the line
@@ -629,7 +629,7 @@ public sealed partial class Scp010 : AnnexModule
             float ya = Mathf.DegToRad(w.Npc.Yaw);
             var fwd = new Vector3(-Mathf.Sin(ya), 0, -Mathf.Cos(ya));
             if (fwd.Dot(new Vector3(to.X, 0, to.Z).Normalized()) < 0.55f) continue;
-            var hit = scp.GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(eye, eye + to, 1 | DoorNode.DoorLayer));
+            var hit = scp.GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(eye, eye + to, 1 | DoorNode.DoorLayer));
             if (hit.Count == 0) return true;
         }
         return false;
@@ -688,7 +688,7 @@ public sealed partial class Scp010 : AnnexModule
     {
         var q = ScpcbD.Core.Ray.Q(_guard.GlobalPosition + Vector3.Up * 1.4f, n.GlobalPosition + Vector3.Up * (n.Crouching ? 0.6f : 1.2f), 1 | ScpcbD.World.DoorNode.DoorLayer,
             new Godot.Collections.Array<Rid> { _guard.GetRid(), n.GetRid(), Player.GetRid() });
-        return _guard.GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
+        return _guard.GetWorld3D().DirectSpaceState.CastClear(q);
     }
 
     /// <summary>The guard spots a collared subject: shouts, turns and shoots it.</summary>
@@ -1060,7 +1060,7 @@ public sealed partial class Scp010 : AnnexModule
                 if (arg == "able") tree.CreateTimer(2.0).Timeout += () =>
                 {   // feet: his lowest boot point against the floor under him
                     var q = ScpcbD.Core.Ray.Q(_tuned.Npc.GlobalPosition, _tuned.Npc.GlobalPosition + Vector3.Down * 3, 1);
-                    var hit = _tuned.Npc.GetWorld3D().DirectSpaceState.IntersectRay(q);
+                    var hit = _tuned.Npc.GetWorld3D().DirectSpaceState.Cast(q);
                     float low = float.MaxValue;
                     foreach (var mi in _tuned.Npc.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
                         if (mi.IsVisibleInTree()) low = Mathf.Min(low, mi.GlobalTransform * mi.GetAabb().Position is var p0 ? (mi.GlobalTransform * mi.GetAabb()).Position.Y : low);

@@ -57,7 +57,7 @@ public partial class CoopComms : CanvasLayer
 
     public override void _UnhandledInput(InputEvent e)
     {
-        if (_typing || !e.IsActionPressed("chat") || e.IsEcho()) return;
+        if (_typing || !e.IsActionPressed(Sn.Of("chat")) || e.IsEcho()) return;
         if (GetTree().Paused || Menus.LocalOpen) return;   // another screen is up
         Open();
         GetViewport().SetInputAsHandled();

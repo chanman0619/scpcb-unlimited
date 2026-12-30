@@ -178,7 +178,7 @@ void fragment(){
   ALBEDO = c; ROUGHNESS = 1.0; EMISSION = c * vec3(1.0, 0.86, 0.72) * 0.16 + c * vec3(1.0, 0.75, 0.55) * rim * 0.22;
 }" } };
     static ShaderMaterial? _hemMat;
-    static ShaderMaterial HemMat { get { if (_hemMat == null) { _hemMat = (ShaderMaterial)Her.Duplicate(); _hemMat.SetShaderParameter("hem", 1f); } return _hemMat; } }
+    static ShaderMaterial HemMat { get { if (_hemMat == null) { _hemMat = (ShaderMaterial)Her.Duplicate(); _hemMat.SetShaderParameter(Sn.Of("hem"), 1f); } return _hemMat; } }
 
     /// <summary>Her, standing (feet, if she had any, at y 0), facing -z; the cord goes from her back up to 'top'.</summary>
     public static void Woman(Node3D r, float top)

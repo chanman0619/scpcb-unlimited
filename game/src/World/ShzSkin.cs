@@ -52,10 +52,10 @@ public static class ShzSkin
                 if (!Swapped.TryGetValue((m, true), out var sw))
                 {
                     sw = m;
-                    if (m is ShaderMaterial sm && sm.HasMeta("diffuse_name") && (string)sm.GetMeta("diffuse_name") == "officewall.jpg")
+                    if (m is ShaderMaterial sm && sm.HasMeta(Sn.Of("diffuse_name")) && (string)sm.GetMeta(Sn.Of("diffuse_name")) == "officewall.jpg")
                     {
                         var c = (ShaderMaterial)sm.Duplicate();
-                        c.SetShaderParameter("diffuse_tex", green);
+                        c.SetShaderParameter(Sn.Of("diffuse_tex"), green);
                         sw = c;
                     }
                     else if (m is StandardMaterial3D st && st.AlbedoTexture == _office) sw = GreenStd(st, green);
@@ -99,18 +99,18 @@ public static class ShzSkin
                 if (!Swapped.TryGetValue((m, false), out var sw))
                 {
                     sw = m;
-                    if (m is ShaderMaterial sm && sm.HasMeta("diffuse_name") && MetalFor((string)sm.GetMeta("diffuse_name")) is { } metal)
+                    if (m is ShaderMaterial sm && sm.HasMeta(Sn.Of("diffuse_name")) && MetalFor((string)sm.GetMeta(Sn.Of("diffuse_name"))) is { } metal)
                     {
                         var tex = TextureCache.Load(GamePaths.Resolve(@"GFX\map\" + metal));
                         if (tex != null)
                         {
                             var c = (ShaderMaterial)sm.Duplicate();
-                            c.SetShaderParameter("diffuse_tex", tex);
+                            c.SetShaderParameter(Sn.Of("diffuse_tex"), tex);
                             sw = c;
                         }
                     }
                     Swapped[(m, false)] = sw;
-                    if (Log) GD.Print($"shzskin {(m is ShaderMaterial q && q.HasMeta("diffuse_name") ? (string)q.GetMeta("diffuse_name") : m.GetType().Name)} -> {(sw != m ? "swapped" : "kept")}");
+                    if (Log) GD.Print($"shzskin {(m is ShaderMaterial q && q.HasMeta(Sn.Of("diffuse_name")) ? (string)q.GetMeta(Sn.Of("diffuse_name")) : m.GetType().Name)} -> {(sw != m ? "swapped" : "kept")}");
                 }
                 if (sw != m) mi.SetSurfaceOverrideMaterial(i, sw);
             }

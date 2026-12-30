@@ -28,7 +28,7 @@ public sealed partial class Scp068
         return best is { } b && m.Open(at, b) ? b : null;
     }
 
-    bool Open(Vector3 a, Vector3 b) => Root.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(a + Vector3.Up * 1.0f, b + Vector3.Up * 0.3f, 1 | DoorNode.DoorLayer)).Count == 0;
+    bool Open(Vector3 a, Vector3 b) => Root.GetWorld3D().DirectSpaceState.CastClear(Ray.Q(a + Vector3.Up * 1.0f, b + Vector3.Up * 0.3f, 1 | DoorNode.DoorLayer));
 
     /// <summary>One of the figures within r (any of them, so his chains don't all go to the same spot), or the giant.</summary>
     public static Vector3? LashTarget(Vector3 at, float r)
@@ -65,7 +65,7 @@ public sealed partial class Scp068
         var dir = (at - from) with { Y = 0 };
         dir = dir.LengthSquared() > 1e-3f ? dir.Normalized() : new Vector3(Rnd(-1, 1), 0, Rnd(-1, 1)).Normalized();
         var o = at + Vector3.Up * 0.3f;
-        var hit = Root.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(o, o + dir * 4f, 1 | DoorNode.DoorLayer));
+        var hit = Root.GetWorld3D().DirectSpaceState.Cast(Ray.Q(o, o + dir * 4f, 1 | DoorNode.DoorLayer));
         float far = hit.Count > 0 ? Mathf.Max(0, o.DistanceTo((Vector3)hit["position"]) - 0.25f) : 4f;
         f.Node.GlobalPosition = at + dir * far;
     }

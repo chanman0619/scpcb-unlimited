@@ -43,7 +43,7 @@ void fragment() {
     {
         var s = new Slot { Vp = new SubViewport { Size = new Vector2I(320, 320), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled, Msaa3D = Viewport.Msaa.Disabled } };
         AddChild(s.Vp); s.Cam = new Camera3D { Projection = Camera3D.ProjectionType.Frustum, KeepAspect = Camera3D.KeepAspectEnum.Height, Current = true }; s.Vp.AddChild(s.Cam);
-        s.Mat = new ShaderMaterial { Shader = sh }; s.Mat.SetShaderParameter("view", s.Vp.GetTexture()); s.Mat.SetShaderParameter("r", R);
+        s.Mat = new ShaderMaterial { Shader = sh }; s.Mat.SetShaderParameter(Sn.Of("view"), s.Vp.GetTexture()); s.Mat.SetShaderParameter(Sn.Of("r"), R);
         s.Disc = new MeshInstance3D { Mesh = new QuadMesh { Size = Vector2.One * R * 2 }, MaterialOverride = s.Mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Visible = false }; AddChild(s.Disc);
         _slots.Add(s); return s;
     }
@@ -82,7 +82,7 @@ void fragment() {
         s.Cam.GlobalTransform = new Transform3D(hole.Basis, hole * new Vector3(e.X, e.Y, d - (thick - bore)));
         s.Cam.Near = near; s.Cam.Far = Mathf.Max(main.Far, near + 1); s.Cam.Size = R * 2 * k; s.Cam.FrustumOffset = new Vector2(-e.X, -e.Y) * k;
         s.Cam.Environment = main.Environment; s.Cam.Attributes = main.Attributes; s.Cam.CullMask = main.CullMask & ~AnnexHeldView.ViewLayer;
-        s.Mat.SetShaderParameter("eye", new Vector2(e.X, e.Y)); s.Mat.SetShaderParameter("k", (d + bore) / d);
+        s.Mat.SetShaderParameter(Sn.Of("eye"), new Vector2(e.X, e.Y)); s.Mat.SetShaderParameter(Sn.Of("k"), (d + bore) / d);
         s.Vp.RenderTargetUpdateMode = SubViewport.UpdateMode.Always;
     }
 }

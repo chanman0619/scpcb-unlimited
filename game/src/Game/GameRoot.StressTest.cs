@@ -49,7 +49,7 @@ public partial class GameRoot
         {
             _stressLog = t / 350;
             var me = _player.GlobalPosition;
-            var floor = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(me + Vector3.Up * 0.5f, me + Vector3.Down * 3f, 1));
+            var floor = GetWorld3D().DirectSpaceState.Cast(PhysicsRayQueryParameters3D.Create(me + Vector3.Up * 0.5f, me + Vector3.Down * 3f, 1));
             string fl = floor.Count > 0 ? $"{((Vector3)floor["position"]).Y:0.00}" : "NONE";
             string others = "";
             if (CoopNet.IsHost || !CoopNet.Active)

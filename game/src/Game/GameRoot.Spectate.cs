@@ -115,7 +115,7 @@ public partial class GameRoot
         var head = t.Camera.GlobalPosition;
         var back = new Vector3(Mathf.Sin(t.Rotation.Y), 0, Mathf.Cos(t.Rotation.Y));   // behind them (they face -Z)
         var want = head + back * 2.2f + Vector3.Up * 0.5f;
-        var hit = GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(head, want, 1));
+        var hit = GetWorld3D().DirectSpaceState.Cast(Ray.Q(head, want, 1));
         if (hit.Count > 0) want = head + (((Vector3)hit["position"]) - head) * 0.85f;
         _specCam!.GlobalPosition = _specCam.GlobalPosition.Lerp(want, 0.25f);
         if (_specCam.GlobalPosition.DistanceSquaredTo(head) > 0.01f) _specCam.LookAt(head, Vector3.Up);

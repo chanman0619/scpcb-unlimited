@@ -241,7 +241,7 @@ public sealed class Scp031 : AnnexModule
         var (room, c) = rooms[Rand(0, rooms.Count - 1)];
         // a vent mouth: up to the ceiling from the room's floor
         var space = Root.GetWorld3D().DirectSpaceState;
-        var hit = space.IntersectRay(ScpcbD.Core.Ray.Q(c + new Vector3(0, 1.2f, 0), c + new Vector3(0, 8, 0), 1));
+        var hit = space.Cast(ScpcbD.Core.Ray.Q(c + new Vector3(0, 1.2f, 0), c + new Vector3(0, 8, 0), 1));
         float ceil = hit.Count > 0 ? ((Vector3)hit["position"]).Y : c.Y + 3.2f;
         var at = new Vector3(c.X, Mathf.Max(c.Y + 2.1f, ceil - 0.45f), c.Z);
         var pod = AddPod(L(at));
@@ -358,7 +358,7 @@ public sealed class Scp031 : AnnexModule
         {
             var d = b - a; float len = d.Length();
             if (len < 0.35f) return false;
-            var hit = space.IntersectRay(ScpcbD.Core.Ray.Q(a, a + d / len * (len - 0.3f), 1 | ScpcbD.World.DoorNode.DoorLayer));
+            using var hit = space.IntersectRay(ScpcbD.Core.Ray.Q(a, a + d / len * (len - 0.3f), 1 | ScpcbD.World.DoorNode.DoorLayer));
             if (hit.Count > 0 && ScpcbD.Core.CmdArgs.All.Contains("--lurelog")) GD.Print($"[031] blocked {a:0.00}->{b:0.00} by {((GodotObject)hit["collider"])} at {(Vector3)hit["position"]:0.00}");
             return hit.Count > 0;
         }
@@ -418,7 +418,7 @@ public sealed class Scp031 : AnnexModule
                 var pw = W(p.At);
                 if (pw.DistanceTo(hp) > 12) continue;
                 var eye = hp + new Vector3(0, 1.1f, 0);
-                if (space.IntersectRay(ScpcbD.Core.Ray.Q(eye, pw, 1)).Count > 0) continue;
+                if (space.CastHits(ScpcbD.Core.Ray.Q(eye, pw, 1))) continue;
                 h.Compel(new Vector3(pw.X, hp.Y, pw.Z), pw);
                 if (PopLog) GD.Print($"[031] {h.Name} is lured toward a pod");
                 if (hp.DistanceTo(Player.GlobalPosition) < 12) SayNear(h, $"{h.Name} stops dead, staring up at the vent. \"...Mom?\"", 4);
@@ -528,7 +528,7 @@ public sealed class Scp031 : AnnexModule
             if (_tst == 2)
             {
                 f.Immune = 70 * 7; var w = W(f.At); var space = Root.GetWorld3D().DirectSpaceState;
-                var d = Enumerable.Range(0, 8).Select(i => new Vector3(Mathf.Sin(i * Mathf.Pi / 4), 0, Mathf.Cos(i * Mathf.Pi / 4))).OrderByDescending(v => { var h = space.IntersectRay(ScpcbD.Core.Ray.Q(w + Vector3.Down, w + Vector3.Down + v * 6, 1 | ScpcbD.World.DoorNode.DoorLayer)); return h.Count > 0 ? w.DistanceTo((Vector3)h["position"]) : 9; }).First();
+                var d = Enumerable.Range(0, 8).Select(i => new Vector3(Mathf.Sin(i * Mathf.Pi / 4), 0, Mathf.Cos(i * Mathf.Pi / 4))).OrderByDescending(v => { var h = space.Cast(ScpcbD.Core.Ray.Q(w + Vector3.Down, w + Vector3.Down + v * 6, 1 | ScpcbD.World.DoorNode.DoorLayer)); return h.Count > 0 ? w.DistanceTo((Vector3)h["position"]) : 9; }).First();
                 Player.Teleport(w + d * 4 + Vector3.Down * 1.2f, Mathf.Atan2(d.X, d.Z)); Player.PitchDeg = 0;
             }
             GD.Print($"[cross] 031 far {_tst}: {_pods.Count - DuctPods.Length} grown, this one {W(f.At).DistanceTo(W(new Vector3(0, 0, Depth / 2))):0} m off, player {Player.GlobalPosition.DistanceTo(W(f.At)):0.0} m from it, look {LookAt(f.At + new Vector3(0, -0.8f, 0)):0.00} | sac drawn {f.Bulb.IsVisibleInTree()} figure drawn {f.Figure.IsVisibleInTree()}");

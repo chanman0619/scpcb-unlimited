@@ -224,7 +224,7 @@ public sealed class Scp064 : AnnexModule
     (int x, int z, int y)? AimedBrick(float reach = 1.8f)
     {
         var cam = Player.Camera; var o = cam.GlobalPosition; var d = -cam.GlobalBasis.Z;
-        var hit = Root.GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(o, o + d * reach, 1, new Godot.Collections.Array<Rid> { Player.GetRid() }));
+        using var hit = Root.GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(o, o + d * reach, 1, new Godot.Collections.Array<Rid> { Player.GetRid() }));
         if (hit.Count == 0 || hit["collider"].AsGodotObject() is not StaticBody3D sb) return null;
         foreach (var kv in _bodies) if (kv.Value == sb) return kv.Key;
         return null;

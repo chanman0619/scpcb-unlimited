@@ -65,7 +65,7 @@ public static class AnnexModels19c
     /// <summary>7.6 cm across, 17.8 cm high, standing on y 0.</summary>
     static void Jar(Node3D r, int soul)
     {
-        Cyl(r, V(0, 0.085f, 0), 0.036f, 0.13f, Glass(0.2f), null, 36); r.GetChild(r.GetChildCount() - 1).SetMeta("see_thru", true); foreach (float y in new[] { 0.01f, 0.162f }) { Cyl(r, V(0, y, 0), 0.038f, 0.02f, Steel, null, 36); Torus(r, V(0, y + (y < 0.1f ? 0.0115f : -0.0115f), 0), 0.037f, 0.0022f, Dark); } for (int i = 0; i < 3; i++) { float a = i * Mathf.Tau / 3; Rod(r, V(Mathf.Cos(a) * 0.0385f, 0.02f, Mathf.Sin(a) * 0.0385f), V(Mathf.Cos(a) * 0.0385f, 0.152f, Mathf.Sin(a) * 0.0385f), 0.002f, Steel); } Cyl(r, V(0, 0.175f, 0), 0.012f, 0.006f, Brass, null, 18);
+        Cyl(r, V(0, 0.085f, 0), 0.036f, 0.13f, Glass(0.2f), null, 36); r.GetChild(r.GetChildCount() - 1).SetMeta(Sn.Of("see_thru"), true); foreach (float y in new[] { 0.01f, 0.162f }) { Cyl(r, V(0, y, 0), 0.038f, 0.02f, Steel, null, 36); Torus(r, V(0, y + (y < 0.1f ? 0.0115f : -0.0115f), 0), 0.037f, 0.0022f, Dark); } for (int i = 0; i < 3; i++) { float a = i * Mathf.Tau / 3; Rod(r, V(Mathf.Cos(a) * 0.0385f, 0.02f, Mathf.Sin(a) * 0.0385f), V(Mathf.Cos(a) * 0.0385f, 0.152f, Mathf.Sin(a) * 0.0385f), 0.002f, Steel); } Cyl(r, V(0, 0.175f, 0), 0.012f, 0.006f, Brass, null, 18);
         if (soul == 0) return;
         // a paper band round the foot of it: whose it is, three times over so that it reads from any side (Scp158.WriteLabel)
         var tag = Sub(r, "Tag", V(0, 0.044f, 0)); tag.Visible = false; Cyl(tag, default, 0.0414f, 0.021f, C(0.86f, 0.83f, 0.74f), null, 48); foreach (float y in new[] { -0.0112f, 0.0112f }) Torus(tag, V(0, y, 0), 0.0412f, 0.0012f, Steel);
@@ -73,7 +73,7 @@ public static class AnnexModels19c
         {
             var l = new Label3D { Name = "C" + i, PixelSize = 0.00022f, FontSize = 48, Modulate = new Color(0.08f, 0.07f, 0.07f), OutlineSize = 0, Shaded = true, DoubleSided = false, AlphaCut = Label3D.AlphaCutMode.Discard }; if (AnnexPlates.Courier is { } f) l.Font = f; tag.AddChild(l);
         }
-        var m = C(1f, 0.86f, 0.6f, 0.5f, 0, 2.2f); var s = Sub(r, "Soul", V(0, 0.085f, 0)); Blob(s, default, 0.017f, m, V(0.9f, 1.5f, 0.9f), 158, 0.3f, 18, 24); for (int i = 0; i < 3; i++) { float a = i * Mathf.Tau / 3; Tube(s, new[] { V(0, 0.01f, 0), V(Mathf.Cos(a) * 0.017f, 0.03f, Mathf.Sin(a) * 0.017f), V(Mathf.Cos(a + 1.3f) * 0.013f, 0.05f, Mathf.Sin(a + 1.3f) * 0.013f) }, t => Mathf.Lerp(0.005f, 0.001f, t), m, 16, 8); } foreach (var c in s.GetChildren()) c.SetMeta("lit_own", true);
+        var m = C(1f, 0.86f, 0.6f, 0.5f, 0, 2.2f); var s = Sub(r, "Soul", V(0, 0.085f, 0)); Blob(s, default, 0.017f, m, V(0.9f, 1.5f, 0.9f), 158, 0.3f, 18, 24); for (int i = 0; i < 3; i++) { float a = i * Mathf.Tau / 3; Tube(s, new[] { V(0, 0.01f, 0), V(Mathf.Cos(a) * 0.017f, 0.03f, Mathf.Sin(a) * 0.017f), V(Mathf.Cos(a + 1.3f) * 0.013f, 0.05f, Mathf.Sin(a + 1.3f) * 0.013f) }, t => Mathf.Lerp(0.005f, 0.001f, t), m, 16, 8); } foreach (var c in s.GetChildren()) c.SetMeta(Sn.Of("lit_own"), true);
     }
     static void Shelf(Node3D r)
     {

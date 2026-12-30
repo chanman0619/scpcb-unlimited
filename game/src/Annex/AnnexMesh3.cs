@@ -87,8 +87,8 @@ public static partial class AnnexMeshX
     public static ShaderMaterial HoledGlass(Vector2 centre, Vector2 size)
     {
         var m = (ShaderMaterial)CrackedGlass().Duplicate();
-        m.SetShaderParameter("hole_c", centre);
-        m.SetShaderParameter("hole_size", size);
+        m.SetShaderParameter(Sn.Of("hole_c"), centre);
+        m.SetShaderParameter(Sn.Of("hole_size"), size);
         return m;
     }
 
@@ -128,7 +128,7 @@ void fragment(){
     if (overlay > 0.5) { EMISSION = vec3(0.6) * c.a * 0.35; SPECULAR = 0.5; }
 }" };
         _cracked = new ShaderMaterial { Shader = sh };
-        _cracked.SetShaderParameter("cracks", ScpcbD.World.TextureCache.Load(AnnexMesh.AssetPath("glasscrack.png")));
+        _cracked.SetShaderParameter(Sn.Of("cracks"), ScpcbD.World.TextureCache.Load(AnnexMesh.AssetPath("glasscrack.png")));
         return _cracked;
     }
 
@@ -138,7 +138,7 @@ void fragment(){
     {
         if (_crackOverlay != null) return _crackOverlay;
         _crackOverlay = (ShaderMaterial)CrackedGlass().Duplicate();
-        _crackOverlay.SetShaderParameter("overlay", 1.0f);
+        _crackOverlay.SetShaderParameter(Sn.Of("overlay"), 1.0f);
         return _crackOverlay;
     }
 

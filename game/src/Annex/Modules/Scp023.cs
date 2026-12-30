@@ -419,7 +419,7 @@ public sealed partial class Scp023 : AnnexModule
             var a = _lastWallProbe + Vector3.Up * 0.9f; var b = pos + Vector3.Up * 0.9f;
             foreach (var (p0, p1) in new[] { (a, b), (b, a) })
             {
-                var hit = space.IntersectRay(Ray.Q(p0, p1, 1 | DoorNode.DoorLayer));
+                using var hit = space.IntersectRay(Ray.Q(p0, p1, 1 | DoorNode.DoorLayer));
                 if (hit.Count == 0) continue;
                 inWall = true;
                 var hp = (Vector3)hit["position"]; var n = ((Vector3)hit["normal"]).Normalized();
@@ -550,7 +550,7 @@ public sealed partial class Scp023 : AnnexModule
         if ((-cam.GlobalBasis.Z).Dot(-toPlayer.Normalized()) < 0.93f || !cam.IsPositionInFrustum(head)) return false;
         float bt = Player.BlinkTimer;
         if (!(bt < -16 || bt > -6)) return false;
-        var hit = cam.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(eye, head, 1 | DoorNode.DoorLayer));
+        var hit = cam.GetWorld3D().DirectSpaceState.Cast(Ray.Q(eye, head, 1 | DoorNode.DoorLayer));
         return hit.Count == 0 || ((Vector3)hit["position"]).DistanceTo(head) < 0.3f;
     }
 

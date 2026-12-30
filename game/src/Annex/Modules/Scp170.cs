@@ -53,8 +53,10 @@ public sealed class Scp170 : AnnexModule
     sealed class Stuck { public Node3D N = null!; public string Num = ""; public char Kind; public Vector3 At; public Node.ProcessModeEnum Mode; public Node3D? Pool; }
     readonly List<Seal> _seals = new(); readonly List<Stuck> _stuck = new();
     /// <summary>An SCP that a module moves about itself: its room stands still while it's stuck.</summary>
-    public static bool Holds(string number) => _me is { } m && GodotObject.IsInstanceValid(m.Root) && m._stuck.Exists(s => s.Kind == 's' && s.Num == number);
-    public static bool Sealed(DoorNode d) => _me is { } m && GodotObject.IsInstanceValid(m.Root) && m._seals.Exists(s => s.D == d);
+    public static bool Holds(string number) => _me is { } m && GodotObject.IsInstanceValid(m.Root) && m.HasStuck(number);
+    bool HasStuck(string number) { foreach (var s in _stuck) if (s.Kind == 's' && s.Num == number) return true; return false; }
+    public static bool Sealed(DoorNode d) => _me is { } m && GodotObject.IsInstanceValid(m.Root) && m.HasSeal(d);
+    bool HasSeal(DoorNode d) { foreach (var s in _seals) if (s.D == d) return true; return false; }
 
     public override bool HeldClick(ItemNode held)
     {
@@ -62,7 +64,7 @@ public sealed class Scp170 : AnnexModule
         if (held.Data.State >= Drops) { Say("You squeeze it flat, from the end. Nothing. The tube is empty.", 4); return true; }
         var eye = Player.Camera.GlobalPosition; var look = -Player.Camera.GlobalBasis.Z;
         if (Whom(eye, look) is { } who) { if (Feet(who.n, who.num, who.kind)) Drop(held); return true; }
-        var hit = A.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(eye, eye + look * 2.4f, 1 | DoorNode.DoorLayer)); DoorNode? door = null; if (hit.Count > 0) for (Node? n = hit["collider"].As<Node>(); n != null && door == null; n = n.GetParent()) door = n as DoorNode;
+        using var hit = A.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(eye, eye + look * 2.4f, 1 | DoorNode.DoorLayer)); DoorNode? door = null; if (hit.Count > 0) for (Node? n = hit["collider"].As<Node>(); n != null && door == null; n = n.GetParent()) door = n as DoorNode;
         if (door == null) { Say("Better not waste it on that. It wants a shut door, or somebody's feet.", 4); return true; }
         if (_seals.Exists(s => s.D == door)) Say("It's sealed already. You could hang an engine off it.", 4);
         else if (door.Gone || door.Data.Kind == 3 || door.IsElevatorDoor > 0 || door.LinkedDoor != null) Say("Not this one. The works behind it would only tear themselves to pieces.", 4);

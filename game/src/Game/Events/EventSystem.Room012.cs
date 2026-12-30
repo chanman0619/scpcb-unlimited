@@ -154,7 +154,7 @@ public partial class EventSystem
     {
         if (Mathf.IsEqualApprox(mul, _012Mul)) return;
         _012Mul = mul;
-        foreach (var mi in _012RoomMeshes) if (IsInstanceValid(mi)) mi.SetInstanceShaderParameter("light_mul", mul);
+        foreach (var mi in _012RoomMeshes) if (IsInstanceValid(mi)) mi.SetInstanceShaderParameter(Sn.Of("light_mul"), mul);
         float km = Mathf.Max(mul, 0.04f);
         foreach (var (m, c) in _012Plain) m.AlbedoColor = new Color(c.R * km, c.G * km, c.B * km, c.A);
         if (_012Paper != null) { float pk = mul * mul; _012Paper.AlbedoColor = new Color(pk, pk, pk); _012Paper.EmissionEnergyMultiplier = PaperGlow * pk; }
@@ -371,7 +371,7 @@ public partial class EventSystem
             if (eye.DistanceTo(sheet) > 9 || Mathf.Abs(h.GlobalPosition.Y - (sheet.Y - 1.5f)) > 2.5f) continue;
             var fwd = new Vector3(-Mathf.Sin(Mathf.DegToRad(h.Yaw)), 0, -Mathf.Cos(Mathf.DegToRad(h.Yaw)));
             if ((sheet - eye).Normalized().Dot(fwd) < 0.2f) continue;
-            if (GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(eye, sheet, 1)).Count > 0) continue;
+            if (GetWorld3D().DirectSpaceState.CastHits(ScpcbD.Core.Ray.Q(eye, sheet, 1))) continue;
             h.Compel(under with { Y = h.GlobalPosition.Y }, sheet); _012Drawn.Add(h);
             if (PopLog012) GD.Print($"[012] {h.Name} is drawn to SCP-012");
         }

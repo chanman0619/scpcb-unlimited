@@ -32,7 +32,7 @@ public static class AnnexModels20e
             case "seam175": Seam(r, true); return true;
             case "crack175": Seam(r, false); return true;
         }
-        if (!name.StartsWith("left167_")) return false; Left(r, name[8..]); return true;
+        if (!name.StartsWith("left167_")) return AnnexModels21.Make(name, r); Left(r, name[8..]); return true;
     }
 
     // ---------------------------------------------------------------- the polymer

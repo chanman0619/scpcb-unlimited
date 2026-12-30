@@ -33,11 +33,11 @@ public partial class GameRoot
                 {
                     float a = k % 12 * Mathf.Tau / 12, dist = (k % 36 / 12) switch { 0 => 0.9f, 1 => 1.2f, _ => 1.5f };
                     var o = it.GlobalPosition + new Vector3(Mathf.Cos(a) * dist, 0.5f, Mathf.Sin(a) * dist);
-                    var hit = sp.IntersectRay(Ray.Q(o, o + Vector3.Down * 3, 1));
+                    var hit = sp.Cast(Ray.Q(o, o + Vector3.Down * 3, 1));
                     if (hit.Count == 0) continue;
                     var feet = (Vector3)hit["position"];
                     if (Mathf.Abs(feet.Y - m.Root.GlobalPosition.Y) > 0.15f) continue;
-                    var los = sp.IntersectRay(Ray.Q(feet + Vector3.Up * 1.5f, it.GlobalPosition + Vector3.Up * 0.05f, 1)); if (los.Count > 0 && (k < 36 || ((Vector3)los["position"]).DistanceTo(it.GlobalPosition) > 0.45f)) continue;
+                    var los = sp.Cast(Ray.Q(feet + Vector3.Up * 1.5f, it.GlobalPosition + Vector3.Up * 0.05f, 1)); if (los.Count > 0 && (k < 36 || ((Vector3)los["position"]).DistanceTo(it.GlobalPosition) > 0.45f)) continue;
                     var d = it.GlobalPosition - feet;
                     _spTodo.Add(("SCP-" + m.Number, it, feet, Mathf.Atan2(-d.X, -d.Z))); found = true;
                 }

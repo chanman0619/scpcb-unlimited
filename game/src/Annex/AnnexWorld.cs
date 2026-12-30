@@ -171,8 +171,7 @@ public static class AnnexWorld
     /// <summary>Floor height under 'at' (within 3 m down, 1 m up), or at.Y.</summary>
     public static float Floor(Annex a, Vector3 at)
     {
-        var hit = Space(a).IntersectRay(Ray.Q(at + Vector3.Up * 1f, at + Vector3.Down * 3f, 1));
-        return hit.Count > 0 ? ((Vector3)hit["position"]).Y : at.Y;
+        return Ray.Hit(Space(a), at + Vector3.Up * 1f, at + Vector3.Down * 3f, out var hit, out _, 1) ? hit.Y : at.Y;
     }
 
     /// <summary>One step of 'dist' from 'at' toward 'to', at knee height 'h': blocked by a wall or a
@@ -186,17 +185,15 @@ public static class AnnexWorld
         float step = Mathf.Min(dist, len);
         var space = Space(a);
         var from = at + Vector3.Up * h;
-        var hit = space.IntersectRay(Ray.Q(from, from + dir * (step + radius), 1 | DoorNode.DoorLayer, skip));
-        if (hit.Count > 0)
+        if (Ray.Hit(space, from, from + dir * (step + radius), out _, out var n, 1 | DoorNode.DoorLayer, skip))
         {
-            var n = (Vector3)hit["normal"]; n.Y = 0;
+            n.Y = 0;
             if (n.LengthSquared() < 0.01f) return at;
             n = n.Normalized();
             var slide = dir - n * dir.Dot(n);
             if (slide.LengthSquared() < 0.01f) return at;
             slide = slide.Normalized();
-            var hit2 = space.IntersectRay(Ray.Q(from, from + slide * (step + radius), 1 | DoorNode.DoorLayer, skip));
-            if (hit2.Count > 0) return at;
+            if (Ray.Hits(space, from, from + slide * (step + radius), 1 | DoorNode.DoorLayer, skip)) return at;
             dir = slide;
         }
         var p = at + dir * step;
@@ -211,9 +208,7 @@ public static class AnnexWorld
     public static bool Clear(Annex a, Vector3 from, Vector3 to)
     {
         var space = Space(a);
-        foreach (float h in new[] { 0.3f, 1.0f })
-            if (space.IntersectRay(Ray.Q(from + Vector3.Up * h, to with { Y = to.Y + h }, 1)).Count > 0) return false;
-        return true;
+        return !Ray.Hits(space, from + Vector3.Up * 0.3f, to with { Y = to.Y + 0.3f }, 1) && !Ray.Hits(space, from + Vector3.Up, to with { Y = to.Y + 1.0f }, 1);
     }
 
     static WaypointGraph? _wpOf; static int _wpN; static readonly Dictionary<(int, int), List<(Vector3 at, Waypoint w)>> _wpGrid = new();
@@ -248,21 +243,21 @@ public static class AnnexWorld
         try { g = a.Facility.GetWaypointGraph(Space(a)); } catch { return null; }
         var s = NearClear(a, g, from);
         if (s == null) return null;
-        var cost = new Dictionary<Waypoint, float> { [s] = 0 }; var open = new PriorityQueue<Waypoint, float>(); open.Enqueue(s, 0);
-        var far = new List<Waypoint>(); var near = new List<Waypoint>(); var done = new HashSet<Waypoint>();
-        while (open.Count > 0)
+        Points(g); int gen = ++_gen, si = _no[s]; _open.Clear(); _stamp[si] = gen; _cost[si] = 0; _open.Enqueue(si, 0);
+        var far = new List<Waypoint>(); var near = new List<Waypoint>();
+        while (_open.Count > 0)
         {
-            var w = open.Dequeue(); if (!done.Add(w)) continue;
-            float at = cost[w] * K;
+            int u = _open.Dequeue(); if (_done[u] == gen) continue; _done[u] = gen; var w = _pts[u];
+            float at = _cost[u] * K;
             if (at > max) break;
             if (at >= min) far.Add(w); else if (at > 2) near.Add(w);
             for (int i = 0; i < Waypoint.MaxLinks; i++)
             {
                 var c = w.Connected[i];
                 if (c == null || c.Door != null && a.Facility.DoorFor(c.Door) is { } dn && !door(dn)) continue;
-                float nc = cost[w] + w.Dist[i];
-                if (cost.TryGetValue(c, out var old) && old <= nc) continue;
-                cost[c] = nc; open.Enqueue(c, nc);
+                int v = Link(u, i, c); float nc = _cost[u] + w.Dist[i];
+                if (_stamp[v] == gen && _cost[v] <= nc) continue;
+                _stamp[v] = gen; _cost[v] = nc; _open.Enqueue(v, nc);
             }
         }
         // the corridors and the map's own rooms: not another SCP's chamber, nor back into its own
@@ -270,6 +265,32 @@ public static class AnnexWorld
         far.RemoveAll(Chamber); near.RemoveAll(Chamber);
         var pick = far.Count > 0 ? far : near;
         return pick.Count == 0 ? null : pick[System.Random.Shared.Next(pick.Count)].G3;
+    }
+
+    // the points by number, and the searches' kept arrays (main thread only)
+    static WaypointGraph? _ptsOf; static Waypoint[] _pts = System.Array.Empty<Waypoint>(); static readonly Dictionary<Waypoint, int> _no = new(); static int[] _links = System.Array.Empty<int>();
+    static float[] _cost = System.Array.Empty<float>(); static int[] _par = System.Array.Empty<int>(), _stamp = System.Array.Empty<int>(), _done = System.Array.Empty<int>(); static int _gen; static readonly PriorityQueue<int, float> _open = new();
+    static int Points(WaypointGraph g)
+    {
+        if (_ptsOf == g && _pts.Length == g.All.Count) return _pts.Length;
+        _ptsOf = g; _pts = new Waypoint[g.All.Count]; _no.Clear(); int k = 0; foreach (var w in g.All) { _pts[k] = w; _no[w] = k++; }
+        _cost = new float[k]; _par = new int[k]; _stamp = new int[k]; _done = new int[k]; _links = new int[k * Waypoint.MaxLinks]; System.Array.Fill(_links, -1); _gen = 0; return k;
+    }
+    static int Link(int u, int i, Waypoint c) { int x = u * Waypoint.MaxLinks + i, v = _links[x]; if (v < 0 || _pts[v] != c) _links[x] = v = _no[c]; return v; }
+
+    /// <summary>--routecheck: every route against the search as it was before 2026-12-29.</summary>
+    static readonly bool RouteCheck = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--routecheck") >= 0; static int _same, _other;
+    static void CheckRoute(Annex a, Waypoint s, Waypoint e, Vector3 to, System.Func<DoorNode, bool> door, List<Vector3> got)
+    {
+        bool Pass(Waypoint w) => w.Door == null || a.Facility.DoorFor(w.Door) is not { } dn || door(dn);
+        var cost = new Dictionary<Waypoint, float> { [s] = 0 }; var parent = new Dictionary<Waypoint, Waypoint>(); var open = new PriorityQueue<Waypoint, float>(); open.Enqueue(s, 0); var done = new HashSet<Waypoint>();
+        while (open.Count > 0)
+        {
+            var w = open.Dequeue(); if (w == e) break; if (!done.Add(w)) continue;
+            for (int i = 0; i < Waypoint.MaxLinks; i++) { var c = w.Connected[i]; if (c == null || !Pass(c)) continue; float nc = cost[w] + w.Dist[i]; if (cost.TryGetValue(c, out var old) && old <= nc) continue; cost[c] = nc; parent[c] = w; open.Enqueue(c, nc + c.G3.DistanceTo(e.G3) / K); }
+        }
+        var path = new List<Vector3> { to }; if (parent.ContainsKey(e)) for (var w = e; w != s; w = parent[w]) path.Insert(0, w.G3);
+        if (path.SequenceEqual(got)) _same++; else _other++; if ((_same + _other) % 50 == 0 || _other > 0 && _other < 5) GD.Print($"[routecheck] {_same} the same, {_other} not");
     }
 
     /// <summary>The last Route found no way (it gives the straight line then).</summary>
@@ -290,32 +311,35 @@ public static class AnnexWorld
         var s = NearClear(a, g, from); var e = NearClear(a, g, to);
         if (s == null || e == null) { NoWay = true; return straight; }
         if (s == e) return straight;
+        int n = Points(g);
         bool Pass(Waypoint w) => w.Door == null || a.Facility.DoorFor(w.Door) is not { } dn || door(dn);
-        var cost = new Dictionary<Waypoint, float> { [s] = 0 };
-        var parent = new Dictionary<Waypoint, Waypoint>();
-        var open = new PriorityQueue<Waypoint, float>();
-        open.Enqueue(s, 0);
         // each point once, and as many as the map has (a flat 4000 ran out on the bigger maps, 3900-4500 points: no route to
         // anywhere far, and SCP-070 flew straight at the wall instead; user 2026-12-25)
-        var done = new HashSet<Waypoint>();
-        while (open.Count > 0)
+        // (kept arrays by the points' numbers: tables made anew for some 17,000 points each time were most of what a loose SCP cost)
+        int gen = ++_gen; int si = _no[s], ei = _no[e]; _open.Clear();
+        _stamp[si] = gen; _cost[si] = 0; _par[si] = -1; _open.Enqueue(si, 0); bool found = false;
+        while (_open.Count > 0)
         {
-            var w = open.Dequeue();
-            if (w == e) break;
-            if (!done.Add(w)) continue;
+            int u = _open.Dequeue();
+            if (u == ei) { found = true; break; }
+            if (_done[u] == gen) continue; _done[u] = gen;
+            var w = _pts[u];
             for (int i = 0; i < Waypoint.MaxLinks; i++)
             {
                 var c = w.Connected[i];
                 if (c == null || !Pass(c)) continue;
-                float nc = cost[w] + w.Dist[i];
-                if (cost.TryGetValue(c, out var old) && old <= nc) continue;
-                cost[c] = nc; parent[c] = w;
-                open.Enqueue(c, nc + c.G3.DistanceTo(e.G3) / K);
+                int v = Link(u, i, c);
+                float nc = _cost[u] + w.Dist[i];
+                if (_stamp[v] == gen && _cost[v] <= nc) continue;
+                _stamp[v] = gen; _cost[v] = nc; _par[v] = u;
+                _open.Enqueue(v, nc + c.G3.DistanceTo(e.G3) / K);
             }
         }
-        if (!parent.ContainsKey(e)) { NoWay = true; return straight; }
+        if (!found) { NoWay = true; return straight; }
         var path = new List<Vector3> { to };
-        for (var w = e; w != s; w = parent[w]) path.Insert(0, w.G3);
+        for (int v = ei; v != si; v = _par[v]) path.Add(_pts[v].G3);
+        path.Reverse();
+        if (RouteCheck) CheckRoute(a, s, e, to, door, path);
         return path;
     }
 
@@ -368,7 +392,7 @@ public static class AnnexWorld
                     foreach (float deg in new[] { 50f, -50f, 80f, -80f, 110f, -110f, 145f, -145f })
                     {
                         var sd = dir.Rotated(Vector3.Up, Mathf.DegToRad(deg));
-                        if (Space(a).IntersectRay(Ray.Q(at + Vector3.Up * 0.3f, at + Vector3.Up * 0.3f + sd * 0.8f, 1 | DoorNode.DoorLayer, Skip)).Count > 0) continue;
+                        if (Space(a).CastHits(Ray.Q(at + Vector3.Up * 0.3f, at + Vector3.Up * 0.3f + sd * 0.8f, 1 | DoorNode.DoorLayer, Skip))) continue;
                         _sideDir = sd; _side = 0.5f / dist * ft; _held = 0; break;
                     }
                 }

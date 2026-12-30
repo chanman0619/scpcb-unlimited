@@ -137,7 +137,7 @@ public sealed class Scp156 : AnnexModule
     }
     public override void PlayFx(string fx, float[] a) 
     {
-        if (Players.Local is not { } me || me.Slot != (int)a[0]) return;   // (a joined player's own machine lays them down and gets them up)
+        if (Players.Local is not { } me || !Players.IsMe(a[0])) return;   // (a joined player's own machine lays them down and gets them up)
         if (fx == "vision") { me.PlayingDead = true; me.LiePitch = 1.5f; me.Lying = true; AnnexVision.Show(A, me, a[1], (int)a[2]); } else if (fx == "wake") { me.PlayingDead = false; me.Lying = false; AnnexVision.Close(); }
     }
 

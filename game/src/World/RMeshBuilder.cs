@@ -97,7 +97,7 @@ public static class RMeshBuilder
                 // Trigger boxes are closed hulls, so a convex shape gives proper overlap tests.
                 var shape = new ConvexPolygonShape3D { Points = faces.ToArray() };
                 area.AddChild(new CollisionShape3D { Shape = shape });
-                area.SetMeta("trigger_name", tb.Name);
+                area.SetMeta(Sn.Of("trigger_name"), tb.Name);
                 triggers.AddChild(area);
             }
             root.AddChild(triggers);
@@ -114,20 +114,20 @@ public static class RMeshBuilder
             // CB scales screen/waypoint/light/spotlight/soundemitter positions by RoomScale when
             // reading; playerstart and model positions are raw rmesh units under the scaled room.
             var m = new Marker3D { Name = $"{e.Kind}_{n++}", Position = Units.FromBlitz(e.Position, s) };
-            m.SetMeta("kind", e.Kind);
-            if (e.Path != null) m.SetMeta("path", e.Path);
-            if (e.Color != null) m.SetMeta("color", e.Color);
-            if (e.Angles != null) m.SetMeta("angles", e.Angles);
+            m.SetMeta(Sn.Of("kind"), e.Kind);
+            if (e.Path != null) m.SetMeta(Sn.Of("path"), e.Path);
+            if (e.Color != null) m.SetMeta(Sn.Of("color"), e.Color);
+            if (e.Angles != null) m.SetMeta(Sn.Of("angles"), e.Angles);
             if (e.Kind is "light" or "spotlight")
             {
-                m.SetMeta("range", e.Range / 2000f); // CB: range# = ReadFloat/2000 (Blitz units)
-                m.SetMeta("intensity", Mathf.Min(e.Intensity * 0.8f, 1f));
+                m.SetMeta(Sn.Of("range"), e.Range / 2000f); // CB: range# = ReadFloat/2000 (Blitz units)
+                m.SetMeta(Sn.Of("intensity"), Mathf.Min(e.Intensity * 0.8f, 1f));
             }
-            if (e.Kind == "soundemitter") { m.SetMeta("sound_id", e.SoundId); m.SetMeta("range", e.Range); }
+            if (e.Kind == "soundemitter") { m.SetMeta(Sn.Of("sound_id"), e.SoundId); m.SetMeta(Sn.Of("range"), e.Range); }
             if (e.Kind == "model")
             {
-                m.SetMeta("rotation", new Vector3(e.Rotation.X, e.Rotation.Y, e.Rotation.Z));
-                m.SetMeta("scale", new Vector3(e.Scale.X, e.Scale.Y, e.Scale.Z));
+                m.SetMeta(Sn.Of("rotation"), new Vector3(e.Rotation.X, e.Rotation.Y, e.Rotation.Z));
+                m.SetMeta(Sn.Of("scale"), new Vector3(e.Scale.X, e.Scale.Y, e.Scale.Z));
                 AddProp(e, s, props, collisionFaces);
             }
             if (e.Kind is "light" or "spotlight" && e.Position != System.Numerics.Vector3.Zero)
@@ -135,7 +135,7 @@ public static class RMeshBuilder
                 // AddLight: colour = file colour * min(intensity*0.8, 1); LightIntensity = (r+g+b)/255/3.
                 var c = ParseColor(e.Color) * Mathf.Min(e.Intensity * 0.8f, 1f);
                 m.AddToGroup(LightGroup);
-                m.SetMeta("lv_intensity", (c.R + c.G + c.B) / 3f);
+                m.SetMeta(Sn.Of("lv_intensity"), (c.R + c.G + c.B) / 3f);
                 if (e.Kind == "light") m.AddChild(MakeLight(e, c));
                 glows.Add(m.Position);
             }
@@ -289,29 +289,29 @@ public static class RMeshBuilder
         if (surf.IsAlpha)
         {
             mat.Shader = _alphaShader ??= GD.Load<Shader>("res://shaders/rmesh_alpha.gdshader");
-            mat.SetShaderParameter("diffuse_tex", tex1 ?? TextureCache.White);
+            mat.SetShaderParameter(Sn.Of("diffuse_tex"), tex1 ?? TextureCache.White);
         }
         else
         {
             mat.Shader = _opaqueShader ??= GD.Load<Shader>("res://shaders/rmesh_lightmapped.gdshader");
             if (tex0 != null && tex1 != null)
             {
-                mat.SetShaderParameter("lightmap_tex", tex0);
-                mat.SetShaderParameter("diffuse_tex", tex1);
-                mat.SetShaderParameter("has_lightmap", true);
-                mat.SetShaderParameter("diffuse_mul", surf.TextureFlags[1] == 1 ? 2f : 1f);
+                mat.SetShaderParameter(Sn.Of("lightmap_tex"), tex0);
+                mat.SetShaderParameter(Sn.Of("diffuse_tex"), tex1);
+                mat.SetShaderParameter(Sn.Of("has_lightmap"), true);
+                mat.SetShaderParameter(Sn.Of("diffuse_mul"), surf.TextureFlags[1] == 1 ? 2f : 1f);
             }
             else
             {
                 // Only one texture (or none): CB puts each in its own stage with default blending.
-                mat.SetShaderParameter("has_lightmap", false);
-                mat.SetShaderParameter("diffuse_tex", tex1 ?? tex0 ?? TextureCache.White);
-                mat.SetShaderParameter("diffuse_uv2", tex1 == null && tex0 != null);
-                mat.SetShaderParameter("diffuse_mul", 1f);
+                mat.SetShaderParameter(Sn.Of("has_lightmap"), false);
+                mat.SetShaderParameter(Sn.Of("diffuse_tex"), tex1 ?? tex0 ?? TextureCache.White);
+                mat.SetShaderParameter(Sn.Of("diffuse_uv2"), tex1 == null && tex0 != null);
+                mat.SetShaderParameter(Sn.Of("diffuse_mul"), 1f);
             }
         }
-        mat.SetMeta("diffuse_name", System.IO.Path.GetFileName(surf.Textures[1] ?? surf.Textures[0] ?? "").ToLowerInvariant());   // ShzSkin's swap
-        mat.SetMeta("rmesh_dir", dir);
+        mat.SetMeta(Sn.Of("diffuse_name"), System.IO.Path.GetFileName(surf.Textures[1] ?? surf.Textures[0] ?? "").ToLowerInvariant());   // ShzSkin's swap
+        mat.SetMeta(Sn.Of("rmesh_dir"), dir);
         Materials[key] = mat;
         return (key, mat);
     }

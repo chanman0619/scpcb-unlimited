@@ -85,7 +85,7 @@ public partial class TramUi : Control
     {
         if (!Visible) return;
         if (ShotPath != null && ++_shotFrames == 30) { GetViewport().GetTexture().GetImage().SavePng(ShotPath); GetTree().Quit(); }
-        if (Input.IsActionJustPressed("ui_cancel")) Close();
+        if (Input.IsActionJustPressed(Sn.Of("ui_cancel"))) Close();
     }
 
     float S => Size.Y / 768f;   // CB's menus are laid out for 1024x768

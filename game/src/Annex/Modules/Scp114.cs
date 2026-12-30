@@ -146,7 +146,7 @@ public sealed class Scp114 : AnnexModule
     {
         var sp = Root.GetWorld3D().DirectSpaceState; var r = new System.Text.StringBuilder();
         foreach (float x in new[] { -0.45f, 0f, 0.45f }) foreach (float y in new[] { 0.3f, 1.2f, 2.0f })
-        { var h = sp.IntersectRay(Ray.Q(W(LowDoor with { X = LowDoor.X + x, Y = Y + y, Z = 3.2f }), W(LowDoor with { X = LowDoor.X + x, Y = Y + y, Z = 5.0f }), 1)); r.Append(h.Count == 0 ? "open " : $"BLOCKED({x:0.0},{y:0.0}) "); }
+        { var h = sp.Cast(Ray.Q(W(LowDoor with { X = LowDoor.X + x, Y = Y + y, Z = 3.2f }), W(LowDoor with { X = LowDoor.X + x, Y = Y + y, Z = 5.0f }), 1)); r.Append(h.Count == 0 ? "open " : $"BLOCKED({x:0.0},{y:0.0}) "); }
         return r.ToString();
     }
 
@@ -293,7 +293,7 @@ public sealed class Scp114 : AnnexModule
         foreach (var h in NpcHuman.All)
         {
             if (h == _she || !GodotObject.IsInstanceValid(h) || h.IsDead || h.KnockedOut > 0 || !h.Visible || ScpAttack.NumberOf(h) != null) continue;
-            bool near = h.GlobalPosition.DistanceTo(at) < Range;
+            bool near = h.At.DistanceTo(at) < Range;
             _heat.TryGetValue(h, out float t);
             if (!near && t <= 0) continue;
             float n = near ? t + dt : t - dt * 0.6f;
@@ -303,7 +303,7 @@ public sealed class Scp114 : AnnexModule
             if (t < 12 && n >= 12) Quarrel(h);
             if (n > 34 && (int)(n / 7) != (int)(t / 7))
             {
-                var foe = NpcHuman.All.Where(o => o != h && o != _she && GodotObject.IsInstanceValid(o) && !o.IsDead && o.KnockedOut <= 0 && o.Visible && ScpAttack.NumberOf(o) == null && o.GlobalPosition.DistanceTo(h.GlobalPosition) < 9).OrderBy(o => o.GlobalPosition.DistanceTo(h.GlobalPosition)).FirstOrDefault();
+                var foe = Foe(h);
                 var pl = Players.Nearest(h.GlobalPosition);
                 if (foe != null) { h.Attack(foe); if (Log) GD.Print($"[114] {h.Name} attacks {foe.Name}"); }
                 else if (pl != null && pl.GlobalPosition.DistanceTo(h.GlobalPosition) < 9) { using var __f = Players.FocusOn(pl); h.AttackPlayer(); if (Log) GD.Print($"[114] {h.Name} attacks player {pl.Slot}"); }
@@ -312,6 +312,7 @@ public sealed class Scp114 : AnnexModule
         if (_heat.Count > 40) foreach (var k in _heat.Keys.Where(k => !GodotObject.IsInstanceValid(k)).ToList()) _heat.Remove(k);
     }
 
+    NpcHuman? Foe(NpcHuman h) => NpcHuman.All.Where(o => o != h && o != _she && GodotObject.IsInstanceValid(o) && !o.IsDead && o.KnockedOut <= 0 && o.Visible && ScpAttack.NumberOf(o) == null && o.GlobalPosition.DistanceTo(h.GlobalPosition) < 9).OrderBy(o => o.GlobalPosition.DistanceTo(h.GlobalPosition)).FirstOrDefault();   // (its own method: written in the loop above it made .NET garbage for every person, every tick)
     static readonly string[] Lines = { "\"You've been breathing on me since the checkpoint.\"", "\"Who asked you?\"", "\"You looked at my card. I saw you look at it.\"", "\"Say that again. Go on, say it again.\"", "\"You always walk like that. On PURPOSE.\"" };
     void Quarrel(NpcHuman h) { if (NpcHuman.All.Any(o => o != h && o != _she && GodotObject.IsInstanceValid(o) && !o.IsDead && o.GlobalPosition.DistanceTo(h.GlobalPosition) < 9)) SayNear(h, $"{h.DisplayName}: {Lines[Rand(0, Lines.Length - 1)]}", 4); }
 

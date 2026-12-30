@@ -260,8 +260,8 @@ public partial class TramNetwork : Node
         GD.Print($"lineprobe: room angle {r.Angle}, console at {LineConsole}");
         var c = _lineCab.GlobalTransform;
         foreach (float y in new[] { 0.2f, 0.8f, 1.2f })
-            GD.Print($"lineprobe console y {y}: " + string.Join(", ", new[] { ("front", Vector3.Back), ("back", Vector3.Forward), ("left", Vector3.Left), ("right", Vector3.Right) }.Select(d => { var o = c * new Vector3(0, y, 0); var h = space.IntersectRay(ScpcbD.Core.Ray.Q(o, o + c.Basis * d.Item2 * 6, 1u, ex)); return $"{d.Item1} {(h.Count == 0 ? "open" : o.DistanceTo((Vector3)h["position"]).ToString("0.00"))}"; })));
-        var dn = space.IntersectRay(ScpcbD.Core.Ray.Q(c * new Vector3(0, 0.6f, 0), c * new Vector3(0, -3, 0), 1u, ex));
+            GD.Print($"lineprobe console y {y}: " + string.Join(", ", new[] { ("front", Vector3.Back), ("back", Vector3.Forward), ("left", Vector3.Left), ("right", Vector3.Right) }.Select(d => { var o = c * new Vector3(0, y, 0); var h = space.Cast(ScpcbD.Core.Ray.Q(o, o + c.Basis * d.Item2 * 6, 1u, ex)); return $"{d.Item1} {(h.Count == 0 ? "open" : o.DistanceTo((Vector3)h["position"]).ToString("0.00"))}"; })));
+        var dn = space.Cast(ScpcbD.Core.Ray.Q(c * new Vector3(0, 0.6f, 0), c * new Vector3(0, -3, 0), 1u, ex));
         GD.Print($"lineprobe: floor {(dn.Count == 0 ? "none" : (((Vector3)dn["position"]).Y - _lineCab.GlobalPosition.Y).ToString("0.000"))} m from its base; door levers at {string.Join(" ", Facility.Levers.Where(l => l != _lineLever && l.GlobalPosition.DistanceTo(_lineCab.GlobalPosition) < 14).Select(l => (_lineCab.ToLocal(l.GlobalPosition)).ToString("0.0")))}");
         GD.Print($"lineprobe: player at {_lineCab.ToLocal(Player!.GlobalPosition):0.00}, in room {Facility.RoomAt(Player.GlobalPosition)?.Template.Name}, lever in reach {Player.Act?.ClosestLever == _lineLever}");
         ScpcbD.Core.FastExit.Quit(GetTree());

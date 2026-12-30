@@ -419,7 +419,7 @@ public sealed class Scp011 : AnnexModule
         if (t > 0)
         {
             var q = ScpcbD.Core.Ray.Q(from, chest, 1, new Godot.Collections.Array<Rid> { Player.GetRid() });
-            clear = Player.GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
+            clear = Player.GetWorld3D().DirectSpaceState.CastClear(q);
         }
         if (Log) GD.Print($"SCP-011 shot: muzzle {L(from):0.00} 106 {L(target):0.00} t {t:0.0} off {off:0.00} clear {clear}");
         if (t > 0 && t < 35 && off < 0.55f && clear && Player.KillTimer >= 0)
@@ -431,7 +431,7 @@ public sealed class Scp011 : AnnexModule
         {
             // the ball strikes something past 106: a puff of dust there
             var q = ScpcbD.Core.Ray.Q(from + dir * 0.5f, from + dir * 40f, 1, new Godot.Collections.Array<Rid> { Player.GetRid() });
-            var hit = Player.GetWorld3D().DirectSpaceState.IntersectRay(q);
+            var hit = Player.GetWorld3D().DirectSpaceState.Cast(q);
             if (hit.Count > 0)
             {
                 var hp = (Vector3)hit["position"];

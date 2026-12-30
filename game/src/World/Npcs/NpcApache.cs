@@ -12,6 +12,7 @@ namespace ScpcbD.World.Npcs;
 /// </summary>
 public partial class NpcApache : Node3D
 {
+    public NpcApache() => ScpNodes.Add(this);
     const float K = Units.BlitzToMeters;
 
     /// <summary>The player this one is about: retargeted each tick to the nearest (co-op; Players.Retarget).</summary>
@@ -88,8 +89,8 @@ public partial class NpcApache : Node3D
     static float CurveAngle(float target, float old, float smooth) => old + (Mathf.Wrap(target - old + 180f, 0f, 360f) - 180f) / smooth;
 
     bool Visible(Vector3 a, Vector3 b) =>
-        GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(Units.FromBlitz(a.X, a.Y, a.Z), Units.FromBlitz(b.X, b.Y, b.Z), 1,
-            new Godot.Collections.Array<Rid> { Player.GetRid() })).Count == 0;
+        GetWorld3D().DirectSpaceState.CastClear(ScpcbD.Core.Ray.Q(Units.FromBlitz(a.X, a.Y, a.Z), Units.FromBlitz(b.X, b.Y, b.Z), 1,
+            new Godot.Collections.Array<Rid> { Player.GetRid() }));
 
     public override void _PhysicsProcess(double delta)
     {

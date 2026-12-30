@@ -54,20 +54,20 @@ void fragment() {
         if (_mats.TryGetValue(key, out var m)) return m;
         _shader ??= new Shader { Code = Code };
         m = new ShaderMaterial { Shader = _shader, NextPass = next };
-        m.SetShaderParameter("body", tex);
-        m.SetShaderParameter("tint", bodyMat.AlbedoColor);
-        m.SetShaderParameter("use_vcol", bodyMat.VertexColorUseAsAlbedo);
+        m.SetShaderParameter(Sn.Of("body"), tex);
+        m.SetShaderParameter(Sn.Of("tint"), bodyMat.AlbedoColor);
+        m.SetShaderParameter(Sn.Of("use_vcol"), bodyMat.VertexColorUseAsAlbedo);
         if (layout == Layout.Male)
         {
-            m.SetShaderParameter("eye_l", E(620, 789, 29, 11));
-            m.SetShaderParameter("eye_r", E(705, 789, 29, 11));
-            m.SetShaderParameter("cheek", 26 / 1024f);
+            m.SetShaderParameter(Sn.Of("eye_l"), E(620, 789, 29, 11));
+            m.SetShaderParameter(Sn.Of("eye_r"), E(705, 789, 29, 11));
+            m.SetShaderParameter(Sn.Of("cheek"), 26 / 1024f);
         }
         else
         {
-            m.SetShaderParameter("eye_l", E(628, 699, 24, 9));
-            m.SetShaderParameter("eye_r", E(689, 699, 24, 9));
-            m.SetShaderParameter("cheek", 20 / 1024f);
+            m.SetShaderParameter(Sn.Of("eye_l"), E(628, 699, 24, 9));
+            m.SetShaderParameter(Sn.Of("eye_r"), E(689, 699, 24, 9));
+            m.SetShaderParameter(Sn.Of("cheek"), 20 / 1024f);
         }
         _mats[key] = m;
         return m;

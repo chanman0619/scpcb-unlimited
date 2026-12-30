@@ -93,5 +93,6 @@ public sealed class MeshPack
         System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(2, GCCollectionMode.Aggressive, true, true); if (System.Runtime.GCSettings.LatencyMode != was) System.Runtime.GCSettings.LatencyMode = was;
         GD.Print($"load: tidied up in {(System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000 / System.Diagnostics.Stopwatch.Frequency} ms");
+        ScpcbD.World.Sfx.Warm();
     }
 }

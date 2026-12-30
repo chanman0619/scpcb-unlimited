@@ -142,7 +142,7 @@ public sealed class AnnexHall : AnnexModule
         var outward = Root.GlobalBasis * _signU;
         Vector3? Hit(Vector3 at)
         {
-            var h = space.IntersectRay(ScpcbD.Core.Ray.Q(at + outward * 3f, at - outward * 0.2f, 1, exclude));
+            var h = space.Cast(ScpcbD.Core.Ray.Q(at + outward * 3f, at - outward * 0.2f, 1, exclude));
             return h.Count > 0 ? (Vector3)h["position"] : null;
         }
         var side = Root.GlobalBasis * new Vector3(-_signU.Z, 0, _signU.X);

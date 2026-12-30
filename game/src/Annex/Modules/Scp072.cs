@@ -240,8 +240,8 @@ void fragment() {
             // creeping: up off its haunches and over the footboard, toward the pillow
             _root.Position = _foot + _toHead * (0.02f + 0.5f * c) + new Vector3(0, 0.38f * c, 0);
             _head.Position = new Vector3(0, 0.68f + breathe + 0.06f * c, 0.04f + 0.06f * c);   // the head lifts a little as it comes, the arms stay folded
-            _body.SetShaderParameter("alpha", Alpha);
-            _pool.SetShaderParameter("alpha", Alpha * 0.7f);
+            _body.SetShaderParameter(Sn.Of("alpha"), Alpha);
+            _pool.SetShaderParameter(Sn.Of("alpha"), Alpha * 0.7f);
         }
     }
 
@@ -288,9 +288,9 @@ void fragment() {
     {
         var n = new Node3D();
         _handMat = ShadeMat();
-        _handMat.SetShaderParameter("alpha", 0.0f);
-        _handMat.SetShaderParameter("edge", 0.6f);   // thin shapes: a gentler edge, or the fingers vanish
-        _handMat.SetShaderParameter("rim", 1.0f);
+        _handMat.SetShaderParameter(Sn.Of("alpha"), 0.0f);
+        _handMat.SetShaderParameter(Sn.Of("edge"), 0.6f);   // thin shapes: a gentler edge, or the fingers vanish
+        _handMat.SetShaderParameter(Sn.Of("rim"), 1.0f);
         void Ball(Node3D p, Vector3 at, float r, Vector3? sc = null)
         {
             var mi = new MeshInstance3D { Mesh = new SphereMesh { Radius = r, Height = r * 2, RadialSegments = 12, Rings = 7 }, MaterialOverride = _handMat, Position = at, Scale = sc ?? Vector3.One, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
@@ -484,7 +484,7 @@ void fragment() {
             _hand.GlobalPosition = foot + Vector3.Down * 0.1f - toHead * (0.5f + 0.012f * lift);
             PoseHand(0.15f, 0, lift);
             if (strike && _take < TapEnd) Sound(AnnexMesh.AssetPath($"tap072_{Rand(0, 3)}.wav"), PlayerLocal + Vector3.Back * 1.2f, 4, 0.75f);
-            _handMat.SetShaderParameter("alpha", 0.95f);
+            _handMat.SetShaderParameter(Sn.Of("alpha"), 0.95f);
         }
         else
         {
@@ -557,7 +557,7 @@ void fragment() {
                     _hand.Visible = true;
                     _hand.Position = at + new Vector3(0, 0, 0.0f);
                     _hand.RotationDegrees = new Vector3(0, arg == "hand" ? 0 : 90, 0);   // "hand" palm on, the others in profile
-                    _handMat.SetShaderParameter("alpha", 0.95f);
+                    _handMat.SetShaderParameter(Sn.Of("alpha"), 0.95f);
                     PoseHand(arg == "handcut" ? 0 : 0.15f, arg == "handcut" ? 0.8f : 0, arg == "handtap" ? 1 : 0);
                     break;
                 }

@@ -9,6 +9,7 @@ namespace ScpcbD.World.Npcs;
 /// </summary>
 public partial class Kitten066 : Node3D
 {
+    public Kitten066() => ScpNodes.Add(this);
     PlayerController _pl = null!;
     float _life = 70 * 60 * 4, _hissT;
     Node3D _body = null!;
@@ -55,7 +56,7 @@ public partial class Kitten066 : Node3D
         {
             float sp = Mathf.Min(d, 6f) * 0.9f * (float)delta + 0.01f;
             var n = GlobalPosition + to.Normalized() * sp;
-            var hit = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(n + Vector3.Up * 0.6f, n + Vector3.Down * 3f, 1));
+            var hit = GetWorld3D().DirectSpaceState.Cast(PhysicsRayQueryParameters3D.Create(n + Vector3.Up * 0.6f, n + Vector3.Down * 3f, 1));
             if (hit.Count > 0) n.Y = ((Vector3)hit["position"]).Y;
             GlobalPosition = n;
             Rotation = new Vector3(0, Mathf.Atan2(-to.X, -to.Z) + Mathf.Pi, 0);
@@ -79,7 +80,7 @@ public partial class Kitten066 : Node3D
     {
         foreach (var n in GetTree().GetNodesInGroup("scp"))
             if (n is Node3D s && s.IsInsideTree() && s.Visible && s.GlobalPosition.DistanceTo(GlobalPosition) < 10) return true;
-        foreach (var n in GetParent().GetChildren())
+        foreach (var n in ScpNodes.Under(GetParent()))
             if (n is Npc173 or Npc106 or Npc096 or Npc049 or NpcZombie && n is Node3D s3 && s3.Visible && s3.GlobalPosition.DistanceTo(GlobalPosition) < 10) return true;
         return false;
     }

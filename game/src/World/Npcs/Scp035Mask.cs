@@ -13,6 +13,7 @@ namespace ScpcbD.World.Npcs;
 /// </summary>
 public partial class Scp035Mask : Node3D
 {
+    public Scp035Mask() => ScpNodes.Add(this);
     public static readonly List<Scp035Mask> All = new();
     /// <summary>The player this one is about: retargeted each tick to the nearest (co-op; Players.Retarget).</summary>
     public ScpcbD.Player.PlayerController Player { get => _pl; set => _pl = value; }
@@ -115,7 +116,7 @@ public partial class Scp035Mask : Node3D
         var d = to - from; float len = d.Length();
         if (len < 0.4f) return true;
         var q = ScpcbD.Core.Ray.Q(from, from + d / len * (len - 0.3f), 1 | DoorNode.DoorLayer);
-        return GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
+        return GetWorld3D().DirectSpaceState.CastClear(q);
     }
 
     public override void _PhysicsProcess(double delta)

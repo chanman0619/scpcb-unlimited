@@ -379,7 +379,7 @@ public sealed class Scp015 : AnnexModule
         {
             float ang = k * Mathf.Tau / 12 + Rnd(0, 0.3f, rng);
             var dir = new Vector3(Mathf.Cos(ang), 0, Mathf.Sin(ang));
-            var hit = space.IntersectRay(ScpcbD.Core.Ray.Q(from, from + dir * 9, 1));
+            var hit = space.Cast(ScpcbD.Core.Ray.Q(from, from + dir * 9, 1));
             if (hit.Count == 0) continue;
             var at = (Vector3)hit["position"]; var n = (Vector3)hit["normal"];
             if (Mathf.Abs(n.Y) > 0.3f || at.DistanceTo(from) < 1.5f) continue;

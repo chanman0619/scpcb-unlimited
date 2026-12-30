@@ -182,7 +182,7 @@ public sealed class Scp132 : AnnexModule
         if (Log) GD.Print($"[132] broken at {at:0.0}");
     }
 
-    bool InStorm(Storm s, Vector3 feet) => feet.DistanceTo(s.At) < Reach && Mathf.Abs(feet.Y - s.At.Y) < 2.6f && Root.GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(s.Node.GlobalPosition + Vector3.Up * 0.5f, feet with { Y = s.Node.GlobalPosition.Y + 0.5f }, 1 | DoorNode.DoorLayer)).Count == 0;
+    bool InStorm(Storm s, Vector3 feet) => feet.DistanceTo(s.At) < Reach && Mathf.Abs(feet.Y - s.At.Y) < 2.6f && Root.GetWorld3D().DirectSpaceState.CastClear(ScpcbD.Core.Ray.Q(s.Node.GlobalPosition + Vector3.Up * 0.5f, feet with { Y = s.Node.GlobalPosition.Y + 0.5f }, 1 | DoorNode.DoorLayer));
 
     public override void Tick(float ft)
     {

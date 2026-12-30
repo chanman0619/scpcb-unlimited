@@ -99,7 +99,7 @@ public sealed class Scp160 : AnnexModule
     /// <summary>Headroom: the height it can fly at here, or 0 where the ceiling is too low for it.</summary>
     float Air(Vector3 at, out float floor)
     {
-        floor = Ground(at); var hit = A.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(new Vector3(at.X, floor + 0.4f, at.Z), new Vector3(at.X, floor + 5.6f, at.Z), 1)); float c = hit.Count > 0 ? ((Vector3)hit["position"]).Y - floor : 5.6f; return c < Room ? 0 : Mathf.Min(c - 0.42f, 3.3f);
+        floor = Ground(at); var hit = A.GetWorld3D().DirectSpaceState.Cast(Ray.Q(new Vector3(at.X, floor + 0.4f, at.Z), new Vector3(at.X, floor + 5.6f, at.Z), 1)); float c = hit.Count > 0 ? ((Vector3)hit["position"]).Y - floor : 5.6f; return c < Room ? 0 : Mathf.Min(c - 0.42f, 3.3f);
     }
     /// <summary>How much it wants this one: nothing for the healthy in company, most for the bleeding and the small.</summary>
     float Want(PlayerController p) { if (!p.Huntable) return 0; float w = 0; if (p.Injuries > 0.9f || p.Bloodloss > 8) w += 2; if (p.Crouch) w += 1.4f; bool company = NpcHuman.All.Any(h => GodotObject.IsInstanceValid(h) && !h.IsDead && h.GlobalPosition.DistanceTo(p.GlobalPosition) < 7) || Players.All.Any(q => q != p && q.KillTimer >= 0 && q.GlobalPosition.DistanceTo(p.GlobalPosition) < 7); if (!company) w += _alone > 24 ? 1.1f : 0.35f; return w; }

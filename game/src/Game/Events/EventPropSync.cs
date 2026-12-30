@@ -244,11 +244,11 @@ public static class EventPropSync
         var parts = new List<string>();
         void W(Node x)
         {
-            if (x is MeshInstance3D mi) parts.Add($"{x.Name}:{mi.Mesh?.GetType().Name}{(mi.Mesh?.HasMeta("cbsrc") == true ? "(tag)" : "")} tex[{Tex(mi.MaterialOverride)}{(mi.Mesh is PrimitiveMesh pm ? Tex(pm.Material) : "")}{(mi.Mesh is ArrayMesh am && am.GetSurfaceCount() > 0 ? Tex(am.SurfaceGetMaterial(0)) : "")}]");
+            if (x is MeshInstance3D mi) parts.Add($"{x.Name}:{mi.Mesh?.GetType().Name}{(mi.Mesh?.HasMeta(Sn.Of("cbsrc")) == true ? "(tag)" : "")} tex[{Tex(mi.MaterialOverride)}{(mi.Mesh is PrimitiveMesh pm ? Tex(pm.Material) : "")}{(mi.Mesh is ArrayMesh am && am.GetSurfaceCount() > 0 ? Tex(am.SurfaceGetMaterial(0)) : "")}]");
             if (x is CollisionShape3D cs) parts.Add($"{x.Name}:{cs.Shape?.GetType().Name}");
             foreach (var c in x.GetChildren()) W(c);
         }
-        static string Tex(Material? m) => m is BaseMaterial3D b && b.AlbedoTexture is { } t ? $"{t.GetType().Name} {t.GetWidth()}x{t.GetHeight()} {(t.HasMeta("cbsrc") ? "tag" : "untagged " + t.ResourceName)} " : "";
+        static string Tex(Material? m) => m is BaseMaterial3D b && b.AlbedoTexture is { } t ? $"{t.GetType().Name} {t.GetWidth()}x{t.GetHeight()} {(t.HasMeta(Sn.Of("cbsrc")) ? "tag" : "untagged " + t.ResourceName)} " : "";
         W(n);
         return string.Join("; ", parts);
     }

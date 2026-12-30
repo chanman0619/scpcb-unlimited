@@ -123,7 +123,7 @@ public sealed partial class Scp094 : AnnexModule
         // the label photo: light the far wall so the black sphere stands out against it
         if (Annex.PhotoMode) { Kit.Light(new Vector3(0, 3.8f, Depth - 1.2f), new Color(0.95f, 0.97f, 1f), 6f, 16, false, false); Kit.Light(new Vector3(-2.5f, 1.2f, CubeC.Z - Half - 1.5f), new Color(1f, 0.95f, 0.88f), 1.6f, 9, false, false); return; }   // backlit (the black sphere on a lit wall) and a low fill on the cube
         _hum = new AudioStreamPlayer { Stream = Looped(AnnexMesh.AssetPath("hum094.wav")), Bus = "Master", VolumeDb = -80, Autoplay = true };
-        _hum.SetMeta("direct", true);   // above its own dulling of every other sound
+        _hum.SetMeta(Sn.Of("direct"), true);   // above its own dulling of every other sound
         Root.AddChild(_hum);
         BuildRope();
     }
@@ -342,7 +342,7 @@ public sealed partial class Scp094 : AnnexModule
         if (!_doorOpen) return;
         var root = NpcHuman.All.FirstOrDefault(GodotObject.IsInstanceValid)?.GetParent();
         if (root == null) return;
-        foreach (var c in root.GetChildren())
+        foreach (var c in ScpcbD.World.Npcs.ScpNodes.Under(root).Concat(NpcHuman.All.Where(h => GodotObject.IsInstanceValid(h) && h.IsDead && h.GetParent() == root)).ToList())
         {
             if (c is not Node3D n || _taken.Contains(n) || !n.Visible) continue;
             bool scp = c is Npc049 or Npc096 or Npc939 or NpcZombie or Npc966;   // not 173 (doesn't chase), not 106 (phases)

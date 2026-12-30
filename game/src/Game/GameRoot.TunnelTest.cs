@@ -27,7 +27,7 @@ public partial class GameRoot
         var h = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(at + Vector3.Up * 0.5f, at + Vector3.Down * 6, 1u));
         if (h.Count == 0) return "NO FLOOR";
         var n = h["collider"].AsGodotObject() as Node; string own = "?";
-        for (var q = n; q != null; q = q.GetParent()) if (q.Name.ToString().StartsWith("Tunnel") || q.HasMeta("room_index") || q is DoorNode) { own = q.Name; break; }
+        for (var q = n; q != null; q = q.GetParent()) if (q.Name.ToString().StartsWith("Tunnel") || q.HasMeta(Sn.Of("room_index")) || q is DoorNode) { own = q.Name; break; }
         return $"floor {((Vector3)h["position"]).Y - at.Y:0.00} m [{own}]";
     }
 
@@ -56,7 +56,7 @@ public partial class GameRoot
             float best = -1, yaw = 0;
             for (int k = 0; k < 16; k++)
             {
-                float a = k * Mathf.Pi / 8; var h = space.IntersectRay(ScpcbD.Core.Ray.Q(g + Vector3.Up, g + Vector3.Up - new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * 40, 1u));
+                float a = k * Mathf.Pi / 8; var h = space.Cast(ScpcbD.Core.Ray.Q(g + Vector3.Up, g + Vector3.Up - new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * 40, 1u));
                 float d = h.Count == 0 ? 0 : ((Vector3)h["position"]).DistanceTo(g + Vector3.Up);
                 if (d > best) { best = d; yaw = a; }
             }

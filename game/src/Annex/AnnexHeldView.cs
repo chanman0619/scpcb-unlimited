@@ -390,7 +390,7 @@ public partial class AnnexHeldView : Node
     void Lean(Node3D? arm, Vector3 elbow, float k)
     {
         if (arm == null) return;
-        var rest = (Vector3)arm.GetMeta("rest");
+        var rest = (Vector3)arm.GetMeta(Sn.Of("rest"));
         if (k < 0.001f) { arm.Basis = Basis.Identity; return; }
         var holder = _view.GetChild<Node3D>(0); var wrist = _view.Transform * (holder.Transform * arm.Position);
         var want = ((_view.Basis * holder.Basis).Inverse() * (elbow - wrist)).Normalized();
@@ -547,9 +547,9 @@ public partial class AnnexHeldView : Node
         {
             bow.Visible = power > 0.01f; if (bow.Visible) { bow.Scale = new Vector3(1, Mathf.Max(0.05f, grow), Mathf.Max(0.05f, grow)); foreach (int s in new[] { -1, 1 }) if (bow.FindChild(s > 0 ? "Up" : "Down", false, false) is Node3D l) { l.RotationDegrees = new Vector3(s * 13 * bend, 0, 0); l.Scale = new Vector3(1, 1 - 0.07f * bend, 1 + 0.45f * bend); } Power(bow, power); if (bow.FindChild("Shaft", false, false) is Node3D sf) { sf.Visible = shaft > 0.01f; sf.Position = new Vector3(0.02f, 0.066f, Mathf.Lerp(0.05f, 0.215f, shaft)) / new Vector3(1, bow.Scale.Y, bow.Scale.Z); sf.Scale = new Vector3(1, 1, Mathf.Min(1, 0.3f + shaft * 1.4f)); } }
         }
-        if (_view.FindChild("Rings", true, false) is Node3D rg) foreach (var m in rg.FindChildren("*", "MeshInstance3D", true, false)) if (((MeshInstance3D)m).MaterialOverride is ShaderMaterial sm) sm.SetShaderParameter("fill", 0.3f + rings);
+        if (_view.FindChild("Rings", true, false) is Node3D rg) foreach (var m in rg.FindChildren("*", "MeshInstance3D", true, false)) if (((MeshInstance3D)m).MaterialOverride is ShaderMaterial sm) sm.SetShaderParameter(Sn.Of("fill"), 0.3f + rings);
     }
-    static void Power(Node n, float k) { foreach (var m in n.FindChildren("*", "MeshInstance3D", true, false)) if (((MeshInstance3D)m).MaterialOverride is ShaderMaterial sm) sm.SetShaderParameter("power", (float)sm.GetShaderParameter("base") * k); }
+    static void Power(Node n, float k) { foreach (var m in n.FindChildren("*", "MeshInstance3D", true, false)) if (((MeshInstance3D)m).MaterialOverride is ShaderMaterial sm) sm.SetShaderParameter(Sn.Of("power"), (float)sm.GetShaderParameter(Sn.Of("base")) * k); }
 
     static readonly string? KenTest = System.Array.Find(ScpcbD.Core.CmdArgs.All, x => x.StartsWith("--heldcut="))?[10..];   // kind,seconds: held there (screenshots)
 
@@ -605,7 +605,7 @@ public partial class AnnexHeldView : Node
         {
             // the follow-through: out and up, the thing itself already gone from the fingers, then down out of view
             if (_view.GetChildCount() > 0 && _view.GetChild(0) is { } held)
-                foreach (var c in held.GetChildren()) if (c is Node3D m && !m.Name.ToString().StartsWith("ViewHand") && m.HasMeta("held_item")) m.Visible = false;
+                foreach (var c in held.GetChildren()) if (c is Node3D m && !m.Name.ToString().StartsWith("ViewHand") && m.HasMeta(Sn.Of("held_item"))) m.Visible = false;
             float q = 1 - _toss; _toss = Mathf.MoveToward(_toss, 0, 0.06f);
             _view.Position = Specs[_shown].Pos + Back(_shown) * Mathf.Max(0, 1 - q * 3.5f) + new Vector3(-q * 0.06f, Mathf.Sin(q * Mathf.Pi) * 0.12f - q * q * 0.35f, -Mathf.Sin(Mathf.Min(1, q * 1.6f) * Mathf.Pi / 2) * 0.28f);
             return;
@@ -666,7 +666,7 @@ public partial class AnnexHeldView : Node
         var s = Specs[name];
         var holder = new Node3D { Scale = Vector3.One * s.Scale };
         _view.AddChild(holder);
-        if (AnnexModels.Make(s.Model) is { } model) { model.SetMeta("held_item", true); holder.AddChild(model); if (s.Turn != 0) model.RotationDegrees = new Vector3(0, s.Turn, 0); }
+        if (AnnexModels.Make(s.Model) is { } model) { model.SetMeta(Sn.Of("held_item"), true); holder.AddChild(model); if (s.Turn != 0) model.RotationDegrees = new Vector3(0, s.Turn, 0); }
         ToViewModel(holder);
         _aux = _arm = _arm2 = null; _ken = -1; _corkAt = null; _poured = false;
         bool glove = s.Gloves && AnnexGloves.On(Player, Inventory);
@@ -697,9 +697,9 @@ public partial class AnnexHeldView : Node
     /// <summary>Swap the model's materials for the view-model shader (same colour, texture, roughness, metal).</summary>
     internal static void ToViewModel(Node n)
     {
-        if (n is MeshInstance3D own && own.HasMeta("own_mat"))
+        if (n is MeshInstance3D own && own.HasMeta(Sn.Of("own_mat")))
         {
-            if (own.MaterialOverride is ShaderMaterial sm) { var mine = (ShaderMaterial)sm.Duplicate(); mine.SetShaderParameter("depth_squash", 0.97f); own.MaterialOverride = mine; }
+            if (own.MaterialOverride is ShaderMaterial sm) { var mine = (ShaderMaterial)sm.Duplicate(); mine.SetShaderParameter(Sn.Of("depth_squash"), 0.97f); own.MaterialOverride = mine; }
             own.CastShadow = GeometryInstance3D.ShadowCastingSetting.Off;
             return;
         }
@@ -710,12 +710,12 @@ public partial class AnnexHeldView : Node
             var m = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/viewmodel.gdshader") };
             if (src != null)
             {
-                m.SetShaderParameter("tint", src.AlbedoColor);
-                if (src.AlbedoTexture != null) m.SetShaderParameter("albedo_tex", src.AlbedoTexture);
-                m.SetShaderParameter("rough", src.Roughness);
-                m.SetShaderParameter("metal", src.Metallic);
-                m.SetShaderParameter("fill", mi.HasMeta("lit_own") ? 1.6f : 0.3f);   // (a light of its own)
-                if (mi.HasMeta("see_thru")) { m = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/viewmodel_glass.gdshader") }; m.SetShaderParameter("tint", src.AlbedoColor); }
+                m.SetShaderParameter(Sn.Of("tint"), src.AlbedoColor);
+                if (src.AlbedoTexture != null) m.SetShaderParameter(Sn.Of("albedo_tex"), src.AlbedoTexture);
+                m.SetShaderParameter(Sn.Of("rough"), src.Roughness);
+                m.SetShaderParameter(Sn.Of("metal"), src.Metallic);
+                m.SetShaderParameter(Sn.Of("fill"), mi.HasMeta(Sn.Of("lit_own")) ? 1.6f : 0.3f);   // (a light of its own)
+                if (mi.HasMeta(Sn.Of("see_thru"))) { m = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/viewmodel_glass.gdshader") }; m.SetShaderParameter(Sn.Of("tint"), src.AlbedoColor); }
             }
             mi.MaterialOverride = m;
         }

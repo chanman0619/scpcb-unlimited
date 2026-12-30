@@ -261,7 +261,7 @@ public partial class GameHud : CanvasLayer
             if (!net && ScpcbD.Annex.Scp059.Radiation is { } rad) _list.Add(("radiation", "Radiation", rad.infected, rad.build));
             if (p.EyeIrritation > 0) _list.Add(("irritated", "Irritated eyes", false, NoBuild));
             if (p.Deaf) _list.Add(("deafened", "Deafened", false, NoBuild));
-            else if (p.EarsCovered) _list.Add(("deafened", "Ears covered", false, NoBuild));
+            else if (p.EarsCovered || p.EarMuffs) _list.Add(("deafened", p.EarsCovered ? "Ears covered" : "Ear defenders on", false, NoBuild));
             if (p.StaminaEffect > 1.01f) _list.Add(("fatigued", "Fatigued", false, NoBuild));
             if (Drinks.BlurTimer > 0) _list.Add(("blurred", "Blurred vision", false, NoBuild));
             if (Drinks.VomitTimer > 0) _list.Add(("nauseous", "Nauseous", false, NoBuild));

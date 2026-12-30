@@ -80,7 +80,7 @@ public sealed class Scp171 : AnnexModule
     readonly List<MeshInstance3D> _marks = new(); static StandardMaterial3D? _soft, _hard; static CapsuleMesh? _cap; float _glow;
     void Sense(float dt)
     {
-        _t += dt; for (int i = 0; i < _beast.Length; i++) { var b = _beast[i]; if (!b.HasMeta("y")) b.SetMeta("y", b.Position.Y); b.Position = b.Position with { Y = (float)b.GetMeta("y") + 0.018f * Mathf.Sin(_t * (0.7f + i * 0.13f) + i * 2) }; }
+        _t += dt; for (int i = 0; i < _beast.Length; i++) { var b = _beast[i]; if (!b.HasMeta(Sn.Of("y"))) b.SetMeta(Sn.Of("y"), b.Position.Y); b.Position = b.Position with { Y = (float)b.GetMeta(Sn.Of("y")) + 0.018f * Mathf.Sin(_t * (0.7f + i * 0.13f) + i * 2) }; }
         var me = Players.Local; bool inn = me != null && me.KillTimer >= 0 && me.Camera != null && In(me); _glow = Mathf.MoveToward(_glow, inn ? 1 : 0, dt * (inn ? 0.07f : 0.8f)); int n = 0; if (_glow > 0.01f && me != null)
         {
             _cap ??= new CapsuleMesh { Radius = 0.24f, Height = 1.72f, RadialSegments = 14, Rings = 5 }; StandardMaterial3D M(Color c) => new() { ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha, BlendMode = BaseMaterial3D.BlendModeEnum.Add, NoDepthTest = true, AlbedoColor = c, RimEnabled = false }; _soft ??= M(new Color(0.5f, 0.75f, 0.8f, 0.2f)); _hard ??= M(new Color(0.85f, 0.35f, 0.25f, 0.24f)); _soft.AlbedoColor = _soft.AlbedoColor with { A = 0.2f * _glow }; _hard.AlbedoColor = _hard.AlbedoColor with { A = 0.24f * _glow };

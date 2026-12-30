@@ -381,6 +381,16 @@ T = [
 ('175','right','center',['SCP-175 draws a new map in each part of the site.', 'Look under floor plates, behind loose panels and in plant pots.', 'Whoever hid it drew the map. Some of them drew better than others.']),
 ('176','right','center',['The loop in SCP-176 lasts 11.3 seconds.', 'SCP-176 can only be seen through the glass above the entrance.', 'There is never anything in the hall of SCP-176.']),
 ('177','right','center',['SCP-177 plays a little better after every game.', "Beat SCP-177 and another of Dr. Calib's drawers opens.", 'SCP-177 does not like cheating.']),
+('178','right','center',['Do not walk into anything that you can only see through SCP-178.', 'The longer you wear SCP-178, the more of them look at you.', 'They cut whatever walks into them. That includes whatever is chasing you.']),
+('179','right','center',['SCP-179 has been looking at the Sun for longer than anyone has been looking at her.', 'SCP-179 points. The Foundation keeps a list of what at.', 'She said that she is the lookout.']),
+('180','right','center',['Whoever wears SCP-180 is taken for somebody else.', 'Guards believe SCP-180. So do your friends.', 'A chair wearing SCP-180 will do, for a while.']),
+('181','right','center',['Half of what should happen to SCP-181 does not.', 'It has to happen to somebody.', 'Do not play cards with SCP-181.']),
+('182','right','center',['SCP-182 hears what you hear.', 'Do not stay near SCP-182 for more than a few minutes.', 'Do not ask SCP-182 about SCP-682.']),
+('183','right','center',['Do not run near SCP-183. Walk.', 'Smoke shows the threads that SCP-183 has left.', 'Wire cutters or a bullet will part them. Food will bring it home.']),
+('184','right','center',['A room with SCP-184 in it does not stay the size that it was.', 'The further in, the less of it is real.', 'Mend the magnet and SCP-184 stops.']),
+('185','right','center',['Key in a year, and SCP-185 plays what was on.', 'Years that have not happened yet say NO.', 'Wear ear protection before trying the earliest date.']),
+('186','right','center',['"Ouvrir a minuit."', 'Nobody touches the chains on SCP-186.', 'It was built to end all wars. It was not built first.']),
+('187','right','center',['Walk in quietly, and SCP-187 will talk.', 'SCP-187 sees things as they are, and as they will be.', 'Do not ask SCP-187 about yourself.']),
 ]
 
 def ini():

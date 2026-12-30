@@ -125,7 +125,7 @@ public sealed class Scp030 : AnnexModule
         }
         // stand him on the floor (user 2026-12-11: he floated - the drop point is at the player's hand height)
         var from = new Vector3(global.X, Player.GlobalPosition.Y + 0.5f, global.Z);
-        var hit = Root.GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(from, from + Vector3.Down * 6f));
+        var hit = Root.GetWorld3D().DirectSpaceState.Cast(PhysicsRayQueryParameters3D.Create(from, from + Vector3.Down * 6f));
         global.Y = hit.Count > 0 ? ((Vector3)hit["position"]).Y : Player.GlobalPosition.Y - 1.1f;
         var l = L(global);
         _ariel.Position = new Vector3(l.X, l.Y, l.Z);

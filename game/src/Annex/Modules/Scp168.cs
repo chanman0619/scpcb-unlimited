@@ -67,7 +67,7 @@ public sealed class Scp168 : AnnexModule
     void Type(int line, float a = 0) => Fx("type", Player.Slot, line, a);
     public override void PlayFx(string fx, float[] a)
     {
-        if (fx != "type" || Players.Local is not { } me || me.Slot != (int)a[0]) return; _full = Said((int)a[1], a[2]); _shown = ""; _type = 0; _stage = 0; _hold = 5 + _full.Length * 0.07f;
+        if (fx != "type" || Players.Local is not { } me || !Players.IsMe(a[0])) return; _full = Said((int)a[1], a[2]); _shown = ""; _type = 0; _stage = 0; _hold = 5 + _full.Length * 0.07f;
         Sfx.Play2D(me, AnnexMesh.AssetPath("beep168.wav"), 0.5f); bool inHand = me.Inv?.SelectedItem?.Data.TempName == Temp; using (Players.FocusOn(me)) Say(inHand ? $"SCP-168: \"{_full}\"" : $"A click from your pocket. SCP-168: \"{_full}\"", Mathf.Max(5, 2.5f + _full.Length * 0.08f));
     }
     /// <summary>Letter by letter, on the machine that shows it.</summary>

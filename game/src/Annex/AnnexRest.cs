@@ -263,7 +263,7 @@ public static class RestBody
 
     static float Floor(Node3D from, Vector3 at)
     {
-        var hit = from.GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(at, at + Vector3.Down * 3, 1));
+        var hit = from.GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(at, at + Vector3.Down * 3, 1));
         return hit.Count > 0 ? ((Vector3)hit["position"]).Y : at.Y - 0.7f;
     }
 

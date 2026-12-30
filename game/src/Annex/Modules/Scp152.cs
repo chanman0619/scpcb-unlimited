@@ -62,7 +62,7 @@ public sealed class Scp152 : AnnexModule
     static IEnumerable<(string n, Vector3 at)> Loose()
     {
         foreach (var t in NpcHuman.AnnexThreats) if (t.Hostile && t.IsActive && t.Label != "" && VisualStreamer.VisibleInTree(t.Node)) yield return (t.Label, t.Node.GlobalPosition); if (Annex.Current is not { } a) yield break;
-        foreach (var par in new Node[] { a.Facility, a.Facility.GetParent() }) if (par != null) foreach (var c in par.GetChildren()) if (c is Node3D n && NpcHuman.ScpKind(n) is { Length: > 0 } k && n.IsInsideTree() && n.Visible) yield return (k, n.GlobalPosition);
+        foreach (var par in new Node[] { a.Facility, a.Facility.GetParent() }) if (par != null) foreach (var c in ScpcbD.World.Npcs.ScpNodes.Under(par)) if (c is Node3D n && NpcHuman.ScpKind(n) is { Length: > 0 } k && n.IsInsideTree() && n.Visible) yield return (k, n.GlobalPosition);
     }
     static string? Nearest(Vector3 at, float max) { string? b = null; float d = max; foreach (var (n, p) in Loose()) { float q = p.DistanceTo(at); if (q < d && Mathf.Abs(p.Y - at.Y) < 5) { d = q; b = n; } } return b; }
 

@@ -197,7 +197,7 @@ public sealed class Scp007 : AnnexModule
     void CheckIntruders()
     {
         if (_dead || ++_scan % 70 != 0) return;
-        foreach (var n in A.GetParent().GetChildren()) // SCP-049 and SCP-106 live at the game root
+        foreach (var n in ScpcbD.World.Npcs.ScpNodes.Under(A.GetParent())) // SCP-049 and SCP-106 live at the game root
         {
             if (n is not (ScpcbD.World.Npcs.Npc049 or ScpcbD.World.Npcs.Npc106) || n is not Node3D n3) continue;
             var lp = L(n3.GlobalPosition);

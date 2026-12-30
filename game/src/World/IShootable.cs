@@ -50,8 +50,8 @@ public static class ScpAttack
     /// an undying 022-1 walker).</summary>
     public static string? NumberOf(Npcs.NpcHuman h)
     {
-        var n = h.DisplayName;   // not the node name: Godot renames clashing nodes (user report: melee still hit SCP-032)
-        if (n.StartsWith("SCP-", System.StringComparison.Ordinal)) return n[4..];
+        // (by the shown name, not the node name: Godot renames clashing nodes; user report: melee still hit SCP-032)
+        if (h.ScpNumber is { } n) return n;
         return h.Undying ? "undying" : null;
     }
 

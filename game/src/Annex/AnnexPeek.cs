@@ -22,7 +22,7 @@ public partial class AnnexPeek : CanvasLayer
 uniform float aspect = 1.78;
 void fragment(){ vec2 p = (UV - 0.5) * vec2(aspect, 1.0); float r = length(p); float k = smoothstep(0.40, 0.45, r); COLOR = vec4(vec3(0.004), max(k, 0.12 + 0.35 * smoothstep(0.2, 0.42, r))); }" } } };
         r.SetAnchorsPreset(Control.LayoutPreset.FullRect); p.AddChild(r);
-        var v = a.GetViewport().GetVisibleRect().Size; ((ShaderMaterial)r.Material).SetShaderParameter("aspect", v.X / v.Y);
+        var v = a.GetViewport().GetVisibleRect().Size; ((ShaderMaterial)r.Material).SetShaderParameter(Sn.Of("aspect"), v.X / v.Y);
     }
 
     public override void _Input(InputEvent e)

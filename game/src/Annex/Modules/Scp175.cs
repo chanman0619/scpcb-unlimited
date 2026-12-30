@@ -146,7 +146,7 @@ public sealed class Scp175 : AnnexModule
     }
     static Texture2D? _face; static int _hand = -1;
     /// <summary>The sheet in the hand shows what the sheet is just now (AnnexHeldView).</summary>
-    public static void Paint(Node3D view) { if (view.FindChild("Face", true, false) is not MeshInstance3D m || m.MaterialOverride is not ShaderMaterial s) return; var t = _face ?? Map175.Blank(); if (s.GetShaderParameter("albedo_tex").As<Texture2D>() == t) return; s.SetShaderParameter("albedo_tex", t); s.SetShaderParameter("tint", _face != null ? Colors.White : new Color(0.8f, 0.7f, 0.48f)); }
+    public static void Paint(Node3D view) { if (view.FindChild("Face", true, false) is not MeshInstance3D m || m.MaterialOverride is not ShaderMaterial s) return; var t = _face ?? Map175.Blank(); if (s.GetShaderParameter(Sn.Of("albedo_tex")).As<Texture2D>() == t) return; s.SetShaderParameter(Sn.Of("albedo_tex"), t); s.SetShaderParameter(Sn.Of("tint"), _face != null ? Colors.White : new Color(0.8f, 0.7f, 0.48f)); }
     int _was = -9; float _chk;
     public override string[] PerPlayer => new[] { "_was", "_chk" };
     public override void Tick(float ft) { _t += ft / 70f; if (_t > 1.5f && !_placed && !Annex.PhotoMode) Place(); }

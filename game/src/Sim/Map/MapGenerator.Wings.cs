@@ -15,10 +15,10 @@ public static class Wings
     static readonly Dictionary<Wing, string> Lists = new()
     {
         [Wing.Biological] = "003 006 009 015 016 020 021 027 038 040 046 047 059 065 074 081 088 107 113 124 129 135 143 149 150 156 164 171",
-        [Wing.Dangerous] = "034 039 044 053 057 058 060 063 068 070 072 075 076 082 096 097 098 101 118 121 127 128 137 153 154 157 160 165 169",
-        [Wing.Cognitive] = "010 013 023 025 028 031 033 041 043 048 051 055 061 067 077 078 087 091 092 099 104 122 125 136 139 140 141 142 146 151 152 162 174",
-        [Wing.Anomalous] = "004 005 018 022 024 026 037 052 062 064 084 090 093 094 095 109 115 117 119 120 123 132 133 144 145 147 155 159 167 170 175 176",
-        [Wing.Sentient] = "002 007 011 014 017 019 030 032 042 054 056 069 073 080 085 086 103 105 111 114 116 126 131 134 138 158 163 168 172 177",
+        [Wing.Dangerous] = "034 039 044 053 057 058 060 063 068 070 072 075 076 082 096 097 098 101 118 121 127 128 137 153 154 157 160 165 169 183",
+        [Wing.Cognitive] = "010 013 023 025 028 031 033 041 043 048 051 055 061 067 077 078 087 091 092 099 104 122 125 136 139 140 141 142 146 151 152 162 174 178 180 186",
+        [Wing.Anomalous] = "004 005 018 022 024 026 037 052 062 064 084 090 093 094 095 109 115 117 119 120 123 132 133 144 145 147 155 159 167 170 175 176 184 185",
+        [Wing.Sentient] = "002 007 011 014 017 019 030 032 042 054 056 069 073 080 085 086 103 105 111 114 116 126 131 134 138 158 163 168 172 177 179 181 182 187",
     };
     static readonly Dictionary<string, Wing> _of = Lists.SelectMany(kv => kv.Value.Split(' ').Select(n => (n, kv.Key))).ToDictionary(t => t.n, t => t.Key);
     public static Wing Of(string number) => _of.GetValueOrDefault(number, Wing.None);
@@ -33,7 +33,7 @@ public static class Wings
     };
 
     /// <summary>SCPs that can get out of their chambers (counted by the map check only: any number may stand, and be out, together: user 2026-12-27).</summary>
-    static readonly HashSet<string> Out = new("017 019 023 027 053 054 058 059 070 075 088 098 114 121 125 128 129 137 140 149 150 153 157 160 165".Split(' '));
+    static readonly HashSet<string> Out = new("017 019 023 027 053 054 058 059 070 075 088 098 114 121 125 128 129 137 140 149 150 153 157 160 165 183".Split(' '));
     public static bool GetsOut(string number) => Out.Contains(number);
 
     public static string Short(Wing w) => w switch { Wing.Biological => "BIO", Wing.Dangerous => "DANGER", Wing.Cognitive => "COG", Wing.Anomalous => "ANOM", Wing.Sentient => "SENT", _ => "" };

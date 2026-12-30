@@ -98,7 +98,7 @@ void fragment(){
     COLOR = vec4(v.r, v.g, v.r * 0.45, v.a * shown);
 }" } };
         var vt = ScpcbD.Annex.AnnexMesh.Tex("vines046.png", 1, 0) is { } m && m.AlbedoTexture != null ? m.AlbedoTexture : null;
-        _vinesMat.SetShaderParameter("vines", vt);
+        _vinesMat.SetShaderParameter(Sn.Of("vines"), vt);
         _vines = new ColorRect { Material = _vinesMat, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
         _vines.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         AddChild(_vines);
@@ -226,6 +226,8 @@ void fragment(){
     public void ShellArm(bool on, bool look) { if (ForOther("ShellArm", on, look)) return; ShellArmView.Set(on, look); }
     public void ShellFidget(int which) { if (ForOther("ShellFidget", which)) return; ShellArmView.Fidget(which); }
 
+    /// <summary>Picks an answer, for the tests.</summary>
+    public void Answer(int i) { var f = _onPick; CloseDialog(); f?.Invoke(i); }
     public void CloseDialog() { _dialog.Visible = false; _onPick = null; }
 
     TextureRect? _docPage;
@@ -629,11 +631,11 @@ void fragment(){
         _tintWant = new Color(_tintWant.R, _tintWant.G, _tintWant.B, 0);
         _fade.Color = new Color(0, 0, 0, Mathf.Clamp(Mathf.Max(_fadeV, Time.GetTicksMsec() < _netFadeUntil ? _netFade : 0), 0, 1));
         _vigA = Mathf.MoveToward(_vigA, _vigWant, (float)delta * 0.8f);
-        _vigMat.SetShaderParameter("amount", _vigA);
-        _vigMat.SetShaderParameter("tint", _vigColor);
+        _vigMat.SetShaderParameter(Sn.Of("amount"), _vigA);
+        _vigMat.SetShaderParameter(Sn.Of("tint"), _vigColor);
         _vigWant = 0;
         _vines.Visible = _vinesWant > 0.001f && Player.KillTimer >= -300;
-        if (_vines.Visible) _vinesMat.SetShaderParameter("grow", _vinesWant);
+        if (_vines.Visible) _vinesMat.SetShaderParameter(Sn.Of("grow"), _vinesWant);
         _vinesWant = 0;
         if (_bar != null && (_barSeen -= (float)delta) <= 0) _bar.Visible = false;
         if (_big != null && (_bigSeen -= (float)delta) <= 0) _big.Visible = false;

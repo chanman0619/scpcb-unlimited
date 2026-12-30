@@ -70,13 +70,23 @@ public static class AnnexSdf
     }
 
     /// <summary>The meshing itself, pure C# (no engine calls but what 'sdf' and 'color' make): safe off the main thread.</summary>
-    public static Data Compute(Func<Vector3, float> sdf, Func<Vector3, Color>? color, Aabb box, float cell, float uvScale = 8f)
+    public static Data Compute(Func<Vector3, float> sdf, Func<Vector3, Color>? color, Aabb box, float cell, float uvScale = 8f, int coarse = 0)
     {
         int nx = Mathf.CeilToInt(box.Size.X / cell), ny = Mathf.CeilToInt(box.Size.Y / cell), nz = Mathf.CeilToInt(box.Size.Z / cell);
         var o = box.Position;
         var v = new float[nx + 1, ny + 1, nz + 1];
         // the field is sampled in parallel ('sdf' must be pure); the slabs are independent
-        System.Threading.Tasks.Parallel.For(0, nx + 1, i =>
+        // (coarse: blocks of that many cells a side with the surface nowhere near are filled with what their middle says)
+        if (coarse > 0) System.Threading.Tasks.Parallel.For(0, nx / coarse + 1, bi =>
+        {
+            float far = coarse * cell * 0.87f * 1.7f;
+            for (int bj = 0; bj <= ny; bj += coarse) for (int bk = 0; bk <= nz; bk += coarse)
+            {
+                int i0 = bi * coarse; float mid = sdf(o + (new Vector3(i0, bj, bk) + Vector3.One * (coarse - 1) * 0.5f) * cell); bool skip = Mathf.Abs(mid) > far;
+                for (int i = i0; i < Mathf.Min(i0 + coarse, nx + 1); i++) for (int j = bj; j < Mathf.Min(bj + coarse, ny + 1); j++) for (int k = bk; k < Mathf.Min(bk + coarse, nz + 1); k++) v[i, j, k] = skip ? mid : sdf(o + new Vector3(i, j, k) * cell);
+            }
+        });
+        else System.Threading.Tasks.Parallel.For(0, nx + 1, i =>
         {
             for (int j = 0; j <= ny; j++) for (int k = 0; k <= nz; k++)
                 v[i, j, k] = sdf(o + new Vector3(i, j, k) * cell);

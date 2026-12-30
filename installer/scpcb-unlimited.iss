@@ -55,6 +55,8 @@ Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; IconFilename: "{app}\assets\icon.ico"; Tasks: desktopicon
 
 [Run]
+; the textures made ready for the graphics card now, or the first game does it as it runs (3 GB more memory, a slower start). An update only does the new ones
+Filename: "{app}\{#AppExe}"; Parameters: "--headless -- --fill-textures"; WorkingDir: "{app}"; StatusMsg: "Preparing the textures (up to a few minutes on older PCs)..."; Flags: runhidden runasoriginaluser
 Filename: "{app}\{#AppExe}"; Description: "Play {#AppName}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 ; the in-game updater runs this setup with /SILENT /RELAUNCH=1: start the new version when it is done
 Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Flags: nowait runasoriginaluser; Check: Relaunch

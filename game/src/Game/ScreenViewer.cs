@@ -54,7 +54,7 @@ public partial class ScreenViewer : Control
                 var rel = (at - cam.GlobalPosition) / K;
                 float along = rel.Dot(fwd);
                 if (along <= 0 || along > 1.2f + 0.1f || (rel - fwd * along).Length() >= 0.1f) continue;
-                var hit = space.IntersectRay(ScpcbD.Core.Ray.Q(cam.GlobalPosition, cam.GlobalPosition + fwd * along * K, 1 | DoorNode.DoorLayer));
+                var hit = space.Cast(ScpcbD.Core.Ray.Q(cam.GlobalPosition, cam.GlobalPosition + fwd * along * K, 1 | DoorNode.DoorLayer));
                 if (hit.Count == 0) { _closest = m; break; }
             }
         Interaction.ScreenHand = _closest;
@@ -79,7 +79,7 @@ public partial class ScreenViewer : Control
     {
         if (_closest != null)
         {
-            _img = TextureCache.LoadMasked(GamePaths.Resolve("GFX\\screens\\" + (string)_closest.GetMeta("path")), 255, 0, 255);
+            _img = TextureCache.LoadMasked(GamePaths.Resolve("GFX\\screens\\" + (string)_closest.GetMeta(Sn.Of("path"))), 255, 0, 255);
             Sfx.Play2D(this, @"SFX\Interact\Button.ogg");
             if (_img != null)
             {

@@ -170,10 +170,10 @@ void fragment(){
     ALPHA = clamp(alpha + fres * 0.12, 0.0, 1.0);
 }" };
         var m = new ShaderMaterial { Shader = sh };
-        m.SetShaderParameter("tex", ScpcbD.World.TextureCache.Load(AnnexMesh.AssetPath("redice.png")));
-        m.SetShaderParameter("alpha", pool ? 0.93f : 0.84f);
-        m.SetShaderParameter("uv_scale", pool ? 2.5f : 1.5f);
-        m.SetShaderParameter("deep", pool ? 0.7f : 0.45f);
+        m.SetShaderParameter(Sn.Of("tex"), ScpcbD.World.TextureCache.Load(AnnexMesh.AssetPath("redice.png")));
+        m.SetShaderParameter(Sn.Of("alpha"), pool ? 0.93f : 0.84f);
+        m.SetShaderParameter(Sn.Of("uv_scale"), pool ? 2.5f : 1.5f);
+        m.SetShaderParameter(Sn.Of("deep"), pool ? 0.7f : 0.45f);
         if (pool) _redIcePool = m; else _redIce = m;
         return m;
     }

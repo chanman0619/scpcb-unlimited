@@ -192,6 +192,7 @@ public partial class NpcHuman
     /// player against anyone fighting them, else keep a place behind them.</summary>
     void DecideParty()
     {
+        using var __lq = ScpcbD.Core.LoadProf.T("d.DecideParty");
         if (!CanStay || Detained) { LeaveParty(); return; }
         // somebody is going for the player: go for them (an unarmed recruit doesn't take on a gun)
         foreach (var h in All)
@@ -260,7 +261,7 @@ public partial class NpcHuman
         var off = SlotOffset(slot);
         if (NearestDoorDist(pp) < 3f || NearestDoorDist(P) < 2f) off = new Vector2(0, 0.9f * slot);
         var target = pp + right * off.X - fwd * (off.Y + 0.6f);
-        var hit = GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(pp + Vector3.Up * 0.5f, target + Vector3.Up * 0.5f, 1 | DoorNode.DoorLayer));
+        var hit = GetWorld3D().DirectSpaceState.Cast(Ray.Q(pp + Vector3.Up * 0.5f, target + Vector3.Up * 0.5f, 1 | DoorNode.DoorLayer));
         if (hit.Count > 0) { var hp = (Vector3)hit["position"]; var back = pp - hp; back.Y = 0; target = new Vector3(hp.X, target.Y, hp.Z) + back.Normalized() * 0.4f; }
         // room for each other (user 2026-12-15: followers stacked into each other and shoved round in circles): a spot
         // another recruit stands on or is heading for moves off it, sideways from the player's line

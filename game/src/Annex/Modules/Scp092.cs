@@ -220,7 +220,7 @@ public sealed partial class Scp092 : AnnexModule
     static IEnumerable<Node3D> Scps(Node? root)
     {
         if (root == null) yield break;
-        foreach (var c in root.GetChildren())
+        foreach (var c in ScpcbD.World.Npcs.ScpNodes.Under(root))
             if (c is Node3D n && n is not NpcHuman && n is not NpcMtf && n.GetType().Name.StartsWith("Npc") && n.Visible) yield return n;
     }
 
@@ -471,7 +471,7 @@ void fragment() {
     void Overlay(int kind)
     {
         if (!Player.IsLocal) return;   // co-op: drawn on this screen only
-        if (kind == _overlayKind) { _overlayMat?.SetShaderParameter("t", (float)(Time.GetTicksMsec() % 100000) / 1000f); return; }
+        if (kind == _overlayKind) { _overlayMat?.SetShaderParameter(Sn.Of("t"), (float)(Time.GetTicksMsec() % 100000) / 1000f); return; }
         _overlay?.QueueFree(); _overlay = null; _overlayMat = null; _overlayKind = kind;
         if (kind < 0) return;
         _overlay = new CanvasLayer { Layer = 5 };

@@ -55,20 +55,20 @@ void fragment() {
         if (tex == null) return null;
         _shader ??= new Shader { Code = Shader };
         var m = new ShaderMaterial { Shader = _shader };
-        m.SetShaderParameter("tag", tex);
+        m.SetShaderParameter(Sn.Of("tag"), tex);
         // pixel rects in the 1024x1024 body textures
         static Vector4 R(float x0, float y0, float x1, float y1) => new(x0 / 1024f, y0 / 1024f, x1 / 1024f, y1 / 1024f);
         if (layout == Layout.Male)
         {
-            m.SetShaderParameter("chest", R(236, 112, 310, 140));   // opposite the SCP logo, over the pocket
-            m.SetShaderParameter("back", R(138, 500, 290, 548));    // under the mirrored "CLASS D"
-            m.SetShaderParameter("sideways", 0);
+            m.SetShaderParameter(Sn.Of("chest"), R(236, 112, 310, 140));   // opposite the SCP logo, over the pocket
+            m.SetShaderParameter(Sn.Of("back"), R(138, 500, 290, 548));    // under the mirrored "CLASS D"
+            m.SetShaderParameter(Sn.Of("sideways"), 0);
         }
         else
         {
-            m.SetShaderParameter("chest", R(194, 128, 222, 192));
-            m.SetShaderParameter("back", Vector4.Zero);
-            m.SetShaderParameter("sideways", 1);
+            m.SetShaderParameter(Sn.Of("chest"), R(194, 128, 222, 192));
+            m.SetShaderParameter(Sn.Of("back"), Vector4.Zero);
+            m.SetShaderParameter(Sn.Of("sideways"), 1);
         }
         _mats[(number, layout)] = m;
         return m;

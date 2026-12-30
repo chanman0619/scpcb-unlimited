@@ -42,7 +42,7 @@ public partial class EventSystem : Node3D
     void SnapToFloor(NpcHuman h)
     {
         var b = h.B;
-        var down = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(Units.FromBlitz(b.X, b.Y, b.Z), Units.FromBlitz(b.X, b.Y - 4, b.Z), 1));
+        var down = GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(Units.FromBlitz(b.X, b.Y, b.Z), Units.FromBlitz(b.X, b.Y - 4, b.Z), 1));
         if (down.Count > 0) h.PlaceAt(b with { Y = ((Vector3)down["position"]).Y / K + (h.Type == NpcHuman.Kind.Guard ? 0.2f : 0.32f) });
     }
 
@@ -561,9 +561,9 @@ public partial class EventSystem : Node3D
         float d = Dist(e.Room);
         if (d >= 8 || d <= 0 || !e.Room.Objects.TryGetValue(6, out var o6)) return false;
         var cam = Player.Camera.GlobalPosition;
-        bool seen173 = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(Scp173.GlobalPosition, cam, 1 | DoorNode.DoorLayer)).Count == 0;
+        bool seen173 = GetWorld3D().DirectSpaceState.CastClear(ScpcbD.Core.Ray.Q(Scp173.GlobalPosition, cam, 1 | DoorNode.DoorLayer));
         var g6 = new Vector3(o6.X, o6.Y, -o6.Z) * K;
-        bool seen6 = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(g6, cam, 1 | DoorNode.DoorLayer)).Count == 0;
+        bool seen6 = GetWorld3D().DirectSpaceState.CastClear(ScpcbD.Core.Ray.Q(g6, cam, 1 | DoorNode.DoorLayer));
         if (!seen173 && !seen6) { Scp173.PlaceAt(new Vector3(o6.X, 0.5f, o6.Z)); return true; }
         return false;
     }
@@ -891,7 +891,7 @@ public partial class EventSystem : Node3D
                             }
                         }
                     }
-                    bool gSees = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(g.GlobalPosition, Player.GlobalPosition, 1 | DoorNode.DoorLayer)).Count == 0;
+                    bool gSees = GetWorld3D().DirectSpaceState.CastClear(ScpcbD.Core.Ray.Q(g.GlobalPosition, Player.GlobalPosition, 1 | DoorNode.DoorLayer));
                     if (trig == "173scene_end" && gSees) { g.State = 1; g.State3 = 1; }
                     else if (g.State == 1 && !gSees) { g.State = 0; g.State3 = 0; }
                     if (g.State == 1) exitDoor.Open = true;
@@ -1035,7 +1035,7 @@ public partial class EventSystem : Node3D
                         if (e.State > 70 * 15) { g.State = 14; g.FindPath(new Vector3(sb.X, 0.4f, sb.Z)); g.PathTimer = 300; }
                         else g.Yaw = YawTo(gb, sb);
                     }
-                    if (GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(g.GlobalPosition, s.GlobalPosition, 1 | DoorNode.DoorLayer)).Count == 0)
+                    if (GetWorld3D().DirectSpaceState.CastClear(ScpcbD.Core.Ray.Q(g.GlobalPosition, s.GlobalPosition, 1 | DoorNode.DoorLayer)))
                     {
                         if (Facility.DoorFor(r.RoomDoors[2]) is { } d2) d2.Open = false;
                         g.State = 13;

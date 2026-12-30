@@ -246,7 +246,7 @@ public partial class Inventory : Node
             float dist = cam.GlobalPosition.DistanceTo(at) / k;
             if (dist >= bb || !cam.IsPositionInFrustum(at)) return;
             var aim = at + Vector3.Up * 0.25f;
-            if (space.IntersectRay(ScpcbD.Core.Ray.Q(cam.GlobalPosition, aim, ItemNode.MapMask)).Count > 0) return; // not through walls
+            if (space.CastHits(ScpcbD.Core.Ray.Q(cam.GlobalPosition, aim, ItemNode.MapMask))) return; // not through walls
             bb = dist; ClosestBody = h;
         }
         foreach (var h in ScpcbD.World.Npcs.NpcHuman.All) Consider(h);
@@ -284,7 +284,7 @@ public partial class Inventory : Node
     public override void _UnhandledInput(InputEvent e)
     {
         if (!Player.IsLocal) return;   // another player's: their commands come over the wire (Use/Pick/Drop called directly)
-        if (e.IsActionPressed("inventory") && (InvOpen || !ScpcbD.Core.Menus.Paused(GetTree()))) { ToggleInventory(); GetViewport().SetInputAsHandled(); return; }
+        if (e.IsActionPressed(Sn.Of("inventory")) && (InvOpen || !ScpcbD.Core.Menus.Paused(GetTree()))) { ToggleInventory(); GetViewport().SetInputAsHandled(); return; }
         if (InvOpen || ScpcbD.Core.Menus.Paused(GetTree()) || Player.EarsCovered) return;
         if (ScpcbD.Game.GameRoot.NetPuppet)
         {
@@ -811,7 +811,7 @@ public partial class Inventory : Node
         {
             case "gasmask": case "supergasmask": case "gasmask3": Player.WearingGasMask = 0; break;
             case "hazmatsuit": case "hazmatsuit2": case "hazmatsuit3": Player.WearingHazmat = 0; break;
-            case "gloves144": item.Data.State = 0; break;
+            case "gloves144": case "scp178": item.Data.State = 0; break;
             case "vest": case "finevest": case "armour143": StowVest(item); Player.WearingVest = 0; break;
             case "nvgoggles": if (Player.WearingNightVision == 1) Player.WearingNightVision = 0; break;
             case "supernv": if (Player.WearingNightVision == 2) Player.WearingNightVision = 0; break;
@@ -825,7 +825,7 @@ public partial class Inventory : Node
         "gasmask" => Player.WearingGasMask == 1, "supergasmask" => Player.WearingGasMask == 2, "gasmask3" => Player.WearingGasMask == 3,
         "hazmatsuit" => Player.WearingHazmat == 1, "hazmatsuit2" => Player.WearingHazmat == 2, "hazmatsuit3" => Player.WearingHazmat == 3,
         "vest" => Player.WearingVest == 1, "finevest" => Player.WearingVest == 2, "armour143" => Player.Bladewood,
-        "gloves144" => item.Data.State > 0, "scp714" => Player.Wearing714 == 1, "scp427" => Player.Scp427Using,
+        "gloves144" or "scp178" => item.Data.State > 0, "scp714" => Player.Wearing714 == 1, "scp427" => Player.Scp427Using,
         "scp1499" => Player.Wearing1499 == 1, "super1499" => Player.Wearing1499 == 2,
         "nvgoggles" => Player.WearingNightVision == 1, "supernv" => Player.WearingNightVision == 2, "finenvgoggles" => Player.WearingNightVision == 3,
         _ => false,

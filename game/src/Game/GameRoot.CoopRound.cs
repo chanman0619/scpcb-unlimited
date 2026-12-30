@@ -58,7 +58,7 @@ public partial class GameRoot
             case "walk":
                 if (t % 105 == 0 && NetNpcs().FirstOrDefault(n => n.Name == "SCP-105") is NpcHuman ir)
                 {
-                    var o = ir.GlobalPosition; var h = GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(o, o + Vector3.Down * 4, 1));
+                    var o = ir.GlobalPosition; var h = GetWorld3D().DirectSpaceState.Cast(Ray.Q(o, o + Vector3.Down * 4, 1));
                     Cr($"105 t {t} at {o:0.0} floor {(h.Count > 0 ? (o.Y - ((Vector3)h["position"]).Y).ToString("0.0") + " below" : "NONE")} onfloor {ir.IsOnFloor()} layer {ir.CollisionLayer} state {ir.State} route {string.Join(" ", ir.TestRoute.Take(3).Select(q => q.ToString("0.0")))}");
                 }
                 break;
@@ -82,7 +82,7 @@ public partial class GameRoot
             for (int i = 0; i < 16; i++)
             {
                 var dir = new Vector3(Mathf.Sin(i * Mathf.Tau / 16), 0, Mathf.Cos(i * Mathf.Tau / 16));
-                var h = GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(eye, eye + dir * 8, 1 | DoorNode.DoorLayer));
+                var h = GetWorld3D().DirectSpaceState.Cast(Ray.Q(eye, eye + dir * 8, 1 | DoorNode.DoorLayer));
                 float d = h.Count == 0 ? 8 : ((Vector3)h["position"]).DistanceTo(eye); if (d > far) { far = d; _crDir = dir; }
             }
             _crAt = from; var cage = from + _crDir * 2.5f;
@@ -129,7 +129,7 @@ public partial class GameRoot
             aim(m.W(s.aim)); _c125++;
             if (_c125 is 150 or 300) { _sendButtons |= 3; Cr($"joiner clicks in {s.num}, holding {_inventory.SelectedItem?.Data.TempName ?? "-"}"); }
             if (_c125 is 156 or 330) _sendButtons &= ~1;
-            if (_c125 == 450) Cr($"joiner's room {s.num}: nodes in A {GetNode("Annex").GetChildCount()} holes {FindNamed(GetNode("Annex"), "Hole133")}, the host's ends here to look through {ScpcbD.Game.Events.EventPropSync.Roots.Count(r => r.HasMeta("thick"))}, live {ScpcbD.Annex.AnnexHoleView.LastLive}");
+            if (_c125 == 450) Cr($"joiner's room {s.num}: nodes in A {GetNode("Annex").GetChildCount()} holes {FindNamed(GetNode("Annex"), "Hole133")}, the host's ends here to look through {ScpcbD.Game.Events.EventPropSync.Roots.Count(r => r.HasMeta(Sn.Of("thick")))}, live {ScpcbD.Annex.AnnexHoleView.LastLive}");
         }
     }
     static int FindNamed(Node n, string part) { int c = n.Name.ToString().Contains(part) ? 1 : 0; foreach (var ch in n.GetChildren()) c += FindNamed(ch, part); return c; }
@@ -145,7 +145,7 @@ public partial class GameRoot
             for (int i = 0; i < 12; i++)
             {
                 var dir = new Vector3(Mathf.Sin(i * Mathf.Tau / 12), 0, Mathf.Cos(i * Mathf.Tau / 12)); var at = plug.at + dir * 0.5f;
-                if (GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(plug.at + Vector3.Up * 0.5f, at + dir * 0.35f + Vector3.Up * 0.5f, 1)).Count > 0) continue;
+                if (GetWorld3D().DirectSpaceState.CastHits(Ray.Q(plug.at + Vector3.Up * 0.5f, at + dir * 0.35f + Vector3.Up * 0.5f, 1))) continue;
                 CrPut(pc, at + Vector3.Up * 0.05f, plug.at); break;
             }
         }
@@ -176,7 +176,7 @@ public partial class GameRoot
             for (int k = 0; k < 16; k++)
             {
                 var dir = new Vector3(Mathf.Sin(k * Mathf.Tau / 16), 0, Mathf.Cos(k * Mathf.Tau / 16)); var at = (b + dir * 0.8f) with { Y = d.GlobalPosition.Y + 0.05f };
-                if (GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(at + Vector3.Up * 1.4f, at + Vector3.Down * 0.6f, 1)).Count == 0) continue;
+                if (GetWorld3D().DirectSpaceState.CastClear(Ray.Q(at + Vector3.Up * 1.4f, at + Vector3.Down * 0.6f, 1))) continue;
                 if (!Interaction.CanPick(GetWorld3D().DirectSpaceState, at + Vector3.Up * 1.5f, bp, pc.GetRid(), d.Data.ButtonYaw[i])) continue;
                 CrPut(pc, at, b); return;
             }
@@ -335,7 +335,7 @@ public partial class GameRoot
         {
             if (n is not (NpcHuman or NpcMtf) || !n.Visible || n.GlobalPosition.Y < -20 && n.GlobalPosition.Y > -21) continue;
             var o = n.GlobalPosition; ulong id = n.GetInstanceId();
-            if (sp.IntersectRay(Ray.Q(o, o + Vector3.Down * 1.6f, 1)).Count > 0) { _airFor.Remove(id); continue; }
+            if (sp.CastHits(Ray.Q(o, o + Vector3.Down * 1.6f, 1))) { _airFor.Remove(id); continue; }
             int f = _airFor[id] = _airFor.GetValueOrDefault(id) + 1;
             if (f == 3) _airSeen++;
             if (f == 3 && _airSaid.Add(id) || f % 60 == 0) GD.Print($"aircheck {_frames / 70} s: {n.Name} at {o:0.0} in {_facility.RoomAt(o)?.Template.Name ?? "-"}, {f} s, onfloor {((CharacterBody3D)n).IsOnFloor()}, {o.DistanceTo(_player.GlobalPosition):0} m from the player");
@@ -371,7 +371,7 @@ public partial class GameRoot
             {
                 var o = xf * new Vector3(x, y, z);
                 foreach (var d in new[] { Vector3.Down, Vector3.Right, Vector3.Forward })
-                { var h = sp.IntersectRay(Ray.Q(o, o + d * 6, 1)); if (h.Count == 0) continue; hit++; sum += ((Vector3)h["position"]).DistanceTo(o); }
+                { var h = sp.Cast(Ray.Q(o, o + d * 6, 1)); if (h.Count == 0) continue; hit++; sum += ((Vector3)h["position"]).DistanceTo(o); }
             }
             Cr($"{who}: {name} walls and floors {hit} of 1350 rays, {sum:0.0} m in all");
         }

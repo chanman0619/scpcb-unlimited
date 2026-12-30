@@ -273,7 +273,7 @@ public sealed class Scp025 : AnnexModule
         // scene (~50k nodes) once a second was a 60-100 ms hitch every second (user 2026-12-11: "frame drops")
         var root = NpcHuman.All.FirstOrDefault(GodotObject.IsInstanceValid)?.GetParent();
         if (root == null) return list;
-        foreach (var c in root.GetChildren())
+        foreach (var c in ScpcbD.World.Npcs.ScpNodes.Under(root))
             if (c is Npc173 or Npc106 or Npc049 or NpcZombie or Npc939 or Npc966 or Npc096) list.Add((Node3D)c);
         return list;
     }

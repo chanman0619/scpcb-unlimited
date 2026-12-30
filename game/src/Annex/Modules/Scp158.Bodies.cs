@@ -115,7 +115,7 @@ public sealed partial class Scp158
     {
         foreach (var n in soul.GetChildren()) if (n is MeshInstance3D m)
         {
-            if (inHand && m.MaterialOverride is ShaderMaterial sm) { sm = (ShaderMaterial)sm.Duplicate(); sm.SetShaderParameter("tint", c); m.MaterialOverride = sm; }
+            if (inHand && m.MaterialOverride is ShaderMaterial sm) { sm = (ShaderMaterial)sm.Duplicate(); sm.SetShaderParameter(Sn.Of("tint"), c); m.MaterialOverride = sm; }
             else { float dark = c.R + c.G + c.B < 0.8f ? 0.9f : 2.0f; m.MaterialOverride = new StandardMaterial3D { AlbedoColor = c, Roughness = 0.5f, EmissionEnabled = true, Emission = c, EmissionEnergyMultiplier = dark }; }
         }
     }

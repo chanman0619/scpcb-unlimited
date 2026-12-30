@@ -88,7 +88,7 @@ public partial class Voice : Node
         if (CmdArgs.All.Contains("--netradiotest")) ScpcbD.Player.Radio.TestTeam = true;   // test: as if a radio on 7 were in hand
         Buses();
         _mic = new AudioStreamPlayer { Name = "Mic", Stream = new AudioStreamMicrophone(), Bus = "Mic" };
-        _mic.SetMeta("direct", true);
+        _mic.SetMeta(Sn.Of("direct"), true);
         AddChild(_mic);
         CoopNet.VoiceReceived += OnVoice;
         ApplyDevice();
@@ -145,7 +145,7 @@ public partial class Voice : Node
     bool PttHeld()
     {
         if (_testTone) return _testTalk;
-        if (!Input.IsActionPressed("voice")) return false;
+        if (!Input.IsActionPressed(Sn.Of("voice"))) return false;
         // not while typing: in a text box (the lobby, the menus) or the game's chat
         var focus = GetViewport()?.GuiGetFocusOwner();
         if (focus is LineEdit or TextEdit) return false;
@@ -257,7 +257,7 @@ public partial class Voice : Node
         if (_loop == null)
         {
             _loop = new AudioStreamPlayer { Stream = new AudioStreamGenerator { MixRate = AudioServer.GetMixRate(), BufferLength = 0.12f }, Bus = "Master" };
-            _loop.SetMeta("direct", true);
+            _loop.SetMeta(Sn.Of("direct"), true);
             AddChild(_loop);
         }
         if (!_loop.Playing) { _loop.Play(); _loopPb = (AudioStreamGeneratorPlayback)_loop.GetStreamPlayback(); }
@@ -386,7 +386,7 @@ public partial class Voice : Node
             if (v.Flat == null)
             {
                 v.Flat = new AudioStreamPlayer { Stream = new AudioStreamGenerator { MixRate = Rate, BufferLength = 0.5f }, Bus = "Voice" };
-                v.Flat.SetMeta("direct", true);
+                v.Flat.SetMeta(Sn.Of("direct"), true);
                 AddChild(v.Flat);
             }
             if (!v.Flat.Playing || v.PbFlat == null) { v.Flat.Play(); v.PbFlat = (AudioStreamGeneratorPlayback)v.Flat.GetStreamPlayback(); }
@@ -403,7 +403,7 @@ public partial class Voice : Node
                     Bus = "Voice", UnitSize = 4f, MaxDistance = MaxRange, VolumeDb = 2f,
                     AttenuationFilterCutoffHz = 6000, AttenuationFilterDb = -12, Position = new Vector3(0, 0.6f, 0),
                 };
-                v.P3.SetMeta("direct", true);
+                v.P3.SetMeta(Sn.Of("direct"), true);
                 who!.AddChild(v.P3);
                 v.Parent = who; v.Pb3 = null;
             }
@@ -432,7 +432,7 @@ public partial class Voice : Node
         if (v.Radio == null)
         {
             v.Radio = new AudioStreamPlayer { Stream = new AudioStreamGenerator { MixRate = Rate, BufferLength = 0.5f }, Bus = "Radio" };
-            v.Radio.SetMeta("direct", true);
+            v.Radio.SetMeta(Sn.Of("direct"), true);
             AddChild(v.Radio);
         }
         if (_now - v.RadioLast > 0.5) ScpcbD.World.Sfx.Play2D(this, "SFX\\Radio\\squelch.ogg", 0.6f);   // a new transmission

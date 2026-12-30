@@ -509,7 +509,7 @@ public partial class EventSystem
                 if (g != null && Flat(pb, g.B) <= IntroLeash)
                 {
                     var at = Player.GlobalPosition + Player.GlobalBasis.X * (0.7f * p.Slot);
-                    var floor = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(at + Vector3.Up, at + Vector3.Down * 2, 1));
+                    var floor = GetWorld3D().DirectSpaceState.Cast(PhysicsRayQueryParameters3D.Create(at + Vector3.Up, at + Vector3.Down * 2, 1));
                     p.Teleport(floor.Count > 0 ? at : Player.GlobalPosition, Player.Rotation.Y);
                     GD.Print($"[intro] player {p.Slot} was with the guards at the chamber door: shown in after the host");
                 }
@@ -594,10 +594,10 @@ public partial class EventSystem
             if (System.Math.Abs(lz - 528) > 2 && System.Math.Abs(lz - 1008) > 2) continue;
             float inZ = System.Math.Abs(lz - 528) < 2 ? 192 : 1344;
             var at = Units.FromBlitz(d.X, 0.3f, r.Z + inZ * RS) + Vector3.Up * 0.5f;
-            var hit = space.IntersectRay(PhysicsRayQueryParameters3D.Create(at, at + Vector3.Down * 3f, 1));
+            var hit = space.Cast(PhysicsRayQueryParameters3D.Create(at, at + Vector3.Down * 3f, 1));
             string walls = string.Join(" ", new[] { ("+x", Vector3.Right), ("-x", Vector3.Left), ("+zb", Vector3.Forward), ("-zb", Vector3.Back) }.Select(t =>
             {
-                var h = space.IntersectRay(PhysicsRayQueryParameters3D.Create(at, at + t.Item2 * 10f, 1));
+                var h = space.Cast(PhysicsRayQueryParameters3D.Create(at, at + t.Item2 * 10f, 1));
                 return $"{t.Item1} {(h.Count > 0 ? (((Vector3)h["position"]).DistanceTo(at) / Units.BlitzToMeters).ToString("0.00") : "-")}";
             }));
             GD.Print($"[introcells] door at x{lx:0} z{lz:0}: cell centre z{inZ}: floor {(hit.Count > 0 ? ((Vector3)hit["position"]).Y.ToString("0.00") : "NONE")}; walls (blitz) {walls}");
@@ -606,7 +606,7 @@ public partial class EventSystem
         string Ray(float x, float y, float z, Vector3 dir)
         {
             var at = Units.FromBlitz(r.X + x * RS, y * RS, r.Z + z * RS);
-            var h = space.IntersectRay(PhysicsRayQueryParameters3D.Create(at, at + dir * 20f, 1));
+            var h = space.Cast(PhysicsRayQueryParameters3D.Create(at, at + dir * 20f, 1));
             return h.Count > 0 ? (((Vector3)h["position"]).DistanceTo(at) / Units.BlitzToMeters / RS).ToString("0") : "-";
         }
         foreach (float y in new[] { 40f, 150f, 300f })
@@ -656,7 +656,7 @@ public partial class EventSystem
             {
                 n++;
                 var at = lead.GlobalPosition + lead.GlobalBasis.X * (0.7f * n);
-                var floor = GetWorld3D().DirectSpaceState.IntersectRay(PhysicsRayQueryParameters3D.Create(at + Vector3.Up, at + Vector3.Down * 2, 1));
+                var floor = GetWorld3D().DirectSpaceState.Cast(PhysicsRayQueryParameters3D.Create(at + Vector3.Up, at + Vector3.Down * 2, 1));
                 p.Teleport(floor.Count > 0 ? at : lead.GlobalPosition, lead.Rotation.Y);
                 GD.Print($"[intro] player {p.Slot} was with the guards ({Flat(pb, lb):0.0} from player {lead.Slot}): brought up to the chamber door");
             }
@@ -712,7 +712,7 @@ public partial class EventSystem
             {
                 var pb = B(p.GlobalPosition);
                 var dest = Units.FromBlitz(t.X + (pb.X - r.X), t.Y + pb.Y + 0.4f - 0.3f, t.Z + (pb.Z - r.Z));
-                var floor = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(dest + Vector3.Up * 0.5f, dest + Vector3.Down * 3f, 1));
+                var floor = GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(dest + Vector3.Up * 0.5f, dest + Vector3.Down * 3f, 1));
                 if (floor.Count > 0)
                 {
                     p.Teleport(dest, p.Rotation.Y); p.DropSpeed = 0;

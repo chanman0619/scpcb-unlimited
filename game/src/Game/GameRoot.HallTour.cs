@@ -75,7 +75,7 @@ public partial class GameRoot
                     for (float d = 0; d <= len; d += 0.1f)
                     {
                         var p = node.ToGlobal(pts[i - 1].MoveToward(pts[i], d)); 
-                        var h = space.IntersectRay(ScpcbD.Core.Ray.Q(p + Vector3.Up * 0.7f, p + Vector3.Down * 0.6f, 1u));
+                        var h = space.Cast(ScpcbD.Core.Ray.Q(p + Vector3.Up * 0.7f, p + Vector3.Down * 0.6f, 1u));
                         if (h.Count == 0) { bad++; GD.Print($"[hallwalk] BAD {g.Key} {what}: no floor at {node.ToLocal(p):0.0}"); return; }
                         p.Y = ((Vector3)h["position"]).Y;
                         var q = new PhysicsShapeQueryParameters3D { Shape = cap, Transform = new Transform3D(Basis.Identity, p + Vector3.Up * 1.16f), CollisionMask = 1 };
@@ -98,7 +98,7 @@ public partial class GameRoot
         foreach (var g in _facility.Layout.Rooms.Where(r => HallRoomSpecs.Is(r.Template.Name)).GroupBy(r => r.Template.Name))
             foreach (var s in HallRoomSpecs.Spots(g.Key))
             {
-                spots++; var p = _facility.RoomNodes[g.First()].ToGlobal(new Vector3(s.X, s.Y, s.Z)); var h = space.IntersectRay(ScpcbD.Core.Ray.Q(p + Vector3.Up * 0.4f, p + Vector3.Down * 3, 1u));
+                spots++; var p = _facility.RoomNodes[g.First()].ToGlobal(new Vector3(s.X, s.Y, s.Z)); var h = space.Cast(ScpcbD.Core.Ray.Q(p + Vector3.Up * 0.4f, p + Vector3.Down * 3, 1u));
                 float gap = h.Count == 0 ? 99 : p.Y - ((Vector3)h["position"]).Y; if (gap is > 0.09f or < -0.005f) { wrong++; GD.Print($"[hallwalk] SPOT {g.Key} {s}: {gap:0.000} m over what's under it"); }
             }
         GD.Print($"[hallwalk] {spots} loot spots, {wrong} wrong; kinds {_facility.Layout.Rooms.Where(r => HallRoomSpecs.Is(r.Template.Name)).Select(r => r.Template.Name).Distinct().Count()}/{HallRoomSpecs.All.Length}");
@@ -114,7 +114,7 @@ public partial class GameRoot
                 var p = Units.FromBlitz(it.X, it.Y, it.Z); var l = node.ToLocal(p);
                 if (Mathf.Abs(l.X) > w || l.Z < z0 || l.Z > z1 || l.Y < -1 || l.Y > 9) continue;
                 items++;
-                var h = space.IntersectRay(ScpcbD.Core.Ray.Q(p + Vector3.Up * 0.25f, p + Vector3.Down * 3, 1u));
+                var h = space.Cast(ScpcbD.Core.Ray.Q(p + Vector3.Up * 0.25f, p + Vector3.Down * 3, 1u));
                 float gap = h.Count == 0 ? 99 : p.Y - ((Vector3)h["position"]).Y;
                 if (gap is > 0.3f or < -0.1f) { off++; GD.Print($"[hallwalk] ITEM {it.Name} in {r.Template.Name} at {l:0.00}: {gap:0.00} m over what's under it"); }
             }

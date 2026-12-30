@@ -518,7 +518,7 @@ public sealed partial class Scp073 : AnnexModule
         var root = NpcHuman.All.FirstOrDefault(GodotObject.IsInstanceValid)?.GetParent();
         if (root == null) return;
         var p = Player.GlobalPosition;
-        foreach (var c in root.GetChildren())
+        foreach (var c in ScpcbD.World.Npcs.ScpNodes.Under(root))
         {
             if (c is not Node3D n || !n.Visible || n.GlobalPosition.DistanceTo(p) > 12) continue;
             string? num = c switch { Npc173 => "173", Npc106 => "106", Npc096 => "096", Npc049 => "049", Npc939 => "939", Npc966 => "966", Npc860 => "860", Npc1499 => "1499", Npc372 => "372", Npc066 => "066", _ => null };

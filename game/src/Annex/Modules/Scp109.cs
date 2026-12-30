@@ -156,7 +156,7 @@ public sealed class Scp109 : AnnexModule
     void Pour()
     {
         var eye = Player.Camera.GlobalPosition; var to = eye - Player.Camera.GlobalBasis.Z * 2.4f;
-        var hit = Root.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(eye, to, 1));
+        var hit = Root.GetWorld3D().DirectSpaceState.Cast(Ray.Q(eye, to, 1));
         var at = hit.Count > 0 ? (Vector3)hit["position"] : to;
         at -= (at - eye).Normalized() * 0.1f;
         at.Y = AnnexWorld.Floor(A, at with { Y = Mathf.Min(at.Y, Player.GlobalPosition.Y) });

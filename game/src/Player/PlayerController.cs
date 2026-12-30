@@ -90,9 +90,9 @@ public partial class PlayerController : CharacterBody3D
     }
     /// <summary>This player's keys, wherever they sit (co-op: a joined player's come with their body's report).</summary>
     public bool SprintHeld => IsLocal ? ScpcbD.Core.KeyBinds.Held("sprint") : Cmd.Sprint;
-    public bool ForwardHeld => IsLocal ? Input.IsActionPressed("move_forward") : Cmd.FwdHeld;
+    public bool ForwardHeld => IsLocal ? Input.IsActionPressed(Sn.Of("move_forward")) : Cmd.FwdHeld;
     /// <summary>Blink pressed just now (one reader: it's taken).</summary>
-    public bool TakeBlinkPress() { if (IsLocal) return Input.IsActionJustPressed("blink"); bool b = Cmd.BlinkTap; Cmd.BlinkTap = false; return b; }
+    public bool TakeBlinkPress() { if (IsLocal) return Input.IsActionJustPressed(Sn.Of("blink")); bool b = Cmd.BlinkTap; Cmd.BlinkTap = false; return b; }
     public void ClearNudges() { NudgeStamina = NudgeBlink = NudgeEyes = 0; }
     /// <summary>CB Sanity: recovers toward 0; below -200 the screen darkens (up to 0.6).</summary>
     public float Sanity;
@@ -323,7 +323,7 @@ public partial class PlayerController : CharacterBody3D
     {
         var mid = (GlobalPosition + Camera.GlobalPosition) / 2;
         var dir = (mid - shooter).Normalized();
-        var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(mid, mid + dir * 2.5f * Units.BlitzToMeters, 1));
+        var hit = GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(mid, mid + dir * 2.5f * Units.BlitzToMeters, 1));
         if (hit.Count == 0) return;
         var at = (Vector3)hit["position"]; var n = (Vector3)hit["normal"];
         var b = (at + n * 0.001f * Units.BlitzToMeters) / Units.BlitzToMeters;
@@ -371,9 +371,11 @@ public partial class PlayerController : CharacterBody3D
     public bool Huntable => KillTimer >= 0 && !Unhunted;
     /// <summary>SCP-159: behind its sign, where nothing can get in.</summary>
     public bool Sealed;
-    public bool Unhunted => PlayingDead || Sealed || InFoam || Lost167;
+    /// <summary>SCP-180: nobody can say who this is; the guard or scientist they're taken for; and something else near by that is taken for them.</summary>
+    public bool Strange180, Decoyed, Hat180; public ScpcbD.World.Npcs.HumanRole? Face180;
+    public bool Unhunted => PlayingDead || Sealed || InFoam || Lost167 || Lost184;
     /// <summary>In SCP-171's foam (nothing but SCP-106 comes for them), or somewhere inside SCP-167 (nothing does).</summary>
-    public bool InFoam, Lost167;
+    public bool InFoam, Lost167, Lost184;
     /// <summary>Metres added to the eye height (SCP-092's aging: a child's or an infant's view; negative = lower).</summary>
     public float EyeOffset;
     /// <summary>Metres the eye is lowered by sitting on something (SCP-142's stool: the body stands on the seat, the eye comes down).</summary>
@@ -455,13 +457,13 @@ public partial class PlayerController : CharacterBody3D
             // CB limits pitch to +-70 degrees
             _pitch = Mathf.Clamp(_pitch - mm.Relative.Y * sens * (InvertMouse ^ ScpcbD.Core.GameSettings.InvertMouse ? -1 : 1), Mathf.DegToRad(-70), Mathf.DegToRad(70));
         }
-        else if (e.IsActionPressed("noclip") && OS.IsDebugBuild())   // a dev key: not in the released game
+        else if (e.IsActionPressed(Sn.Of("noclip")) && OS.IsDebugBuild())   // a dev key: not in the released game
         {
             Noclip = !Noclip;
             _collider.Disabled = Noclip;
         }
-        else if (e.IsActionPressed("crouch") && Playable && HoldFeet <= 0) Crouch = !Crouch; // KeyHit(KEY_CROUCH)
-        else if (e.IsActionPressed("blink") && Playable) BlinkTimer = 0;   // KeyHit(KEY_BLINK)
+        else if (e.IsActionPressed(Sn.Of("crouch")) && Playable && HoldFeet <= 0) Crouch = !Crouch; // KeyHit(KEY_CROUCH)
+        else if (e.IsActionPressed(Sn.Of("blink")) && Playable) BlinkTimer = 0;   // KeyHit(KEY_BLINK)
     }
 
     void ApplyLook(float rollDeg)
@@ -512,9 +514,9 @@ public partial class PlayerController : CharacterBody3D
         if (IsLocal) ScpcbD.Core.GameSettings.SetDeaf(Deaf);
         // not gated on Playable: SCP-061 takes your body and covering your ears is how you get it back
         EarsCovered = KillTimer >= 0 && (IsLocal
-            ? (Input.IsActionPressed("cover_ears") && !ScpcbD.Game.CoopComms.Typing) || (_testEars && (_testEarsUntil <= 0 || (long)Engine.GetPhysicsFrames() < _testEarsUntil))
+            ? (Input.IsActionPressed(Sn.Of("cover_ears")) && !ScpcbD.Game.CoopComms.Typing) || (_testEars && (_testEarsUntil <= 0 || (long)Engine.GetPhysicsFrames() < _testEarsUntil))
             : Cmd.CoverEars);
-        if (IsLocal) ScpcbD.Core.GameSettings.Ears(EarsCovered, 1f / 70f);
+        if (IsLocal) ScpcbD.Core.GameSettings.Ears(EarsCovered || EarMuffs, 1f / 70f);
         else
         {
             if (Cmd.HasLook && !Lying) { _yaw = Cmd.Yaw; _pitch = Mathf.Clamp(Cmd.Pitch, Mathf.DegToRad(-70), Mathf.DegToRad(70)); }
@@ -528,7 +530,7 @@ public partial class PlayerController : CharacterBody3D
         Camera.Fov = FovOverride ?? Mathf.RadToDeg(2 * Mathf.Atan(Mathf.Tan(Mathf.DegToRad(ScpcbD.Core.GameSettings.Fov / 2)) / zoom));   // options: field of view (CB 74)
         CameraZoom = Mathf.Max(CameraZoom - 1, 0);
         bool sprintKey = IsLocal ? ScpcbD.Core.KeyBinds.Held(ActSprint) : Cmd.Sprint;
-        var input = !Playable || (IsLocal && ScpcbD.Core.Menus.Paused(GetTree())) ? Vector2.Zero : IsLocal && TestWalk ? new Vector2(0, -1) : IsLocal ? Input.GetVector("move_left", "move_right", "move_forward", "move_back") : Cmd.Move.LimitLength(1);
+        var input = !Playable || (IsLocal && ScpcbD.Core.Menus.Paused(GetTree())) ? Vector2.Zero : IsLocal && TestWalk ? new Vector2(0, -1) : IsLocal ? Input.GetVector(Sn.Of("move_left"), Sn.Of("move_right"), Sn.Of("move_forward"), Sn.Of("move_back")) : Cmd.Move.LimitLength(1);
         if (ForceMove > 0) input = new Vector2(0, -1);
         if (HoldFeet > 0) { HoldFeet--; input = Vector2.Zero; sprintKey = false; }
         if (IsZombie) { Crouch = false; sprintKey = false; }
@@ -729,7 +731,9 @@ public partial class PlayerController : CharacterBody3D
     /// 1048-A's shriek. No hands free meanwhile: nothing held, nothing picked up or used.</summary>
     public bool EarsCovered;
     /// <summary>Deaf or covering: what hearing-driven effects check.</summary>
-    public bool CantHear => Deaf || EarsCovered;
+    public bool CantHear => Deaf || EarsCovered || EarMuffs;
+    /// <summary>Ear defenders on (SCP-185's): no hearing, and both hands free.</summary>
+    public bool EarMuffs;
     static readonly bool _testEars = System.Array.Exists(ScpcbD.Core.CmdArgs.All, a => a == "--holdears" || a.StartsWith("--holdears="));   // test: ears held covered
     /// <summary>--holdears=N: covered until physics frame N, then let go (0: held throughout).</summary>
     static readonly long _testEarsUntil = System.Array.Find(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--holdears=")) is { } he ? long.Parse(he[11..]) : 0;

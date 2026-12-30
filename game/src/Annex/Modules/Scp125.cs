@@ -90,8 +90,12 @@ public sealed class Scp125 : AnnexModule
 
     // ---------------------------------------------------------------- where it can be
 
+    (int, int, int) _from;
     void Gather()
     {
+        // (the same mirrors and screens as last time: keep the list, it took 7 ms to make)
+        var now = (AnnexKit.Shiny.Count(s => GodotObject.IsInstanceValid(s.n)), SecurityCam.All.Count(c => GodotObject.IsInstanceValid(c) && c.ScreenHolder != null), AnnexWater.Spots.Aggregate(17, (h, s) => System.HashCode.Combine(h, s.at)));
+        if (now == _from) return; _from = now;
         _spots.RemoveAll(s => s.Box < 0);
         foreach (var (n, at, face, half) in AnnexKit.Shiny) if (GodotObject.IsInstanceValid(n)) { var b = Basis.LookingAt(-face, Mathf.Abs(face.Y) > 0.9f ? Vector3.Forward : Vector3.Up); _spots.Add(new Spot { Half = half, At = () => GodotObject.IsInstanceValid(n) && n.IsInsideTree() ? (n.GlobalTransform * new Transform3D(b, at)).Orthonormalized() : null }); }
         foreach (var c in SecurityCam.All) { var cam = c; if (GodotObject.IsInstanceValid(cam) && cam.ScreenHolder != null) _spots.Add(new Spot { Half = new Vector2(0.15f, 0.11f), At = () => GodotObject.IsInstanceValid(cam) && cam.ScreenHolder is { } h && GodotObject.IsInstanceValid(h) && cam.ScreenGlobal is { } g ? new Transform3D(h.GlobalBasis.Orthonormalized(), g) : null }); }
@@ -145,13 +149,13 @@ public sealed class Scp125 : AnnexModule
     bool Watching(PlayerController p, Vector3 at, float range, float cos)
     {
         var e = p.Camera.GlobalPosition; var d = at - e; float len = d.Length(); if (len > range || len < 0.01f || (-p.Camera.GlobalBasis.Z).Dot(d / len) < cos) return false;
-        return Root.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(e, at - d / len * 0.12f, 1 | DoorNode.DoorLayer)).Count == 0;
+        return Root.GetWorld3D().DirectSpaceState.CastClear(Ray.Q(e, at - d / len * 0.12f, 1 | DoorNode.DoorLayer));
     }
 
     public override void Tick(float ft)
     {
         float dt = ft / 70f; _t += dt; Pose(dt); if (Annex.PhotoMode) return;
-        if ((_gatherT -= dt) <= 0) { _gatherT = 25; var keep = _cur?.At()?.Origin; bool boxed = _cur?.Box >= 0; Gather(); if (_cur != null && !boxed && keep is { } k) _cur = _spots.OrderBy(s => s.At()?.Origin.DistanceTo(k) ?? 999).First(); }
+        if ((_gatherT -= dt) <= 0) { _gatherT = 25; var keep = _cur?.At()?.Origin; bool boxed = _cur?.Box >= 0; var was = _from; Gather(); if (_from != was && _cur != null && !boxed && keep is { } k) _cur = _spots.OrderBy(s => s.At()?.Origin.DistanceTo(k) ?? 999).First(); }
         if (_cur == null) { _cur = _held >= 0 ? _spots.First(s => s.Box == _held) : _spots.Where(s => s.Box < 0).OrderBy(s => s.At()?.Origin.DistanceTo(W(new Vector3(0, 1, -3))) ?? 999).FirstOrDefault() ?? _spots[0]; _uv = Vector2.Zero; }
         _chased = Mathf.Max(0, _chased - dt * 0.09f);
         // it looks about: creeps, and turns toward whoever is near
@@ -197,7 +201,7 @@ public sealed class Scp125 : AnnexModule
     void Wild(NpcHuman h)
     {
         var from = h.GlobalPosition + Vector3.Up * 0.45f; float a = Rnd(0, Mathf.Tau); var dir = new Vector3(Mathf.Cos(a), Rnd(-0.08f, 0.08f), Mathf.Sin(a)); Sfx.Play3D(h, "SFX\\General\\Gunshot.ogg", 35, 1); NpcHuman.Noise(from, 30);
-        var hit = Root.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(from, from + dir * 30, 1 | DoorNode.DoorLayer)); float len = hit.Count > 0 ? from.DistanceTo((Vector3)hit["position"]) : 30;
+        var hit = Root.GetWorld3D().DirectSpaceState.Cast(Ray.Q(from, from + dir * 30, 1 | DoorNode.DoorLayer)); float len = hit.Count > 0 ? from.DistanceTo((Vector3)hit["position"]) : 30;
         foreach (var p in Players.All) if (Players.Usable(p, false) && p.KillTimer >= 0) { var d = p.GlobalPosition - from; float t = d.Dot(dir); if (t > 0 && t < len && (from + dir * t).DistanceTo(p.GlobalPosition) < 0.5f) using (Players.FocusOn(p)) p.Shot(1, false, "\"Subject D-9341 was shot by a security officer who could not have seen him. Protocol 125-b applies to the whole corridor.\"", from); }
         foreach (var n in NpcHuman.All.ToList()) if (n != h && GodotObject.IsInstanceValid(n) && !n.IsDead && ScpAttack.NumberOf(n) == null) { var d = n.GlobalPosition - from; float t = d.Dot(dir); if (t > 0 && t < len && (from + dir * t).DistanceTo(n.GlobalPosition) < 0.4f) { n.Hurt(25); break; } }
         if (Log) GD.Print($"[125] {h.DisplayName} shoots at nothing");

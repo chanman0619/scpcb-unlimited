@@ -159,7 +159,7 @@ public sealed partial class Scp018 : AnnexModule
         var gFrom = W(from); var gTo = W(p);
         var d = gTo - gFrom;
         if (d.LengthSquared() < 1e-10f) return false;
-        var hit = Root.GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(gFrom, gTo + d.Normalized() * R, 1));
+        var hit = Root.GetWorld3D().DirectSpaceState.Cast(ScpcbD.Core.Ray.Q(gFrom, gTo + d.Normalized() * R, 1));
         if (hit.Count == 0) return false;
         var n = (Root.GlobalBasis.Inverse() * (Vector3)hit["normal"]).Normalized();
         if (v.Dot(n) >= 0) return false; // already leaving that face

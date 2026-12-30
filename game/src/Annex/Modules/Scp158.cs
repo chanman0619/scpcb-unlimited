@@ -95,7 +95,7 @@ public sealed partial class Scp158 : AnnexModule
     /// <summary>Writes it on the paper band round a jar, a letter at a time so that it bends with the glass; a jar without one has no band.</summary>
     public static void WriteLabel(Node3D jar, float code, bool inHand = false)
     {
-        if (jar.FindChild("Tag", true, false) is not Node3D tag) return; string t = LabelOf(code); if (tag.Visible != (t != "")) tag.Visible = t != ""; if (t == "" || t == tag.GetMeta("reads", "").AsString()) return; tag.SetMeta("reads", t); if (jar.FindChild("Soul", true, false) is { } glow) Tint(glow, Hue(code), inHand);
+        if (jar.FindChild("Tag", true, false) is not Node3D tag) return; string t = LabelOf(code); if (tag.Visible != (t != "")) tag.Visible = t != ""; if (t == "" || t == tag.GetMeta(Sn.Of("reads"), "").AsString()) return; tag.SetMeta(Sn.Of("reads"), t); if (jar.FindChild("Soul", true, false) is { } glow) Tint(glow, Hue(code), inHand);
         for (int k = 0; k < 3; k++) for (int i = 0; i < LabelLen; i++) if (tag.GetNodeOrNull<Label3D>("C" + (k * LabelLen + i)) is { } l) { if (inHand) { l.NoDepthTest = true; l.AlphaCut = Label3D.AlphaCutMode.Disabled; l.RenderPriority = 20; } l.Text = i < t.Length ? t[i].ToString() : ""; float a = k * Mathf.Tau / 3 + (i - (t.Length - 1) / 2f) * 0.155f; l.Position = new Vector3(Mathf.Sin(a), 0, Mathf.Cos(a)) * 0.0418f; l.Rotation = new Vector3(0, a, 0); }
     }
     public const int LabelLen = 10;
@@ -239,7 +239,7 @@ public sealed partial class Scp158 : AnnexModule
             case "labels":
                 if (_tst == 2) { foreach (var (k, w, r) in new[] { ("human", "D-1", HumanRole.ClassD), ("human", "Dr. A", HumanRole.Scientist), ("human", "B", HumanRole.Guard), ("human", "SCP-039-A", HumanRole.None), ("human", "SCP-084-1", HumanRole.None), ("076", "", HumanRole.None), ("165", "", HumanRole.None) }) P($"{k} {w} {r} -> '{LabelOf(Code(new Soul { Kind = k, Who = w, Role = r }))}'"); foreach (var (id, kind, x) in new[] { (50, "076", -0.12f), (51, "165", 0.12f) }) { _souls.Add(new Soul { Id = id, Kind = kind }); Item("Filled Soul Jar", SoulTemp, Shelf + new Vector3(x, 1.07f, -0.02f)).Data.State = id; } }
                 if (_tst == 9) { var j = Item("Filled Soul Jar", SoulTemp, PlayerLocal + Vector3.Up); j.Data.State = 50; Inv.PickItem(j); Inv.SelectedItem = j; }
-                if (_tst == 6) foreach (var it in Inv.WorldItems.Where(i => i.Data.TempName == SoulTemp)) P($"{ScpcbD.Player.Inventory.ShownName(it.Data)} band '{it.FindChild("Tag", true, false)?.GetMeta("reads", "")}'"); break;
+                if (_tst == 6) foreach (var it in Inv.WorldItems.Where(i => i.Data.TempName == SoulTemp)) P($"{ScpcbD.Player.Inventory.ShownName(it.Data)} band '{it.FindChild("Tag", true, false)?.GetMeta(Sn.Of("reads"), "")}'"); break;
             case "boot": if (_tst == 2) { On(); P(Describe()); _power = BootLen - 3; } if (_tst == 14) P(Describe() + " | " + Messages.Text); if (_tst == 15) { Off(false); P(Describe()); } break;
             case "npc":
                 if (_tst == 2) { Full(); _tn = Human(NpcHuman.Kind.ClassD, Table + new Vector3(0, 0, -1.2f), 0, "D-1589"); _tn.State = 99; Lower(); P(Describe()); } if (_tst == 14) _w = Work - 1; if (_tst == 14) P($"on the table at {L(_tn!.GlobalPosition):0.00}");

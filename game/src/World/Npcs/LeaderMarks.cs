@@ -40,6 +40,9 @@ public sealed class LeaderMarks
         set { if (!GodotObject.IsInstanceValid(_mark)) return; _mark.Visible = value; _badgeRoot.Visible = value; if (_extra != null && GodotObject.IsInstanceValid(_extra)) _extra.Visible = value; }
     }
 
+    /// <summary>The badge alone: something else is on their head.</summary>
+    public void Bare() { if (GodotObject.IsInstanceValid(_mark)) _mark.Visible = false; }
+
     /// <summary>Shows the badge for the best card held (0 = none).</summary>
     public void SetCard(int level)
     {
@@ -337,18 +340,11 @@ public sealed class LeaderMarks
     static readonly float[] HoodArgs = ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--hood=")) is { } ha ? ha[7..].Split(',').Select(float.Parse).ToArray() : new[] { -0.045f, 0.05f, 0.07f, -0.025f };
     static float HoodNeck => HoodArgs[0]; static float HoodFace => HoodArgs[1]; static float HoodBrow => HoodArgs[2]; static float HoodChin => HoodArgs[3];
 
-    /// <summary>Where a pair of glasses sits on this model (skeleton space, current pose): found on the head's own
-    /// mesh in the bind pose - the eye line a little under the crown, the face's front at that height beside the
-    /// nose - then carried into the head bone's current pose. <paramref name="gH"/>: the body height to size them by.</summary>
-    static Vector3 Eyes(Skeleton3D sk, int head, int pelvis, Vector3 up, Vector3 front, Vector3 right, float H, out float gH)
+    /// <summary>The head's own corners (skeleton space, bind pose): those that go with the head bone more than with any other.</summary>
+    static List<Vector3> HeadPoints(Skeleton3D sk, int head, float near = 0, Vector3 mid = default)
     {
-        var headRest = sk.GetBoneGlobalRest(head); var headPose = sk.GetBoneGlobalPose(head);
-        gH = H;
-        if (pelvis >= 0) { float hp = (headRest.Origin - sk.GetBoneGlobalRest(pelvis).Origin).Dot(up); if (hp > 0) gH = hp / 0.48f; }
-        var fallback = headPose.Origin + up * 0.05f * gH + front * 0.08f * gH;
-        if (sk.GetParent() is not MeshInstance3D body || body.Mesh is not ArrayMesh mesh) return fallback;
+        var pts = new List<Vector3>(); if (sk.GetParent() is not MeshInstance3D body || body.Mesh is not ArrayMesh mesh) return pts;
         var toSk = (body.GlobalTransform.AffineInverse() * sk.GlobalTransform).AffineInverse();
-        var pts = new List<Vector3>();
         for (int si = 0; si < mesh.GetSurfaceCount(); si++)
         {
             var a = mesh.SurfaceGetArrays(si);
@@ -358,9 +354,36 @@ public sealed class LeaderMarks
             {
                 int b = bon[i * 4]; float w = wei[i * 4];
                 for (int k = 1; k < 4; k++) if (wei[i * 4 + k] > w) { w = wei[i * 4 + k]; b = bon[i * 4 + k]; }
-                if (b == head) pts.Add(toSk * pos[i]);
+                var p = toSk * pos[i]; if (b == head || near > 0 && p.DistanceTo(mid) < near) pts.Add(p);
             }
         }
+        return pts;
+    }
+
+    /// <summary>A hat (SCP-180): 'build' gets the head it's for - its corners, x right, y up, -z front, from the eyes, in metres - and the body's
+    /// height, and gives back the hat in that space. It goes with the head whichever way that's turned, standing or lying dead.</summary>
+    public static Node3D? AttachHat(Node3D model, Vector3 worldForward, System.Func<List<Vector3>, float, Node3D> build)
+    {
+        if (!Frame(model, worldForward, out var sk, out var up, out var front, out var right, out _, out int head, out int pelvis, out float H)) return null;
+        var rest = sk.GetBoneGlobalRest(head); var eye = rest * (sk.GetBoneGlobalPose(head).AffineInverse() * Eyes(sk, head, pelvis, up, front, right, H, out float gH)); var pts = HeadPoints(sk, head); if (pts.Count < 20) return null;
+        // (and whatever else is up there on bones of its own: the front of a guard's helmet)
+        float top = pts.Max(p => p.Dot(up)); pts = HeadPoints(sk, head, 0.13f * gH, eye - front * 0.05f * gH + up * (top - eye.Dot(up)) * 0.3f);
+        // (the skeleton is scaled: a unit of its own isn't a metre)
+        float m = sk.GlobalBasis.Scale.X; for (int i = 0; i < pts.Count; i++) { var d = pts[i] - eye; pts[i] = new Vector3(d.Dot(right), d.Dot(up), -d.Dot(front)) * m; }
+        var ba = new BoneAttachment3D { BoneName = sk.GetBoneName(head), Name = "GearHat" }; sk.AddChild(ba); var root = new Node3D(); ba.AddChild(root); root.AddChild(build(pts, gH * m));
+        root.Transform = rest.AffineInverse() * new Transform3D(new Basis(right, up, -front).Scaled(Vector3.One / m), eye); return ba;
+    }
+
+    /// <summary>Where a pair of glasses sits on this model (skeleton space, current pose): found on the head's own
+    /// mesh in the bind pose - the eye line a little under the crown, the face's front at that height beside the
+    /// nose - then carried into the head bone's current pose. <paramref name="gH"/>: the body height to size them by.</summary>
+    static Vector3 Eyes(Skeleton3D sk, int head, int pelvis, Vector3 up, Vector3 front, Vector3 right, float H, out float gH)
+    {
+        var headRest = sk.GetBoneGlobalRest(head); var headPose = sk.GetBoneGlobalPose(head);
+        gH = H;
+        if (pelvis >= 0) { float hp = (headRest.Origin - sk.GetBoneGlobalRest(pelvis).Origin).Dot(up); if (hp > 0) gH = hp / 0.48f; }
+        var fallback = headPose.Origin + up * 0.05f * gH + front * 0.08f * gH;
+        var pts = HeadPoints(sk, head);
         if (pts.Count < 20) return fallback;
         float top = pts.Max(p => p.Dot(up)), hx = headRest.Origin.Dot(right);
         float eyeY = top - 0.56f * (top - headRest.Origin.Dot(up));   // about halfway from the crown down to the head bone (at the jaw)

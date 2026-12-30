@@ -193,7 +193,7 @@ public partial class NpcMtf : CharacterBody3D, ILootable
     bool Visible(Vector3 a, Vector3 b)
     {
         var q = ScpcbD.Core.Ray.Q(new Vector3(a.X, a.Y, -a.Z) * K, new Vector3(b.X, b.Y, -b.Z) * K, 1 | DoorNode.DoorLayer);
-        return GetWorld3D().DirectSpaceState.IntersectRay(q).Count == 0;
+        return GetWorld3D().DirectSpaceState.CastClear(q);
     }
 
     /// <summary>PlayMTFSound: from the unit, and over a radio tuned to channel 4.</summary>

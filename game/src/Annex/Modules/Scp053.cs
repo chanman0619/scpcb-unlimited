@@ -330,7 +330,7 @@ public sealed partial class Scp053 : AnnexModule
             if (!GodotObject.IsInstanceValid(h) || h.IsDead || h.Role != HumanRole.Guard || h.GoalName == "Fight") continue;
             var d = Player.GlobalPosition - h.GlobalPosition;
             if (d.Length() > 8) continue;
-            var hit = h.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(h.GlobalPosition + Vector3.Up * 1.5f, Player.Camera.GlobalPosition, 1 | DoorNode.DoorLayer));
+            var hit = h.GetWorld3D().DirectSpaceState.Cast(Ray.Q(h.GlobalPosition + Vector3.Up * 1.5f, Player.Camera.GlobalPosition, 1 | DoorNode.DoorLayer));
             if (hit.Count > 0) continue;
             h.AttackPlayer();
             SayNear(h, "GUARD: \"That's one of 053's! You're contaminated - get on the ground!\"", 4);

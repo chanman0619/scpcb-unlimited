@@ -41,11 +41,12 @@ public partial class NpcHuman
     /// few thinks.</summary>
     ItemNode? FindKit(float range)
     {
+        using var __lp = ScpcbD.Core.LoadProf.T("d.FindKit");
         if ((_kitScanCd -= 1) > 0 || HasAllKit) return null;
         _kitScanCd = 4;
         ItemNode? best = null; float bd = range;
         var P = this.P;   // one engine call, not one per item
-        foreach (var it in Facility.Items)
+        foreach (var it in UsefulNear())
         {
             if (!IsInstanceValid(it) || it.Data.Picked || !WantsKit(it)) continue;
             var ip = it.At; float d = ip.DistanceTo(P);
