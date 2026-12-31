@@ -1,0 +1,32 @@
+"""SCP-196: his clothes (npc/w196.jpg: CB's Class-D texture, a green jumper and grey trousers, grey at the temples), a 1960s photograph, and two printings of one newspaper page.
+Run: python tools/annex_assets/pics196.py"""
+import os, math, numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, "..", ".."); O = os.path.join(ROOT, "game", "assets", "annex"); F = lambda n, s: ImageFont.truetype(n, s); g = np.random.default_rng(196)
+a = np.asarray(Image.open(os.path.join(ROOT, "reference", "scpcb-src", "GFX", "npcs", "classd2.jpg")).convert("RGB")).astype(float); h, w, _ = a.shape; ys, xs = np.mgrid[0:h, 0:w]; R, G, B = a[..., 0], a[..., 1], a[..., 2]; lum = a.mean(-1) / 255
+cl = (((R > G * 1.2) & (G > B * 1.3) & (R - B > 34)) | ((xs > 125) & (xs < 285) & (((ys > 90) & (ys < 155)) | ((ys > 455) & (ys < 500))) ))
+m = np.asarray(Image.fromarray((cl * 255).astype("uint8")).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(1.3)), float)[..., None] / 255; smooth = np.asarray(Image.fromarray((lum * 255).astype("uint8")).filter(ImageFilter.MedianFilter(9)), float) / 255; logo = (xs > 125) & (xs < 285) & (((ys > 90) & (ys < 155)) | ((ys > 455) & (ys < 500))); base = np.where(logo, .5, np.where(lum < .2, smooth, lum))
+top = ((xs < 412) & (ys < 250)) | ((xs < 388) & (ys < 725)) | ((xs < 412) & (ys > 446) & (ys < 725)); rib = 1 + .12 * np.sin(xs * 1.15) + .05 * np.sin(ys * .9); jumper = np.array([74, 98, 76])[None, None] * (.35 + 1.45 * base * rib)[..., None]; trs = np.array([92, 90, 88])[None, None] * (.3 + 1.5 * base)[..., None]; out = a * (1 - m) + np.where(top[..., None], jumper, trs) * m
+gr = np.exp(-(((xs - 470) / 60.) ** 2 + ((ys - 750) / 55.) ** 2)) + np.exp(-(((xs - 850) / 60.) ** 2 + ((ys - 750) / 55.) ** 2)) + .8 * np.exp(-(((xs - 657) / 60.) ** 2 + ((ys - 915) / 28.) ** 2)); hair = np.clip((.3 - lum) * 7, 0, 1) * np.clip(gr, 0, 1) * (.35 + .65 * g.random((h, w))); out = out * (1 - .55 * hair[..., None]) + 165 * .55 * hair[..., None]
+Image.fromarray(np.clip(out, 0, 255).astype("uint8")).save(os.path.join(O, "npc", "w196.jpg"), quality=92)
+def grain(im, s): x = np.asarray(im.convert("L"), float); return x + g.normal(0, s, x.shape)
+def figure(D, x, y, s, c, face, arm=False, stoop=0):    # a man in a long coat and a hat, from the front
+    D.polygon([(x - 70 * s, y), (x - 84 * s, y - 210 * s), (x - 52 * s, y - 300 * s), (x + 52 * s, y - 300 * s), (x + 84 * s, y - 210 * s), (x + 70 * s, y)], fill=c); D.ellipse([x - 34 * s + stoop, y - 392 * s, x + 34 * s + stoop, y - 300 * s], fill=face); D.rectangle([x - 60 * s + stoop, y - 380 * s, x + 60 * s + stoop, y - 370 * s], fill=c - 14); D.rounded_rectangle([x - 37 * s + stoop, y - 428 * s, x + 37 * s + stoop, y - 372 * s], 9, fill=c - 8)
+    if arm: D.line([(x + 66 * s, y - 250 * s), (x + 92 * s, y - 170 * s), (x + 44 * s, y - 150 * s)], fill=c - 6, width=int(30 * s), joint="curve"); D.rounded_rectangle([x + 4 * s, y - 186 * s, x + 56 * s, y - 128 * s], 6, fill=214); D.ellipse([x + 34 * s, y - 160 * s, x + 58 * s, y - 136 * s], fill=face)
+def street(W, H, c, arm, stoop):
+    im = Image.new("L", (W, H), 176); D = ImageDraw.Draw(im); D.rectangle([0, 0, W, H * .72], fill=150)
+    for i in range(6): x = i * W / 5.5 - 20; D.rectangle([x, 20 + i % 2 * 22, x + W / 6, H * .72], fill=108 + i % 3 * 16); [D.rectangle([x + 14 + q % 3 * 30, 46 + q // 3 * 44, x + 32 + q % 3 * 30, 74 + q // 3 * 44], fill=66 + 60 * ((q + i) % 4 == 0)) for q in range(12)]
+    D.rounded_rectangle([W * .62, H * .56, W * 1.02, H * .8], 18, fill=60); D.rounded_rectangle([W * .7, H * .47, W * .95, H * .62], 16, fill=74); [D.ellipse([W * q - 22, H * .74, W * q + 22, H * .74 + 44], fill=26) for q in (.72, .94)]; figure(D, W * .36, H * .95, H / 520, 46, 92, arm, stoop); return im.filter(ImageFilter.GaussianBlur(1.6))
+p = street(900, 640, 0, False, 0); x = grain(p, 9); x = 26 + x * .82; c = np.stack([x, x * .97, x * .9], -1); im = Image.fromarray(np.clip(c, 0, 255).astype("uint8")); fr = Image.new("RGB", (980, 760), (226, 220, 204)); fr.paste(im, (40, 40)); D = ImageDraw.Draw(fr); D.text((44, 696), "Street camera, 11.52 pm, 9 Nov 196█", font=F("cour.ttf", 28), fill=(40, 36, 34)); fr.save(os.path.join(O, "photo196.jpg"), quality=90)
+def news(later):
+    W, H = 900, 1180; im = Image.new("L", (W, H), 214); D = ImageDraw.Draw(im); D.text((W / 2, 62), "THE EVENING LEDGER", font=F("timesbd.ttf", 66), fill=28, anchor="mm"); D.line([40, 104, W - 40, 104], fill=30, width=4); D.text((W / 2, 122), "Tuesday, November 10, 196█                           Ten cents", font=F("times.ttf", 22), fill=40, anchor="mm"); D.line([40, 140, W - 40, 140], fill=30, width=2)
+    t1, t2 = ("STRANGER SHOT AT", "GOVERNMENT OFFICE") if not later else ("OLD MAN SHOT AT", "GOVERNMENT OFFICE"); D.text((W / 2, 196), t1, font=F("timesbd.ttf", 74), fill=24, anchor="mm"); D.text((W / 2, 272), t2, font=F("timesbd.ttf", 74), fill=24, anchor="mm"); q = np.asarray(street(560, 420, 0, later, 9 if later else 0), float); yy, xx = np.mgrid[0:420, 0:560]; dots = 24 * np.sin((xx + yy) * 1.1) * np.sin((xx - yy) * 1.1); im.paste(Image.fromarray(np.clip(q * .85 + 26 + dots, 18, 214).astype("uint8")), (50, 330)); D.text((52, 760), "He was carrying something. Nobody will say what." if later else "He had nothing with him.", font=F("timesi.ttf", 24), fill=36)
+    words = "the man was seen in the lobby shortly before midnight and spoke to a guard by name although none of the staff had met him he is said to have asked what year it was and to have laughed police have been told that the matter is closed a spokesman thanked the public for its interest".split(); f = F("times.ttf", 21); k = 0
+    for cx, y0 in ((640, 330), (50, 810), (346, 810), (640, 810)):
+        y = y0; W1 = 216 if cx == 640 else 270
+        while y < (790 if y0 == 330 else 1130):
+            line = ""
+            while D.textlength(line + words[k % len(words)], font=f) < W1: line += words[k % len(words)] + " "; k += 1
+            D.text((cx, y), line, font=f, fill=52); y += 25
+    x = grain(im, 5); r = np.asarray(Image.fromarray((g.random((9, 7)) * 255).astype("uint8")).resize((W, H), Image.BICUBIC), float) / 255; x = x * (.82 + .2 * r); Image.fromarray(np.clip(np.stack([x, x * .94, x * .78], -1), 0, 255).astype("uint8")).save(os.path.join(O, f"news196_{later}.jpg"), quality=88)
+news(0); news(1)

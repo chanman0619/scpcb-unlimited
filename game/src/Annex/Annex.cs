@@ -63,18 +63,19 @@ public partial class Annex : Node3D
         new Scp156(), new Scp157(), new Scp158(), new Scp159(), new Scp160(), new Scp162(), new Scp163(), new Scp164(), new Scp165(),
         new Scp167(), new Scp168(), new Scp169(), new Scp170(), new Scp171(), new Scp172(), new Scp174(), new Scp175(), new Scp176(), new Scp177(),
         new Scp178(), new Scp179(), new Scp180(), new Scp181(), new Scp182(), new Scp183(), new Scp184(), new Scp185(), new Scp186(), new Scp187(),
+        new Scp188(), new Scp189(), new Scp190(), new Scp191(), new Scp192(), new Scp193(), new Scp194(), new Scp195(), new Scp196(), new Scp197(),
     };
 
     /// <summary>The batch under test: the --annex wing holds these (user 2026-12-09: the same test
     /// corridor as before, its rooms swapped for the SCPs being tested). --annex-set=all, or a list
     /// (002,005,...), picks others; a module named by --annex=NNN, --annex-photo, --annex-test or
     /// --annex-shots is always added.</summary>
-    public static readonly string[] TestBatch = { "140", "149", "150", "153", "160", "165", "966" };   // 2026-12-30: the event rooms of these;   // was: { "178", "179", "180", "181", "182", "183", "184", "185", "186", "187" };   // 2026-12-29: 178-187;   // was: { "167", "168", "169", "170", "171", "172", "174", "175", "176", "177" };   // 2026-12-28: 167-177 (173 is a CB change);   // was: { "156", "157", "158", "159", "160", "162", "163", "164", "165" };   // 2026-12-27: 156-165 (161 and 166 are skipped);   // was: { "146", "147", "149", "150", "151", "152", "153", "154", "155" };   // 2026-12-26: 146-155 (148 has no room);   // was: { "136", "137", "138", "139", "140", "141", "142", "143", "144", "145" };   // 2026-12-25: 136-145;    // 2026-12-23: 125-135 (130 skipped); // 2026-12-23: the second round of the 101-200 batch (the first, 101-123, signed off 2026-12-22)   // 2026-12-22: the first round of the 101-200 batch (106 and 173 are CB changes)
+    public static readonly string[] TestBatch = { "188", "189", "190", "191", "192", "193", "194", "195", "196", "197" };   // 2026-12-30: 188-197;   // was: { "140", "149", "150", "153", "160", "165", "966" };   // 2026-12-30: the event rooms of these;   // was: { "178", "179", "180", "181", "182", "183", "184", "185", "186", "187" };   // 2026-12-29: 178-187;   // was: { "167", "168", "169", "170", "171", "172", "174", "175", "176", "177" };   // 2026-12-28: 167-177 (173 is a CB change);   // was: { "156", "157", "158", "159", "160", "162", "163", "164", "165" };   // 2026-12-27: 156-165 (161 and 166 are skipped);   // was: { "146", "147", "149", "150", "151", "152", "153", "154", "155" };   // 2026-12-26: 146-155 (148 has no room);   // was: { "136", "137", "138", "139", "140", "141", "142", "143", "144", "145" };   // 2026-12-25: 136-145;    // 2026-12-23: 125-135 (130 skipped); // 2026-12-23: the second round of the 101-200 batch (the first, 101-123, signed off 2026-12-22)   // 2026-12-22: the first round of the 101-200 batch (106 and 173 are CB changes)
 
     /// <summary>Modules kept out of the generated map until the user has fully tested them in the annex test wing
     /// (user 2026-12-14: "until ive tested them fully in the annex do not add them to the map generator"). They are
     /// still built in --annex runs; remove a number here once the user has signed it off.</summary>
-    public static readonly HashSet<string> NotInMap = ScpcbD.Core.CmdArgs.All.Contains("--allannex") ? new() : new() { };   // 178-187 signed off 2026-12-29 ("i would add these scps to the map gen as approved")   // 167-172 and 174-177 signed off 2026-12-28 ("these scps are approved for the map generator")   // 156-160 and 162-165 signed off 2026-12-27 ("add these scps to the map generator")   // 146-155 signed off 2026-12-27 ("these scps are ready to be added to the map generator")   // (--allannex: a test map with those waiting in it)   // 136-145 signed off 2026-12-26 ("add the latest annex scps to the map generator")   // 125-129 and 131-135 signed off 2026-12-25 ("publish this version with these annex scps")   // 114-122 and 124 signed off 2026-12-23 ("go thru adding these scps into the map generator")   // 101, 103, 104, 107, 109, 111, 113, 123 signed off 2026-12-22 ("add these scps to the map generator")   // 091-099 signed off 2026-12-18 ("load these scps in to the map generator")   // 081-090 batch signed off 2026-12-17 ("load them into the map generator")   // 061-070 signed off 2026-12-15; 072-080 signed off 2026-12-16 ("add all scps to the map generator")
+    public static readonly HashSet<string> NotInMap = ScpcbD.Core.CmdArgs.All.Contains("--allannex") ? new() : new() { };   // 188-197 signed off 2026-12-30 ("these scps are good for approval and must be added to the map generator")   // 178-187 signed off 2026-12-29 ("i would add these scps to the map gen as approved")   // 167-172 and 174-177 signed off 2026-12-28 ("these scps are approved for the map generator")   // 156-160 and 162-165 signed off 2026-12-27 ("add these scps to the map generator")   // 146-155 signed off 2026-12-27 ("these scps are ready to be added to the map generator")   // (--allannex: a test map with those waiting in it)   // 136-145 signed off 2026-12-26 ("add the latest annex scps to the map generator")   // 125-129 and 131-135 signed off 2026-12-25 ("publish this version with these annex scps")   // 114-122 and 124 signed off 2026-12-23 ("go thru adding these scps into the map generator")   // 101, 103, 104, 107, 109, 111, 113, 123 signed off 2026-12-22 ("add these scps to the map generator")   // 091-099 signed off 2026-12-18 ("load these scps in to the map generator")   // 081-090 batch signed off 2026-12-17 ("load them into the map generator")   // 061-070 signed off 2026-12-15; 072-080 signed off 2026-12-16 ("add all scps to the map generator")
 
     /// <summary>The SCPs a layout version brought into the map: a save made on an older layout is rebuilt from its seed without
     /// them, or its whole facility would come out differently. Every sign-off from here on needs a new
@@ -89,6 +90,7 @@ public partial class Annex : Node3D
         ["156"] = 14, ["157"] = 14, ["158"] = 14, ["159"] = 14, ["160"] = 14, ["162"] = 14, ["163"] = 14, ["164"] = 14, ["165"] = 14,
         ["167"] = 17, ["168"] = 17, ["169"] = 17, ["170"] = 17, ["171"] = 17, ["172"] = 17, ["174"] = 17, ["175"] = 17, ["176"] = 17, ["177"] = 17,
         ["178"] = 20, ["179"] = 20, ["180"] = 20, ["181"] = 20, ["182"] = 20, ["183"] = 20, ["184"] = 20, ["185"] = 20, ["186"] = 20, ["187"] = 20,
+        ["188"] = 22, ["189"] = 22, ["190"] = 22, ["191"] = 22, ["192"] = 22, ["193"] = 22, ["194"] = 22, ["195"] = 22, ["196"] = 22, ["197"] = 22,
     };
 
     /// <summary>Temporary test-wing rooms for SCPs that have no annex room in play (user 2026-12-16): SCP-076 (Able
@@ -830,6 +832,28 @@ public partial class Annex : Node3D
         GD.Print($"[clickaudit] {n} spots, {bad} out of reach");
     }
 
+    /// <summary>--handaudit: every item and lever there is, whether the hand comes up for somebody standing at it and looking.</summary>
+    void HandAudit()
+    {
+        var was = Player.GlobalTransform; var camWas = Player.Camera.Transform; var space = GetWorld3D().DirectSpaceState; var ex = new Godot.Collections.Array<Rid> { Player.GetRid() }; float eye = Player.Camera.GlobalPosition.Y - Player.GlobalPosition.Y;
+        var body = new PhysicsShapeQueryParameters3D { Shape = new CapsuleShape3D { Radius = 0.22f, Height = 1.1f }, CollisionMask = 1 | DoorNode.DoorLayer, Exclude = ex };
+        bool Try(Vector3 at, float reach, float tilt, Func<bool> ok, out bool stood)
+        {
+            stood = false;
+            foreach (float low in new[] { 0f, 0.6f }) for (float r = 0.35f; r < reach; r += 0.2f) for (int k = 0; k < 16; k++)
+            {
+                float a = k * Mathf.Tau / 16; var p = new Vector3(at.X + Mathf.Cos(a) * r, 0, at.Z + Mathf.Sin(a) * r); var down = space.Cast(ScpcbD.Core.Ray.Q(p with { Y = at.Y + 0.35f }, p with { Y = at.Y - 3f }, 1, ex)); if (down.Count == 0) continue;
+                p.Y = ((Vector3)down["position"]).Y; body.Transform = new Transform3D(Basis.Identity, p + Vector3.Up * 0.85f); if (space.IntersectShape(body, 1).Count > 0) continue; stood = true; Player.GlobalPosition = p + Vector3.Up * 0.66f;
+                var from = Player.GlobalPosition + Vector3.Up * (eye - low); var d = at - from; float yaw = Mathf.Atan2(-d.X, -d.Z) + tilt, pitch = Mathf.Clamp(Mathf.Atan2(d.Y, new Vector2(d.X, d.Z).Length()), -1.5f, 1.5f); Player.Camera.GlobalTransform = new Transform3D(Basis.FromEuler(new Vector3(pitch, yaw, 0)), from); if (ok()) return true;
+            }
+            return false;
+        }
+        string Room(Vector3 at) => Rooms.FirstOrDefault(m => m.InsideLocal(m.L(at), 0.5f)) is { } m ? $"SCP-{m.Number} {m.L(at):0.00}" : $"{at:0.0}";
+        int n = 0, bad = 0; foreach (var it in Facility.Items.ToList()) { if (!IsInstanceValid(it) || it.Data.Picked || !it.IsInsideTree() || !it.Visible) continue; n++; if (Try(it.GlobalPosition, 2.3f, 0, () => Inventory.HandOn(it), out bool stood)) continue; bad++; GD.Print($"[handaudit] item {it.Data.Name} ({it.Data.TempName}) in {Room(it.GlobalPosition)}: {(stood ? "no hand" : "nowhere to stand")}{(it.TiedDown ? " tied down" : "")}"); }
+        int l = 0, lb = 0, le = 0; foreach (var lv in Facility.Levers) { if (!IsInstanceValid(lv) || !lv.IsInsideTree()) continue; l++; if (!Try(lv.Handle.GlobalPosition, 1.8f, 0, () => Interaction.HandOn(lv), out _)) { lb++; GD.Print($"[handaudit] lever in {Room(lv.GlobalPosition)}: no hand{(lv.Locked ? " (locked)" : "")}"); } else if (!Try(lv.GlobalPosition, 1.8f, 0.12f, () => Interaction.HandOn(lv), out _)) le++; }
+        GD.Print($"[handaudit] {n} items, {bad} with no hand; {l} levers, {lb} with no hand, {le} more only with the crosshair right on the handle"); Player.GlobalTransform = was; Player.Camera.Transform = camWas;
+    }
+
     readonly HashSet<AnnexModule> _nearMods = new();
     Clickable? PickClickable()
     {
@@ -1050,7 +1074,12 @@ public partial class Annex : Node3D
             }
             var w = pm.W(at);
             Player.FovOverride = _frame >= 6 && pm.PhotoFov is { } pf && !Args.Contains("--loadshot") ? pf : Nums(Args.FirstOrDefault(x => x.StartsWith("--loadfov="))) is { Length: 1 } lf ? lf[0] : 74f;   // CB's own field of view, whatever the player's option says (user's is 100); a module's own photo FOV once it is framed (was overwritten every frame)
-            if (_frame > 6) { Messages.Show("", 0); }
+            if (_frame > 6)
+            {
+                // held where it was put (an eye above the floor used to drop out of its own aim)
+                Messages.Show("", 0); var held = pm.W(eye); Player.Teleport(held, Mathf.Atan2(-(w.X - held.X), -(w.Z - held.Z))); var hc = Player.Camera.GlobalPosition;
+                Player.SetPitch(Mathf.Atan2(w.Y - hc.Y, new Vector2(w.X - hc.X, w.Z - hc.Z).Length()));
+            }
             else if (_frame == 3)
             {
                 var from = pm.W(eye);
@@ -1178,6 +1207,7 @@ public partial class Annex : Node3D
         var pp = Player.GlobalPosition;
         bool Far(Vector3 at) => ScpcbD.Player.Players.Multi ? ScpcbD.Player.Players.NearestDistance(at) > 45 : at.DistanceSquaredTo(pp) > 45 * 45;
         if (_frame == 50 && Args.Contains("--clickaudit")) ClickAudit();
+        if (_frame == 90 && Args.Contains("--handaudit")) HandAudit();
         if (_frame == 90 && Args.Contains("--consolepress")) ConsolePress();
         if (_chamberWatch != null) ChamberWatch();
         if (_frame == 90 && Args.Contains("--camaudit")) CamAudit();

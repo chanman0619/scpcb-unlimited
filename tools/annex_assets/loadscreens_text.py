@@ -391,6 +391,16 @@ T = [
 ('185','right','center',['Key in a year, and SCP-185 plays what was on.', 'Years that have not happened yet say NO.', 'Wear ear protection before trying the earliest date.']),
 ('186','right','center',['"Ouvrir a minuit."', 'Nobody touches the chains on SCP-186.', 'It was built to end all wars. It was not built first.']),
 ('187','right','center',['Walk in quietly, and SCP-187 will talk.', 'SCP-187 sees things as they are, and as they will be.', 'Do not ask SCP-187 about yourself.']),
+('188','right','center',['Things that are left near SCP-188 come back better made.', 'SCP-188 has never finished anything. It has only stopped.', 'Do not leave anything in Storage Unit J6-455 that you like as it is.']),
+('189','right','center',['SCP-189 looks like hair until it moves.', 'Wear a full suit. SCP-189 only needs skin.', 'If somebody has better hair than they had this morning, ask for treatment 189-A.']),
+('190','right','center',['Close the lid of SCP-190 when you have finished playing.', 'Every toy in SCP-190 works. That is the difficulty.', 'The animals on the lid of SCP-190 are not where they were.']),
+('191','right','center',['SCP-191 can read what you type. Use short words.', 'SCP-191 has her own socket. Leave it switched on.', 'Be kind to SCP-191. Somebody was not.']),
+('192','right','center',['Nobody has a second picture taken with SCP-192.', 'SCP-192 shows what is wrong with you. Then it is wrong with you.', 'Take the film away before anybody looks at it for long.']),
+('193','right','center',['SCP-193 only wants to help you with your cold.', 'You do not have a cold. SCP-193 can see to that.', 'Burn used tissues. Burn them before they leave the room.']),
+('194','right','center',['SCP-194 is a rowboat. The records agree.', 'Nobody has ever seen SCP-194 change. Everybody remembers it as it is.', 'Thank you for your cooperation.']),
+('195','right','center',['One bottle of SCP-195 will do for you.', 'SCP-195 lends you what it takes from later.', 'The hands do what they like. Do not stand near the hands.']),
+('196','right','center',['SCP-196 is Safe. Do not ask any more questions about SCP-196.', 'Nobody is to be armed near SCP-196. Nobody is to say why.', 'Save often around SCP-196.']),
+('197','right','center',['Say hello to SCP-197. They notice.', 'Plants that have come out of SCP-197 will remember you when they go back.', 'Do not stand near the ivy.']),
 ]
 
 def ini():

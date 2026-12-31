@@ -104,6 +104,17 @@ public partial class NpcHuman
         SetGoal(HasGun ? Goal.Shoot : Goal.Fight);
     }
 
+    /// <summary>SCP-190's rod: how long their arms are still tied (seconds). A red band round the body, which goes with it.</summary>
+    /// <summary>SCP-192: the arm's in two pieces, and there's no holding a gun with it.</summary>
+    public bool ArmBroken;
+    /// <summary>SCP-196: guards fire wide of him on purpose.</summary>
+    public bool MissHim;
+    public float Tied190; public Node3D? Band190(Material m) => _obj == null ? null : LeaderMarks.AttachShell(_obj, GlobalBasis * Vector3.Forward, LeaderMarks.Style.Sash, m);
+
+    /// <summary>SCP-189: how far the hair that isn't theirs has grown (0: none), and how long what was rubbed in still has to work. Saved with them.</summary>
+    public float Hair189, Treated189; public Node3D? HairOn;
+    public void GrowHair(int seed) { if (_obj != null) HairOn = ScpcbD.Annex.AnnexHair.On(_obj, GlobalBasis * Vector3.Forward, seed, Hair189); }
+
     /// <summary>Something put on their head, its origin at the eyes (SCP-187).</summary>
     public Node3D? WearOnHead(System.Func<float, Node3D> build) => _obj == null ? null : LeaderMarks.AttachAtEyes(_obj, GlobalBasis * Vector3.Forward, build);
 

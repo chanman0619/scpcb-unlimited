@@ -3,6 +3,20 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.30 (2026-12-30)
+Save files from v0.21 to v0.29 are compatible with this version and keep their map; start a new game for the new SCPs. In multiplayer, every player needs v0.30.
+
+- Added ten SCPs: SCP-188 (The Craftsman), SCP-189 (Hair-Imitating Parasite), SCP-190 (A Prize Toybox), SCP-191 (Cyborg Child), SCP-192 (Flawless X-Ray Machine), SCP-193 (The Tissue Snail), SCP-194 (Thank You For Your Cooperation), SCP-195 (A "Medicinal Whiskey"), SCP-196 (Time Paradox) and SCP-197 (The Greenhouse).
+- SCP-188 to SCP-197 are now part of the facility map.
+- The hand icon now appears on every item and lever, including levers that are locked. In a row or a pile of items, it points at the one being looked at.
+
+BugFixes:
+- Nurses, technicians and other staff posted in a containment room no longer hit visitors.
+- Fixed items on deep shelves, in boxes or beside other items that could not be picked up.
+
+
+----------------------------------------------------------------------------------
+
 v0.29 (2026-12-30)
 Save files from v0.21 to v0.28.1 are compatible with this version and keep their map; start a new game for the new event rooms. In multiplayer, every player needs v0.29.
 

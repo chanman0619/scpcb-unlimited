@@ -19,11 +19,13 @@ public partial class NpcHuman
     float _postYaw; int _legs; ulong _restUntil, _nextLook; int _outside, _lost; Vector3 _lastSaw;
     static readonly bool ChamberLog = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--chamberlog") >= 0;
 
+    /// <summary>Doesn't go for the player on sight: the staff of a room (a nurse at her desk used to walk up and hit whoever came to talk, 2026-12-30), and SCP-191's guards.</summary>
+    public bool Peaceful;
     /// <summary>Posts a guard in the chamber it stands in: the real brain, held to the room. It faces <paramref name="yaw"/> at its post.</summary>
     public void PostIn(AnnexModule room, float? yaw = null)
     {
         MakeAutonomous(HumanRole.Guard, GlobalPosition, 3);
-        Chamber = room; NoGroup = true; State = 0;
+        Chamber = room; NoGroup = true; Peaceful = Type == Kind.Clerk; State = 0;
         _postYaw = yaw ?? _yaw; _holdYaw = Angle = _yaw = _postYaw;
         _restUntil = Engine.GetPhysicsFrames() + (ulong)System.Random.Shared.Next(70 * 4, 70 * 14);
     }

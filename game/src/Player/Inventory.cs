@@ -195,6 +195,8 @@ public partial class Inventory : Node
     const float NearR = 4.5f;
 
     public static bool ReachLog;
+    /// <summary>Test: whether the hand is on this item from where the player stands.</summary>
+    public bool HandOn(ItemNode it) { _nearIn = 0; PhysicsBody(0); return ClosestItem == it; }
     void PhysicsBody(double delta)
 {
         if (Player.IsLocal ? ScpcbD.Core.Menus.Paused(GetTree()) : GetTree().Paused) return;   // the local screen stops only the local hands
@@ -203,7 +205,7 @@ public partial class Inventory : Node
         if (!(Player.IsLocal && ScpcbD.Game.GameRoot.NetPuppet)) UpdateSelectedItem();
         ClosestItem = null;
         var cam = Player.Camera;
-        float best = float.MaxValue, k = Units.BlitzToMeters;
+        float best = float.MaxValue, k = Units.BlitzToMeters; var fwd = -cam.GlobalBasis.Z.Normalized();
         var space = Player.GetWorld3D().DirectSpaceState;
         // the items within a few metres, gathered 7 times a second (every item in the facility, every tick, for every
         // player was the 4-player stress test's third biggest cost: user 2026-12-21); a moved item is at most 10 ticks late
@@ -217,7 +219,10 @@ public partial class Inventory : Node
         {
             if (!IsInstanceValid(it) || it.Data.Picked || it.TiedDown) continue;
             float dist = cam.GlobalPosition.DistanceTo(it.GlobalPosition) / k;
-            if (dist >= 1.2f || dist >= best) continue;
+            if (dist >= 1.2f) continue;
+            // the one looked straight at first, then the nearest (user 2026-12-30, a hand for every item: in a row or a pile only the nearest ever had it)
+            var toIt = it.GlobalPosition - cam.GlobalPosition; float off = toIt.Cross(fwd).Length(); float score = toIt.Dot(fwd) > 0 && off < 0.12f ? off - 10 : dist;
+            if (score >= best) continue;
             if (!cam.IsPositionInFrustum(it.GlobalPosition)) continue; // EntityInView
             // EntityVisible: nothing on the map layer between camera and item.
             // (aimed a little above the item: its origin lies on the surface it rests on, where CB's
@@ -231,8 +236,13 @@ public partial class Inventory : Node
                 hit = space.IntersectRay(ScpcbD.Core.Ray.Q(cam.GlobalPosition, target, ItemNode.MapMask, _seeExclude));
             }
             if (ReachLog) GD.Print($"[reach] {it.Data.Name}: dist {dist:0.00} hit {(hit.Count > 0 ? ((Node)hit["collider"]).GetPath() + " at " + ((Vector3)hit["position"]) / k + " dist " + ((Vector3)hit["position"]).DistanceTo(target) / k : "none")}");
-            if (hit.Count > 0 && ((Vector3)hit["position"]).DistanceTo(target) > 0.25f * k) continue; // collision hulls stand proud of the visible desks
-            best = dist;
+            if (hit.Count > 0 && ((Vector3)hit["position"]).DistanceTo(target) > 0.25f * k)   // collision hulls stand proud of the visible desks
+            {
+                // over the edge of what it lies in or behind (a deep shelf, an open box): clear to just above it, and from there down on to it
+                var over = target + new Vector3(0, 0.3f, 0);
+                if (space.CastHits(ScpcbD.Core.Ray.Q(cam.GlobalPosition, over, ItemNode.MapMask)) || space.CastHits(ScpcbD.Core.Ray.Q(over, target, ItemNode.MapMask))) continue;
+            }
+            best = score;
             ClosestItem = it;
         }
         // a body with something on it (dead or knocked out) can be searched
@@ -1347,7 +1357,7 @@ public partial class Inventory : Node
     void FinishFirstAid(ItemNode it)
     {
         var p = Player;
-        string tn = it.Data.TempName;
+        string tn = it.Data.TempName; ScpcbD.Annex.AnnexEffects.Bandage();
         string msg;
         if (tn == "finefirstaid")
         {

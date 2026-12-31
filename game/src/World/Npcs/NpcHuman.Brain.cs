@@ -170,7 +170,7 @@ public partial class NpcHuman
     /// <summary>The gun in its pack (a P90), or null.</summary>
     public ItemNode? Gun { get { foreach (var i in Pack) if (ScpcbD.World.Guns.IsGun(i.Data.TempName)) return i; return null; } }
     /// <summary>Has a gun with rounds left (in the magazine or spare).</summary>
-    public bool HasGun => Gun is { } g && (g.Data.State + g.Data.State2 > 0 || Pack.Any(i => ScpcbD.World.Guns.IsMag(i.Data.TempName) && i.Data.State > 0));
+    public bool HasGun => Tied190 <= 0 && !ArmBroken && Gun is { } g && (g.Data.State + g.Data.State2 > 0 || Pack.Any(i => ScpcbD.World.Guns.IsMag(i.Data.TempName) && i.Data.State > 0));
     /// <summary>Armed: a gun, a melee weapon or an SCP weapon in hand or pack.</summary>
     public bool Armed
     {
@@ -783,11 +783,12 @@ public partial class NpcHuman
     /// Passing as staff (a guard's or scientist's clothes) or SCP-034's borrowed face still fools them, until the player
     /// attacks someone. --guardscapture brings back CB-style capture (stop, hands up, escorted back).</summary>
     public static bool KillOnSight = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--guardscapture") < 0;
-    bool ShootsPlayerOnSight => KillOnSight && !Truce && Role == HumanRole.Guard && !PlayerPassesAsStaff && !PlayerDisguised;
+    bool ShootsPlayerOnSight => KillOnSight && !Peaceful && !Truce && Role == HumanRole.Guard && !PlayerPassesAsStaff && !PlayerDisguised;
 
-    static bool PlayerIsHostile()
+    bool PlayerIsHostile()
     {
         if (PlayerDisguised || Truce) return false;
+        if (Chamber != null && Type == Kind.Clerk) return false;   // (posted staff aren't guards: they don't fight anybody)
         if (PlayerHostile > 0) return true;
         return false;
     }
@@ -2169,6 +2170,7 @@ public partial class NpcHuman
             string by = Role == HumanRole.Guard ? "Shot by site security while resisting detainment." : $"Shot by {(Role == HumanRole.ClassD ? "an armed Class-D" : "a member of staff")} with a stolen P90.";
             Player.Shot(acc, false, "Subject D-9341. Cause of death: multiple gunshot wounds. " + by);
         }
+        else if (_targetNpc!.MissHim) { }   // SCP-196: everybody in uniform has been told to miss
         else if (System.Random.Shared.NextDouble() < Mathf.Clamp(0.6f - d / 35f, 0.08f, 0.6f)) _targetNpc!.TakeBullet(ScpcbD.World.Guns.RoundDamage());
     }
 

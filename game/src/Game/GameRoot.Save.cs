@@ -129,7 +129,7 @@ public partial class GameRoot
 
     string? SaveBlocked(PlayerController? who = null)
     {
-        var pl = who ?? _player;
+        var pl = who ?? _player; if (ScpcbD.Annex.Scp196.Ending) return "The clock on the screen says it's tomorrow. It won't save.";
         string rn = (who == null ? _facility.PlayerRoom : who.Room)?.Template.Name ?? "";
         float y = pl.GlobalPosition.Y / Units.BlitzToMeters;
         // dimension1499 too: CB has to carry you back out of it on load

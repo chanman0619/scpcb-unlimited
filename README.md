@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/images/logo.png" alt="SCP - Containment Breach Unlimited" width="620"></p>
 
 <p align="center"><b>SCP - Containment Breach v1.3.11, rebuilt in Godot 4 (C#), with a much bigger facility,
-161 new SCPs, a living population of staff and Class-D, and new ways to play.</b></p>
+171 new SCPs, a living population of staff and Class-D, and new ways to play.</b></p>
 
 <p align="center">
 <img src="docs/images/gallery/main-menu.jpg" alt="Main menu" width="400">
@@ -13,7 +13,7 @@
 
 ### Installer (recommended)
 
-1. **Download** `SCPCB-Unlimited-Setup-0.29.exe` from the [Releases](https://github.com/chanman0619/scpcb-unlimited/releases) page.
+1. **Download** `SCPCB-Unlimited-Setup-0.30.exe` from the [Releases](https://github.com/chanman0619/scpcb-unlimited/releases) page.
 2. **Run it.** It installs everything the game needs:
    - the game
    - its .NET runtime
@@ -59,7 +59,7 @@ New games take about 10 to 15 seconds to load on the test machine. Allow longer 
 
 ## Major features
 
-- **161 new SCPs.** Each has a containment room built from its article's containment procedures. Most come with readable documents, NPC interactions and its own way out of containment.
+- **171 new SCPs.** Each has a containment room built from its article's containment procedures. Most come with readable documents, NPC interactions and its own way out of containment.
 - **A bigger facility.** The map is made of several Light, Heavy and Entrance Zone regions, joined by checkpoints, with tram hubs, signs and zone maps. Several gates lead out.
 - **Event rooms.** Once SCP-008, 017, 019, 023, 054, 056, 058, 060, 075, 080, 082, 088, 098, 121, 137, 140, 149, 150, 153, 157, 160, 165 or 966 has breached containment, opening the door of its event room shows what it does. Each happens once.
 - **A living population.**
@@ -80,7 +80,7 @@ New games take about 10 to 15 seconds to load on the test machine. Allow longer 
 ## New SCPs
 
 <details>
-<summary>All 161 new SCPs (click to expand)</summary>
+<summary>All 171 new SCPs (click to expand)</summary>
 
 | SCP | Title |
 |---|---|
@@ -245,6 +245,16 @@ New games take about 10 to 15 seconds to load on the test machine. Allow longer 
 | SCP-185 | The Radio |
 | SCP-186 | To End All Wars |
 | SCP-187 | Double Vision |
+| SCP-188 | The Craftsman |
+| SCP-189 | Hair-Imitating Parasite |
+| SCP-190 | A Prize Toybox |
+| SCP-191 | Cyborg Child |
+| SCP-192 | Flawless X-Ray Machine |
+| SCP-193 | The Tissue Snail |
+| SCP-194 | Thank You For Your Cooperation |
+| SCP-195 | A "Medicinal Whiskey" |
+| SCP-196 | Time Paradox |
+| SCP-197 | The Greenhouse |
 
 </details>
 

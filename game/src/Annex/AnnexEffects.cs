@@ -21,7 +21,10 @@ public static class AnnexEffects
     /// <summary>Raised when something cures every condition (SCP-006).</summary>
     public static event Action? CuredAll;
     /// <summary>A new annex starts with no listeners (the last game's modules are freed).</summary>
-    public static void ClearCuredAll() => CuredAll = null;
+    public static void ClearCuredAll() { CuredAll = null; Bandaged = null; }
+    /// <summary>A first aid kit has been used by the player in focus (SCP-192's breaks, SCP-193's cold).</summary>
+    public static event Action? Bandaged;
+    public static void Bandage() => Bandaged?.Invoke();
 
     /// <summary>A contagious infection the player can carry (user 2026-12-13: "a biohazard debuff when infected with
     /// a contagious scp"). Severity: 0 clean, else above 0.5 = severe (a red box). Build: 0..1 toward its end, drawn
@@ -129,7 +132,7 @@ public static class AnnexEffects
         if (p.SlowTimerOwn > 0) { p.SlowTimerOwn -= ft; mult = Mathf.Min(mult, Mathf.Lerp(1f, p.SlowFactorOwn, Mathf.Clamp(p.SlowTimerOwn / 700f, 0.3f, 1f))); }
         else p.SlowFactorOwn = 1f;
         p.SpeedMult = mult * p.SpeedUpOwn;
-        p.SpeedWantOwn = 1f; p.SpeedUpOwn = 1f; p.Steady = 1f;
+        p.SpeedWantOwn = 1f; p.SpeedUpOwn = 1f; p.Steady = 1f; p.Might = 0;
     }
 
     /// <summary>A cure-all (SCP-500, SCP-006 - user 2026-12-12: "should heal all wounds and cure all debuffs"):

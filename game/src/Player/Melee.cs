@@ -64,7 +64,7 @@ public partial class Melee : Node
         Sfx.Play2D(Player, "SFX\\General\\Slash" + (1 + System.Random.Shared.Next(2)) + ".ogg", 0.35f);
         NpcHuman.PlayerLastAttackMs = Time.GetTicksMsec();
         NpcHuman.Noise(best.GlobalPosition, 10);
-        best.TakeHit(null, shove, Player.GlobalPosition);
+        best.TakeHit(null, shove, Player.GlobalPosition); if (Player.Might > 0 && GodotObject.IsInstanceValid(best) && !best.IsDead) best.Hurt(Player.Might, false);
     }
 
     /// <summary>A punch or shove at an attackable creature (IMeleeable): same cost and feel as at a person.</summary>

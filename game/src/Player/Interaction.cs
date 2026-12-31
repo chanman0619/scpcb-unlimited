@@ -32,29 +32,34 @@ public partial class Interaction : Node
     /// <summary>mouse_y_speed_1 for the last tick (events that drag things, e.g. the SCP-008 lid).</summary>
     public float LastMouseDy { get; private set; }
     /// <summary>DrawHandIcon set by an event this tick: the hand points at this node.</summary>
-    public Node3D? EventHand;
+    public Node3D? EventHand { get => _eventHand; set { _eventHand = value; if (value != null) _eventAt = ScpcbD.Core.Tick.Frame; } }
+    Node3D? _eventHand; ulong _eventAt;
     /// <summary>A readable screen under the crosshair (ScreenViewer).</summary>
     public Node3D? ScreenHand;
     /// <summary>ClosestButton's door when MouseHit1 pressed it this tick (UpdateElevators reads it); events clear it.</summary>
     public DoorNode? PressedDoor;
 
+    /// <summary>Test: whether the hand is on this lever.</summary>
+    public bool HandOn(LeverNode l) { UpdateLevers(); return ClosestLever == l; }
     void UpdateLevers()
     {
         bool down = Player.IsLocal ? Input.IsMouseButtonPressed(MouseButton.Left) && Input.MouseMode == Input.MouseModeEnum.Captured : Player.Cmd.UseHeld;
         if (!Player.IsLocal) { _mouseDx = Player.Cmd.DragX; _mouseDy = Player.Cmd.DragY; }
         if (!down) Grabbed = null;
-        ClosestLever = null;
+        ClosestLever = null; float aim = 1;
+        // looked at as loosely as every other thing with a hand, unless a button, an item or something else to use is there as well: then only right on the handle
+        bool other = ClosestDoor != null || Inventory?.ClosestItem != null || _eventAt > 0 && ScpcbD.Core.Tick.Frame - _eventAt <= 2;
         var cam = Player.Camera;
         foreach (var l in Facility.Levers)
         {
             float dist = cam.GlobalPosition.DistanceTo(l.Handle.GlobalPosition) / Units.BlitzToMeters;
-            if (dist < 0.8f && !l.Locked && cam.IsPositionInFrustum(l.Handle.GlobalPosition))
+            if (dist < 0.8f && cam.IsPositionInFrustum(l.Handle.GlobalPosition))
             {
-                // EntityPick(camera, 0.65) hitting the handle's 0.1-radius pick sphere
+                // EntityPick(camera, 0.65) hitting the handle's pick sphere (CB: 0.1 radius; a little wider here, the one nearest the crosshair, and a locked lever has its hand too: user 2026-12-30)
                 var fwd = -cam.GlobalBasis.Z.Normalized();
                 var rel = (l.Handle.GlobalPosition - cam.GlobalPosition) / Units.BlitzToMeters;
                 float along = rel.Dot(fwd);
-                if (along > 0 && along < 0.65f + 0.1f && (rel - fwd * along).Length() < 0.1f) ClosestLever = l;
+                float off = (rel - fwd * along).Length(); if (along > 0 && (off < 0.15f && along < 0.65f + 0.1f || !other && along > 0.76f * rel.Length()) && off < aim) { aim = off; ClosestLever = l; }
             }
             l.Tick(Grabbed == l, down, _mouseDy, cam.GlobalPosition);
         }
@@ -204,7 +209,7 @@ public partial class Interaction : Node
         if (ScpcbD.Net.CoopNet.Log) GD.Print($"[net] remote use (player {Player.Slot + 1}) at {Player.GlobalPosition:0.00} cam {Player.Camera.GlobalPosition:0.00} pitch {Player.Camera.Rotation.X:0.00}: item {Player.Inv?.ClosestItem?.Data.TempName ?? "-"} lever {ClosestLever != null} door {(ClosestDoor == null ? "-" : ClosestDoor.GlobalPosition.ToString("0.0") + " open " + ClosestDoor.Open)}");
         if (Player.Inv?.ClosestItem is { } it) { Player.Inv.PickItem(it); return; }
         if (Player.Inv?.ClosestBody is { } body) { Player.Inv.LootBody(body); return; }   // a joiner searching a body
-        if (ClosestLever != null) { Grabbed = ClosestLever; return; }
+        if (ClosestLever != null) { Grab(ClosestLever); return; }
         Press();
     }
 
@@ -221,13 +226,15 @@ public partial class Interaction : Node
             return;
         }
         if (Player.EarsCovered && e is InputEventMouseButton) return;   // no hands free
-        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } && _wasCaptured && ClosestLever != null) { Grabbed = ClosestLever; return; }
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left, Pressed: true } && _wasCaptured && ClosestLever != null) { Grab(ClosestLever); return; }
         if (e is not InputEventMouseButton { ButtonIndex: MouseButton.Left } mb) return;
         if (mb.Pressed) { _armed = _wasCaptured; return; }
         if (!_armed) return;
         _armed = false;
         Press();
     }
+
+    void Grab(LeverNode l) { if (l.Locked) { Messages.Show("The lever won't move.", 70 * 3); return; } Grabbed = l; }
 
     /// <summary>Presses the door button in reach (the release of a left click), with this player's held item.</summary>
     public void Press()

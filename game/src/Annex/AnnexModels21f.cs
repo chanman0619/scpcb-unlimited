@@ -29,7 +29,7 @@ public static class AnnexModels21f
             case "list185": On(r, "", List); return true;
             case "onair185": Air(r); return true;
         }
-        return AnnexModels21g.Make(name, r);
+        return AnnexModels21g.Make(name, r) || AnnexModels22.Make(name, r);
     }
 
     /// <summary>An R-105M: a green steel case that's meant for somebody's back, and what somebody has done to the front of it. Stands on y = 0, front at -z. "Lcd" is the lit window.</summary>

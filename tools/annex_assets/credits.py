@@ -173,6 +173,16 @@ A = [
 ("185", 'The Radio', "Dilzo", []),
 ("186", 'To End All Wars', "djkaktus, based on SCP-186 by Kalinin", []),
 ("187", 'Double Vision', "far2", []),
+("188", 'The Craftsman', "snorlison", []),
+("189", 'Hair-Imitating Parasite', "Leicontis", []),
+("190", 'A Prize Toybox', "Raaxis", ["Drewbear"]),
+("191", 'Cyborg Child', "DrClef and Sylocat", []),
+("192", 'Flawless X-Ray Machine', "AL3_Alice", []),
+("193", 'The Tissue Snail', "Lumancer", []),
+("194", 'Thank You For Your Cooperation', "Calibold and CityToast", []),
+("195", 'A "Medicinal Whiskey"', "tunedtoadeadchannel", []),
+("196", 'Time Paradox', "InfiniteOracle", []),
+("197", 'The Greenhouse', "Sorts", []),
 ]
 
 def entry(n, title, by, rw):

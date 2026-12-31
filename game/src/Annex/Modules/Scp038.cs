@@ -254,7 +254,7 @@ public sealed partial class Scp038 : AnnexModule
     ItemNode Copy(Bud b, Vector3 at)
     {
         var it = Item(b.Name, b.Temp, at); var d = it.Data;
-        d.Name = b.Called; d.State = b.State; d.State2 = b.State2; d.R = b.R; d.G = b.G; d.B = b.B; d.A = b.A;
+        Scp197.Grown.Add(d); d.Name = b.Called; d.State = b.State; d.State2 = b.State2; d.R = b.R; d.G = b.G; d.B = b.B; d.A = b.A;
         return it;
     }
 
@@ -383,7 +383,7 @@ public sealed partial class Scp038 : AnnexModule
             return;
         }
         if (_me == null || !CopyLives(ft)) return;
-        _meT -= ft;
+        if (_me == null || !Scp197.Holds(_me.GlobalPosition)) _meT -= ft;   // (in SCP-197 it keeps)
         if (_meT <= 0)
         {
             _me.InParty = false; _me.Die();

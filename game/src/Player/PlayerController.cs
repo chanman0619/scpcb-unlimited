@@ -119,6 +119,8 @@ public partial class PlayerController : CharacterBody3D
         if (OrderedBy is { } g && (!IsInstanceValid(g) || g.IsDead || g.KnockedOut > 0)) OrderedBy = null;
     }
     public float CameraShake;
+    /// <summary>Sees in the dark as far as night vision goes, without the green (SCP-195).</summary>
+    public bool DarkEyes;
     /// <summary>This player's own inventory (co-op: each player carries their own; the screens show the local one's).</summary>
     public ScpcbD.Player.Inventory? Inv;
     PlayerBody? _bodyLoot;
@@ -155,7 +157,7 @@ public partial class PlayerController : CharacterBody3D
     public float SpeedUpOwn = 1f;
     /// <summary>SCP-150: how much of this player is shell (3: bullets mostly don't matter), medicine that no longer works, and how steady
     /// the gun arm is (times the spread). Set by its module every tick.</summary>
-    public int Shell150; public bool NoMedicine; public float Steady = 1f;
+    public int Shell150; public bool NoMedicine; public float Steady = 1f; public float Might;   // (Might: SCP-195, what a punch does on top)
     /// <summary>Things that stop the player sprinting (SCP-098's cut tendon); annex modules add theirs, a new annex clears them.</summary>
     public static readonly System.Collections.Generic.List<System.Func<bool>> SprintBlocks = new();
     /// <summary>Wounds don't slow you (SCP-021's host: the dragon carries the pain).</summary>
@@ -372,6 +374,7 @@ public partial class PlayerController : CharacterBody3D
     /// <summary>SCP-159: behind its sign, where nothing can get in.</summary>
     public bool Sealed;
     /// <summary>SCP-180: nobody can say who this is; the guard or scientist they're taken for; and something else near by that is taken for them.</summary>
+    public float Hair189;   // SCP-189: how far it has grown (0: none)
     public bool Strange180, Decoyed, Hat180; public ScpcbD.World.Npcs.HumanRole? Face180;
     public bool Unhunted => PlayingDead || Sealed || InFoam || Lost167 || Lost184;
     /// <summary>In SCP-171's foam (nothing but SCP-106 comes for them), or somewhere inside SCP-167 (nothing does).</summary>
@@ -436,6 +439,7 @@ public partial class PlayerController : CharacterBody3D
     /// <summary>The eye at its height now (EyeOffset), without waiting for the next frame (the tree may be paused).</summary>
     public void ApplyEyeNow() => Camera.Position = new Vector3(0, 0.6f * K + EyeOffset, 0);
 
+    public float Pitch => _pitch;
     public void SetPitch(float radians) { _pitch = Mathf.Clamp(radians, -1.5f, 1.5f); ApplyLook(0); }
 
     public override void _UnhandledInput(InputEvent e)

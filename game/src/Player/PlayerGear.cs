@@ -12,6 +12,8 @@ public enum GearBits : ushort
     None = 0, GasMask = 1, Hazmat = 2, Vest = 4, HeavyVest = 8, NightVision = 16, Bandolier = 32, MedBag = 64, Gun = 128, Mask1499 = 256, Remote = 512, Flamer = 1024, Isolation = 2048,
     /// <summary>SCP-180 on their head: which of its looks, counted from one, in three bits.</summary>
     HatA = 4096, HatB = 8192, HatC = 16384,
+    /// <summary>SCP-189: hair that moves.</summary>
+    Hair = 32768,
 }
 
 /// <summary>
@@ -42,6 +44,7 @@ public sealed class PlayerGear
             if (ScpcbD.World.Guns.IsGun(inv.SelectedItem?.Data.TempName) || inv.SelectedItem?.Data.TempName == ScpcbD.Annex.Scp127.Temp) g |= GearBits.Gun; else if (inv.SelectedItem?.Data.TempName == ScpcbD.Annex.FlameGun.Gun) g |= GearBits.Flamer;
             if (inv.SelectedItem?.Data.TempName == ScpcbD.Annex.Scp115.RcTemp) g |= GearBits.Remote;   // SCP-115-2, in both hands
         }
+        if (p.Hair189 > 0) g |= GearBits.Hair;
         if (p.Hat180 && inv != null) g |= (GearBits)(ScpcbD.Annex.Scp180.Carried(inv) * (int)GearBits.HatA);
         return g;
     }
@@ -149,6 +152,7 @@ public sealed class PlayerGear
         if (g.HasFlag(GearBits.Mask1499) && !g.HasFlag(GearBits.GasMask)) Add(LeaderMarks.AttachAtEyes(_model, forward, h => GasMask(h, true)));
         if (g.HasFlag(GearBits.NightVision) && !g.HasFlag(GearBits.Hazmat)) Add(LeaderMarks.AttachAtEyes(_model, forward, Goggles));
         if (((int)g >> 12 & 7) is > 0 and var hat) Add(ScpcbD.Annex.Scp180.Fitted(_model, forward, hat - 1, g.HasFlag(GearBits.Hazmat) ? 1.14f : 1));
+        if (g.HasFlag(GearBits.Hair) && !g.HasFlag(GearBits.Hazmat)) Add(ScpcbD.Annex.AnnexHair.On(_model, forward, (int)(_model.GetParent()?.Name.ToString().Hash() ?? 0)));
         if (g.HasFlag(GearBits.Vest)) Add(LeaderMarks.AttachShell(_model, forward, LeaderMarks.Style.Vest, Mat(new Color(0.16f, 0.19f, 0.22f), 0.85f)));
         if (g.HasFlag(GearBits.HeavyVest)) Add(LeaderMarks.AttachShell(_model, forward, LeaderMarks.Style.HeavyVest, Mat(new Color(0.12f, 0.13f, 0.12f), 0.9f)));
         if (g.HasFlag(GearBits.Bandolier)) Add(LeaderMarks.AttachShell(_model, forward, LeaderMarks.Style.Sash, LeaderMarks.AmmoMaterial()));

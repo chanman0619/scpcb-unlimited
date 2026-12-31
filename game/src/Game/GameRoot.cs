@@ -270,6 +270,7 @@ public partial class GameRoot : Node3D
         _player.Act = _interaction;
         AddChild(new Melee { Name = "Melee", Player = _player, Interaction = _interaction, Inventory = _inventory, ProcessMode = ProcessModeEnum.Pausable });
         ScpcbD.Core.LoadTimer.Mark("~Melee");
+        ScpcbD.Annex.Scp196.Reload = () => { if (GameSettings.LaunchDifficulty == 3 || !HasOwnSave(out _)) return false; Callable.From(QuickLoad).CallDeferred(); return true; }; ScpcbD.Annex.Scp196.Ending = false;   // (deferred: it is asked for in the middle of a tick)
         AddChild(new ScpcbD.Annex.AnnexHeldView { Name = "AnnexHeld", Player = _player, Inventory = _inventory, ProcessMode = ProcessModeEnum.Pausable });
         _gun = new PlayerGun { Name = "PlayerGun", Player = _player, Interaction = _interaction, Inventory = _inventory, ProcessMode = ProcessModeEnum.Pausable };
         ScpcbD.Core.LoadTimer.Mark("~PlayerGun");
@@ -1698,7 +1699,7 @@ public partial class GameRoot : Node3D
                 Points = sb[13..].Split(';').Select(t => t.Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray()).Select(v => new Vector3(v[0], v[1], v[2])).ToList(),
             });
         // CameraFogFar = 30 with goggles on; tram stations fog like every other room (user 2026-12-18)
-        _atmo.FogFar = _player.WearingNightVision > 0 ? 30f : 6f;
+        _atmo.FogFar = _player.WearingNightVision > 0 || _player.DarkEyes ? 30f : 6f;
         if (_useDoorTest) UseDoorTest();
         if (Shots079Dir != null) Shots079();
         if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--roomwalk=")) is { } rwk) RoomWalk(rwk[11..]);
