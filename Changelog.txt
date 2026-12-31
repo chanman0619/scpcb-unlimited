@@ -3,6 +3,32 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.29 (2026-12-30)
+Save files from v0.21 to v0.28.1 are compatible with this version and keep their map; start a new game for the new event rooms. In multiplayer, every player needs v0.29.
+
+- Added an event room each for SCP-008, SCP-017, SCP-019, SCP-023, SCP-054, SCP-056, SCP-058, SCP-060, SCP-075, SCP-080, SCP-082, SCP-088, SCP-098, SCP-121, SCP-137, SCP-140, SCP-149, SCP-150, SCP-153, SCP-157, SCP-160, SCP-165 and SCP-966. Every facility has one of each. An event starts when the door of its room is opened while that SCP is out of containment, and happens once.
+- New hand-to-hand fighting for Class-D, scientists and guards: they put their fists up, throw different punches, strike with their guns, and show it when they are hit.
+- A blow now lands when it reaches you, so it can be stepped away from.
+- New eating animation and sounds for SCP-082.
+- SCP-098 now calls with the voice of SCP-106's lure subject.
+- SCP-080's drowsiness now looks like eyes falling shut.
+- Anyone raised from the dead by SCP-049, SCP-088, SCP-008 or SCP-124 now falls first and gets up out of their own body, with their own clothes and face.
+- Walls SCP-023 walks through glow before it comes through, burn, and stay black.
+- SCP-060's instance now holds on to whoever it catches.
+- SCP-140's warriors now hold their spears, level them at whoever is near, and take turns to strike.
+- People now scream when they are killed.
+
+BugFixes:
+- Fixed SCP-080's drowsiness looking blocky.
+- Fixed SCP-054's puddles being invisible from above.
+- Fixed SCP-088 spitting through walls and doors.
+- Fixed SCP-088's tail being drawn as loose rods when it lay flat.
+- Fixed people's arms bending the wrong way for players who joined a game.
+- Fixed some map seeds taking minutes to generate.
+- Fixed SCP-160 hanging in its chamber or in its doorway after getting out.
+
+----------------------------------------------------------------------------------
+
 v0.28.1 (2026-12-30)
 Save files from v0.21 to v0.28 are compatible with this version. People already shut in a containment room in a save stay there; start a new game to be rid of them.
 

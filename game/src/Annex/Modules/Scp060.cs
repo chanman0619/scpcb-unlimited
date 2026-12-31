@@ -307,6 +307,7 @@ public sealed partial class Scp060 : AnnexModule
                 _stateT += ft;
                 if (_stateT > 70 * 3) Rise();
                 break;
+            case State.Loose when _ev: EvTick(ft); break;
             case State.Loose: if (_melting != null) Melt(ft); else Hunt(ft); break;
             case State.Strangling: Strangle(ft); break;
             case State.Dust:
@@ -423,11 +424,18 @@ public sealed partial class Scp060 : AnnexModule
             Player.ForceMove = 0;
             AnnexEffects.SpeedThisTick(0.05f);
             A.Ui.Tint(new Color(0.6f, 0.15f, 0.02f, Mathf.Min(0.5f, _stateT / 70 / 4)));
-            var to = _skel.GlobalPosition - Player.GlobalPosition; to.Y = 0;
-            var dir = to.LengthSquared() > 0.01f ? to.Normalized() : Vector3.Forward;
-            var hold = Player.GlobalPosition + dir * 0.55f;
-            hold.Y = AnnexWorld.Floor(A, Player.GlobalPosition);
-            _skel.GlobalPosition = hold;
+            // it stands where it caught you, and you stay at the end of its arms, face to face, whatever you do (user 2026-12-30)
+            var to = (Player.GlobalPosition - _skel.GlobalPosition) with { Y = 0 };
+            if (to.Length() > 2.5f) { _state = State.Loose; _prey = null; return; }   // (taken out of its hands: an elevator, a teleport)
+            Hold(to, ft);
+            if (Player.KillTimer >= 0)
+            {
+                var at = _skel.GlobalPosition + _gripDir * GripReach; var pull = (at - Player.GlobalPosition) with { Y = 0 }; Player.Velocity = Player.Velocity with { X = 0, Z = 0 };
+                if (pull.Length() > 0.004f) Player.MoveAndCollide(pull * Mathf.Min(1, 0.4f * ft));
+                var see = _head.GlobalPosition + Vector3.Up * 0.08f - Player.Camera.GlobalPosition; float yaw = Mathf.RadToDeg(Mathf.Atan2(-see.X, -see.Z)), pitch = -Mathf.RadToDeg(Mathf.Atan2(see.Y, new Vector2(see.X, see.Z).Length())), g = Mathf.Min(1, 0.2f * ft);
+                Player.YawDeg += Mathf.Wrap(yaw - Player.YawDeg, -180, 180) * g; Player.PitchDeg += (pitch + 9 - Player.PitchDeg) * g;
+            }
+            Throat(Player.Camera.GlobalPosition + Vector3.Down * 0.2f, Mathf.Min(1, _stateT / 14));
             // the burning, and you yelling (user 2026-12-14)
             if (Player.KillTimer >= 0 && (_yellT -= ft) <= 0)
             {
@@ -442,9 +450,34 @@ public sealed partial class Scp060 : AnnexModule
         }
         else
         {
-            if (GodotObject.IsInstanceValid(_victim) && !_victim.IsDead) _victim.Hurt(ft * 0.8f);
+            if (GodotObject.IsInstanceValid(_victim) && !_victim.IsDead)
+            {
+                Hold((_victim.GlobalPosition - _skel.GlobalPosition) with { Y = 0 }, ft); var at = _skel.GlobalPosition + _gripDir * GripReach; _victim.GlobalPosition = _victim.GlobalPosition.Lerp(at with { Y = _victim.GlobalPosition.Y }, Mathf.Min(1, 0.4f * ft)); _victim.Velocity = Vector3.Zero; Throat((_victim.BonePos("Bip01_Neck") ?? _victim.BonePos("Neck") ?? _victim.GlobalPosition + Vector3.Up * 1.2f) + Vector3.Up * 0.03f, Mathf.Min(1, _stateT / 14));
+                _victim.Hurt(ft * 0.8f);
+            }
             if (!GodotObject.IsInstanceValid(_victim) || _victim.IsDead || _stateT > 70 * 6) { _state = State.Loose; _victim = null; _prey = null; }
         }
+    }
+
+    /// <summary>Both hands closed round a neck: each arm bent at the elbow so that its hand gets there.</summary>
+    void Throat(Vector3 neck, float k)
+    {
+        var across = _skel.GlobalBasis.X.Normalized(); float s = _stateT / 70;
+        foreach (var (arm, elbow) in new[] { (_armL, _elbowL), (_armR, _elbowR) })
+        {
+            var a = arm.GlobalPosition; float side = Mathf.Sign((a - _skel.GlobalPosition).Dot(across)), la = a.DistanceTo(elbow.GlobalPosition), lb = la * 0.98f; if (la < 0.05f) continue;
+            var t = neck + across * side * (0.075f + 0.006f * Mathf.Sin(s * 31 + side)) - _gripDir * 0.03f; var st = t - a; float d = Mathf.Clamp(st.Length(), 0.05f, la + lb - 0.002f); st = st.Normalized();
+            float x = (la * la - lb * lb + d * d) / (2 * d), y = Mathf.Sqrt(Mathf.Max(0, la * la - x * x)); var pole = Vector3.Down + across * side * 0.3f; pole = (pole - st * pole.Dot(st)).Normalized();
+            void Point(Node3D n, Vector3 to) { var from = (elbow == n ? -n.GlobalBasis.Y : elbow.GlobalPosition - n.GlobalPosition).Normalized(); to = (to - n.GlobalPosition).Normalized(); if (from.Dot(to) > 0.9999f) return; var q = new Quaternion(from, to); n.GlobalBasis = new Basis(Quaternion.Identity.Slerp(q, k)) * n.GlobalBasis; }
+            Point(arm, a + st * x + pole * y); Point(elbow, a + st * d);
+        }
+    }
+    const float GripReach = 0.66f; Vector3 _gripDir = Vector3.Forward;
+    /// <summary>Turned to whoever it has; the way it faces is settled in the first moments and kept.</summary>
+    void Hold(Vector3 to, float ft)
+    {
+        if (_stateT <= ft * 1.5f) _gripDir = to.LengthSquared() > 0.01f ? to.Normalized() : -_skel.GlobalBasis.Z.Normalized();
+        _skel.GlobalPosition = _skel.GlobalPosition with { Y = AnnexWorld.Floor(A, _skel.GlobalPosition) }; _skel.GlobalRotation = new Vector3(0, Mathf.LerpAngle(_skel.GlobalRotation.Y, Mathf.Atan2(-_gripDir.X, -_gripDir.Z), Mathf.Min(1, 0.25f * ft)), 0);
     }
 
     /// <summary>The run (user 2026-12-14: "a better running animation"): a sprinter's cycle driven by distance covered -

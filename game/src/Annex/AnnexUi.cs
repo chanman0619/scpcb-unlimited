@@ -88,6 +88,34 @@ void fragment(){
         _vignette = new ColorRect { Material = _vigMat, MouseFilter = Control.MouseFilterEnum.Ignore };
         _vignette.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         AddChild(_vignette);
+        // falling asleep (SCP-080; user 2026-12-30: "too blocky"): two heavy lids with soft edges that sag and are dragged up again, and the
+        // view between them losing its focus. No noise in it anywhere, and dithered, so that the dark doesn't fall into steps
+        _drowseMat = new ShaderMaterial { Shader = new Shader { Code = @"shader_type canvas_item;
+uniform sampler2D screen : hint_screen_texture, filter_linear, repeat_disable;
+uniform float amount = 0.0;
+void fragment(){
+    float k = clamp(amount, 0.0, 1.0);
+    float sag = pow(0.5 + 0.5 * sin(TIME * 0.95 + 0.8 * sin(TIME * 0.31)), 3.0);
+    vec2 p = SCREEN_UV * 2.0 - 1.0;
+    float open = mix(1.75, 0.42, k) - 0.55 * k * sag;
+    float y = p.y < 0.0 ? -p.y : p.y * 1.18;
+    float over = y - open * (1.0 - 0.32 * p.x * p.x);
+    float soft = 0.55;
+    float lid = clamp((over + soft) / (2.0 * soft), 0.0, 1.0);
+    lid = lid * lid * lid * (lid * (lid * 6.0 - 15.0) + 10.0);
+    float r = (0.35 + 0.65 * sag) * k * k * 0.0075;
+    vec2 aspect = vec2(SCREEN_PIXEL_SIZE.x / SCREEN_PIXEL_SIZE.y, 1.0);
+    vec3 c = vec3(0.0);
+    for (int i = 0; i < 32; i++) {
+        float a = float(i) * 2.39996;
+        c += textureLod(screen, SCREEN_UV + vec2(cos(a), sin(a)) * sqrt((float(i) + 0.5) / 32.0) * r * aspect, 0.0).rgb;
+    }
+    c = c / 32.0 * (1.0 - 0.3 * k) * (1.0 - 0.985 * lid);
+    float d = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+    COLOR = vec4(c + d / 255.0, smoothstep(0.0, 0.08, k));
+}" } };
+        _drowse = new ColorRect { Material = _drowseMat, MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
+        _drowse.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect); AddChild(_drowse);
         // vines growing in over the view (SCP-046's sleep): the texture's blue channel holds each pixel's growth order
         _vinesMat = new ShaderMaterial { Shader = new Shader { Code = @"shader_type canvas_item;
 uniform sampler2D vines : filter_linear;
@@ -488,6 +516,10 @@ void fragment(){
     /// <summary>Vines grown over the view, 0 none .. 1 covered; call every tick while it should show.</summary>
     public void Vines(float grow) { if (ForOther("Vines", grow)) return; _vinesWant = Mathf.Max(_vinesWant, grow); }
 
+    ShaderMaterial _drowseMat = null!; ColorRect _drowse = null!; float _drowseWant, _drowseA;
+    /// <summary>Eyes falling shut, 0 awake .. 1 all but asleep; call every tick while it should show.</summary>
+    public void Drowse(float k) { if (ForOther("Drowse", k)) return; _drowseWant = Mathf.Max(_drowseWant, k); }
+
     /// <summary>Request an edge vignette for this tick (0..1 how far it has crept in).</summary>
     public void Vignette(Color c, float amount) { if (ForOther("Vignette", c, amount)) return; if (amount > _vigWant) { _vigWant = amount; _vigColor = c; } }
 
@@ -634,6 +666,8 @@ void fragment(){
         _vigMat.SetShaderParameter(Sn.Of("amount"), _vigA);
         _vigMat.SetShaderParameter(Sn.Of("tint"), _vigColor);
         _vigWant = 0;
+        if (Player.KillTimer < -300) _drowseWant = _drowseA = 0;
+        _drowseA = Mathf.MoveToward(_drowseA, _drowseWant, (float)delta * 0.6f); _drowseWant = 0; _drowse.Visible = _drowseA > 0.002f; if (_drowse.Visible) _drowseMat.SetShaderParameter(Sn.Of("amount"), _drowseA);
         _vines.Visible = _vinesWant > 0.001f && Player.KillTimer >= -300;
         if (_vines.Visible) _vinesMat.SetShaderParameter(Sn.Of("grow"), _vinesWant);
         _vinesWant = 0;

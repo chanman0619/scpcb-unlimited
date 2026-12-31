@@ -202,6 +202,7 @@ public sealed partial class Scp058 : AnnexModule
                     if (_testShut) { _blast.Open = false; if (Entrance != null) Entrance.Open = false; }
                 }
                 break;
+            case State.Hunting when _ev: EvTick(ft); break;
             case State.Hunting: if (Burn.Target != null) BurnDoor(ft); else Hunt(ft); break;
             case State.Pinned:
                 Burn.Abort();

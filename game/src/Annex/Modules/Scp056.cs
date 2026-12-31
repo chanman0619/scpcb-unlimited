@@ -216,7 +216,7 @@ public sealed partial class Scp056 : AnnexModule
         if (_walker == null || !GodotObject.IsInstanceValid(_walker)) return;
         _walker.BlinkTimer = 70 * 100; _walker.BlinkShut = 0;   // the tell: it never blinks
         if ((_check -= ft) > 0) return;
-        _check = 35;
+        _check = 35; if (_ev) return;   // (its event room has it)
         if (Log && ++_logN % 10 == 0) GD.Print($"[056] {_walker.Type} at {L(_walker.GlobalPosition):0.0} goal {_walker.GoalName}");
         WalkOut();
         // in a group: after a while, the group turns on itself
@@ -259,6 +259,19 @@ public sealed partial class Scp056 : AnnexModule
             if (spot != null) Spawn(spot.Value, role, carry);
         }
     }
+
+    // ---- its event room (EventRooms/Ev056.cs)
+    bool _ev; int _evForm = -1;
+    public bool EvOut => _loose && _walker is { } w && GodotObject.IsInstanceValid(w) && !w.IsDead && w.KnockedOut <= 0 && w.Group == null;
+    public NpcHuman? EvBody => _walker;
+    public void EvTake(Vector3 at, float yaw, bool inPlace = false)
+    {
+        _ev = true; var roles = new[] { HumanRole.Scientist, HumanRole.Guard, HumanRole.ClassD }; int f = Rng.Next(roles.Length); if (f == _evForm) f = (f + 1) % roles.Length; _evForm = f;
+        if (inPlace && _walker != null) { at = _walker.GlobalPosition; yaw = _walker.Yaw; }
+        var carry = _walker != null ? TakePack() : null; _walker?.QueueFree(); _walker = null; Spawn(at, roles[f], carry);
+        if (_walker != null) { _walker.State = 99; _walker.AnimByMotion = true; _walker.Yaw = yaw; _walker.BlinkTimer = 70 * 100; }
+    }
+    public void EvEnd() { if (!_ev) return; _ev = false; if (_walker != null && GodotObject.IsInstanceValid(_walker)) { _walker.State = 0; _walker.AnimByMotion = false; _walker.Shun(60); } _swapT = 70 * Rnd(60, 120); _unseenT = 0; }
 
     /// <summary>What the current form carries, taken off it before it's dropped for the next.</summary>
     List<ItemNode> TakePack()

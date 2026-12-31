@@ -148,6 +148,16 @@ public static class HallRooms
 
         var (floor, wall, ceil) = n switch
         {
+            "ev054" => (Tex("tilefloor.jpg", 0.72f, 0.84f, 0.86f), Tex("whitewall.jpg", 0.86f, 0.95f, 0.95f), Tex("ceiling.jpg")),
+            "ev098" => (Tex("tilefloor.jpg", 0.62f, 0.7f, 0.74f), Tex("whitewall.jpg", 0.9f, 0.93f, 0.9f), Tex("ceiling.jpg")),
+            "ev017" => (Tex("concretefloor.jpg"), Tex("whitewall.jpg"), Tex("metal3.jpg")),
+            "ev019" => (Tex("tilefloor.jpg", 0.7f, 0.72f, 0.74f), Tex("whitewall.jpg", 0.85f, 0.88f, 0.88f), Tex("metal3.jpg")),
+            "ev008" => (Tex("tilefloor.jpg", 0.8f, 0.86f, 0.82f), Tex("whitewall.jpg", 0.82f, 0.9f, 0.86f), Tex("ceiling.jpg")),
+            "ev075" or "ev088" => (Tex("concretefloor.jpg"), Tex("whitewall.jpg", 0.86f, 0.87f, 0.84f), Tex("metal3.jpg")),
+            "ev121" => (Tex("concretefloor.jpg"), Tex("whitewall.jpg", 0.9f, 0.87f, 0.8f), Tex("ceiling.jpg")),
+            "ev023" or "ev058" or "ev060" => (Tex("concretefloor.jpg"), Tex("concretewall.jpg"), Tex("metal3.jpg")),
+            "ev056" => (Tex("tilefloor.jpg"), Tex("officewall.jpg"), Tex("ceiling.jpg")),
+            "ev082" => (Tex("wood.jpg"), Tex("officewall.jpg"), Tex("ceiling.jpg")),
             _ when shz => (Tex("metal3.jpg", 0.75f, 0.75f, 0.78f), Tex("metalpanels.jpg"), Tex("metal_darker.jpg")),
             _ when lqz => (n is "lqzcanteen" or "lqzwash" ? Tex("tilefloor.jpg") : n == "lqzgym" ? Paint(0.2f, 0.24f, 0.22f) : Tex("cloth.jpg", 0.42f, 0.5f, 0.4f), Tex("officewall.jpg"), Tex("ceiling.jpg")),
             _ when H.IsCatwalk(name) => (Tex("concretefloor.jpg"), Tex("concretewall.jpg"), Tex("metal_darker.jpg")),
@@ -162,6 +172,7 @@ public static class HallRooms
         Node3D? fan = null;
         if (H.IsCatwalk(name)) Catwalks(b, shz);
         else if (H.IsFan(name)) fan = FanRoom(b, ceil);
+        else if (H.IsEvent(name)) { }   // (dressed by its own class: Annex/EventRooms)
         else switch (n)
         {
             case "lczglass": LczGlass(b, rng); break;

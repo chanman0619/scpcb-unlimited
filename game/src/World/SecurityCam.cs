@@ -12,6 +12,9 @@ namespace ScpcbD.World;
 /// </summary>
 public partial class SecurityCam : Node3D
 {
+    /// <summary>What people see and a camera doesn't (what SCP-157 looks like to them).</summary>
+    public const uint EyesOnly = 1u << 16;
+
     const float K = Units.BlitzToMeters;
     /// <summary>The player this one is about: retargeted each tick to the nearest (co-op; Players.Retarget).</summary>
     public ScpcbD.Player.PlayerController Player { get => _pl; set => _pl = value; }
@@ -70,7 +73,7 @@ public partial class SecurityCam : Node3D
         _vp = new SubViewport { Size = new Vector2I(512, 512), RenderTargetUpdateMode = SubViewport.UpdateMode.Disabled };
         AddChild(_vp);
         // CameraZoom 0.8: horizontal FOV = 2 * atan(1 / 0.8)
-        _cam = new Camera3D { Near = 0.05f * K, Far = 8.0f * K, KeepAspect = Camera3D.KeepAspectEnum.Width, Fov = Mathf.RadToDeg(2 * Mathf.Atan(1 / zoom)), Current = true, CullMask = 0xFFFFF & ~ScpcbD.Annex.AnnexHeldView.ViewLayer };
+        _cam = new Camera3D { Near = 0.05f * K, Far = 8.0f * K, KeepAspect = Camera3D.KeepAspectEnum.Width, Fov = Mathf.RadToDeg(2 * Mathf.Atan(1 / zoom)), Current = true, CullMask = 0xFFFFF & ~ScpcbD.Annex.AnnexHeldView.ViewLayer & ~EyesOnly };
         _vp.AddChild(_cam);
 
         var holder = new Node3D { Position = Units.FromBlitz(screenPos.X, screenPos.Y, screenPos.Z), Basis = ModelBuilder.BlitzEuler(0, screenYaw, 0) };

@@ -98,7 +98,8 @@ public sealed class Scp157 : AnnexModule
             var want = Guises[Need(me, g)]; if (g.Skin != null && (g.Shown == want.temp || near)) { g.Skin.GlobalPosition = g.N.GlobalPosition + Vector3.Up * 0.02f; continue; }   // (it doesn't change while it's looked at)
             g.Skin?.QueueFree(); g.Skin = null; g.Shown = want.temp; if (ItemTemplates.Find(want.name, want.temp) is not { } t) continue;
             var m = ModelBuilder.Instantiate(GamePaths.Resolve(t.ObjPath)); if (m == null) continue; m.Scale = Vector3.One * t.Scale * Units.BlitzToMeters; if (t.TexPath != "" && Sfx3(t.TexPath) is { } tex) foreach (var mi in m.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>().Concat(m is MeshInstance3D self ? new[] { self } : Array.Empty<MeshInstance3D>())) mi.MaterialOverride = new StandardMaterial3D { AlbedoTexture = tex, Roughness = 0.8f };
-            g.Skin = new Node3D(); g.Skin.AddChild(m); A.AddChild(g.Skin); g.Skin.GlobalPosition = g.N.GlobalPosition + Vector3.Up * 0.02f; g.Skin.RotationDegrees = new Vector3(0, g.Id * 97 + g.Seen * 40, 0);
+            g.Skin = new Node3D(); g.Skin.AddChild(m); A.AddChild(g.Skin); foreach (var v in g.Skin.FindChildren("*", "VisualInstance3D", true, false).OfType<VisualInstance3D>()) v.Layers = SecurityCam.EyesOnly;   // (a camera isn't taken in)
+            g.Skin.GlobalPosition = g.N.GlobalPosition + Vector3.Up * 0.02f; g.Skin.RotationDegrees = new Vector3(0, g.Id * 97 + g.Seen * 40, 0);
         }
     }
     readonly Dictionary<int, Vector3> _step = new();
@@ -132,12 +133,54 @@ public sealed class Scp157 : AnnexModule
     void Spill() { _spilt = true; _wake = 0; Wake(W(Wet), 0, "the sprinkler"); SayNear(W(Wet + Vector3.Up), "Water has been dripping into the open jar for some time. The jar is empty.", 6, 6); }
     void Switch() { _dryer = !_dryer; Sound("SFX\\Interact\\Button.ogg", Dryer + Vector3.Up, 6); _hum?.Seek(0); _hh!.Play(_dryer); _lamp.Visible = _dryer; Say(_dryer ? "The dryer starts. Your lips crack almost at once." : "The dryer runs down. The air gets softer.", 4); }
 
+    // ---- its event room (EventRooms/Ev157.cs)
+    readonly HashSet<int> _ev = new(); int _evFirst = -1; float _dropT = -1; Vector3 _dropA, _dropB;
+    public bool EvOut => _spilt && _m.Any(g => g.On && g.Rider == null && g.Meal == null);
+    public Vector3 EvBody => _m.FirstOrDefault(g => g.On && g.Rider == null && g.Meal == null)?.At ?? Vector3.Zero;
+    /// <summary>The one that's out lies down here, and what it has budded off since beside it. What each was given a place in.</summary>
+    public int EvLay(IList<Vector3> at)
+    {
+        _ev.Clear(); int k = 0;
+        foreach (var g in _m.Where(g => g.On && g.Rider == null && g.Meal == null).ToList()) { if (k == at.Count) break; if (k == 0) _evFirst = g.Id; Lie(g, at[k++]); }
+        while (k < at.Count && Wake(at[k], 0.2f, "budded") is { } b) Lie(b, at[k++]);
+        return k; void Lie(Mimic g, Vector3 p) { g.At = g.Goal = p; g.N.GlobalPosition = p; g.Seen++; _ev.Add(g.Id); }
+    }
+    readonly Dictionary<int, Vector3> _evTo = new();
+    /// <summary>The n-th of them would like to be over there. It goes when nobody's looking at it.</summary>
+    public void EvWant(int n, Vector3 to) { if (n < _ev.Count) _evTo[_ev.ElementAt(n)] = to; }
+    public IEnumerable<Vector3> EvPlaces() => _ev.Select(i => _m[i].At);
+    /// <summary>One of those has hold of somebody.</summary>
+    public bool EvTaken => _ev.Any(i => _m[i].Rider != null);
+    /// <summary>Over: down off the counter and after whoever was there. The buds that nobody took dry up.</summary>
+    public void EvEnd(Vector3 off)
+    {
+        foreach (int i in _ev) { var g = _m[i]; if (!g.On || g.Rider != null) continue; if (i != _evFirst) Dead(g, "a bud left lying"); else { if (g.Skin != null) g.Skin.Scale = Vector3.One; var to = g.At + off; _dropA = g.At; _dropB = to with { Y = AnnexWorld.Floor(A, to + Vector3.Up * 0.2f) + 0.004f }; _dropT = 0; } }
+        _ev.Clear(); _evTo.Clear();
+    }
+
     bool Watched(Vector3 at) => Players.All.Any(p => p.KillTimer >= 0 && !p.EyesClosed && p.GlobalPosition.DistanceTo(at) < 16 && (-p.Camera.GlobalBasis.Z).Dot((at + Vector3.Up * 0.15f - p.Camera.GlobalPosition).Normalized()) > 0.55f && AnnexWorld.Clear(A, p.Camera.GlobalPosition, at + Vector3.Up * 0.2f));
     bool DryAt(Vector3 at) => _dry > 0.95f && InsideLocal(L(at)) && L(at).Z > Z1;
     void Creep(Mimic g, float ft, float dt)
     {
         if (AnnexFires.Near(g.At, 1.3f) != null) { Sfx.Play3D(g.N, AnnexMesh.AssetPath("acid160.wav"), 10); SayNear(g.At, "It goes up like paper, and for a moment, in the fire, it's every shape at once.", 5, 6); Dead(g, "fire"); return; }
         if (DryAt(g.At)) { SayNear(g.At, "It cracks across, and slumps into a little heap of grey powder.", 5, 6); Dead(g, "dried out"); return; }
+        if (g.Id == _evFirst && _dropT >= 0)
+        {
+            // off the counter: over the edge, and down flat
+            _dropT += dt; float u = Mathf.Min(1, _dropT / 0.42f); g.At = g.Goal = _dropA.Lerp(_dropB, u) with { Y = Mathf.Lerp(_dropA.Y, _dropB.Y, u * u) + 0.1f * Mathf.Sin(Mathf.Min(1, u * 1.6f) * Mathf.Pi) }; g.N.GlobalPosition = g.At; g.N.Rotation = new Vector3(-1.1f * Mathf.Sin(u * Mathf.Pi), g.N.Rotation.Y, 0); if (u < 1) return;
+            g.N.Rotation = new Vector3(0, g.N.Rotation.Y, 0); g.At = g.Goal = _dropB; _dropT = -1; g.Still = 1.1f; Sfx.Play3D(g.N, AnnexMesh.AssetPath("ev157_flop.wav"), 16); return;
+        }
+        if (_ev.Contains(g.Id))
+        {
+            // what it's being breathes, very slightly; and if nobody's looking, it settles itself
+            if (_evTo.TryGetValue(g.Id, out var to) && !Watched(g.At))
+            {
+                if (g.At.DistanceTo(to) < 0.01f) _evTo.Remove(g.Id);
+                else { if ((g.Go -= dt) <= 0) { g.Go = 0.85f; Sfx.Play3D(g.N, AnnexMesh.AssetPath($"ev157_feet_{Rng.Next(3)}.wav"), 11); } g.At = g.Goal = g.At.MoveToward(to, dt * 0.36f); g.N.Rotation = new Vector3(0, g.N.Rotation.Y + dt * 0.5f * Mathf.Sin(_t * 9), 0.05f * Mathf.Sin(_t * 26)); }
+            }
+            else if (g.N.Rotation.Z != 0) g.N.Rotation = new Vector3(0, g.N.Rotation.Y, 0);
+            g.N.GlobalPosition = g.At; if (g.Skin != null) { float b = 1 + 0.014f * Mathf.Sin(_t * 2.8f + g.Id * 2); g.Skin.Scale = new Vector3(2 - b, b, 2 - b); } return;
+        }   // (lying on its event room's counter)
         g.Wait -= dt; g.Think -= dt; if (g.Meal is { } meal) { Eat(g, meal, dt); return; }
         // somebody within reach, and nobody else to see it
         bool seen = Watched(g.At); if (!seen && g.Wait <= 0) foreach (var h in NpcHuman.All) if (GodotObject.IsInstanceValid(h) && !h.IsDead && !h.Vanished && ScpAttack.NumberOf(h) == null && h.Autonomous && h.GlobalPosition.DistanceTo(g.At + Vector3.Up * 0.65f) < 1.0f) { g.Meal = h; g.Eat = 0; h.KnockOut(); Sfx.Play3D(h, AnnexMesh.AssetPath("stick157.wav"), 8); SayNear(g.At, $"{char.ToUpper(h.Described[0])}{h.Described[1..]} bends down, picks something up, and doesn't straighten.", 5, 7); if (Log) GD.Print($"[157] takes {h.DisplayName}"); return; }

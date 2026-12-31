@@ -358,7 +358,7 @@ public partial class EventSystem
                 if (h.CompelHeld > 70 * 28)
                 {
                     h.Release(); h.ReachR = h.ReachL = null; _012Drawn.Remove(h);
-                    h.Die();
+                    h.Die(true);
                     Decals.SpawnOnFloor(this, 17, h.GlobalPosition, 0.45f);
                     Paint012(Mathf.Min(3, 1 + (int)(e.State3 / (30 * 70))));
                     if (PopLog012) GD.Print($"[012] {h.Name} died writing");

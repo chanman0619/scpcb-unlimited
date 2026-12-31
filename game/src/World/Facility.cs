@@ -371,6 +371,7 @@ public partial class Facility : Node3D
         int[]? extra = null;
         int boostAt = MapGenerator.LayoutVersion >= 14 ? System.Math.Min(5, BoostAfter) : BoostAfter;
         var avoid = new HashSet<(int, int)>(); var full = new HashSet<int>();
+        var clashed = new HashSet<(int, int)>();
         LastAttempts = 0;
         // the same map again (a reload, a save): straight to the try that was kept
         string hintKey = MapHints.Key(seed, mapSize, intro, AnnexSpecs); var hint = MapHints.Find(hintKey); MapHints.Try? won = null;
@@ -404,6 +405,7 @@ public partial class Facility : Node3D
             long tLoad = swA.ElapsedMilliseconds; BenchTemplatesMs += tLoad;
             if (MapGenerator.LayoutVersion >= 12) HallRoomSpecs.AddTemplates(templates);   // the alternate halls, junctions and living quarters (World/HallRooms.cs)
             StorageRoomSpecs.AddTemplates(templates);   // the procedural storage rooms (World/StorageRooms.cs)
+            if (MapGenerator.LayoutVersion >= 21) HallRoomSpecs.AddEventTemplates(templates);
             Templates = templates;
             var gen = new MapGenerator(templates, Extents) { IntroEnabled = intro, AnnexSalt = extra == null ? attempt : attempt - boostAt, MultiZone = MapGenerator.MultiZoneDefault, ExtraRegions = extra };
             // layout 14: a cell where a chamber ran into one of CB's rooms on an earlier try stays empty. SCP-106's room could stand
@@ -429,6 +431,9 @@ public partial class Facility : Node3D
             if (score == 0) break;
             foreach (var num in gen.AnnexUnplaced) if (gen.AnnexSpecs.Find(x => x.Number == num) is { } sp) full.Add(sp.Zone);
             if (MapGenerator.LayoutVersion >= 14) foreach (var o in gen.MapOverlaps()) if (o.Kind == "module/room" && o.Module is { } cell) avoid.Add(cell);
+            // layout 21: and a cell where one of CB's own rooms has clashed twice gets no named room again. Those are placed the same way every
+            // time: a cafeteria hard against a checkpoint cost all 96 tries, two and a half minutes (seed b7)
+            if (MapGenerator.LayoutVersion >= 21) foreach (var h in gen.AuditHits) foreach (var q in new[] { h.A, h.B }) { var c = (q.GridX, q.GridY); if (!clashed.Add(c)) avoid.Add(c); }
         }
         var b = best!.Value; if (hint == null && won != null) MapHints.Keep(hintKey, won);
         Templates = b.Item4;
@@ -459,7 +464,7 @@ public partial class Facility : Node3D
         th.Start();
         try
         {
-            var all = RoomTemplate.LoadAll(ini, out _); HallRoomSpecs.AddTemplates(all); StorageRoomSpecs.AddTemplates(all);
+            var all = RoomTemplate.LoadAll(ini, out _); HallRoomSpecs.AddTemplates(all); StorageRoomSpecs.AddTemplates(all); if (MapGenerator.LayoutVersion >= 21) HallRoomSpecs.AddEventTemplates(all);
             var by = new Dictionary<string, RoomTemplate>(); foreach (var t in all) by.TryAdd(t.Name, t);
             var want = names.Where(by.ContainsKey).Select(n => by[n]).Where(t => !_protos.ContainsKey(t.Name) && !MapGenerator.IsAnnex(t)).ToList();
             TextureCache.Preload(TexturesOf(want));

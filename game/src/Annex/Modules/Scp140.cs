@@ -31,7 +31,7 @@ public sealed partial class Scp140 : AnnexModule
     static readonly Vector3 Book = new(0, 0, 15.2f), Tray = new(1.75f, 0, 14.6f);
     static bool Log => Array.IndexOf(CmdArgs.All, "--annexlog") >= 0;
 
-    float _years, _t, _sec, _seal, _spawn, _burn = -1, _shut = -1, _told; int _stage; bool _burnt, _priestDone; PlayerController? _burner, _shutter; ItemNode? _fuel; string _why = "";
+    float _years, _turnAt, _t, _sec, _seal, _spawn, _burn = -1, _shut = -1, _told; int _stage; bool _burnt, _priestDone; PlayerController? _burner, _shutter; ItemNode? _fuel; string _why = "";
     Label3D _count = null!, _state = null!; Node3D? _cables; Node3D _relics = null!, _lid = null!, _fire = null!, _bookN = null!; readonly Node3D[] _carv = new Node3D[2]; readonly List<Warrior> _men = new(); DoorNode _vault = null!;
 
     public override (Vector3 eye, Vector3 at) Photo => (new Vector3(-0.65f, -0.2f, Book.Z - 1.15f), Book + new Vector3(0, 0.84f, 0));
@@ -118,15 +118,15 @@ public sealed partial class Scp140 : AnnexModule
 
     // ---------------------------------------------------------------- the men in it
 
-    sealed class Warrior
+    sealed partial class Warrior
     {
-        public readonly Node3D N; public readonly int I; readonly Scp140 M; readonly bool _boss; readonly AnnexFigure _fig; readonly ScpBody _body; readonly AnnexWorld.Walker _walk = new() { Sidestep = true }; readonly Node3D _gear, _mask, _beam;
+        public readonly Node3D N; public readonly int I; readonly Scp140 M; readonly bool _boss; readonly AnnexFigure _fig; readonly ScpBody _body; readonly AnnexWorld.Walker _walk = new() { Sidestep = true }; readonly Node3D _gear, _robe, _mask, _beam;
         public bool Out; float _hp, _fr = 210, _swing = -1, _cd, _lost, _think, _fall = -1, _yaw, _call; Vector3 _goal;
         public Warrior(Scp140 m, int i, bool boss)
         {
             M = m; I = i; _boss = boss; N = new Node3D { Name = "Daevite" + i, Visible = false }; m.A.AddChild(N); N.GlobalPosition = m.W(new Vector3(0, -8, 8)); AnnexRoomSync.Spawned.Add(N);
             _fig = AnnexFigure.Make("GFX\\npcs\\classd.b3d", 210, boss ? new Color(0.8f, 0.62f, 0.6f) : new Color(0.92f, 0.9f, 0.88f), AnnexMesh.AssetPath("npc/w140.jpg")); N.AddChild(_fig); if (boss) _fig.Scale = Vector3.One * 1.12f;
-            N.AddChild(AnnexModels.Make("robe140")!); _mask = AnnexModels.Make(boss ? "mask140b" : "mask140")!; N.AddChild(_mask); _mask.Position = new Vector3(0, boss ? 1.83f : 1.64f, -0.05f); _gear = AnnexModels.Make(boss ? "staff140" : "spear140")!; N.AddChild(_gear); _gear.Position = new Vector3(0.36f, 0.02f, -0.22f);
+            N.AddChild(_robe = AnnexModels.Make("robe140")!); _mask = AnnexModels.Make(boss ? "mask140b" : "mask140")!; N.AddChild(_mask); _mask.Scale = Vector3.One * 1.1f; _mask.Position = new Vector3(0, boss ? 1.83f : 1.64f, -0.05f); _gear = AnnexModels.Make(boss ? "staff140" : "spear140")!; N.AddChild(_gear); _gear.Position = new Vector3(0.36f, 0.02f, -0.22f);
             _beam = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.035f, Height = 1, RadialSegments = 10 }, MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.55f, 0.02f, 0.02f, 0.7f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, EmissionEnabled = true, Emission = new Color(0.6f, 0.02f, 0.02f) }, Visible = false }; N.AddChild(_beam);
             _body = ScpBody.Make(N, "140", boss ? 1.95f : 1.75f, 0.32f); _body.IsAlive = () => Out && _fall < 0; _body.OnShot = Hit; _body.OnPunched = (_, _) => Hit(boss ? 5 : 12); _walk.Door = d => d.Open || Can(d); var th = NpcHuman.AddThreat(N, true, _body, () => Out && _fall < 0); th.Label = "140"; th.Nav = true;
         }
@@ -144,11 +144,11 @@ public sealed partial class Scp140 : AnnexModule
         }
         public void Tick(float dt, float ft)
         {
-            if (!Out) return; if (_fall >= 0) { _fall += dt; N.Rotation = new Vector3(Mathf.DegToRad(-86 * Mathf.SmoothStep(0, 0.7f, _fall)), _yaw, 0); if (_fall > 7) { Out = false; N.Visible = false; N.Rotation = Vector3.Zero; N.GlobalPosition = M.W(new Vector3(0, -8, 8)); } return; }
+            if (!Out) return; if (Held) { EvShow(dt, ft); return; } if (_fall >= 0) { _fall += dt; N.Rotation = new Vector3(Mathf.DegToRad(-86 * Mathf.SmoothStep(0, 0.7f, _fall)), _yaw, 0); if (_fall > 7) { Out = false; N.Visible = false; N.Rotation = Vector3.Zero; N.GlobalPosition = M.W(new Vector3(0, -8, 8)); } return; }
             var at = N.GlobalPosition; _cd -= dt; var p = AnnexWorld.Nearest(M.A, at, _boss ? 20 : 16, q => q.Npc == null || ScpAttack.NumberOf(q.Npc) == null); float d = p is { } z ? new Vector2(z.At.X - at.X, z.At.Z - at.Z).Length() : 99; bool sees = p is { } y && AnnexWorld.Clear(M.A, at + Vector3.Up * 1.4f, y.At + Vector3.Up * 0.2f); float moved = 0; _beam.Visible = false; _lost = sees ? 0 : _lost + dt;
             if (p is { } v && _lost < 9)
             {
-                Face(v.At - at, dt); if (_boss && sees && d < 11) Blood(v, dt, at); else if (!_boss && d < 1.9f && sees) { if (_cd <= 0 && _swing < 0) _swing = 0; } else if (_swing < 0) moved = Go(v.At with { Y = AnnexWorld.FeetY(v) }, _boss ? 1.2f : 2.45f, dt, ft); if (!_boss && sees && (_call -= dt) < 0) { _call = M.Rnd140(9, 16); Sfx.Play3D(N, AnnexMesh.AssetPath("shout140.wav"), 22); NpcHuman.Noise(at, 12); }
+                Face(v.At - at, dt); if (_boss && sees && d < 11) Blood(v, dt, at); else if (!_boss && d < 1.9f && sees) { if (_cd <= 0 && _swing < 0 && M._t >= M._turnAt) { _swing = 0; M._turnAt = M._t + 1.1f; } } else if (_swing < 0) moved = Go(v.At with { Y = AnnexWorld.FeetY(v) }, _boss ? 1.2f : 2.45f, dt, ft); if (!_boss && sees && (_call -= dt) < 0) { _call = M.Rnd140(9, 16); Sfx.Play3D(N, AnnexMesh.AssetPath("shout140.wav"), 22); NpcHuman.Noise(at, 12); }
             }
             else
             {
@@ -157,10 +157,9 @@ public sealed partial class Scp140 : AnnexModule
                 moved = Go(_goal, 1.25f, dt, ft); if (moved < 0.0004f) _think -= dt * 6;
             }
             if (_swing >= 0) { float s0 = _swing; _swing += dt; if (s0 < 0.42f && _swing >= 0.42f && p is { } w && d < 2.35f) Stab(w, at); if (_swing > 0.8f) { _swing = -1; _cd = 0.9f; } }
-            float th = _swing < 0 ? 0 : _swing < 0.35f ? -_swing / 0.35f * 0.25f : Mathf.Clamp(1 - Mathf.Abs(_swing - 0.45f) / 0.35f, 0, 1); _gear.Rotation = new Vector3(_swing >= 0 ? -1.45f : moved > dt * 2 ? -0.5f : 0, 0, 0); _gear.Position = _swing >= 0 ? new Vector3(0.3f, 1.12f, 0.85f - th * 0.95f) : new Vector3(0.36f, 0.02f + (_boss ? 0.03f * Mathf.Sin(_cd * 3) : 0), moved > dt * 2 ? 0.2f : -0.22f);
-            float sp = moved / Mathf.Max(dt, 1e-4f); var (a, b, k) = sp > 1.7f ? (301f, 319f, 0.32f) : sp > 0.15f ? (236f, 260f, 0.62f) : (210f, 235f, 0.12f); if (_fr < a || _fr > b) _fr = a; _fr += k * ft; if (_fr > b) _fr = a; _fig.SetFrame(_fr); var hb = _fig.BoneWorld("head"); if (hb != Vector3.Zero) _mask.GlobalPosition = hb + N.GlobalBasis * new Vector3(0, 0.09f, -0.075f);
+            float sp = moved / Mathf.Max(dt, 1e-4f); var (a, b, k) = sp > 1.7f ? (301f, 319f, 0.32f) : sp > 0.15f ? (236f, 260f, 0.62f) : (210f, 235f, 0.12f); if (_fr < a || _fr > b) _fr = a; _fr += k * ft; if (_fr > b) _fr = a; _fig.SetFrame(_fr); Spear(_swing, _swing >= 0 || sees && d < 4.5f, sp, dt); var hb = _fig.BoneWorld("head"); if (hb != Vector3.Zero) _mask.GlobalPosition = hb + N.GlobalBasis * new Vector3(0, 0.105f, -0.105f);
         }
-        public void Stand(float ft) { _fr = 210; _fig.SetFrame(_fr); N.GlobalRotation = new Vector3(0, Mathf.DegToRad(M.RootYawDeg), 0); var hb = _fig.BoneWorld("head"); if (hb != Vector3.Zero) _mask.GlobalPosition = hb + N.GlobalBasis * new Vector3(0, 0.09f, -0.075f); }
+        public void Stand(float ft) { _fr = 210; _fig.SetFrame(_fr); N.GlobalRotation = new Vector3(0, Mathf.DegToRad(M.RootYawDeg), 0); Spear(-1, false, 0, 1); var hb = _fig.BoneWorld("head"); if (hb != Vector3.Zero) _mask.GlobalPosition = hb + N.GlobalBasis * new Vector3(0, 0.105f, -0.105f); }
         void Blood(AnnexWorld.Prey v, float dt, Vector3 at)
         {
             var tip = N.ToGlobal(_gear.Position + new Vector3(0, 1.92f, 0)); var to = v.At + Vector3.Down * 0.1f; var mid = (tip + to) / 2; var dir = to - tip; float len = dir.Length(); if (len < 0.3f) return; _beam.Visible = true; var up = dir / len; var side = up.Cross(Vector3.Right).LengthSquared() > 0.01f ? up.Cross(Vector3.Right).Normalized() : Vector3.Forward; _beam.GlobalTransform = new Transform3D(new Basis(side, up * len, side.Cross(up)), mid);

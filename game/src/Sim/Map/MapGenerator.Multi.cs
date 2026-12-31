@@ -659,6 +659,27 @@ public sealed partial class MapGenerator
         (_map.Names[t.x, t.y], _map.Names[c.x, c.y]) = (name, _map.Names[t.x, t.y]);
     }
 
+    /// <summary>Layout 21: one event room of each hostile SCP (HallRoomSpecs.Events) on a free straight cell of its zone: an ordinary
+    /// region the player can reach early, one to a region while there are enough of them, never next to each other. Dice of its own.</summary>
+    void PlaceEventRooms(Dictionary<(int reg, int shape), List<(int x, int y)>> slots)
+    {
+        var rng = new BlitzRandom(BlitzRandom.SeedFromString(MapSeed) ^ 0x5CE7); for (int i = 0; i < 4; i++) rng.Rand(2);
+        var used = new Dictionary<int, int>(); var at = new List<(int x, int y)>();
+        foreach (var sp in HallRoomSpecs.EventsPlaced)
+        {
+            var reach = FacilityLayout.ReachBelow(_regions, sp.Zone - 1);
+            var free = _regions.Where(g => g.Type == sp.Zone - 1 && slots.ContainsKey((g.Id, Room2)))
+                .SelectMany(g => slots[(g.Id, Room2)].Where(c => _map.Names[c.x, c.y] == "" && g.GateCell != c && !AnnexAvoid.Contains(c)).Select(c => (c, g, d: rng.Rand(1, 100000)))).ToList();
+            // a door at either end: none is made towards an annex hall or a tram hub
+            bool Doors((int x, int y) c) { foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) }) if (_t[c.x + dx, c.y + dy] > 0 && (AnnexCell(c.x + dx, c.y + dy) || HubCell(c.x + dx, c.y + dy))) return false; return true; }
+            if (free.Any(q => Doors(q.c))) free.RemoveAll(q => !Doors(q.c));
+            if (free.Count == 0) { NamedUnplaced.Add(sp.Name); continue; }
+            var best = free.OrderBy(q => q.g.Kind == KindNormal ? 0 : 1).ThenBy(q => reach.Contains(q.g.Id) ? 0 : 1).ThenBy(q => at.Any(a => Math.Abs(a.x - q.c.x) + Math.Abs(a.y - q.c.y) < 3) ? 1 : 0)
+                .ThenBy(q => used.GetValueOrDefault(q.g.Id)).ThenBy(q => q.d).First();
+            _map.Names[best.c.x, best.c.y] = sp.Name; used[best.g.Id] = used.GetValueOrDefault(best.g.Id) + 1; at.Add(best.c);
+        }
+    }
+
     void CreateMultiRooms()
     {
         // each region's slots per shape, in creation order
@@ -693,7 +714,7 @@ public sealed partial class MapGenerator
                     for (int k = 0; k < l.Count && !placed; k++)
                     {
                         var c = l[(pos + k) % l.Count];
-                        if (_map.Names[c.x, c.y] != "") continue;
+                        if (_map.Names[c.x, c.y] != "" || LayoutVersion >= 21 && AnnexAvoid.Contains(c)) continue;
                         _map.Names[c.x, c.y] = name;
                         placed = true;
                     }
@@ -706,6 +727,8 @@ public sealed partial class MapGenerator
         WingCbRooms(slots);
         if (LayoutVersion >= 5) { PlaceOffice106(slots); PlaceShzStorage(slots); }
         if (LayoutVersion >= 10) { KeepInReach("008", Room1, 1); KeepInReach("room2sl", Room2, 0); KeepInReach(StorageRoomSpecs.TramControl + "1", Room2, 0); KeepInReach(StorageRoomSpecs.TramControl + "2", Room2, 1); }
+
+        if (LayoutVersion >= 21) PlaceEventRooms(slots);
 
         // create, cell by cell in CB's order
         foreach (var (x, y) in CreationOrder())
@@ -791,6 +814,8 @@ public sealed partial class MapGenerator
         const float spacing = 8f;
         var byCell = new Dictionary<(int, int), RoomInstance>();
         foreach (var r in _map.Rooms) if (r.Y == 0) byCell.TryAdd((RoundInt(r.X / 8f), RoundInt(r.Z / 8f)), r);
+        // (an event room's doors start shut: opening one is what sets it off)
+        bool EventCell(int cx, int cy) => LayoutVersion >= 21 && byCell.TryGetValue((cx, cy), out var er) && HallRoomSpecs.IsEvent(er.Template.Name);
         for (int y = H; y >= 0; y--)
             for (int x = W; x >= 0; x--)
             {
@@ -810,7 +835,7 @@ public sealed partial class MapGenerator
                 if (east && _t[x + 1, y] > 0 && !isAnnex && !AnnexCell(x + 1, y) && !HubCell(x + 1, y))
                 {
                     int open = Math.Max(Rng.Rand(-3, 1), 0);
-                    r.AdjDoor[0] = CreateDoor(r.Zone, x * spacing + spacing / 2f, 0, y * spacing, 90, r, open != 0, big);
+                    r.AdjDoor[0] = CreateDoor(r.Zone, x * spacing + spacing / 2f, 0, y * spacing, 90, r, open != 0 && !EventCell(x, y) && !EventCell(x + 1, y), big);
                 }
                 bool south = r.Template.Shape switch
                 {
@@ -823,7 +848,7 @@ public sealed partial class MapGenerator
                 if (south && _t[x, y + 1] > 0 && !isAnnex && !AnnexCell(x, y + 1) && !HubCell(x, y + 1))
                 {
                     int open = Math.Max(Rng.Rand(-3, 1), 0);
-                    r.AdjDoor[3] = CreateDoor(r.Zone, x * spacing, 0, y * spacing + spacing / 2f, 0, r, open != 0, big);
+                    r.AdjDoor[3] = CreateDoor(r.Zone, x * spacing, 0, y * spacing + spacing / 2f, 0, r, open != 0 && !EventCell(x, y) && !EventCell(x, y + 1), big);
                 }
             }
     }
@@ -854,6 +879,9 @@ public sealed partial class MapGenerator
         var unreached = _map.Rooms.Count(r => r.Y == 0 && r.Region >= 0 && !seen.Contains(r) && !IsAnnex(r.Template) && r.Template.Name != HallName);
         if (unreached > 0) list.Add($"{unreached} rooms cut off");
         foreach (var n in NamedUnplaced) list.Add($"{n} not placed");
+        if (LayoutVersion >= 21) foreach (var s in HallRoomSpecs.EventsPlaced) if (_map.Rooms.Count(r => r.Template.Name == s.Name && seen.Contains(r) && r.Zone == s.Zone) is var k && k != 1) list.Add($"{s.Name} x{k}");
+        if (LayoutVersion >= 21) foreach (var r in _map.Rooms.Where(r => HallRoomSpecs.IsEvent(r.Template.Name)))
+            if (!_map.Rooms.Any(o => o.Template.Name.StartsWith("annex_") && MathF.Abs(o.X - r.X) + MathF.Abs(o.Z - r.Z) < 8.2f) && _map.Doors.Count(d => MathF.Abs(d.Y - r.Y) < 1 && MathF.Abs(MathF.Abs(d.X - r.X) + MathF.Abs(d.Z - r.Z) - 4) < 0.2f && !d.Open) is var ds && ds != 2) list.Add($"{r.Template.Name} has {ds} shut doors");
         if (LayoutVersion >= 12)
             foreach (var r in _map.Rooms.Where(r => HallRoomSpecs.IsOffice(r.Template.Name) && r.Region >= 0 && _regions[r.Region].Kind == KindLqz)) list.Add($"office {r.Template.Name} in {_regions[r.Region].Label}");
         foreach (var n in LockedOut()) list.Add($"{n} cut off in {(_map.Rooms.Find(r => r.Template.Name == n) is { Region: >= 0 } lk0 ? _regions[lk0.Region].Label : "?")}");

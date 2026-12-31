@@ -315,7 +315,7 @@ public sealed partial class Scp022 : AnnexModule
     {
         w.Burned = true;
         w.N.Undying = false;
-        w.N.Die();
+        w.N.Die(true);
         foreach (var mi in w.N.FindChildren("*", "MeshInstance3D", true, false).OfType<MeshInstance3D>())
             mi.MaterialOverlay = Charred;
         _burnt++;
@@ -706,7 +706,7 @@ public sealed partial class Scp022 : AnnexModule
             if ((w.Life -= ft) <= 0)
             {
                 w.N.Undying = false;
-                w.N.Die();
+                w.N.Die(true);
                 if (w.N.GlobalPosition.DistanceTo(Player.GlobalPosition) < 6) Say("The corpse stops mid-step and folds to the floor. It doesn't get up again.", 4);
             }
         }

@@ -66,7 +66,7 @@ public partial class NpcHuman
         Fear = Mathf.Min(100, Fear + 30);
         if (bleed && System.Random.Shared.Next(3) == 0)
             ScpcbD.World.Decals.SpawnOnFloor(this, System.Random.Shared.Next(15, 17), GlobalPosition + new Vector3(Rnd(-0.3f, 0.3f), 0, Rnd(-0.3f, 0.3f)), 0.08f + (float)System.Random.Shared.NextDouble() * 0.1f);
-        if (Health <= 0) Die();
+        if (Health <= 0) Die(dmg < 1.5f);   // (worn away a little at a time: no scream)
     }
 
     /// <summary>Gone without trace (<see cref="Vanish"/>).</summary>

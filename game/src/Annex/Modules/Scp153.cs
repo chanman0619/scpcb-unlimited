@@ -16,7 +16,7 @@ namespace ScpcbD.Annex;
 /// pull free at once or go down it. Night vision or ultraviolet shows which; something dropped on it keeps it busy. The valve on the wrong
 /// pipe stops more of them coming.
 /// </summary>
-public sealed class Scp153 : AnnexModule
+public sealed partial class Scp153 : AnnexModule
 {
     public override string Number => "153";
     public override string Title => "Drain Worms";
@@ -93,7 +93,7 @@ public sealed class Scp153 : AnnexModule
         var free = Enumerable.Range(0, _drains.Count).Where(i => _maws.All(w => w.At != i) && !Players.All.Any(p => p.GlobalPosition.DistanceTo(_drains[i].at) < 3)).ToList(); if (at < 0) { if (free.Count == 0) return false; at = free[Rng.Next(free.Count)]; } if (m.At >= 0) _drains[m.At].n.Visible = true; m.At = at; m.Shut = 0; m.Move = Rnd(150, 320); m.Passed.Clear(); _drains[at].n.Visible = false; m.N.Visible = true; m.N.GlobalPosition = _drains[at].at + Vector3.Up * 0.003f; m.N.Rotation = Vector3.Zero; if (Log) GD.Print($"[153] in drain {at}: {_maws.Count(w => w.At >= 0)}/{Maws}"); return true;
     }
     public override bool CanBreach => _placed && _maws.Any(m => m.At < 0); public override bool ForceBreach() { if (!CanBreach) return false; bool r = false; while (Come()) r = true; return r; }
-    static bool Shown(Vector3 at) => AnnexUvLamp.On(at) > 0;
+    static bool Shown(Vector3 at) => AnnexUvLamp.On(at) > 0 || Ev153.Lit(at);
     // through goggles, whichever colour, its teeth shine: they multiply what's seen by their own colour, and in the blue ones red flesh was black (user 2026-12-27)
     static readonly StandardMaterial3D Glint = Shine(1.9f), Dim = Shine(0.42f); static StandardMaterial3D Shine(float k) => new() { AlbedoColor = new Color(k, k, k), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, BlendMode = BaseMaterial3D.BlendModeEnum.Add };
     void Look(PlayerController? p)
@@ -184,7 +184,7 @@ public sealed class Scp153 : AnnexModule
     Vector3 AnnexStep(Vector3 at, Vector3 dir) { foreach (float a in new[] { 0f, 1.2f, -1.2f, 2.4f, -2.4f, 3.14f }) { var d = dir.Rotated(Vector3.Up, a) with { Y = 0 }; d = d.Normalized() * 0.8f; if (AnnexWorld.Clear(A, at, at + d * 1.4f)) return d; } return Vector3.Zero; }
 
     static readonly System.Globalization.CultureInfo Ci = System.Globalization.CultureInfo.InvariantCulture;
-    public override void SaveLive(Dictionary<string, string> into) { if (_placed) into["Annex153.s"] = FormattableString.Invariant($"{(_valve ? 1 : 0)};{_next:0};") + string.Join("|", _drains.Select(d => FormattableString.Invariant($"{d.at.X:0.000},{d.at.Y:0.000},{d.at.Z:0.000}"))) + ";" + string.Join("|", _maws.Where(m => m.At >= 0).Select(m => FormattableString.Invariant($"{m.At},{m.Shut:0}"))); }
+    public override void SaveLive(Dictionary<string, string> into) { if (_placed) into["Annex153.s"] = FormattableString.Invariant($"{(_valve ? 1 : 0)};{_next:0};") + string.Join("|", _drains.Take(EvOwn).Select(d => FormattableString.Invariant($"{d.at.X:0.000},{d.at.Y:0.000},{d.at.Z:0.000}"))) + ";" + string.Join("|", _maws.Where(m => m.At >= 0).Select(m => (At: m.At >= EvOwn ? 0 : m.At, m.Shut)).DistinctBy(m => m.At).Select(m => FormattableString.Invariant($"{m.At},{m.Shut:0}"))); }
     public override void LoadLive(Dictionary<string, string> from)
     {
         if (!from.TryGetValue("Annex153.s", out var s) || s.Split(';') is not { Length: 4 } f) return; _valve = f[0] == "1"; _next = float.Parse(f[1], Ci); var ps = f[2].Split('|', StringSplitOptions.RemoveEmptyEntries); foreach (var m in _maws) { m.At = -1; m.N.Visible = false; } while (_drains.Count > ps.Length) { _drains[^1].n.Visible = false; _drains.RemoveAt(_drains.Count - 1); } for (int i = 0; i < _drains.Count; i++) { var v = ps[i].Split(',').Select(x => float.Parse(x, Ci)).ToArray(); var n = _drains[i].n; var at = new Vector3(v[0], v[1], v[2]); _drains[i] = (at, n); n.GlobalPosition = at + Vector3.Up * 0.003f; n.Visible = true; }

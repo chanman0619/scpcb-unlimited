@@ -226,7 +226,7 @@ public partial class NpcHuman
         if (g != null) foreach (var m in g.Members.ToList()) if (IsInstanceValid(m)) Leave(m, g);
         foreach (var m in scared) { m.Shun(ShunSeconds); m._threat = from; m._hasThreat = true; m.Fear = 95; m._targetNpc = null; m._targetPlayer = false; m.SetGoal(Goal.Flee, 70 * 20); }
         Is035 = false; WearsScp = false;
-        Die();
+        Die(true);
         ChangeTexture(7);
     }
 
@@ -262,7 +262,7 @@ public partial class NpcHuman
             if (g != null) Leave(this, g);
             Is035 = false; WearsScp = false;   // no mask to drop: it changes faces
             t.Become035();
-            Die();
+            Die(true);
             ChangeTexture(7);   // what's left of the old host: CB's rotted 035 victim
         }
         else
@@ -312,7 +312,7 @@ public partial class NpcHuman
         _forceOn = null;
         Is035 = false; WearsScp = false;   // the mask changes faces
         v.Become035();
-        Die();
+        Die(true);
         ChangeTexture(7);
     }
 
@@ -324,7 +324,7 @@ public partial class NpcHuman
     {
         Shout("SCP-035's host sways, its skin sloughing, and folds to the floor. The mask slides off what's left of the face.", 70 * 6);
         if (Log035) GD.Print($"[035] host {Name} spent");
-        Die();
+        Die(true);
     }
 
     /// <summary>From Die(): a host killed (or spent) leaves its rotted body, and the mask on the floor beside it.</summary>

@@ -211,7 +211,7 @@ public sealed partial class Scp082 : AnnexModule
         if (_f.BonePos("Bip01_Neck") is { } neck)
         {
             _mantle.GlobalPosition = neck - fwd * 0.13f * b * k + Vector3.Down * 0.04f;   // clear of his (broadened) back
-            _mantle.GlobalRotation = yaw;
+            _mantle.GlobalRotation = yaw + new Vector3(-_bend, 0, 0);   // (it lies along his back)
             _mantle.Scale = size;
         }
         foreach (var (ep, side, bone) in new[] { (_epL, -1f, "Bip01_L_UpperArm"), (_epR, 1f, "Bip01_R_UpperArm") })
@@ -231,9 +231,9 @@ public sealed partial class Scp082 : AnnexModule
         foreach (var c in _hat.GetChildren()) if (c is Node3D h1) h1.Visible = h1.Name == _hatName;
         var head = _f.BonePos("Bip01_Head") ?? _f.BonePos("Head");
         float k = _f.ModelScale, b = _f.ModelBulk;
-        var at = head is { } h ? h + Vector3.Up * (0.13f * k + 0.09f) : _f.GlobalPosition + Vector3.Up * 1.3f;
+        var at = head is { } h ? h + (Vector3.Up * Mathf.Cos(_nod) + _f.Forward3() * Mathf.Sin(_nod)) * (0.13f * k + 0.09f) : _f.GlobalPosition + Vector3.Up * 1.3f;
         _hat.GlobalPosition = at;
-        _hat.GlobalRotation = new Vector3(0, Mathf.DegToRad(_f.Yaw), 0);
+        _hat.GlobalRotation = new Vector3(-_nod, Mathf.DegToRad(_f.Yaw), 0);
         _hat.Scale = new Vector3(b * k * 1.05f, k, b * k * 1.05f);   // his head is scaled up with the rest of him
     }
 
@@ -342,7 +342,7 @@ public sealed partial class Scp082 : AnnexModule
         var f = _f!;
         if (Annex.PhotoMode) { Stand(f); PlaceHat(); return; }
         var me = Me;
-        if (_calmT > 0) _calmT -= ft;
+        if (_calmT > 0) _calmT -= ft; if (_s != S.Feast) StopFeast();
         if (_s == S.Throne)
         {
             Stand(f);
@@ -358,6 +358,8 @@ public sealed partial class Scp082 : AnnexModule
         if (_tvOn && _s is S.Roam or S.Follow && _tv.GlobalPosition.DistanceTo(me) < 18) { _s = S.Watch; if (Log) GD.Print("[082] watching tv"); }
         switch (_s)
         {
+            case S.Roam when _ev != null && EvSeated: break;   // (on the throne: the room has him)
+            case S.Roam when _ev is { } seat: if (Flat(seat, me) > 0.5f) Walk(f, seat, 0.02f); else { Stand(f); TurnTo(f, Player.GlobalPosition, 0.08f); } break;   // (holding court in his event room)
             case S.Roam: Roam(f, ft); break;
             case S.Follow:
                 if ((_t -= ft) <= 0) { _s = S.Roam; SayNear(f, "\"I must attend to affairs of state. Adieu!\" He wanders off, humming.", 4); break; }
@@ -377,13 +379,30 @@ public sealed partial class Scp082 : AnnexModule
             case S.Tell: Tell(f, ft); break;
             case S.Grab: Grab(f, ft); break;
             case S.Feast:
-                Stand(f);
-                if ((_t -= ft) <= 0) { _s = S.Roam; _calmT = 70 * 90; }
+                Stand(f); FeastTick(f, ft / 70); FeastLook(ft / 70); if (_ev == null && _f!.PoseHook == null) _f.PoseHook = FeastPose;   // (at his own table the room poses him, with this)
+                if ((_t -= ft) <= 0) { StopFeast(); _s = S.Roam; _calmT = 70 * 90; }
                 break;
             case S.Hostile: Chase(f, ft); break;
         }
         PlaceHat();
     }
+
+    // ---- his event room (EventRooms/Ev082.cs)
+    Vector3? _ev;
+    public bool EvOut => Alive && _s is S.Roam;
+    public Vector3 EvBody => Alive ? Me : Vector3.Zero;
+    public NpcHuman? EvHim => _f;
+    public bool EvAngry => _s is S.Hostile;
+    public bool EvFeasting => _s is S.Feast;
+    public bool EvDined => _s is S.Dine or S.Follow;
+    /// <summary>He's on his throne; how far he has somebody off the floor (0..1 bitten).</summary>
+    public bool EvSeated; public float EvLift;
+    /// <summary>Where he stands between times.</summary>
+    public void EvHome(Vector3 at) => _ev = at;
+    public void EvSeat(Vector3 at, float yaw) { _ev = at; _s = S.Roam; _goal = null; _f!.GlobalPosition = at + Vector3.Up * 0.66f; _f.Yaw = yaw; _f.Velocity = Vector3.Zero; _snapT = 70 * 120; PlaceHat(); }
+    /// <summary>Somebody at his table has said the wrong thing.</summary>
+    public void EvEat(NpcHuman who) { EvLift = 0; _prey = who; _s = S.Grab; _t = 70 * 15; }
+    public void EvEnd() { if (_ev != null && _f != null && GodotObject.IsInstanceValid(_f)) { _f.PoseHook = null; _f.Anchored = false; _f.Gravity = true; } _ev = null; EvSeated = false; if (_s == S.Grab && _prey is NpcHuman h && GodotObject.IsInstanceValid(h)) { h.Gravity = true; _s = S.Roam; } _snapT = 70 * 60; }
 
     static float Flat(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
 
@@ -445,7 +464,7 @@ public sealed partial class Scp082 : AnnexModule
     void SnapCheck(float ft)
     {
         if ((_snapT -= ft) > 0) return;
-        _snapT = 70 * 60;
+        _snapT = 70 * 60; if (_ev != null) return;
         if (_calmT > 0 || _s == S.Watch) return;
         bool someone = Player.GlobalPosition.DistanceTo(Me) < 8 || NpcHuman.All.Any(h => h != _f && GodotObject.IsInstanceValid(h) && !h.IsDead && h.GlobalPosition.DistanceTo(Me) < 6);
         if (someone && Rand(0, 99) < 6) Snap();
@@ -483,22 +502,29 @@ public sealed partial class Scp082 : AnnexModule
         if ((_t -= ft) <= 0 || d > 16) { _s = S.Roam; SayNear(f, "He stops, panting, and straightens his costume as if nothing happened.", 4, 10); return; }
         if (d > 1.0f) { Walk(f, tp, 0.03f); return; }
         TurnTo(f, tp, 0.35f);
+        if (_ev != null && _prey is NpcHuman up && EvLift < 1)
+        {
+            // at his own table he does it properly: both hands, off the floor, a good look, and then
+            EvLift += ft / 70 / 1.9f; float k = Mathf.Clamp(EvLift / 0.42f, 0, 1); k = k * k * (3 - 2 * k); var fw = f.Forward3(); up.Gravity = false; up.Velocity = Vector3.Zero; up.Yaw = f.Yaw + 180;
+            up.GlobalPosition = up.GlobalPosition.Lerp(f.GlobalPosition + fw * Mathf.Lerp(0.95f, 0.62f, k) + Vector3.Up * (0.52f * k + 0.02f * Mathf.Sin(EvLift * 60)), Mathf.Min(1, ft / 70 * 9)); if (EvLift < 1) return;
+        }
+        if (_prey is NpcHuman dn && EvLift > 0) { dn.Gravity = true; dn.PoseHook = null; dn.State = 99; }
         Sfx.Play3D(f, AnnexMesh.AssetPath("chomp082.wav"), 14, 1f);
         if (_prey == Player)
         {
             Player.Kill("Subject D-9341 was killed and partially eaten by SCP-082 in the Entrance Zone. Witnesses state SCP-082 apologised to the subject first, and wept afterwards.", DeathKind.Default, Me);
-            _s = S.Feast; _t = 70 * 20; return;
+            Feast(20); return;
         }
         var h = (NpcHuman)_prey;
-        h.Hurt(1000);
+        h.Hurt(1000); if (!h.Autonomous) h.State = 99;   // (a scripted one falls only as that)
         SayNear(h, $"Fernand seizes {h.Described} and bites into them. It's over very quickly.", 5, 10);
         GD.Print($"[082] ate {h.Name}");
-        _s = S.Feast; _t = 70 * 12;
+        Feast(14);
     }
 
     void Chase(NpcHuman f, float ft)
     {
-        if (Player.KillTimer < 0) { _s = S.Feast; _t = 70 * 20; return; }
+        if (Player.KillTimer < 0) { Feast(20); return; }
         var p = Player.GlobalPosition;
         float d = Flat(p, Me);
         _angryT -= ft;
@@ -512,7 +538,7 @@ public sealed partial class Scp082 : AnnexModule
         if (d > 1.0f) { Walk(f, p, 0.028f); return; }   // a sprinting player outruns him; a walking one does not
         Sfx.Play3D(f, AnnexMesh.AssetPath("chomp082.wav"), 14, 1f);
         Player.Kill("Subject D-9341 was killed and partially eaten by SCP-082 after addressing it as an SCP. Staff are reminded that the ruse is to be maintained at ALL times.", DeathKind.Default, Me);
-        _s = S.Feast; _t = 70 * 20;
+        Feast(20);
     }
 
     // ------------------------------------------------------------------ moving him

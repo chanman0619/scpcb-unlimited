@@ -91,6 +91,7 @@ public partial class Annex
                 if (f.GetValue(m) is { } v) into[$"AnnexS.{m.Number}.{name}"] = Convert.ToString(v, c) ?? "";
             }
         }
+        foreach (var ev in EventRooms) ev.SaveLive(into);
         OutReport("save");
         GD.Print($"[annex] save: {into.Count - n0} state values ({Modules.Count} modules)");
     }
@@ -117,6 +118,7 @@ public partial class Annex
             try { m.LoadLive(from); }
             catch (Exception e) { GD.PushWarning($"[annex] load: SCP-{m.Number} live state: {e.Message}"); }
         }
+        foreach (var ev in EventRooms) ev.LoadLive(from);
         GD.Print($"[annex] load: {restored} schedule values restored, {broken} SCPs out again ({Modules.Count} modules, {from.Keys.Count(k => k.StartsWith("AnnexS."))} saved values)");
     }
 
@@ -188,7 +190,7 @@ public partial class Annex
     static readonly bool KillLog = Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--killstaff") >= 0;
     void KillStaff()
     {
-        foreach (var (_, n, alive) in _staff.ToList()) if (alive && Live.Here(n)) { n.Hurt(999, false); if (!n.IsDead) n.Die(); }
+        foreach (var (_, n, alive) in _staff.ToList()) if (alive && Live.Here(n)) { if (!n.IsDead) n.Die(true); if (!n.IsDead) n.Hurt(999, false); }
     }
 
     // ---------------------------------------------------------------- the check (--outall --loadchain=1 --lcat=N)

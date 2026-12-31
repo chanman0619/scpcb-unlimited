@@ -53,7 +53,7 @@ public static class AnnexRoomSync
     {
         _rooms.Clear(); _sent.Clear(); _atSave.Clear(); Merged.Clear();
         if (!ScpcbD.Net.CoopNet.Active) { Spawned.Clear(); _annex = null; return; }   // (alone: nobody to tell; load time 2026-12-24)
-        foreach (var m in a.Modules)
+        foreach (var m in a.Rooms)
         {
             if (m.Root == null || !GodotObject.IsInstanceValid(m.Root)) continue;
             var r = new Room { M = m, Key = m.Number };

@@ -167,16 +167,18 @@ void fragment(){
             var sh = new Vector3(sd * 0.3f, 1.6f, 0);
             var el = new Vector3(sd * 0.38f, 1.12f, -0.04f);
             var wr = new Vector3(sd * 0.36f, 0.62f, -0.1f);
-            Limb(body, sh, el, 0.055f, 0.04f);
-            B(body, el, 0.045f, Vector3.One);
-            Limb(body, el, wr, 0.04f, 0.028f);
-            B(body, wr + new Vector3(0, -0.05f, 0), 0.04f, new Vector3(0.7f, 1.4f, 0.45f));   // the hand
+            // hung from the shoulder and the elbow, so that it can reach (its event room)
+            var arm = new Node3D { Name = sd < 0 ? "ArmL" : "ArmR", Position = sh }; body.AddChild(arm); var fore = new Node3D { Name = "Fore", Position = el - sh }; arm.AddChild(fore); wr -= el;
+            Limb(arm, Vector3.Zero, el - sh, 0.055f, 0.04f);
+            B(fore, Vector3.Zero, 0.045f, Vector3.One);
+            Limb(fore, Vector3.Zero, wr, 0.04f, 0.028f);
+            B(fore, wr + new Vector3(0, -0.05f, 0), 0.04f, new Vector3(0.7f, 1.4f, 0.45f));   // the hand
             for (int f = 0; f < 4; f++)
             {
                 var k = wr + new Vector3(sd * (-0.02f + f * 0.014f), -0.1f, -0.01f);
-                Limb(body, k, k + new Vector3(sd * (0.005f + f * 0.006f), -0.16f + f * 0.012f, 0.03f), 0.008f, 0.002f);
+                Limb(fore, k, k + new Vector3(sd * (0.005f + f * 0.006f), -0.16f + f * 0.012f, 0.03f), 0.008f, 0.002f);
             }
-            Limb(body, wr + new Vector3(-sd * 0.02f, -0.04f, -0.02f), wr + new Vector3(-sd * 0.05f, -0.12f, -0.06f), 0.008f, 0.002f);   // thumb
+            Limb(fore, wr + new Vector3(-sd * 0.02f, -0.04f, -0.02f), wr + new Vector3(-sd * 0.05f, -0.12f, -0.06f), 0.008f, 0.002f);   // thumb
         }
         // the legs: thin, fading into smoke below the knee
         foreach (int sd in new[] { -1, 1 })
@@ -506,7 +508,8 @@ void fragment(){
     void TickMove(float ft)
     {
         float dt = ft / 70f;
-        if (_fed > 0)
+        if (_ev) { }   // (its event room says where it goes)
+        else if (_fed > 0)
         {
             // fed: it stays in its room, settled
             _fed -= ft;
@@ -524,12 +527,12 @@ void fragment(){
         var feet = _g;
         // it never comes right up to you while you're awake: it stands off a few metres and watches
         bool close = Player.KillTimer >= 0 && new Vector2(Player.GlobalPosition.X - _g.X, Player.GlobalPosition.Z - _g.Z).Length() < 3.2f && _fed <= 0;
-        var next = close ? _g : _walk.Advance(A, feet, _goal, 0.9f * dt, ft, Dark);
+        var next = close ? _g : _ev ? _g.MoveToward(_goal, EvStep(dt)) : _walk.Advance(A, feet, _goal, 0.9f * dt, ft, Dark);
         var mv = next - _g; mv.Y = 0;
         if (mv.LengthSquared() > 1e-6f) _form.GlobalRotation = new Vector3(0, Mathf.LerpAngle(_form.GlobalRotation.Y, Mathf.Atan2(-mv.X, -mv.Z), 0.06f), 0);
         else if ((_goalT -= ft * 2) <= 0) _goalT = 0;   // blocked by light: pick somewhere else
         _g = next;
-        _form.GlobalPosition = _g;
+        _form.GlobalPosition = _g; if (_ev) EvMove(dt);
         PlaceShadows(_wob);
         // smoke
         _wob += ft;
@@ -544,11 +547,38 @@ void fragment(){
         foreach (var (w, ph) in _wisps) w.Rotation = new Vector3(0.25f * Mathf.Sin(_wob * 0.027f + ph), 0.3f * Mathf.Sin(_wob * 0.019f + ph * 2), 0.2f * Mathf.Sin(_wob * 0.023f + ph * 3));
     }
 
+    // ---- its event room (EventRooms/Ev080.cs)
+    bool _ev;
+    public bool EvOut => _fed <= 0 && _black0 < 0 && _opened;
+    /// <summary>How far it reaches for you, 0..1, and what it's squeezed to.</summary>
+    public float EvReach; public Vector3 EvScale = Vector3.One; public System.Action<int>? EvStepped;
+    float _evT, _evReach, _evTilt, _evTiltTo, _evTiltT; int _evN; Node3D? _evBody, _evHead, _evArmL, _evArmR, _evForeL, _evForeR;
+    /// <summary>It doesn't walk, it arrives: a lurch, and a stop.</summary>
+    float EvStep(float dt) { float was = Mathf.PosMod(_evT, 1.15f); _evT += dt; float at = Mathf.PosMod(_evT, 1.15f); if (at < was && _g.DistanceTo(_goal) > 0.3f) EvStepped?.Invoke(_evN++ % 3); return dt * (at < 0.5f ? 4.2f * Mathf.Sin(at / 0.5f * Mathf.Pi) : 0.1f); }
+    void EvMove(float dt)
+    {
+        if (_evBody == null) { _evBody = (Node3D)_form.FindChild("Body", true, false); _evHead = (Node3D)_form.FindChild("Head", true, false); _evArmL = (Node3D)_form.FindChild("ArmL", true, false); _evArmR = (Node3D)_form.FindChild("ArmR", true, false); _evForeL = (Node3D)_evArmL.FindChild("Fore", true, false); _evForeR = (Node3D)_evArmR.FindChild("Fore", true, false); }
+        float at = Mathf.PosMod(_evT, 1.15f), go = _g.DistanceTo(_goal) > 0.3f && at < 0.5f ? Mathf.Sin(at / 0.5f * Mathf.Pi) : 0; _evReach = Mathf.MoveToward(_evReach, EvReach, dt * 0.55f); float r = _evReach * _evReach * (3 - 2 * _evReach);
+        var to = Player.GlobalPosition - _g; _form.GlobalRotation = new Vector3(0, Mathf.LerpAngle(_form.GlobalRotation.Y, Mathf.Atan2(-to.X, -to.Z), Mathf.Min(1, dt * 4)), 0);
+        if ((_evTiltT -= dt) < 0) { _evTiltT = Rnd(1.4f, 3.6f); _evTiltTo = Rnd(-0.62f, 0.62f); } _evTilt = Mathf.Lerp(_evTilt, _evTiltTo, Mathf.Min(1, dt * 16));   // the head goes over, all at once, like a bird's
+        _evBody.Rotation = new Vector3(-0.14f - 0.3f * go - 0.2f * r, 0, 0.09f * Mathf.Sin(_evT * 1.3f) + 0.1f * go * (_evN % 2 == 0 ? 1 : -1)); _evHead!.Rotation = new Vector3(0.31f + 0.12f * r, 0, _evTilt);
+        float sw = Mathf.Sin(_evT * 2.1f) * 0.07f; _evArmL!.Rotation = new Vector3(1.02f * r + 0.35f * go + sw, 0, -0.16f * r); _evArmR!.Rotation = new Vector3(0.86f * r - 0.25f * go - sw, 0, 0.16f * r); _evForeL!.Rotation = new Vector3(0.3f * r + sw, 0, 0); _evForeR!.Rotation = new Vector3(0.42f * r - sw, 0, 0);
+        _form.Scale = EvScale * new Vector3(1, 1 + 0.13f * r, 1);
+    }
+    void EvRest() { EvReach = _evReach = 0; EvScale = Vector3.One; EvStepped = null; _form.Scale = Vector3.One; if (_evBody == null) return; _evBody.RotationDegrees = new Vector3(-8, 0, 0); _evHead!.RotationDegrees = new Vector3(18, 0, 0); foreach (var n in new[] { _evArmL!, _evArmR!, _evForeL!, _evForeR! }) n.Rotation = Vector3.Zero; }
+    public float EvSleep => _drowsy / DrowsyMax;
+    public Vector3 EvBody => _g;
+    public void EvPlace(Vector3 at) { _ev = true; _g = _goal = at; _walk.Path.Clear(); _form.GlobalPosition = _g; EvShow(true); }
+    public void EvGo(Vector3 to) => _goal = to;
+    public void EvShow(bool on) { _form.Visible = on; if (_shadowRoot != null) _shadowRoot.Visible = on; }
+    /// <summary>Lit up, it isn't there: it's back in its own dark.</summary>
+    public void EvEnd() { if (!_ev) return; _ev = false; EvRest(); _g = _goal = W(RoomCentre); _goalT = 70 * Rnd(20, 40); _form.GlobalPosition = _g; EvShow(true); }
+
     // ---------------------------------------------------------------- watching it
 
     bool PlayerSees()
     {
-        if (Player.KillTimer < 0 || Player.EyesClosed) return false;
+        if (Player.KillTimer < 0 || Player.EyesClosed || !_form.Visible) return false;
         var eye = Player.Camera.GlobalPosition;
         var at = _g + Vector3.Up * 1.4f;
         var to = at - eye;
@@ -560,12 +590,12 @@ void fragment(){
     void TickDrowsy(float ft)
     {
         if (_black0 >= 0) { TickBlackout(ft); return; }
-        if (_fed <= 0 && PlayerSees()) _drowsy += ft;
+        if (_fed <= 0 && PlayerSees()) _drowsy += _ev ? ft * 2.2f : ft;   // (its event room: it wants you asleep before you find the breaker)
         else _drowsy = Mathf.Max(0, _drowsy - ft * 0.15f);
         if (_drowsy > 70)
         {
             float k = _drowsy / DrowsyMax;
-            A.Ui.Vignette(new Color(0, 0, 0), Mathf.Clamp(k * 0.9f, 0, 0.9f));
+            A.Ui.Drowse(k);
             Player.BlinkTimer -= ft * k * 0.8f;   // the eyes want to close
         }
         if (_drowsy >= DrowsyMax)
@@ -578,7 +608,7 @@ void fragment(){
 
     void TickBlackout(float ft)
     {
-        _black0 += ft;
+        _black0 += ft; A.Ui.Drowse(1);   // (and on waking, the lids come up again)
         A.Ui.Fade = Mathf.Clamp(_black0 / 140f, 0, 1);
         if (_black0 < 70 * 7) return;
         _black0 = -1;
@@ -678,6 +708,8 @@ void fragment(){
         switch (arg)
         {
             case "watch": _g = W(RoomCentre); _goal = _g; _goalT = 70 * 60; _form.GlobalPosition = _g; Player.Teleport(W(new Vector3(0, 1.4f, AnteZ - 1.4f)), Mathf.DegToRad(RootYawDeg + 180)); break;
+            case "sleepy": _drowsy = DrowsyMax * 0.35f; break;
+            case "sleepier": _drowsy = DrowsyMax * 0.75f; break;
             case "blackout": _drowsy = DrowsyMax - 70; _g = W(RoomCentre); _goal = _g; _goalT = 70 * 60; Player.Teleport(W(new Vector3(0, 1.4f, AnteZ - 1.4f)), Mathf.DegToRad(RootYawDeg + 180)); break;
             case "nightmare": Nightmares = true; _nmT = 70; break;
             case "look": _g = W(RoomCentre); _goal = _g; _goalT = 70 * 600; _form.GlobalPosition = _g; Kit.Light(RoomCentre + new Vector3(0, 2.2f, -1.2f), Colors.White, 1.2f, 4); break;

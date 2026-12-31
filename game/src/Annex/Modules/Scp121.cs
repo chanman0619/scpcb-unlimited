@@ -17,7 +17,7 @@ namespace ScpcbD.Annex;
 /// it eats decides its temper: chairs, books and food make a slow gentle beast that follows people and stands between them and
 /// gunfire; guns, blades and pieces of other SCPs make one that charges. Killed, it gives back everything it ate.
 /// </summary>
-public sealed class Scp121 : AnnexModule
+public sealed partial class Scp121 : AnnexModule
 {
     public override string Number => "121";
     public override string Title => "Concrete Cradle";
@@ -185,6 +185,7 @@ public sealed class Scp121 : AnnexModule
             return;
         }
         _eatT -= dt; _hitT -= dt; _hurtT -= dt; _calmT -= dt;
+        if (_ev) { EvTick(ft); return; }   // (its event room has it: EventRooms/Hooks.cs)
         if ((_think -= dt) <= 0) { _think = 1; Think(); }
         float speed = 0; Vector3 goal = _p;
         var prey = Hostile ? AnnexWorld.Nearest(A, _p, 14, p => p.Npc == null || ScpAttack.NumberOf(p.Npc) == null) : null;

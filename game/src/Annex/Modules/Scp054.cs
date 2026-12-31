@@ -360,11 +360,11 @@ public sealed partial class Scp054 : AnnexModule
         var at = _pools[_pool].at;
         var p = Player.GlobalPosition;
         float d = new Vector2(p.X - at.X, p.Z - at.Z).Length();
-        bool close = d < 1.1f && Mathf.Abs(p.Y - at.Y) < 1.5f && Player.KillTimer >= 0;
-        ShowAt(at, close ? 1 : d < 4 ? 0.06f : 0, ft);
+        bool close = d < 1.1f && Mathf.Abs(p.Y - at.Y) < 1.5f && Player.KillTimer >= 0 && (!_ev || _evRise > 0.049f);   // (in her event room: the rings on the water first)
+        if (_ev && !close) _rise = _evRise; ShowAt(at, close ? 1 : _ev ? _evRise : d < 4 ? 0.06f : 0, ft); if (_ev) EvPose(ft, false);
         if (close && _rise > 0.6f) { _state = State.Grabbing; _grabT = 0; _grabAt = at; _grabWalking = false; Say("A woman of water rises out of the puddle and wraps herself round you. You can't breathe.", 4); Sound("SFX\\General\\Hiss.ogg", L(at) + Vector3.Up, 8); return; }
         // the cold slows her (the climate back on): she lingers less far from home
-        if ((_grabT -= ft) > 0) return;
+        if (_ev || (_grabT -= ft) > 0) return;
         _rise = 0;
         if (_hops % 4 == 0 || (_climateOk && _level > 0.9f)) { _state = State.Home; _grabT = 70 * Rnd(40, 80); if (Log) GD.Print("[054] goes home"); return; }
         _pool = PickPool(Player.GlobalPosition);
@@ -375,7 +375,7 @@ public sealed partial class Scp054 : AnnexModule
     {
         var at = _grabAt;
         if (_grabWalking) { Pose(0, 1, ft); _nymph.GlobalPosition = at; _rise = 1; _nymphBody.Scale = Vector3.One; }
-        else ShowAt(at, 1, ft);
+        else { ShowAt(at, 1, ft); if (_ev) EvPose(ft, true); }
         Player.ForceMove = 0;
         AnnexEffects.SpeedThisTick(0.05f);
         A.Ui.Tint(new Color(0.1f, 0.3f, 0.4f, Mathf.Min(0.6f, _grabT / 70 / 5)));
@@ -386,6 +386,41 @@ public sealed partial class Scp054 : AnnexModule
             else { _state = State.Waiting; _grabT = 70 * 20; }
             Player.KillAs(DeathKind.Choke, at, "Drowned standing up, in a puddle two centimetres deep.\n\nCause of death: drowning. SCP-054.");
         }
+    }
+
+    // ---- her event room (EventRooms/Ev054.cs): which of its pools she's in, and how far out of it, is the room's say
+    bool _ev; float _evRise; readonly List<Vector3> _evAt = new();
+    public bool EvOut => _breached && !_red && !_melted && (_state == State.Home || _state == State.Travelling || _state == State.Waiting);
+    /// <summary>In the pools: she comes up turning, arms over her head like something surfacing, opens them towards you, and sways there.</summary>
+    float _evSpin, _evT;
+    void EvPose(float ft, bool hold)
+    {
+        float dt = ft / 70, r = Mathf.Clamp(_rise, 0, 1.2f); _evT += dt; var to = Player.GlobalPosition - _nymph.GlobalPosition; float face = Mathf.Atan2(-to.X, -to.Z);
+        _evSpin = Mathf.LerpAngle(_evSpin, face, Mathf.Min(1, dt * 5)); _nymph.GlobalRotation = new Vector3(0, _evSpin + (1 - Mathf.Min(r, 1)) * 7.5f, 0);
+        float fat = 1 + 0.55f * Mathf.Max(0, 0.6f - r) - 0.12f * Mathf.Max(0, r - 1) * 4 + 0.018f * Mathf.Sin(_evT * 5.1f); _nymphBody.Scale = new Vector3(fat, Mathf.Max(0.02f, r), fat);
+        float open = Mathf.Clamp((r - 0.55f) / 0.42f, 0, 1); open = open * open * (3 - 2 * open); float up = Mathf.Lerp(2.85f, hold ? 1.35f : 1.15f, open), sway = Mathf.Sin(_evT * 1.7f), wrap = hold ? 0.55f : 0;
+        _armL.Rotation = new Vector3(up + 0.12f * sway, 0, -0.14f + wrap); _armR.Rotation = new Vector3(up - 0.1f * sway, 0, 0.14f - wrap); _foreL.Rotation = new Vector3(0.25f + 0.22f * Mathf.Sin(_evT * 2.3f), 0, wrap); _foreR.Rotation = new Vector3(0.25f + 0.22f * Mathf.Sin(_evT * 2.3f + 1.4f), 0, -wrap);
+        _nymphBody.Rotation = new Vector3(-0.1f * open - 0.05f * sway, 0, 0.05f * Mathf.Sin(_evT * 1.1f)); _nymphBody.Position = new Vector3(0.03f * sway, 0, 0);
+    }
+    public Vector3 EvBody => _nymph.GlobalPosition;
+    public bool EvHolds => _state == State.Grabbing;
+    /// <summary>Water on the floor at these spots; the pools, to be grown and drained.</summary>
+    public List<Node3D> EvPools(IEnumerable<Vector3> at)
+    {
+        _ev = true; _evRise = 0; _rise = 0; _nymph.Visible = false; _evAt.Clear(); var made = new List<Node3D>(); int seed = 700;
+        foreach (var q in at) { var p = q with { Y = AnnexWorld.Floor(A, q) }; AddPool(p, seed++); _evAt.Add(p); made.Add(_pools[^1].node); }
+        _pool = _pools.Count - made.Count; _state = State.Waiting; _t = 0; return made;
+    }
+    public void EvMove(int i) { if (_state != State.Waiting) return; _pool = _pools.FindIndex(q => q.at == _evAt[i]); _rise = 0; _evRise = 0; }
+    public void EvRise(float r) => _evRise = r;
+    /// <summary>The water has gone from under her: whoever she has hold of can breathe.</summary>
+    public void EvLetGo() { if (_state != State.Grabbing) return; _state = State.Waiting; _grabT = 70 * 20; _grabWalking = false; }
+    /// <summary>Done: with the pools drained there's nothing left there to be, else they stay, more water to come up in.</summary>
+    public void EvEnd(bool drained)
+    {
+        if (!_ev) return; _ev = false; _nymphBody.Rotation = Vector3.Zero; _nymphBody.Scale = Vector3.One; _nymphBody.Position = Vector3.Zero; if (!drained) { if (_state == State.Waiting) _grabT = 70 * Rnd(5, 12); return; }
+        foreach (var at in _evAt) { int i = _pools.FindIndex(q => q.at == at); if (i < 0) continue; if (GodotObject.IsInstanceValid(_pools[i].node)) _pools[i].node.QueueFree(); _pools.RemoveAt(i); AnnexWater.Spots.RemoveAll(s => s.at == at); }
+        _pool = -1; _state = State.Travelling; _rise = 0; _nymph.Visible = false; _grabT = 70 * Rnd(20, 40);
     }
 
     // ---------------------------------------------------------------- on foot
@@ -527,7 +562,7 @@ public sealed partial class Scp054 : AnnexModule
         h.GlobalPosition = h.GlobalPosition with { X = _pos.X + (h.GlobalPosition.X - _pos.X) * 0.9f, Z = _pos.Z + (h.GlobalPosition.Z - _pos.Z) * 0.9f };
         if ((_grabT += ft) > 70 * 3.5f)
         {
-            h.Die();
+            h.Die(true);
             _wet = Mathf.Min(_wet + 70 * 20, Wet);
             _state = State.Walking; _victim = null;
             if (Log) GD.Print($"[054] drowned {h.Name}");
@@ -561,7 +596,7 @@ public sealed partial class Scp054 : AnnexModule
     }
 
     static StandardMaterial3D? _puddleMat;
-    static StandardMaterial3D PuddleMat => _puddleMat ??= new StandardMaterial3D { AlbedoColor = new Color(0.2f, 0.28f, 0.3f, 0.55f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = 0.02f, MetallicSpecular = 1f };
+    static StandardMaterial3D PuddleMat => _puddleMat ??= new StandardMaterial3D { AlbedoColor = new Color(0.2f, 0.28f, 0.3f, 0.55f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha, Roughness = 0.02f, MetallicSpecular = 1f, CullMode = BaseMaterial3D.CullModeEnum.Disabled };   // (the mesh faces down: her puddles could never be seen)
 
     /// <summary>A wet footprint that dries off in half a minute.</summary>
     void Footprint()

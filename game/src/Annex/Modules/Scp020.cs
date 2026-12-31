@@ -339,7 +339,7 @@ public sealed class Scp020 : AnnexModule
             // a carrier brings it with them
             if (d > 60 && Facility.RoomAt(h.GlobalPosition) is { } hr) Contaminate(hr, $"carried by {h.Name}");
             if (d >= 75 && _turned.Add(h)) Turn(h);
-            if (d >= 100) { h.Die(); if (PopLog) GD.Print($"[020] {h.Name} collapsed (SCP-020)"); }
+            if (d >= 100) { h.Die(true); if (PopLog) GD.Print($"[020] {h.Name} collapsed (SCP-020)"); }
         }
     }
 

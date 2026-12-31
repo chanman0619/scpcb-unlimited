@@ -19,7 +19,7 @@ public partial class Npc966 : NpcBasic, IShootable, IMeleeable
     public float Hp = 150;
     public bool Dead { get; private set; }
     public string ScpNumber => "966";
-    public bool SeenByPlayer => !Dead && IsInsideTree() && Obj.Visible;
+    public bool SeenByPlayer => !Dead && IsInsideTree() && Obj.Visible && (!Held || HeldLayers == 1);
     public Node3D Body => this;
     public bool Alive => SeenByPlayer;
     public float ChestHeight => 0.9f;
@@ -100,6 +100,7 @@ public partial class Npc966 : NpcBasic, IShootable, IMeleeable
     protected override void Tick()
     {
         if (Dead) { DeathTick(); return; }
+        if (Held) { HeldTick(); return; }   // (its event room has it: Annex/EventRooms/Ev966.cs)
         if (_tpCd > 0) _tpCd--;
         var me = B; var pl = PB;
         float dist = me.DistanceTo(pl);

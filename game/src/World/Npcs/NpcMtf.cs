@@ -76,6 +76,13 @@ public partial class NpcMtf : CharacterBody3D, ILootable
         Sfx.Play3D(this, "SFX\\General\\BulletHit.ogg", 10);
         if (System.Random.Shared.Next(3) == 0) Decals.SpawnOnFloor(this, Rand(15, 16), GlobalPosition + new Vector3(Rnd(-0.3f, 0.3f), 0, Rnd(-0.3f, 0.3f)), Rnd(0.08f, 0.18f));
         if (Health > 0) return;
+        Killed();
+    }
+
+    /// <summary>Dead: falls, and the gun drops.</summary>
+    public void Killed()
+    {
+        if (IsDead) return; Health = 0;
         IsDead = true; Target = null; State = 0; CurrSpeed = 0; _deadFrame = 509;
         Sfx.Play3D(this, "SFX\\General\\BodyFall.ogg", 10);
         Decals.SpawnOnFloor(this, Rand(15, 16), GlobalPosition, Rnd(0.25f, 0.45f));
@@ -98,6 +105,7 @@ public partial class NpcMtf : CharacterBody3D, ILootable
     float _yaw;
     readonly Waypoint?[] _path = new Waypoint?[21];   // Blitz WayPoints[20]: 21 slots (0..20); CB steps to 20 before resetting
     Node3D _obj = null!;
+    public Node3D? BodyNode => _obj;
     ModelAnimator? _anim;
     AudioStreamPlayer3D _breath = null!;
     static readonly System.Random Rng = new();

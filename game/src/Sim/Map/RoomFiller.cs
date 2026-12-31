@@ -141,6 +141,7 @@ public sealed class RoomFiller
     void FillHallRoom(float x, float y, float z)
     {
         foreach (var p in HallRoomSpecs.Points(r.Template.Name)) r.Waypoints.Add(new Vector3(x + p.X / 2, y + 66 * RS, z - p.Y / 2));
+        if (HallRoomSpecs.IsEvent(r.Template.Name)) return;   // (what lies in an event room is its own)
         // the dice its own few things took before 2026-12-27 are still thrown (a spot, a thing, its turn): what comes after is unchanged
         var (old, sum, max) = HallRoomSpecs.OldItems(r.Template.Name);
         int was = max > 0 ? Rand(0, max) : 0;

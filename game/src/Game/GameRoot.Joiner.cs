@@ -52,7 +52,7 @@ public partial class GameRoot
         Inventory.ReviveUse = ReviveWith;
         ScpcbD.Game.Events.EventSystem.IntroRespawn = IntroRespawn;
         ScpcbD.Game.Events.EventSystem.IntroAllIn = () => CoopNet.I is not { } n || _remotes.Values.Count(x => x.Pc != null) >= n.Members.Count - 1;
-        ScpcbD.Annex.AnnexUi.Relay = RelayAnnexUi; ScpcbD.Annex.AnnexModule.FxRelay = SendFx;
+        ScpcbD.Annex.AnnexUi.Relay = RelayAnnexUi; ScpcbD.Annex.AnnexModule.FxRelay = SendFx; ScpcbD.World.Npcs.NpcHuman.BlowHook = SendBlow;
         // the co-op intro: a player put in their cell wakes up there on their own machine (CB's waking up)
         ScpcbD.Game.Events.EventSystem.IntroWake = pc =>
         {
@@ -72,7 +72,7 @@ public partial class GameRoot
         };
     }
 
-    static void ClearNetHooks() { ScpcbD.Annex.AnnexUi.Relay = null; ScpcbD.Annex.AnnexModule.FxRelay = null; Messages.ForOther = null; Sfx.Played3D = null; KeypadUi.NetSubmit = null; Inventory.NetAct = null; Inventory.ReviveUse = null; PlayerController.Moved = null; ScpcbD.Game.Events.EventSystem.IntroRespawn = null; ScpcbD.Game.Events.EventSystem.IntroAllIn = null; ScpcbD.Game.Events.EventSystem.IntroWake = null; }
+    static void ClearNetHooks() { ScpcbD.Annex.AnnexUi.Relay = null; ScpcbD.Annex.AnnexModule.FxRelay = null; ScpcbD.World.Npcs.NpcHuman.BlowHook = null; Messages.ForOther = null; Sfx.Played3D = null; KeypadUi.NetSubmit = null; Inventory.NetAct = null; Inventory.ReviveUse = null; PlayerController.Moved = null; ScpcbD.Game.Events.EventSystem.IntroRespawn = null; ScpcbD.Game.Events.EventSystem.IntroAllIn = null; ScpcbD.Game.Events.EventSystem.IntroWake = null; }
 
     /// <summary>Sounds a player's own body makes on their machine already (steps, breathing): not sent to them.</summary>
     static bool OwnSound(string path) => path.Contains("Step", System.StringComparison.OrdinalIgnoreCase) || path.Contains("breath", System.StringComparison.OrdinalIgnoreCase)
@@ -209,7 +209,14 @@ public partial class GameRoot
 
     const byte EvTesla = 26, EvMirror = 27, EvEventProp = 28, Ev079 = 29, EvAble = 32;
 
-    const byte EvDecal = 33, EvFx = 34;
+    const byte EvDecal = 33, EvFx = 34, EvBlow = 35;
+
+    /// <summary>A person's blow, or one taken, for the joined players near enough to see it.</summary>
+    void SendBlow(ScpcbD.World.Npcs.NpcHuman n, byte k, Vector3 v)
+    {
+        if (!_npcId.TryGetValue(n, out var id)) return; using var ms = new MemoryStream(); using var w = new BinaryWriter(ms); w.Write(EvBlow); w.Write(id); w.Write(k); w.Write(v.X); w.Write(v.Y); w.Write(v.Z); w.Flush(); var buf = ms.ToArray();
+        foreach (var r in _remotes.Values) if (r.Pc != null && r.Pc.GlobalPosition.DistanceTo(n.GlobalPosition) < 60) CoopNet.I?.SendEvent(buf, r.Peer);
+    }
 
     /// <summary>A passing effect of an annex room (AnnexModule.Fx), on every joined player's machine.</summary>
     void SendFx(string id, string fx, float[] a)
@@ -412,7 +419,7 @@ public partial class GameRoot
 
     /// <summary>Screens the annex asks for every frame while they last (they fade when it stops): sent a few times a
     /// second, and kept up on the joined player's machine between.</summary>
-    static readonly HashSet<string> Continuous = new() { "Progress", "Tint", "Vines", "Vignette", "NpcMeter", "RemoteScreen", "BigText", "SetFade", "TruckCam", "Dots125" };
+    static readonly HashSet<string> Continuous = new() { "Progress", "Tint", "Vines", "Vignette", "Drowse", "NpcMeter", "RemoteScreen", "BigText", "SetFade", "TruckCam", "Dots125" };
     readonly Dictionary<string, (ulong frame, string sig)> _uiSent = new();
 
     void RelayAnnexUi(PlayerController p, string what, object?[] args)
@@ -894,6 +901,7 @@ public partial class GameRoot
                 OnHold(r);
                 return true;
             case EvDecal: ApplyDecal(r); return true;
+            case EvBlow: { ushort id = r.ReadUInt16(); byte k = r.ReadByte(); var v = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); if (_puppets.TryGetValue(id, out var who) && IsInstanceValid(who) && who is ScpcbD.World.Npcs.NpcHuman hit) { hit.NetBlow(k, v); if (CoopNet.Log) GD.Print($"[net] blow {k} by {hit.Name}"); } return true; }
             case EvFx: { string id = r.ReadString(), fx = r.ReadString(); var a = new float[r.ReadByte()]; for (int i = 0; i < a.Length; i++) a[i] = r.ReadSingle(); for (int i = r.ReadByte(); i > 0; i--) { int net = r.ReadByte(), host = r.ReadByte(); if (net == CoopNet.MySlot) Players.HostSlot = host; } ScpcbD.Annex.Annex.Current?.Modules.FirstOrDefault(m => m.Number == id)?.PlayFx(fx, a); return true; }
             case EvMirror: ScpcbD.Annex.AnnexRoomSync.Apply(r); return true;
             case EvEventProp: ScpcbD.Game.Events.EventPropSync.Apply(_events, r); return true;

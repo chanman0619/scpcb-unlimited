@@ -159,7 +159,7 @@ public sealed class Scp123 : AnnexModule
             if (GodotObject.IsInstanceValid(h) && h.Visible && Near(h.GlobalPosition, 0.2f))
             {
                 Took(h.Name); SayNear(h, h.IsDead ? "The body folds up into the cage and is gone." : $"{h.DisplayName} bends in the middle, all at once, and is gone.", 3);
-                if (!h.IsDead) h.Die(); h.Vanish();
+                if (!h.IsDead) h.Die(true); h.Vanish();
             }
         foreach (var m in AnnexVoid.Monsters(A).ToList())
             if (m.Visible && !AnnexVoid.Holds(m) && m is not Npc173 { IsDead: true } && Near(m.GlobalPosition, 0.2f)) { Took(m.GetType().Name); SayNear(m, "It is pulled out of shape, thinner and thinner, and then there's nothing there. For now.", 4); AnnexVoid.Take(m, 240); }

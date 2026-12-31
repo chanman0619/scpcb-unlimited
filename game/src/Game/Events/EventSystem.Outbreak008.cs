@@ -22,6 +22,9 @@ namespace ScpcbD.Game.Events;
 /// </summary>
 public partial class EventSystem
 {
+    /// <summary>A new SCP-008-1 there (Blitz units): the quarantine ward's event room.</summary>
+    public Npc008 Raise008(Vector3 b) => SpawnNpc<Npc008>(b + new Vector3(0, 0.3f, 0), "SCP-008-1");
+
     // ---------------------------------------------------------------- 1. dementia
 
     float _driftTimer;
@@ -181,13 +184,8 @@ public partial class EventSystem
             _turning[v] = left;
             if (left > 0) continue;
             _turning.Remove(v);
-            var at = B(v.GlobalPosition);
-            if (v is NpcHuman h) h.Turned();
-            else if (v is NpcMtf m) { m.IsDead = true; m.Visible = false; m.CollisionLayer = 0; m.ProcessMode = ProcessModeEnum.Disabled; }
-            var n = SpawnNpc<Npc008>(at + new Vector3(0, 0.3f, 0), "SCP-008-1");
-            n.State = 1;
-            Sfx.Play3D(n, $"SFX\\SCP\\008\\Voices{Rand(0, 6)}.ogg", 12);
-            _outbreakScan = 0;
+            // they drop where they are, and it's they who get up (user 2026-12-30)
+            FallThen(v, Rnd(3, 5), b => { var n = RaiseInfected(b); Sfx.Play3D(n, $"SFX\\SCP\\008\\Voices{Rand(0, 6)}.ogg", 12); _outbreakScan = 0; });
         }
     }
 }

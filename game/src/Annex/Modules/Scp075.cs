@@ -347,6 +347,7 @@ public sealed partial class Scp075 : AnnexModule
 
     void TickAwake(float ft)
     {
+        if (_ev) return;   // (its event room has it: EventRooms/Hooks.cs)
         float dt = ft / 70f;
         _cool -= ft;
         // the doors it's eating through

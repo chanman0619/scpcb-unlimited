@@ -213,6 +213,7 @@ public sealed partial class Scp017 : AnnexModule
             }
         }
         if (_engulf >= 0) { Engulf(ft); return; }
+        if (_ev) return;   // (its event room has it: EventRooms/Hooks.cs)
 
         // in or out
         if (!_out && Lit < Hold) { _out = true; if (inside) Say("Something in the cage slides through a seam in the acrylic like smoke.", 6); }

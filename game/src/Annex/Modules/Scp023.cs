@@ -55,7 +55,7 @@ public sealed partial class Scp023 : AnnexModule
     RoomInstance? _at, _prev;
     Vector3 _from, _to;
     float _travel, _len, _restT;
-    Vector3 _lastScorch, _lastWallProbe, _lastMark;
+    Vector3 _lastScorch, _lastWallProbe;
     float _inWallT, _gaitDemo = -1;
     bool _moving;
     // the curse
@@ -311,9 +311,10 @@ public sealed partial class Scp023 : AnnexModule
         if (_started && !_loose && (_riseT -= ft) <= 0) Loose();
 
         float speed = 0;
-        if (_loose) speed = Roam(ft);
+        if (_ev) speed = EvRoam(ft);
+        else if (_loose) speed = Roam(ft);
         else LookAtPlayer(ft);
-        Pose(speed);
+        BurnsTick(ft / 70); Pose(speed); if (_ev) EvPose(ft);
         if (_peek && _loose && _dog.GlobalPosition.DistanceTo(W(new Vector3(0, 0, Cz))) > 14) { _peek = false; _contact = -9999; Player.Teleport(W(new Vector3(0.3f, 0, 1.0f)), Mathf.DegToRad(RootYawDeg) + Mathf.Pi + 0.5f); }
         _glow.LightEnergy = 0.2f + _insertsOut * 0.35f + (_moving ? 0.4f : 0);
     }
@@ -411,44 +412,9 @@ public sealed partial class Scp023 : AnnexModule
             _lastScorch = pos;
             Decals.SpawnOnFloor(_dog, 0, pos + new Vector3(Rnd(-0.2f, 0.2f), 0.3f, Rnd(-0.2f, 0.2f)), Rnd(0.4f, 0.55f), 1f);
         }
-        // a wall between where it was and where it is: a burn-through mark on each face
-        bool inWall = false;
-        if (pos.DistanceTo(_lastWallProbe) > 0.25f)
-        {
-            var space = _dog.GetWorld3D().DirectSpaceState;
-            var a = _lastWallProbe + Vector3.Up * 0.9f; var b = pos + Vector3.Up * 0.9f;
-            foreach (var (p0, p1) in new[] { (a, b), (b, a) })
-            {
-                using var hit = space.IntersectRay(Ray.Q(p0, p1, 1 | DoorNode.DoorLayer));
-                if (hit.Count == 0) continue;
-                inWall = true;
-                var hp = (Vector3)hit["position"]; var n = ((Vector3)hit["normal"]).Normalized();
-                if (Mathf.Abs(n.Y) > 0.5f || hp.DistanceTo(_lastMark) < 0.8f) continue;
-                _lastMark = hp;
-                var d = Decals.Spawn(_dog.GetParent(), 0, ToBlitz(hp), 0, 0, 0, 0.45f, 0.95f);
-                if (d == null) continue;
-                var x = Vector3.Up.Cross(n).Normalized(); var y = n.Cross(x);
-                d.Rot = new Basis(x, y, n).Rotated(n, Rnd(0, 6.28f));
-                d.ApplyScale();
-                d.GlobalPosition = hp + n * 0.004f;
-                d.Lifetime = 0;
-                // on a door leaf: ride with it, or it hangs in the air once the door opens (user 2026-12-14)
-                if (hit["collider"].As<Node>() is Node3D leaf && IsDoorPart(leaf)) d.Reparent(leaf, true);
-                if (Log) GD.Print($"[023] burnt through a wall at {hp.ToString("0.0")}");
-            }
-            _lastWallProbe = pos;
-        }
-        // (user 2026-12-11: "it should also make a scorching sound when it passes thru a wall") a burst as it goes
-        // in - the burn and a crackle of sparks - and a loud sizzle held the whole time it's inside the wall
-        if (inWall)
-        {
-            if (_inWallT <= 0)
-            {
-                Sfx.Play3D(_dog, AnnexMesh.AssetPath("sear023_in.wav"), 16f, 1f);   // a searing burst (user: "a more searing sound")
-                if (Log) GD.Print("[023] scorching into a wall");
-            }
-            _inWallT = 0.6f;
-        }
+        // the walls in its way (Scp023.Burns.cs): each glows, in its shape, well before it gets there
+        if (!_ev) { if (pos.DistanceTo(_lastWallProbe) > 0.25f) { _lastWallProbe = pos; Ahead(pos); } }
+        if (_inside) _inWallT = 0.6f;
         _inWallT -= 1f / 60f;
         if (_inWallT > 0)
         {
@@ -590,6 +556,8 @@ public sealed partial class Scp023 : AnnexModule
             case "fast": _started = true; _riseT = 0; _fast = 8; break;
             case "peek": _started = true; _riseT = 0; _fast = 8; _peek = true; break;
             // its head up against the inside of the shut front door, the player outside (light through doors, 2026-12-16)
+            case "wall":   // out through its front wall, beside the door, and across the corridor
+                if (!_loose) { _started = true; Loose(true); } { var a = W(new Vector3(1.75f, 0, Cz)); _from = a; _to = W(new Vector3(1.75f, 0, -12)); _len = _from.DistanceTo(_to); _travel = 0; _restT = 0; _moving = true; _lie = 0; _lastWallProbe = _lastScorch = a; } break;
             case "door": _gaitDemo = 0; _dog.GlobalPosition = Entrance!.GlobalPosition + Entrance.GlobalBasis.Z * -1.2f; _dog.GlobalRotation = Entrance.GlobalRotation; break;
             case "curse": StartCurse(); break;
             case "cursefast": StartCurse(); _curseLen = 70 * 8; break;

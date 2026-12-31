@@ -17,7 +17,7 @@ namespace ScpcbD.Annex;
 /// walks away who feels like themselves. A mask keeps them out, fire kills them, SCP-500 and SCP-006 stop it (what's changed stays changed).
 /// No surgery and no wounds shown.
 /// </summary>
-public sealed class Scp150 : AnnexModule
+public sealed partial class Scp150 : AnnexModule
 {
     public override string Number => "150";
     public override string Title => "Ship of Theseus";
@@ -36,6 +36,7 @@ public sealed class Scp150 : AnnexModule
     public override string[] PerPlayer => new[] { "_st", "_own", "_shell", "_stage", "_armOn", "_armT" };
     public override (Vector3 eye, Vector3 at) Photo => (new Vector3(-3.42f, -0.3f, 2.16f), new Vector3(-4.0f, 0.87f, 2.06f));
     public override float? PhotoFov => 30;
+    public override IEnumerable<Vector3>? LooseBodies => _out ? _lice.Where(l => l.On).Select(l => l.At) : null;
 
     public override void Build()
     {
@@ -85,7 +86,7 @@ public sealed class Scp150 : AnnexModule
     public override void Tick(float ft)
     {
         float dt = ft / 70f; _t += dt; if (_tape >= 0) { _rl.RotateY(dt * 2.2f); _rr.RotateY(dt * 2.2f); } if (Annex.PhotoMode) { foreach (var l in _lice) l.N.Visible = false; return; }
-        if (_oven > 0) { _oven -= dt; _fire.Visible = _oven > 0; _ovenL.LightEnergy = _oven > 0 ? 1.8f + 0.5f * Mathf.Sin(_t * 17) + 0.3f * Mathf.Sin(_t * 41) : 0; } foreach (var l in _lice) if (l.On) Crawl(l, dt); if (_tape >= 0 && (_tapeT -= dt) < 0) { if (_tape >= TapeLines.Length) _tape = -1; else { SayNear(W(new Vector3(-0.75f, 1, Depth - 0.5f)), TapeLines[_tape], 6, 6); Sound(AnnexMesh.AssetPath("whisper146_1.wav"), new Vector3(-0.75f, 1, Depth - 0.5f), 4, 0.15f); _tape++; _tapeT = 6.5f; } }
+        if (_oven > 0) { _oven -= dt; _fire.Visible = _oven > 0; _ovenL.LightEnergy = _oven > 0 ? 1.8f + 0.5f * Mathf.Sin(_t * 17) + 0.3f * Mathf.Sin(_t * 41) : 0; } foreach (var l in _lice) if (l.On && !_evHid) Crawl(l, dt); if (_tape >= 0 && (_tapeT -= dt) < 0) { if (_tape >= TapeLines.Length) _tape = -1; else { SayNear(W(new Vector3(-0.75f, 1, Depth - 0.5f)), TapeLines[_tape], 6, 6); Sound(AnnexMesh.AssetPath("whisper146_1.wav"), new Vector3(-0.75f, 1, Depth - 0.5f), 4, 0.15f); _tape++; _tapeT = 6.5f; } }
         foreach (var id in _npc.Keys.ToList())
         {
             if (GodotObject.InstanceFromId(id) is not NpcHuman h || !GodotObject.IsInstanceValid(h) || h.IsDead || h.Vanished) { _npc.Remove(id); continue; } float w = _npc[id], v = _npc[id] = w + dt; if (w < 60 && v >= 60) { h.SpeedScale = 1.2f; h.DamageHook ??= (dmg, _, _) => _npc.GetValueOrDefault(id) > 120 && Rng.NextDouble() < 0.7; SayNear(h, $"{h.Described} flexes one hand, over and over, and looks pleased with it.", 4, 6); } if ((int)(v / 23) != (int)(w / 23)) Cough(h, h.GlobalPosition);

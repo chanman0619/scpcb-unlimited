@@ -33,7 +33,7 @@ public sealed partial class Scp098 : AnnexModule
     static readonly bool Log = System.Array.IndexOf(CmdArgs.All, "--annexlog") >= 0;
 
     enum Mode { Lurk, Circle, Retreat, Stay, Fed, Hunt, Nest }
-    sealed class Crab { public Node3D N = null!; public ScpBody Body = null!; public bool Dead; public float Angle, DartT, Speed; public bool Darting; public float Phase, Yaw, Side = 1, Snip; public bool Yawed; }
+    sealed class Crab { public Node3D N = null!; public ScpBody Body = null!; public bool Dead; public float Angle, DartT, Speed; public bool Darting; public float Phase, Yaw, Side = 1, Snip, Up; public bool Yawed; }
     sealed class Pack
     {
         public readonly List<Crab> Crabs = new();
@@ -200,7 +200,7 @@ public sealed partial class Scp098 : AnnexModule
     HashSet<ScpcbD.Sim.Map.RoomInstance>? _range;
     bool CrabArea(Vector3 global)
     {
-        if (InsideLocal(L(global), 0.3f)) return true;
+        if (InsideLocal(L(global), 0.3f) || _evArea?.Invoke(global) == true) return true;
         if (!A.InGrid) return false;
         if (_range == null)
         {
@@ -213,6 +213,19 @@ public sealed partial class Scp098 : AnnexModule
         }
         return Facility.RoomAt(global) is { } r && _range.Contains(r);
     }
+
+    // ---- their event room (EventRooms/Ev098.cs): a pack comes up out of its drains, one to a drain
+    System.Func<Vector3, bool>? _evArea; Pack? _evPack;
+    public bool EvOut => _loose >= 3 && !_packs.Any(p => p.Loose);
+    public int EvAlive => _evPack == null || !_packs.Contains(_evPack) ? 0 : _evPack.Alive;
+    public bool EvFed => _evPack is { Mode: Mode.Fed or Mode.Stay };
+    public void EvPack(IList<Vector3> holes, System.Func<Vector3, bool> room)
+    {
+        _evArea = room; int n = Mathf.Min(_loose, holes.Count); var p = _evPack = new Pack { Mode = Mode.Lurk, Home = holes[0], Loose = true, T = 70 * 2.2f, SoundT = 35 };
+        for (int i = 0; i < n; i++) AddCrab(p, holes[i] with { Y = AnnexWorld.Floor(A, holes[i]) + 0.02f });
+        for (int i = 0; i < p.Crabs.Count; i++) { p.Crabs[i].Up = 0.62f + 0.13f * i; p.Crabs[i].N.Visible = false; } _packs.Add(p); _loose -= n; _ambushT = 70 * Rnd(120, 240); if (Log) GD.Print($"[098] {n} up out of the drains; {_loose} still loose");
+    }
+    public void EvEnd() => _evArea = null;   // (they don't leave with you: left alone, the pack slips off)
 
     void Spawn(int size, string why)
     {
@@ -233,7 +246,7 @@ public sealed partial class Scp098 : AnnexModule
             // the lure: a voice (from a puddle, if there is one) or the player's own footsteps round the corner
             if (AnnexWater.Near(at, 1.5f) || why == "water" || Rng.NextDouble() < 0.5)
             {
-                Sfx.Play3D(p.Crabs[0].N, AnnexMesh.AssetPath($"lure098_{Rand(0, 4)}.wav"), 14, 0.9f);
+                Parrot(Sfx.Play3D(p.Crabs[0].N, Lure(), 14, 0.9f));
                 if (AnnexWater.Near(at, 1.5f)) SayNear(at, "Someone is calling for help - from down in the water?", 4, 9);
             }
             else for (int s = 0; s < 3; s++) Sfx.Play3D(p.Crabs[0].N, $"SFX\\Step\\Step{Rand(1, 8)}.ogg", 10, 0.6f);
@@ -342,9 +355,18 @@ public sealed partial class Scp098 : AnnexModule
 
     static float Dist2D(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
 
+    static int _said;
+    /// <summary>What they call with (user 2026-12-30): somebody they once heard through the drains, the man CB keeps in SCP-106's chamber for bait.
+    /// Never the same line twice running.</summary>
+    internal static string Lure() { int k = Rand(1, 5); if (k >= _said && _said > 0) k++; _said = k; return $"SFX\\Character\\LureSubject\\Idle{k}.ogg"; }
+    /// <summary>Nearly his voice.</summary>
+    internal static void Parrot(AudioStreamPlayer3D? s) { if (s != null) s.PitchScale = Rnd(0.93f, 1.03f); }
+
     void Move(Crab c, Vector3 goal, float pace, float dt)
     {
         var at = c.N.GlobalPosition;
+        // coming up out of a drain: hidden till its turn, then up over the lip, legs everywhere, and a hop on to the floor
+        if (c.Up > 0) { c.Up -= dt; float u = Mathf.Clamp(1 - c.Up / 0.5f, 0, 1), y = AnnexWorld.Floor(A, at + Vector3.Up * 0.6f) + 0.02f; c.N.Visible = u > 0; c.N.GlobalPosition = at with { Y = y - 0.3f * (1 - u) * (1 - u) + 0.17f * Mathf.Sin(u * Mathf.Pi) }; c.Phase += dt * 26; c.Snip += dt * 12; Scuttle(c, Vector3.Zero, dt); c.N.Rotation = new Vector3(0.75f * (1 - u), c.N.Rotation.Y, 0.3f * Mathf.Sin(u * 9) * (1 - u)); return; }
         var next = AnnexWorld.Step(A, at, goal with { Y = at.Y }, c.Speed * pace * dt, 0.06f, 0.1f);
         if (!CrabArea(next)) next = at;   // the edge of their range: they won't go further
         float fy = AnnexWorld.Floor(A, next + Vector3.Up * 0.3f);

@@ -54,7 +54,39 @@ public static class HallRoomSpecs
         S("lqzcommons3", RoomShape.Room3, 3, Lqz, 45, "A Living Quarters common room.", "COMMON ROOM"),
         S("lqzcommons4", RoomShape.Room4, 3, Lqz, 100, "A Living Quarters common room.", "COMMON ROOM"),
     };
-    static readonly Dictionary<string, Spec> ByName = All.ToDictionary(s => s.Name);
+    /// <summary>The hostile SCPs' event rooms (user 2026-12-30: "each seed should have one of each"), from layout 21: bare
+    /// hallway cells, each dressed by its own Annex/EventRooms class. Placed by name (MapGenerator.PlaceEventRooms), never by the dice above.</summary>
+    public static readonly Spec[] Events =
+    {
+        S("ev054", RoomShape.Room2, 1, Normal, 0, "A Light Containment wash-down corridor."),
+        S("ev080", RoomShape.Room2, 1, Normal, 0, "A Light Containment corridor with a lighting breaker."),
+        S("ev098", RoomShape.Room2, 1, Normal, 0, "A Light Containment feed preparation corridor."),
+        S("ev137", RoomShape.Room2, 1, Normal, 0, "A Light Containment toy evaluation corridor."),
+        S("ev157", RoomShape.Room2, 1, Normal, 0, "A Light Containment issue counter."),
+        S("ev056", RoomShape.Room2, 3, Normal, 0, "An Entrance Zone identity check."),
+        S("ev082", RoomShape.Room2, 3, Normal, 0, "An Entrance Zone dining corridor."),
+        S("ev017", RoomShape.Room2, 2, Normal, 0, "A Heavy Containment lamp test corridor."),
+        S("ev023", RoomShape.Room2, 2, Normal, 0, "A Heavy Containment corridor with scorched walls."),
+        S("ev019", RoomShape.Room2, 2, Normal, 0, "A Heavy Containment corridor with a floor sensor board and a steam curtain."),
+        S("ev060", RoomShape.Room2, 2, Normal, 0, "A Heavy Containment boiler corridor."),
+        S("ev008", RoomShape.Room2, 2, Normal, 0, "A Heavy Containment quarantine ward."),
+        S("ev075", RoomShape.Room2, 2, Normal, 0, "A Heavy Containment drying corridor."),
+        S("ev088", RoomShape.Room2, 2, Normal, 0, "A Heavy Containment observation corridor."),
+        S("ev121", RoomShape.Room2, 2, Normal, 0, "A Heavy Containment furniture intake corridor."),
+        S("ev058", RoomShape.Room2, 2, Normal, 0, "A Heavy Containment service corridor under a hung ceiling."),
+        S("ev149", RoomShape.Room2, 2, Normal, 0, "A Heavy Containment corridor with an insect lure."),
+        S("ev153", RoomShape.Room2, 2, Normal, 0, "A Heavy Containment wet corridor full of floor drains."),
+        S("ev165", RoomShape.Room2, 2, Normal, 0, "A Heavy Containment corridor under an open vent."),
+        S("ev140", RoomShape.Room2, 2, Normal, 0, "A Heavy Containment copying room with a whitewashed wall."),
+        S("ev150", RoomShape.Room2, 2, Normal, 0, "A Heavy Containment corridor with a burner strip in the floor."),
+        S("ev160", RoomShape.Room2, 2, Normal, 0, "A Heavy Containment corridor under an air shaft."),
+        S("ev966", RoomShape.Room2, 2, Normal, 0, "A Heavy Containment corridor with a night vision monitor."),
+    };
+    /// <summary>Built in the test wing only until the user has signed them off (--eventrooms puts them in the map too, for tests).</summary>
+    static readonly HashSet<string> Unsigned = new();   // (all 23 signed off by 2026-12-30)
+    public static readonly Spec[] EventsPlaced = Events.Where(s => !Unsigned.Contains(s.Name[Prefix.Length..]) || System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--eventrooms") >= 0).ToArray();
+    public static bool IsEvent(string name) => name.StartsWith(Prefix + "ev");
+    static readonly Dictionary<string, Spec> ByName = All.Concat(Events).ToDictionary(s => s.Name);
     public static bool Is(string name) => name.StartsWith(Prefix);
     public static Spec Of(string name) => ByName[name];
     public static bool IsFan(string name) => name.EndsWith("fan3") || name.EndsWith("fan4");
@@ -109,6 +141,14 @@ public static class HallRoomSpecs
     {
         // no zone of their own: CB's dice never land on them, so the maps of older layouts don't change
         foreach (var s in All)
+            if (!list.Exists(t => t.Name == s.Name))
+                list.Add(new RoomTemplate { Id = list.Count, Name = s.Name, Description = s.Descr, Shape = s.Shape, Commonness = 1, DisableDecals = true });
+    }
+
+    /// <summary>After all the others, so that nothing before them changes its place in the list.</summary>
+    public static void AddEventTemplates(List<RoomTemplate> list)
+    {
+        foreach (var s in Events)
             if (!list.Exists(t => t.Name == s.Name))
                 list.Add(new RoomTemplate { Id = list.Count, Name = s.Name, Description = s.Descr, Shape = s.Shape, Commonness = 1, DisableDecals = true });
     }

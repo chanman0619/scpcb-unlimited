@@ -188,7 +188,7 @@ public partial class GameRoot : Node3D
         // the layout: a save keeps the one it was made on (layout 2, clusters + loops, from 2026-12-18; --layout1 for the old one)
         ScpcbD.Sim.Map.MapGenerator.LayoutVersion = load != null ? load.Layout
             : ScpcbD.Core.CmdArgs.All.Contains("--layout1") || System.Environment.GetEnvironmentVariable("LAYOUT") == "1" ? 1
-            : int.TryParse(System.Environment.GetEnvironmentVariable("LAYOUT"), out int lyo) && lyo >= 2 ? lyo : ScpcbD.Sim.Map.MapGenerator.CurrentLayout;   // layout 3 (rings) from 2026-12-18
+            : int.TryParse(System.Environment.GetEnvironmentVariable("LAYOUT"), out int lyo) && lyo >= 2 ? lyo : ScpcbD.Core.CmdArgs.All.Contains("--eventrooms") ? 21 : ScpcbD.Sim.Map.MapGenerator.CurrentLayout;   // layout 3 (rings) from 2026-12-18
         // (after the layout version: which SCPs have a room depends on it)
         Facility.AnnexSpecs = _annex == null && !ScpcbD.Core.CmdArgs.All.Contains("--no-annex-map") ? ScpcbD.Annex.Annex.Specs() : null;
         if (load != null)
@@ -1127,21 +1127,34 @@ public partial class GameRoot : Node3D
     }
 
     /// <summary>--punchtest: two Class-D 3 m in front of the player, side on, the first attacks the second.</summary>
+    System.Collections.Generic.List<ScpcbD.World.Npcs.NpcHuman>? _spar;
     void PunchTest()
     {
-        if (!ScpcbD.Core.CmdArgs.All.Contains("--punchtest")) return;
+        if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a == "--punchtest" || a.StartsWith("--punchtest=")) is not { } pt) return;
+        // (--punchtest=KIND[,BLOW]: classd, scientist, guard, rifle; a blow 0-7, else as they come; a third word: they stand and spar)
+        var how = (pt.Length > 12 ? pt[12..] : "classd").Split(','); if (how.Length > 1) ScpcbD.World.Npcs.NpcHuman.TestBlow = int.Parse(how[1]);
+        var who = how[0] switch { "scientist" => ScpcbD.World.Npcs.HumanRole.Scientist, "guard" or "rifle" => ScpcbD.World.Npcs.HumanRole.Guard, _ => ScpcbD.World.Npcs.HumanRole.ClassD };
+        if (_spar is { } sp)
+        {
+            // (sparring: both stand there, one throws each blow in turn at the other)
+            foreach (var q in sp) { q.State = 99; q.AnimByMotion = true; q.Velocity = Vector3.Zero; }
+            if (_frames % 50 == 0) { ScpcbD.World.Npcs.NpcHuman.TestBlow = (_frames / 50 - 1) % 7; int b = ScpcbD.World.Npcs.NpcHuman.TestBlow; sp[0].StartPunch(sp[1].GlobalPosition + Vector3.Up * (sp[1].Type == ScpcbD.World.Npcs.NpcHuman.Kind.Guard ? 1.0f : 0.78f), b == 4, () => sp[1].Flinch(sp[0].GlobalPosition, b == 4), sp[1]); }
+            return;
+        }
         if (_frames > 30 && _frames % 70 == 0)
             foreach (var h in ScpcbD.World.Npcs.NpcHuman.All.Where(h => h.GlobalPosition.DistanceTo(_player.GlobalPosition) < 6))
                 GD.Print($"punchtest t={_frames}: {h.Name} {h.BrainState} pack {h.Pack.Count}; player sees body {_inventory.ClosestBody?.Body.Name ?? "-"}");
         if (_frames != 30) return;
-        var ds = ScpcbD.World.Npcs.NpcHuman.All.Where(h => h.Autonomous && !h.IsDead && h.Role == ScpcbD.World.Npcs.HumanRole.ClassD).Take(2).ToList();
+        var ds = ScpcbD.World.Npcs.NpcHuman.All.Where(h => h.Autonomous && !h.IsDead && h.Role == who).Take(2).ToList();
         if (ds.Count < 2) { GD.Print("punchtest: not enough Class-D"); return; }
         var fwd = -_player.Camera.GlobalBasis.Z; fwd.Y = 0; fwd = fwd.Normalized();
         var side = fwd.Cross(Vector3.Up);
         var c = _player.GlobalPosition + fwd * 2.2f + Vector3.Up * 0.04f;
         ds[0].GlobalPosition = c - side * 0.5f; ds[1].GlobalPosition = c + side * 0.5f;
         ScpcbD.World.Npcs.Population.Give(ds[1], "Level 3 Key Card", "key3");
-        ds[1].Health = 40; // goes down after a couple of punches
+        if (how[0] == "guard") foreach (var q in ds) q.Pack.RemoveAll(i => ScpcbD.World.Guns.IsGun(i.Data.TempName)); foreach (var q in ds) q.Stamina = 100;
+        ds[1].Health = how.Length > 1 ? 400 : 40; // goes down after a couple of punches
+        if (how.Length > 2) { _spar = ds; var l = (ds[1].GlobalPosition - ds[0].GlobalPosition).Normalized(); ds[0].Yaw = Mathf.RadToDeg(Mathf.Atan2(-l.X, -l.Z)); ds[1].Yaw = ds[0].Yaw + 180; ds[0].GlobalPosition -= l * 0.05f; return; }
         ds[0].Attack(ds[1]);
         GD.Print($"punchtest: {ds[0].Name} attacks {ds[1].Name}");
     }

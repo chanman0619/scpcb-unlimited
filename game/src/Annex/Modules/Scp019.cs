@@ -333,6 +333,7 @@ public sealed partial class Scp019 : AnnexModule
     /// only), back into the cell if that's where the prey went.</summary>
     void MoveOutside(Critter c, AnnexWorld.Prey? prey, float ft)
     {
+        if (c.Held) return;   // (its event room has it)
         float dt = ft / 70f;
         var from = c.G;
         if (c.Walk.NoWay && prey != null && c.Astray <= 0) c.Astray = 70 * 8;   // a shut door between them: on with the pack, and another look later

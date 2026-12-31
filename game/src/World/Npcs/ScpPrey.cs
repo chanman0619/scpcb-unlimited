@@ -51,7 +51,7 @@ public sealed class ScpPrey
     public static void Kill(NpcHuman h, Node3D scp, string? sfx, string how)
     {
         if (h.IsDead || h.ScpProof) return;
-        h.Die();
+        h.Die(sfx?.Contains("NeckSnap") == true || how.Contains("049"));
         if (sfx != null) Sfx.Play3D(h, sfx, 12);
         if (Log) GD.Print($"[PREY] {NpcHuman.ScpKind(scp)} killed {h.Name} ({h.Role}): {how}");
         NpcHuman.WitnessKill(h, scp);

@@ -73,7 +73,8 @@ public partial class NpcZombie : CharacterBody3D
         _breath = new AudioStreamPlayer3D { AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled };
         if (Sfx.Get("SFX\\SCP\\049\\0492Breath.ogg") is AudioStreamOggVorbis s) { s = (AudioStreamOggVorbis)s.Duplicate(); s.Loop = true; _breath.Stream = s; }
         AddChild(_breath);
-        SetFrame(107);
+        if (Body != "" && _anim != null) _risen = RisenBody.Make(this, _obj, _anim, Body, BodyLie, 930, 155, 330, 682);
+        SetFrame(_risen != null && State == 1 ? 155 : 107);
     }
 
     /// <summary>RotateEntity obj, -90, yaw, 0 at scale 0.27/2.5 (the collider carries the yaw).</summary>
@@ -84,11 +85,21 @@ public partial class NpcZombie : CharacterBody3D
     {
         if (Tint is not { } c || _obj == null) return;
         var m = new StandardMaterial3D { BlendMode = BaseMaterial3D.BlendModeEnum.Mul, AlbedoColor = c, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
+        if (_risen != null) return;   // (its own body has its own pallor, and its own height)
         foreach (var n in _obj.FindChildren("*", "GeometryInstance3D", true, false)) ((GeometryInstance3D)n).MaterialOverlay = m;
         if (Stoop != 1) _obj.Basis = _obj.Basis.Scaled(new Vector3(1.06f, Stoop, 1.06f));   // squat and broad
     }
 
-    public void SetFrame(float f) { Frame = f; _anim?.SetFrame(f); }
+    /// <summary>Whose body this is, and how they lay (RisenBody): "" for CB's own.</summary>
+    public string Body = "", BodyLie = "";
+    RisenBody? _risen; public RisenBody? Risen => _risen;
+    /// <summary>Lies down over the corpse it gets up from (once, when it's made), in its first frame of getting up.</summary>
+    public void LieOver(float floorY)
+    {
+        if (_risen == null) return; _yaw = 0; Rotation = Vector3.Zero; _anim?.SetFrame(400); if (_risen.Over() is not { } o) return;
+        var at = o.at with { Y = floorY + 0.21f * K }; _yaw = o.yaw; Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0); GlobalPosition = at; Velocity = Vector3.Zero; DropSpeed = 0; State = 1; SetFrame(155);
+    }
+    public void SetFrame(float f) { Frame = f; _anim?.SetFrame(f); _risen?.Pose(f, IsDead); }
 
     void Animate(float start, float quit, float speed, bool loop = true)
     {

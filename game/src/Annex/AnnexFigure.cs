@@ -117,6 +117,43 @@ public partial class AnnexFigure : Node3D
         }
     }
 
+    /// <summary>Both hands flat against something (world points for the wrists), fingers up, elbows down and out: k 0..1 from the pose it's in. Call after a
+    /// pose that re-samples the frame. a is the hand on its -x side in the world's terms of <paramref name="across"/>, b the other.</summary>
+    public void HandsTo(Vector3 a, Vector3 b, Vector3 across, float k)
+    {
+        if (Sk == null || k <= 0.001f) return; var inv = Sk.GlobalTransform.AffineInverse(); var upS = (Sk.GlobalBasis.Inverse() * Vector3.Up).Normalized(); var ac = (Sk.GlobalBasis.Inverse() * across).Normalized();
+        int l = Bone("l_upperarm", "upper arm.l"), r = Bone("r_upperarm", "upper arm.r"); if (l < 0 || r < 0) return; bool swap = P(l).Dot(ac) > P(r).Dot(ac);
+        foreach (var (sd, w, sgn) in new[] { (swap ? "r" : "l", a, -1f), (swap ? "l" : "r", b, 1f) })
+        {
+            int up = Bone($"{sd}_upperarm", $"upper arm.{sd}"), fore = Bone($"{sd}_forearm", $"lower arm.{sd}"), hand = Bone($"{sd}_hand", $"hand.{sd}"), fing = Bone($"{sd}_finger0", $"fingers01.{sd}"); if (fore < 0 || hand < 0) continue;
+            var t = inv * w; var s0 = P(up); float la = s0.DistanceTo(P(fore)), lb = P(fore).DistanceTo(P(hand)); var st = t - s0; float d = Mathf.Clamp(st.Length(), Mathf.Abs(la - lb) + 0.001f, la + lb - 0.001f); st = st.Normalized();
+            float x = (la * la - lb * lb + d * d) / (2 * d), y = Mathf.Sqrt(Mathf.Max(0, la * la - x * x)); var pole = -upS + ac * sgn * 0.55f; pole = (pole - st * pole.Dot(st)).Normalized(); var el = s0 + st * x + pole * y;
+            Aim(up, fore, (P(fore) - s0).Normalized().Lerp((el - s0).Normalized(), k)); Aim(fore, hand, (P(hand) - P(fore)).Normalized().Lerp((s0 + st * d - P(fore)).Normalized(), k)); if (fing >= 0) Aim(hand, fing, (P(fing) - P(hand)).Normalized().Lerp(upS, k));
+        }
+    }
+    /// <summary>Turns a bone and all it carries about the upright (radians, as seen in the world). Adds up: only after a pose that re-samples the frame.</summary>
+    public void Turn(string bone, float rad)
+    {
+        int b = Bone(bone); if (Sk == null || b < 0 || Mathf.Abs(rad) < 1e-4f) return; var q = new Quaternion((Sk.GlobalBasis.Inverse() * Vector3.Up).Normalized(), Sk.GlobalBasis.Determinant() < 0 ? -rad : rad); int p = Sk.GetBoneParent(b);
+        var pg = p >= 0 ? Sk.GetBoneGlobalPose(p).Basis.GetRotationQuaternion() : Quaternion.Identity; Sk.SetBonePoseRotation(b, (pg.Inverse() * q * Sk.GetBoneGlobalPose(b).Basis.GetRotationQuaternion()).Normalized());
+    }
+    /// <summary>One hand round a shaft: the palm at a world point of it, the fingers closed over it. k 0..1 from the pose it's in; call after a pose that
+    /// re-samples the frame. Returns how far the palm is short of it (m).</summary>
+    public float Grip(string sd, Vector3 at, Vector3 shaft, float k)
+    {
+        if (Sk == null || k <= 0.001f) return 0; int up = Bone($"{sd}_upperarm"), fore = Bone($"{sd}_forearm"), hand = Bone($"{sd}_hand"), fing = Bone($"{sd}_finger0"), nub = Bone($"{sd}_finger0nub"), sp = Bone("spine2"); if (up < 0 || fore < 0 || hand < 0 || fing < 0 || sp < 0) return 0;
+        var t = Sk.GlobalTransform.AffineInverse() * at; var ax = (Sk.GlobalBasis.Inverse() * shaft).Normalized(); var upS = (Sk.GlobalBasis.Inverse() * Vector3.Up).Normalized(); var s0 = P(up); var outw = s0 - P(sp); outw = (outw - upS * outw.Dot(upS)).Normalized();
+        // the palm is most of the way to the knuckles, and the hand lies across the shaft
+        float palm = P(hand).DistanceTo(P(fing)) * 0.8f; var reach = (t - s0).Normalized(); var across = reach - ax * reach.Dot(ax); across = across.LengthSquared() < 0.01f ? -outw : across.Normalized(); var wr = t - across * palm;
+        float la = s0.DistanceTo(P(fore)), lb = P(fore).DistanceTo(P(hand)); var st = wr - s0; float d = Mathf.Clamp(st.Length(), Mathf.Abs(la - lb) + 0.001f, (la + lb) * 0.995f); st = st.Normalized(); float x = (la * la - lb * lb + d * d) / (2 * d), y = Mathf.Sqrt(Mathf.Max(0, la * la - x * x));
+        var pole = -upS + outw * 0.5f; pole = (pole - st * pole.Dot(st)).Normalized(); var el = s0 + st * x + pole * y;
+        Aim(up, fore, (P(fore) - s0).Normalized().Lerp((el - s0).Normalized(), k)); Aim(fore, hand, (P(hand) - P(fore)).Normalized().Lerp((s0 + st * d - P(fore)).Normalized(), k)); Aim(hand, fing, (P(fing) - P(hand)).Normalized().Lerp(across, k));
+        if (nub >= 0) { var over = across.Cross(ax).Normalized(); if (over.Dot(-outw) < 0) over = -over; Aim(fing, nub, (P(nub) - P(fing)).Normalized().Lerp((over - across * 0.35f).Normalized(), k)); }
+        return (P(hand) + across * palm - t).Length() * Sk.GlobalBasis.Scale.X;
+    }
+    /// <summary>How it stands, for a body that's to get up from there (RisenBody.Lie).</summary>
+    public string LieAt(float frame) => ScpcbD.World.Npcs.RisenBody.Lie(frame, Obj.GlobalTransform);
+
     /// <summary>Poses the model at a frame of its CB animation (walk cycles and the like).</summary>
     public void SetFrame(float frame) => _anim?.SetFrame(frame);
 

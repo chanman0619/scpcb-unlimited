@@ -613,7 +613,7 @@ public abstract class AnnexModule
     /// them) whose live feed shows on a CB monitor standing at monitorAt, turned monitorYaw. The
     /// feed renders only while the player is in the module.
     /// </summary>
-    public SecurityCam CamFeed(Vector3 camAt, float yaw, float pitch, float turn, Vector3 monitorAt, float monitorYaw, int interval = 6, float proud = 0.012f)
+    public SecurityCam CamFeed(Vector3 camAt, float yaw, float pitch, float turn, Vector3 monitorAt, float monitorYaw, int interval = 6, float proud = 0.012f, float size = 1)
     {
         using var __lp = ScpcbD.Core.LoadProf.T("Mod.CamFeed");
         var cam = SecurityCam.Create(Vector3.Zero, yaw, pitch, turn);
@@ -625,7 +625,7 @@ public abstract class AnnexModule
         var feed = new Node3D { Position = monitorAt, RotationDegrees = new Vector3(0, monitorYaw, 0) };
         Root.AddChild(feed);
         const float RS = ScpcbD.Formats.RMesh.RoomScale;
-        float scale = RS * 4.5f * 0.4f * 0.7f;
+        float scale = RS * 4.5f * 0.4f * 0.7f * size;
         var probe = ModelBuilder.Instantiate(ScpcbD.Core.GamePaths.Resolve(@"GFX\map\monitor.b3d"));
         var box = probe != null ? MeshBox(probe) : new Aabb(-Vector3.One / 2, Vector3.One);
         var mb = box.Size;

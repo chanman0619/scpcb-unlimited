@@ -161,10 +161,13 @@ public sealed partial class Scp022
 
 public sealed partial class Scp023
 {
-    public override void SaveLive(Dictionary<string, string> into) =>
-        into[Live.Key(Number)] = Live.Of(_started, _riseT, _loose, _dog.GlobalPosition, _dog.GlobalRotation.Y, _at?.Index ?? -1, _prev?.Index ?? -1, _from, _to, _travel, _len, _restT, _moving, _lie);
+    public override void SaveLive(Dictionary<string, string> into)
+    {
+        into[Live.Key(Number)] = Live.Of(_started, _riseT, _loose, _dog.GlobalPosition, _dog.GlobalRotation.Y, _at?.Index ?? -1, _prev?.Index ?? -1, _from, _to, _travel, _len, _restT, _moving, _lie); SaveBurnt(into);
+    }
     public override void LoadLive(Dictionary<string, string> from)
     {
+        LoadBurnt(from);
         if (!Live.In(from, Number, 14, out var g)) return;
         _started = g.B(0); _riseT = g.F(1);
         if (!g.B(2)) return;
@@ -540,7 +543,7 @@ public sealed partial class Scp129
 
 public sealed partial class Scp140
 {
-    void SaveMen(Dictionary<string, string> into) => into[Live.Key(Number)] = Live.List(_men.Where(m => m.Out && !m.Down), m => m.Save());
+    void SaveMen(Dictionary<string, string> into) => into[Live.Key(Number)] = Live.List(_men.Where(m => m.Out && !m.Down && !(m.Held && m.N.GlobalPosition.Y < Root.GlobalPosition.Y - 4)), m => m.Save());
     void LoadMen(Dictionary<string, string> from) { foreach (var g in Live.Each(from, Number, "")) if (g.I(0) < _men.Count) _men[g.I(0)].Back(g); }
     public override void OutTest() { if (_men.Count > 0) _men[0].Rise(W(new Vector3(0, 0, -2.5f))); }
 }

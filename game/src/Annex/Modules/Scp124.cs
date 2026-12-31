@@ -237,7 +237,7 @@ public sealed class Scp124 : AnnexModule
         _buried.BodyHidden = _buriedT > 1.5f; if (_buriedT > 1.5f) _buried.Visible = false;
         if (was < 7 && _buriedT >= 7) SayNear(W(Pit), "The soil is moving.", 3, 8);
         if (_buriedT < 11) return;
-        var z = new NpcZombie { Name = "SCP-124-1", Player = Players.Nearest(W(Pit)) ?? Player, Facility = Facility, ProcessMode = Node.ProcessModeEnum.Pausable, Tint = new Color(0.62f, 0.55f, 0.45f), Stoop = 1f };
+        var z = new NpcZombie { Name = "SCP-124-1", Player = Players.Nearest(W(Pit)) ?? Player, Facility = Facility, ProcessMode = Node.ProcessModeEnum.Pausable, Tint = new Color(0.62f, 0.55f, 0.45f), Stoop = 1f, State = 1, Body = RisenBody.LookOf(_buried, "soil") };   // the one that was put in
         _buried.Vanish(); _buried = null;
         A.Facility.AddChild(z); z.HP = 260; z.Speed = 0.013f; z.GlobalPosition = W(Pit + new Vector3(0, Soil + 0.75f, -PW / 2 - 0.7f)); z.Yaw = RootYawDeg; z.State = 1; z.State2 = 70 * 20; z.ApplyTint();
         Sound(AnnexMesh.AssetPath("dig124.wav"), Pit + Vector3.Up * 0.5f, 10, 1f);

@@ -319,6 +319,26 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     public Transform3D? NeckGlobal => BoneGlobal(_neckBone);
     public Transform3D? HandGlobal => BoneGlobal(_handBone);
 
+    /// <summary>A model dressed as one of these people (<see cref="Look"/>'s parts and their number) without being one: a body that gets up again
+    /// (RisenBody). Its eyes are open and it carries no gun. type 9: an MTF soldier, as the model is.</summary>
+    public static void DressBody(Node3D o, int type, string model, string tex, string skin, string number)
+    {
+        if (type == 9) return; var kind = (Kind)type; if (kind == Kind.Guard) o.Scale = Vector3.One * (0.29f / 2.5f) * K; else o.Scale = Vector3.One * (0.5f / Mathf.Max(MeshWidth(o), 0.0001f)) * K;
+        DPatch.Layout? lay = model.Contains("035") ? null : kind == Kind.ClassD && (tex == "" || tex == "classd2.jpg") && (skin == "" || skin.StartsWith("m_d") || skin.StartsWith("d139")) ? DPatch.Layout.Male : kind == Kind.Clerk && skin.StartsWith("f_d") ? DPatch.Layout.Female : null;
+        var pass = lay is { } l && number != "" ? DPatch.Material(number, l) : null; var body = tex != "" ? TextureCache.Load(GamePaths.Resolve("GFX\\npcs\\" + tex)) : null; var face = skin != "" ? TextureCache.Load(ScpcbD.Core.GamePaths.Res("res://assets/annex/npc/" + skin)) : null;
+        var orig = TextureCache.Load(GamePaths.Resolve("GFX\\npcs\\" + (kind switch { Kind.Guard => "guard_diffuse.jpg", Kind.Clerk => "clerk_d1.jpg", _ => "classd1.jpg" }))); StandardMaterial3D? none = null;
+        foreach (var n in o.FindChildren("*", "MeshInstance3D", true, false).Prepend(o))
+        {
+            if (n is not MeshInstance3D mi || mi.Mesh == null) continue; int gun = kind == Kind.Guard ? ScpcbD.World.Guns.SurfaceOn(mi) : -1;
+            for (int i = 0; i < mi.Mesh.GetSurfaceCount(); i++)
+            {
+                if (i == gun) { mi.SetSurfaceOverrideMaterial(i, none ??= new StandardMaterial3D { Transparency = BaseMaterial3D.TransparencyEnum.Alpha, AlbedoColor = new Color(0, 0, 0, 0), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded }); continue; }
+                if (mi.Mesh.SurfaceGetMaterial(i) is not StandardMaterial3D sm) continue; var c = body != null ? new StandardMaterial3D { AlbedoTexture = body } : (StandardMaterial3D)sm.Duplicate();
+                if (face != null && (sm.AlbedoTexture == orig || kind != Kind.Guard)) c.AlbedoTexture = face; if (c.AlbedoTexture != null) c.NextPass = pass; mi.SetSurfaceOverrideMaterial(i, c);
+            }
+        }
+    }
+
     static float MeshWidth(Node3D n)
     {
         Aabb box = default; bool any = false;
@@ -403,10 +423,13 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     /// <summary>A co-op joiner's puppet (its processing is off: the host runs it): the skeleton posed to the frame the
     /// host sent. Nothing did that before (2026-12-21): NPCs the host made mid-game stood in a T-pose on the joiners,
     /// the rest frozen in the pose they loaded with.</summary>
-    public void PuppetPose() => PoseIfSeen();   // the model's placement comes from the host (GameRoot.Net ObjOf)
+    public void PuppetPose() { _yaw = Mathf.RadToDeg(Rotation.Y); PoseIfSeen(); }   // (which way it faces is the host's too: poses made in code bent the wrong way)
+      // the model's placement comes from the host (GameRoot.Net ObjOf)
 
     /// <summary>In the camera's view last tick (the brain's think-rate LOD keeps full rate for anyone you can see).</summary>
     public bool CamSeen = true;
+    /// <summary>Posed even while nobody looks: something needs to know where its bones are (SCP-082's meal).</summary>
+    public bool PoseAlways;
 
     static readonly bool _shots = System.Array.Exists(ScpcbD.Core.CmdArgs.All, a => a.StartsWith("--annex-shots="));   // (the shots have their own camera)
     void PoseIfSeen()
@@ -415,19 +438,19 @@ public partial class NpcHuman : CharacterBody3D, ILootable
         var cam = Player.Camera;
         var chest = GlobalPosition + Vector3.Up * 0.9f;
         float d = cam.GlobalPosition.DistanceTo(chest);
-        bool seen = d < 6f || _shots || (d < cam.Far + 2f && (cam.IsPositionInFrustum(chest) || cam.IsPositionInFrustum(GlobalPosition) || cam.IsPositionInFrustum(chest + Vector3.Up * 0.9f)));
+        bool seen = d < 6f || PoseAlways || _shots || (d < cam.Far + 2f && (cam.IsPositionInFrustum(chest) || cam.IsPositionInFrustum(GlobalPosition) || cam.IsPositionInFrustum(chest + Vector3.Up * 0.9f)));
         CamSeen = seen;
         if (seen)
         {
             float watch = HeadWatch?.Invoke(this) ?? 0;
-            bool punching = _punch > 0, reaching = ReachR != null || ReachL != null, hooked = PoseHook != null || BareGuard || watch > 0;
+            bool punching = MeleeShows, reaching = ReachR != null || ReachL != null, hooked = PoseHook != null || BareGuard || watch > 0;
             if (punching || _punchWas || reaching || _reachWas || hooked || _hookWas) _anim.Invalidate();
             _anim.SetFrame(Frame);
             PoseHook?.Invoke(this);
             if (BareGuard && PoseHook == null) ArmsDown();
             _hookWas = hooked;
             if (reaching) ApplyReach();
-            else if (punching) ApplyPunch();
+            else if (punching) ApplyFight();
             _punchWas = punching; _reachWas = reaching;
             if (watch > 0) LookHead(cam.GlobalPosition, watch);
             FollowBones(); ShowGun();
@@ -435,22 +458,11 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     }
 
     // ---------------------------------------------------------------- punches
-    // CB's human models have no attack animation, so a punch is made in code (user request
-    // 2026-12-09): on top of the current pose, the arm is swung out straight at the target and
-    // pulled back. Jabs alternate arms; a shove pushes out with both.
-
+    // (NpcHuman.Melee.cs)
     /// <summary>--punchhold: punches freeze at full extension (to look at the pose).</summary>
     static readonly bool PunchHold = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--punchhold") >= 0;
     readonly int[] _arm = { -1, -1, -1, -1, -1, -1 };
-    float _punch;            // 1 at the start of a punch .. 0 when done
-    bool _punchLeft, _punchBoth, _punchWas;
-    Vector3 _punchAt;
-
-    /// <summary>Starts a punch (or a two-handed shove) at a world point.</summary>
-    public void StartPunch(Vector3 at, bool shove)
-    {
-        _punch = 1; _punchAt = at; _punchBoth = shove; _punchLeft = !_punchLeft;
-    }
+    bool _punchWas; Vector3 _punchAt;
 
     // ---------------------------------------------------------------- reaching (two-bone arm IK)
     /// <summary>World points the right / left hand reaches for (null = the animation's own arm).</summary>
@@ -496,32 +508,12 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     /// <summary>The right / left wrist (world), for effects at the hands.</summary>
     public Vector3? Wrist(bool right) => _skel != null && _arm[right ? 2 : 5] >= 0 ? _skel.GlobalTransform * _skel.GetBoneGlobalPose(_arm[right ? 2 : 5]).Origin : null;
 
-    void ApplyPunch()
-    {
-        if (_skel == null) return;
-        float t = 1 - _punch;
-        // fast out (first third), slower back
-        float w = t < 0.3f ? t / 0.3f : 1 - (t - 0.3f) / 0.7f;
-        w = Mathf.SmoothStep(0, 1, Mathf.Clamp(w, 0, 1));
-        var toSk = _skel.GlobalTransform.AffineInverse();
-        var tgt = toSk * _punchAt;
-        void Arm(int o)
-        {
-            if (_arm[o] < 0 || _arm[o + 1] < 0 || _arm[o + 2] < 0) return;
-            var dir = (tgt - _skel.GetBoneGlobalPose(_arm[o]).Origin).Normalized();
-            Point(_arm[o], _arm[o + 1], dir, w);
-            Point(_arm[o + 1], _arm[o + 2], dir, w);
-        }
-        if (_punchBoth || !_punchLeft) Arm(0);
-        if (_punchBoth || _punchLeft) Arm(3);
-    }
-
     /// <summary>SCP-099's paranoia (annex): how far (0..1) this NPC's head turns to the player's eye, whichever way the
     /// body faces - even right round. Null or 0 = not at all. Cleared with the annex hooks.</summary>
     public static System.Func<NpcHuman, float>? HeadWatch;
 
     /// <summary>Turns the neck about the body's up axis so the face looks toward a world point (by w, any angle).</summary>
-    void LookHead(Vector3 target, float w)
+    internal void LookHead(Vector3 target, float w)
     {
         if (_skel == null || _neckBone < 0) return;
         var toSk = _skel.GlobalTransform.AffineInverse();
@@ -717,7 +709,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
         BloodPool();
         const float fps = 1f;
         UpdateBlink();
-        if (_punch > 0) _punch = PunchHold && _punch <= 0.72f ? 0.7f : Mathf.Max(0, _punch - 1f / 18f);
+        MeleeTick();
         float move = 0;
         float prev = Frame;
         long __b = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;

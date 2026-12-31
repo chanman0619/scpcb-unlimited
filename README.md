@@ -13,7 +13,7 @@
 
 ### Installer (recommended)
 
-1. **Download** `SCPCB-Unlimited-Setup-0.28.1.exe` from the [Releases](https://github.com/chanman0619/scpcb-unlimited/releases) page.
+1. **Download** `SCPCB-Unlimited-Setup-0.29.exe` from the [Releases](https://github.com/chanman0619/scpcb-unlimited/releases) page.
 2. **Run it.** It installs everything the game needs:
    - the game
    - its .NET runtime
@@ -61,6 +61,7 @@ New games take about 10 to 15 seconds to load on the test machine. Allow longer 
 
 - **161 new SCPs.** Each has a containment room built from its article's containment procedures. Most come with readable documents, NPC interactions and its own way out of containment.
 - **A bigger facility.** The map is made of several Light, Heavy and Entrance Zone regions, joined by checkpoints, with tram hubs, signs and zone maps. Several gates lead out.
+- **Event rooms.** Once SCP-008, 017, 019, 023, 054, 056, 058, 060, 075, 080, 082, 088, 098, 121, 137, 140, 149, 150, 153, 157, 160, 165 or 966 has breached containment, opening the door of its event room shows what it does. Each happens once.
 - **A living population.**
   - Class-D, scientists, guards and MTF are in groups with leaders who know parts of the map.
   - They try to escape through the facility and fight each other.

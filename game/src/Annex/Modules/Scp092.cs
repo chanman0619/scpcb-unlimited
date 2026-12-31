@@ -271,7 +271,7 @@ public sealed partial class Scp092 : AnnexModule
         switch (e)
         {
             case Penta: SayNear(h, $"{who} says \"Wow, that was real cool\" - and falls apart into five equal sections.", 5, 15); h.Die(); break;
-            case Days: SayNear(h, $"{who} shrinks into a newborn, then into nothing alive.", 5, 15); h.Die(); break;
+            case Days: SayNear(h, $"{who} shrinks into a newborn, then into nothing alive.", 5, 15); h.Die(true); break;
             case Himalia: SayNear(h, $"{who} is gone - only a breath of freezing air where they stood.", 5, 15); h.Vanish(); break;
             case Weeks: SayNear(h, $"Where {who} stood there's a baby in an oversized uniform, wailing.", 5, 15); break;
             case Months: SayNear(h, $"{who} drops to the floor - a five-month-old, crawling out of a heap of clothes.", 5, 15); break;

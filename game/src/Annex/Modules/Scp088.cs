@@ -24,7 +24,7 @@ namespace ScpcbD.Annex;
 /// somewhere cold - SCP-009's room, SCP-008's chamber, the gates - where it slows, its converts drag together a
 /// pedestal of scrap and it hibernates there.
 /// </summary>
-public sealed class Scp088 : AnnexModule
+public sealed partial class Scp088 : AnnexModule
 {
     public override string Number => "088";
     public override Node3D? Prowler => _fig;
@@ -296,6 +296,7 @@ public sealed class Scp088 : AnnexModule
 
     void Walk(float ft, float dt)
     {
+        if (_ev) { EvTick(ft, dt); return; }   // (its event room has him: EventRooms/Hooks.cs)
         if (_spitT >= 0) { SpitTick(ft); return; }
         var at = _fig.GlobalPosition;
         // the power's back: the chilled room calls it home
@@ -399,15 +400,8 @@ public sealed class Scp088 : AnnexModule
 
     void Convert(NpcHuman h)
     {
-        var at = h.B;
+        if (ScpcbD.Game.Events.EventSystem.Current is not { } ev || !ev.FallThen(h, 2.6f, b => { var z = ev.RaiseZombie(b, "scales"); z.Name = "SCP-088-1"; z.Passive = false; Lead(z); })) return;
         SayNear(h.GlobalPosition, $"It catches {h.Name} by the face and leans in. They fold up on the floor, screaming, skin splitting into scales.", 5, 10);
-        h.Turned();
-        if (ScpcbD.Game.Events.EventSystem.Current?.SpawnZombiePublic(at) is { } z)
-        {
-            z.Name = "SCP-088-1";
-            z.Passive = false; z.State = 1;
-            Lead(z);
-        }
         if (Log) GD.Print($"[088] converts {h.Name} ({_converts.Count} now)");
     }
 
@@ -462,7 +456,7 @@ public sealed class Scp088 : AnnexModule
         var d = b - a;
         float len = d.Length();
         if (len < 1e-4f) return;
-        m.GlobalBasis = new Basis(new Quaternion(Vector3.Up, d / len)).Scaled(new Vector3(1, len, 1));
+        m.GlobalBasis = new Basis(new Quaternion(Vector3.Up, d / len)).ScaledLocal(new Vector3(1, len, 1));   // (Scaled is along the world's axes: a tail lying flat was a rack of metre-long rods; 2026-12-30)
         m.GlobalPosition = (a + b) / 2;
     }
 
@@ -531,16 +525,24 @@ public sealed class Scp088 : AnnexModule
     };
     const float SpitDur = 70 * 1.0f, SpitAt = 70 * 0.55f;
 
-    Vector3 PreyPos(AnnexWorld.Prey p) => p.Npc is { } h && GodotObject.IsInstanceValid(h) ? h.GlobalPosition + Vector3.Up * 1.1f
+    Vector3 PreyPos(AnnexWorld.Prey p) => _evAim is { } ea ? ea : p.Npc is { } h && GodotObject.IsInstanceValid(h) ? h.GlobalPosition + Vector3.Up * 1.1f
         : p.Npc == null ? Player.Camera.GlobalPosition + Vector3.Down * 0.25f : p.At + Vector3.Up * 0.6f;
 
     /// <summary>It stops, turns on you and rears back, its throat working; then the head snaps forward and it spits.</summary>
     void StartSpit(AnnexWorld.Prey p)
     {
-        if (!AnnexWorld.Clear(A, _fig.GlobalPosition + Vector3.Up * 1.45f, PreyPos(p))) return;
+        if (Wall(Mouth, PreyPos(p)) != null) return;   // (it asked a metre above both heads: over desks, and through the tops of walls)
         _spitAt = p; _spitT = 0; _spitGone = false;
         Sfx.Play3D(_fig, AnnexMesh.AssetPath("spitwind088.wav"), 10, 0.9f);
         if (Log) GD.Print("[088] winds up to spit");
+    }
+
+    Vector3 Mouth => _fig.BoneWorld("head") + Vector3.Up * 0.02f - _fig.GlobalBasis.Z.Normalized() * 0.16f;
+    /// <summary>What's solid between two points (walls, doors, glass): where, and which way it faces.</summary>
+    (Vector3 at, Vector3 n)? Wall(Vector3 from, Vector3 to)
+    {
+        if (from.DistanceSquaredTo(to) < 1e-8f) return null; using var hit = A.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(from, to, 1 | DoorNode.DoorLayer));
+        return hit.Count == 0 ? null : ((Vector3)hit["position"], (Vector3)hit["normal"]);
     }
 
     void SpitTick(float ft)
@@ -575,7 +577,7 @@ public sealed class Scp088 : AnnexModule
 
     void Launch()
     {
-        var mouth = _fig.BoneWorld("head") + Vector3.Up * 0.02f - _fig.GlobalBasis.Z.Normalized() * 0.16f;
+        var mouth = Mouth; if (Wall(_fig.GlobalPosition + Vector3.Up * 1.3f, mouth) is { } near) mouth = near.at + near.n * 0.06f;   // (its face against a wall)
         var to = PreyPos(_spitAt);
         Sfx.Play3D(_fig, AnnexMesh.AssetPath("spit088.wav"), 12, 1f);
         var g = new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.055f, Height = 0.11f, RadialSegments = 12, Rings = 6 }, MaterialOverride = AcidMat,
@@ -598,8 +600,13 @@ public sealed class Scp088 : AnnexModule
             float arc = gl.From.DistanceTo(gl.To) * 0.08f * 4 * u * (1 - u);
             var pos = gl.From.Lerp(gl.To, u) + Vector3.Up * arc;
             var vel = (gl.To - gl.From).Normalized();
+            // a wall, a door or a window in the way: it bursts there (user 2026-12-30: "able to spit thru walls")
+            if (Wall(gl.M.GlobalPosition, pos) is { } w)
+            {
+                gl.M.QueueFree(); _globs.RemoveAt(i); _evAim = null; Splash(w.at + w.n * 0.12f); if (Log) GD.Print($"[088] the spit stops at {w.at:0.0} ({w.at.DistanceTo(gl.To):0.0} m short)"); continue;
+            }
             gl.M.GlobalPosition = pos;
-            gl.M.GlobalBasis = new Basis(new Quaternion(Vector3.Up, vel)).Scaled(new Vector3(0.8f, 1.9f, 0.8f));
+            gl.M.GlobalBasis = new Basis(new Quaternion(Vector3.Up, vel)).ScaledLocal(new Vector3(0.8f, 1.9f, 0.8f));
             if ((gl.DropT -= ft) <= 0)
             {
                 gl.DropT = 2;
@@ -609,7 +616,7 @@ public sealed class Scp088 : AnnexModule
             gl.M.QueueFree();
             _globs.RemoveAt(i);
             Splash(gl.To);
-            Hit(gl.P);
+            Hit(gl.P); _evAim = null;
         }
         for (int i = _pools.Count - 1; i >= 0; i--)
         {
@@ -661,7 +668,8 @@ public sealed class Scp088 : AnnexModule
         for (int i = _drips.Count - 1; i >= 0; i--)
         {
             var (from, to, t, dur) = _drips[i]; float u = t / dur;
-            if ((int)(t / 2) != (int)((t + ft) / 2)) Drop(from.Lerp(to, u) + Vector3.Up * from.DistanceTo(to) * 0.32f * u * (1 - u));
+            Vector3 On(float v) => from.Lerp(to, v) + Vector3.Up * from.DistanceTo(to) * 0.32f * v * (1 - v); if (Wall(On(u), On(Mathf.Min(1, (t + ft) / dur))) != null) { _drips.RemoveAt(i); continue; }
+            if ((int)(t / 2) != (int)((t + ft) / 2)) Drop(On(u));
             if (t + ft >= dur) _drips.RemoveAt(i); else _drips[i] = (from, to, t + ft, dur);
         }
     }
@@ -679,10 +687,9 @@ public sealed class Scp088 : AnnexModule
     }
     void Smoke(Vector3 at)
     {
-        var smoke = new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.25f, Height = 0.5f, RadialSegments = 10, Rings = 5 }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(0.75f, 0.82f, 0.55f, 0.3f), Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded } };
-        Root.GetParent().AddChild(smoke); smoke.GlobalPosition = at; _sprays.Add((smoke, 40));
+        // (it was one clear ball: soft puffs, 2026-12-30)
+        var p = AnnexFx.Steam(Root.GetParent<Node3D>(), Vector3.Zero, new Vector3(0.14f, 0.05f, 0.14f), 12, 0.34f); p.Emitting = false; p.Preprocess = 0; p.OneShot = true; p.Explosiveness = 0.7f; p.Lifetime = 1.7f; p.ScaleAmountMin = 0.35f; p.ScaleAmountMax = 0.75f; p.Gravity = Vector3.Up * 0.35f; p.Color = new Color(0.85f, 0.95f, 0.62f);
+        p.GlobalPosition = at; p.Restart(); p.Emitting = true; p.Finished += p.QueueFree;
     }
 
     /// <summary>The glob hits: whoever it was meant for, if they're still where it landed.</summary>

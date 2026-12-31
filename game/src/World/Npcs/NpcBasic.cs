@@ -73,7 +73,9 @@ public abstract partial class NpcBasic : CharacterBody3D
         return any ? width / Mathf.Max(box.Size.X, 0.0001f) : 1;
     }
 
-    public void SetFrame(float f) { Frame = f; Anim?.SetFrame(f); }
+    public void SetFrame(float f) { Frame = f; Anim?.SetFrame(f); Posed(f); }
+    /// <summary>After the model is posed (a body laid over it: RisenBody).</summary>
+    protected virtual void Posed(float f) { }
 
     /// <summary>AnimateNPC / Animate2.</summary>
     public void Animate(float start, float quit, float speed, bool loop = true)
@@ -211,6 +213,10 @@ public abstract partial class NpcBasic : CharacterBody3D
         NpcMotion.Slide(this);
         if (IsOnFloor()) DropSpeed = 0;
         Rotation = Vector3.Zero;
+        PlaceObj();
+    }
+    protected void PlaceObj()
+    {
         Obj.Position = new Vector3(0, ObjYOffset * K, 0);
         Obj.Basis = ModelBuilder.BlitzEuler(ObjPitch, Yaw + ObjYaw, 0).Scaled(Vector3.One * ObjScale * K);
     }

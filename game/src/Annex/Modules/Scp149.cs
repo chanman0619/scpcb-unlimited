@@ -16,7 +16,7 @@ namespace ScpcbD.Annex;
 /// two takes; about five minutes later there are more flies. Spray, an extinguisher, smoke, cold and a shut door stop them, a hazmat suit
 /// keeps them off. Protocol 42-Charlie seals and gasses this part of the zone, with everything in it. Shown as a dark cloud and coughing.
 /// </summary>
-public sealed class Scp149 : AnnexModule
+public sealed partial class Scp149 : AnnexModule
 {
     public override string Number => "149";
     public override string Title => "The Blood Flies";
@@ -36,6 +36,7 @@ public sealed class Scp149 : AnnexModule
     public override string[] PerPlayer => new[] { "_inf", "_cue", "_stage" };
     public override (Vector3 eye, Vector3 at) Photo => (new Vector3(0.35f, 0.1f, 6.6f), new Vector3(0.62f, 1.34f, 8.4f));
     public override float? PhotoFov => 27;
+    public override IEnumerable<Vector3>? LooseBodies => _sw.Where(s => s.On).Select(s => s.At);
     public static void RegisterItems() => ItemTemplates.Register("Insect Spray", Can, "annexgen:spray149", "annexgen:icon:spray149", "", 1f / Units.BlitzToMeters).Snd(1);
 
     public override void Build()
@@ -80,8 +81,9 @@ public sealed class Scp149 : AnnexModule
         float fl = AnnexWorld.Floor(A, s.At); var feet = new Vector3(s.At.X, fl + 0.1f, s.At.Z); var next = s.W.Advance(A, feet, goal with { Y = AnnexWorld.Floor(A, goal) + 0.1f }, (s.Shy > 0 ? 3.4f : best != null ? 1.75f : 1.1f) * dt, ft); s.At = new Vector3(next.X, Mathf.Lerp(s.At.Y, fl + 1.35f + 0.15f * Mathf.Sin(_t * 1.7f + s.WanderT), Mathf.Min(1, dt * 3)), next.Z); s.N.GlobalPosition = s.At;
         if (best is not { } v || s.Shy > 0 || s.Bite > 0 || new Vector2(v.At.X - s.At.X, v.At.Z - s.At.Z).Length() > 0.95f) return; s.Bite = 2.6f;
         if (v.Npc is { } n) { n.Hurt(2, false); n.Fear = 100; if (Rng.Next(2) == 0) { _npc[n.GetInstanceId()] = 0; if (Log) GD.Print($"[149] {n.DisplayName} bitten"); } }
-        else foreach (var p in Players.All) if (p.KillTimer >= 0 && p.GlobalPosition.DistanceTo(v.At) < 0.5f) { using var f = Players.FocusOn(p); if (Suited(p)) { Say("They settle on the visor, and walk about on it, and look in.", 3); return; } p.Injuries += 0.06f; p.CameraShake = Mathf.Max(p.CameraShake, 1.5f); if (_inf < 0 && Rng.Next(2) == 0) { _inf = 0; _stage = 0; if (Log) GD.Print("[149] player bitten: infected"); } Say("They're on you. Neck, wrists, the corners of your eyes.", 3); return; }
+        else BiteAt(v.At);
     }
+    void BiteAt(Vector3 v) { foreach (var p in Players.All) if (p.KillTimer >= 0 && p.GlobalPosition.DistanceTo(v) < 0.5f) { using var f = Players.FocusOn(p); if (Suited(p)) { Say("They settle on the visor, and walk about on it, and look in.", 3); return; } p.Injuries += 0.06f; p.CameraShake = Mathf.Max(p.CameraShake, 1.5f); if (_inf < 0 && Rng.Next(2) == 0) { _inf = 0; _stage = 0; if (Log) GD.Print("[149] player bitten: infected"); } Say("They're on you. Neck, wrists, the corners of your eyes.", 3); return; } }
 
     // ---------------------------------------------------------------- Protocol 42-Charlie
 
@@ -127,7 +129,7 @@ public sealed class Scp149 : AnnexModule
     public override void Tick(float ft)
     {
         float dt = ft / 70f; _t += dt; if (Annex.PhotoMode) return; Curtain(dt); Walls(dt); if (_tape < 0 && Players.All.Any(p => InsideLocal(L(p.GlobalPosition)) && L(p.GlobalPosition).Z > Z1)) _tape = 75; if (_tape > 0 && _gas < 0) { float w = _tape; _tape -= dt; if (w > 20 && _tape <= 20) SayNear(W(Box + Vector3.Up), "The tape on the box is coming away at one corner, a little at a time, as if it were being pushed.", 5, 7); if (_tape <= 0) Loose(); }
-        foreach (var s in _sw) if (s.On) Fly(s, ft, dt); if (_gas >= 0) Gas(dt);
+        foreach (var s in _sw) if (s.On && !_evHeld.Contains(s)) Fly(s, ft, dt); if (_gas >= 0) Gas(dt);
         foreach (var id in _npc.Keys.ToList())
         {
             if (GodotObject.InstanceFromId(id) is not NpcHuman h || !GodotObject.IsInstanceValid(h) || h.Vanished || h.IsDead && _npc[id] < 60) { _npc.Remove(id); continue; } float w = _npc[id], v = _npc[id] = w + dt; if (w < 60 && v >= 60) { h.SpeedScale = 0.7f; SayNear(h, $"{h.Described} is scratching, and doesn't seem to know it.", 4, 6); } if (v > 60 && !h.IsDead && (int)(v / 9) != (int)(w / 9)) CoughAt(h);

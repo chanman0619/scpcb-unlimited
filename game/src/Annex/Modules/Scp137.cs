@@ -91,7 +91,7 @@ public sealed class Scp137 : AnnexModule
     /// <summary>Out of this toy and into another. The old one drops where it stood, small again; a broken one is just broken.</summary>
     bool Jump(bool broken, ItemNode? want = null)
     {
-        var at = _body.GlobalPosition; var c = Toys(at); if (want != null) c.RemoveAll(x => x.it != want); if (want != null && c.Count == 0) return false;
+        if (want == null && EvJump != null && EvJump()) return true; var at = _body.GlobalPosition; var c = Toys(at); if (want != null) c.RemoveAll(x => x.it != want); if (want != null && c.Count == 0) return false;
         // the truck counts as a toy too: the real thing weighs ninety tonnes already, so it only has to grow
         if (want == null && _f != Truck && Scp115.FreeAt is { } ta && ta.DistanceTo(at) < Range && (c.Count == 0 || ta.DistanceTo(at) + Rnd(0, 12) < c.Min(x => x.at.DistanceTo(at)) + 6)) { Puff(at); Drop(at, broken); Scp115.Possess(); _body.GlobalPosition = ta with { Y = AnnexWorld.Floor(A, ta + Vector3.Up * 0.3f) }; Become(Truck, null); _goal = _body.GlobalPosition; Puff(ta); SayNear(_body, "The little yellow truck starts itself. Then it isn't little.", 5); return true; }
         if (c.Count == 0) { if (!broken) { _alone = 0; return false; } Puff(at); Drop(at, true); Become(-1, null); _quiet = 0; if (Log) GD.Print("[137] no toys left: quiet"); SayNear(at, "What's left of it is about a hand high, and made of plastic. Nothing else moves.", 6); return true; }
@@ -130,6 +130,27 @@ public sealed class Scp137 : AnnexModule
         _tempt = null; string n = t.Data.Name.ToLowerInvariant(); if (Jump(false, t)) { SayNear(t, $"It looks at the {n} on the floor. Then it's the {n} that's looking.", 5); if (Log) GD.Print($"[137] went to the {t.Data.TempName} put down near it"); }
     }
 
+    // ---- its event room (EventRooms/Ev137.cs): the toys on the shelves there are what it goes through, one after another
+    /// <summary>Asked when it's about to leave the toy it's in; true = the room has given it another.</summary>
+    public Func<bool>? EvJump;
+    public bool EvOut => _f >= 0 && _f != Truck && _calm <= 0 && !_charge && _aim < 0 && (_f is 1 or 2 or 3 || !InsideLocal(L(_body.GlobalPosition), 0.4f));
+    public Vector3 EvBody => _body.GlobalPosition;
+    public bool EvCharging => _charge;
+    public int EvForm => _f;
+    float _evG = -1, _evLen = 1; Vector3 _evA, _evB; bool _evDown;
+    /// <summary>The test wing: out, and something with teeth.</summary>
+    public void EvLetOut() { if (_f is 1 or 2 || _f == Truck) return; if (_f >= 0) Become(1, null); }
+    public bool EvGrowing => _evG >= 0;
+    float _evS = -1; public void EvShrink() { if (_evG >= 0) EvStop(); _evS = 0; }
+    void EvStop() { if (_f >= 0) _look[_f].Scale = Vector3.One; if (_evS >= 0 && _f >= 0) _look[_f].Visible = true; _evS = -1; if (_evG < 0) return; _evG = -1; _body.GlobalPosition = _goal = _evB; }
+    /// <summary>From the toy at 'from' to the thing itself at 'at', over so many seconds.</summary>
+    public void EvBecome(int f, Vector3 from, Vector3 at, float yaw, float secs, bool first)
+    {
+        EvStop(); var was = _body.GlobalPosition; if (first) { Puff(was); Drop(was, false); } _toy = null; _evA = from; _evB = at with { Y = AnnexWorld.Floor(A, at + Vector3.Up * 0.3f) }; _evG = 0; _evLen = secs; _evDown = false;
+        _body.GlobalPosition = from; Become(f, null); _look[f].Scale = Vector3.One * 0.15f; _goal = _evB; _walk.Path.Clear(); _yaw = yaw; _body.GlobalRotation = new Vector3(0, yaw, 0);
+    }
+    public void EvEnd() { EvJump = null; EvStop(); }
+
     void Drop(Vector3 at, bool broken) { if (_f < 0) return; if (_toy != null) _carried.Remove(_toy); if (_f == Truck) { Scp115.GiveBack(at); return; } if (_toy is { } t && GodotObject.IsInstanceValid(t)) { if (broken) AnnexVoid.RemoveItem(A, t); else { t.Data.Picked = false; t.Visible = true; t.GlobalPosition = at + Vector3.Up * 0.15f; } } else if (!broken) Sent(Item(Names[_f], Forms[_f].Toy, L(at) + Vector3.Up * 0.15f)); _toy = null; }
     void Puff(Vector3 at) { Sfx.Play3D(_body, AnnexMesh.AssetPath("pop137.wav"), 16); Fx("puff", at.X, at.Y, at.Z); }
     public override void PlayFx(string fx, float[] a) { if (fx != "puff" || a.Length < 3) return; var p = AnnexFx.Steam(A, Vector3.Zero, Vector3.One * 0.35f, 30, 0.4f); p.GlobalPosition = new Vector3(a[0], a[1] + 0.7f, a[2]); p.OneShot = true; p.Explosiveness = 0.9f; p.Preprocess = 0; p.Lifetime = 0.9f; p.Color = new Color(0.95f, 0.85f, 0.9f); p.Restart(); Root.GetTree().CreateTimer(2).Timeout += () => { if (GodotObject.IsInstanceValid(p)) p.QueueFree(); }; }
@@ -154,6 +175,19 @@ public sealed class Scp137 : AnnexModule
     {
         float dt = ft / 70f; _t += dt; if (Annex.PhotoMode) return; _calm = Mathf.Max(0, _calm - dt); Lured(dt);
         if (_f < 0) { if ((_quiet += dt) > 20 && (_think -= dt) < 0) { _think = 3; var c = Toys(_body.GlobalPosition); if (c.Count > 0) { Become(0, null); _look[0].Visible = false; _f = 0; Jump(true); } } return; }
+        if (_evS >= 0)
+        {
+            // and going back: it wavers, and folds in on itself down to what it was made of
+            _evS = Mathf.Min(1, _evS + dt / 0.8f); float k = Mathf.Lerp(1, 0.13f, _evS * _evS), sq = Mathf.Sin(_evS * 30) * 0.16f * (1 - _evS); _look[_f].Scale = new Vector3(k * (1 + sq), k * (1 - sq), k * (1 + sq)); if (_evS >= 1) _look[_f].Visible = false; return;
+        }
+        if (_evG >= 0)
+        {
+            // filling out: off the shelf in one go, bigger all the way, past its size and back, and down with its whole weight
+            _evG += dt / _evLen; float u = Mathf.Min(1, _evG), k = Mathf.Lerp(0.15f, 1, EventRoom.Back(Mathf.Clamp(u * 1.12f, 0, 1), 2.4f)), sq = Mathf.Sin(u * 24) * 0.13f * (1 - u); float hop = Mathf.Min(1, u / 0.72f);
+            _body.GlobalPosition = _evA.Lerp(_evB, hop) with { Y = Mathf.Lerp(_evA.Y, _evB.Y, hop * hop) + (_evA.Y > _evB.Y + 0.3f ? 0.45f * Mathf.Sin(hop * Mathf.Pi) : 0) }; if (_f == 1) _ph += dt * 3;
+            Pose(dt, _f == 3 ? 1.2f * u : 0); _look[_f].Scale = new Vector3(k * (1 - sq), k * (1 + sq), k * (1 - sq)); if (hop >= 1 && !_evDown) { _evDown = true; Player.CameraShake = Mathf.Max(Player.CameraShake, _f == 4 ? 0 : 2.2f); }
+            if (u >= 1) { _evG = -1; _look[_f].Scale = Vector3.One; _body.GlobalPosition = _goal = _evB; _cd = 0.5f; } return;
+        }
         var at = _body.GlobalPosition; _cd -= dt; var f = Forms[_f];
         // a shot or a crash close by startles the quiet ones
         if (_f is 0 or 4 && _cd <= 0 && NpcHuman.RecentNoises().Any(n => Time.GetTicksMsec() - n.ms < 250 && n.loud > 9 && n.at.DistanceTo(at) < 9)) { Startle(); return; }

@@ -16,7 +16,7 @@ namespace ScpcbD.Annex;
 /// feet; stand still or crouch and it goes by. Its touch numbs, and what it's touching goes. Light, warmth and fire keep it off, a flame turns
 /// it to glass a piece at a time, and the fence switched back on calls the rest of it home.
 /// </summary>
-public sealed class Scp165 : AnnexModule
+public sealed partial class Scp165 : AnnexModule
 {
     public override string Number => "165";
     public override string Title => "The Creeping, Hungry Sands of Tule";
@@ -126,11 +126,11 @@ public sealed class Scp165 : AnnexModule
     float _rode;   // somebody else is in the sand (SCP-158) and has just moved it
     public override void Tick(float ft)
     {
-        float dt = ft / 70f; _t += dt; if (Annex.PhotoMode) return; foreach (var l in _lamps) l.Visible = _st != St.Loose; _fh!.Play(_st != St.Loose); _fh.Hear(this, dt); bool go = _st is St.Loose or St.Return && !Held; if (go) Slide(ft, dt); if (go) Feed(dt); if ((_rode -= dt) <= 0) Show(dt); _hh!.Play(go); _hh.Hear(this, dt);
+        float dt = ft / 70f; _t += dt; if (Annex.PhotoMode) return; foreach (var l in _lamps) l.Visible = _st != St.Loose; _fh!.Play(_st != St.Loose); _fh.Hear(this, dt); bool go = _st is St.Loose or St.Return && !Held; if (go && !_ev) Slide(ft, dt); if (go && (!_ev || _evBites)) Feed(dt); if ((_rode -= dt) <= 0) Show(dt); _hh!.Play(go); _hh.Hear(this, dt);
     }
     void Show(float dt)
     {
-        if (_st == St.Glass) return; var was = _n.GlobalPosition; _n.GlobalPosition = _at + Vector3.Up * 0.004f; float k = 0.45f + 0.55f * _mass, low = _st == St.Fenced ? 1 : 0.8f; _dune.Scale = _dune.Scale.Lerp(new Vector3(k, k * low, k), Mathf.Min(1, dt * 3));
+        if (_st == St.Glass) return; var was = _n.GlobalPosition; _n.GlobalPosition = _at + Vector3.Up * 0.004f; float k = 0.45f + 0.55f * _mass, low = _st == St.Fenced ? 1 : 0.8f; if (_ev) { k *= _evSize; low = 0.8f; } _dune.Scale = _dune.Scale.Lerp(new Vector3(k, k * low, k), Mathf.Min(1, dt * (_ev ? 8 : 3)));
         // its steep side goes first, and it comes round to a new heading rather than spinning
         var d = (_at - was) with { Y = 0 }; if (d.Length() > 0.0015f && d.Length() < 1) _yaw = Mathf.LerpAngle(_yaw, Mathf.Atan2(-d.X, -d.Z) - _n.GlobalRotation.Y, Mathf.Min(1, dt * 2.6f)); _dune.Rotation = new Vector3(0, _yaw, 0); View(dt);
     }

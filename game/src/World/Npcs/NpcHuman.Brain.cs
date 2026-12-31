@@ -333,8 +333,8 @@ public partial class NpcHuman
 
         // animation
         float spd = CurrSpeed;
-        if (_lunge > 0) { _lunge--; if (Type == Kind.Guard) Animate(39, 76, 0.9f); else Animate(301, 319, 0.8f); }
-        else if (Type == Kind.Guard)
+        if (_lunge > 0) _lunge--;
+        if (Type == Kind.Guard)
         {
             if (_goal == Goal.Shoot && _reloadCd > 28) Animate(245, 248, 0.35f);
             else if (_goal is Goal.Shoot or Goal.Order && spd < 0.004f) { if (Frame < 302 || Frame > 344) SetFrame(302); Animate(302, 344, 0.35f); }
@@ -1743,7 +1743,7 @@ public partial class NpcHuman
     float Brawl(Vector3 at, NpcHuman? foe, bool player)
     {
         float d = new Vector2(at.X - P.X, at.Z - P.Z).Length();
-        TurnTo(at, 4);
+        TurnTo(at, 4); if (d < 2.6f) _fightUntil = NowTick + 25;
         if (d > 1.1f) { _running = Stamina > 10; if (_route.Count == 0 || _routeGoal.DistanceTo(at) > 1.5f) { _route.Clear(); _route.Add(at); _routeGoal = at; } return WalkSpeed; }
         // at arm's length: stop dead (no sliding into them), and step back out of their body if too close
         _route.Clear(); CurrSpeed = 0;
@@ -1757,10 +1757,13 @@ public partial class NpcHuman
             bool shove = System.Random.Shared.NextDouble() < 0.25;
             _attackCd = shove ? 70 : 45;
             _lunge = 8;
-            StartPunch(player ? PlayerPos + Vector3.Up * 0.75f : foe != null ? foe.P + Vector3.Up * (foe.Type == Kind.Guard ? 1.0f : 0.78f) : P + Forward() + Vector3.Up * 0.6f, shove);
+            StartPunch(player ? PlayerPos + Vector3.Up * 0.75f : foe != null ? foe.P + Vector3.Up * (foe.Type == Kind.Guard ? 1.0f : 0.78f) : P + Forward() + Vector3.Up * 0.6f, shove, () =>
+            {
+                // (it lands when the fist gets there: stepped back out of its reach by then, it doesn't)
+                if (player ? P.DistanceTo(PlayerPos) > 1.9f : foe == null || !IsInstanceValid(foe) || foe.IsDead || P.DistanceTo(foe.P) > 1.9f) return;
+                if (player) HitPlayer(shove); else foe!.TakeHit(this, shove, P);
+            }, player ? Player : foe);
             Stamina -= shove ? 15 : 10;
-            if (player) HitPlayer(shove);
-            else if (foe != null) foe.TakeHit(this, shove, P);
             Noise(P, 10);
         }
         return 0;
@@ -1802,6 +1805,7 @@ public partial class NpcHuman
         if (from == null && ScpcbD.World.ScpAttack.Immune(this)) return;   // the player can't hurt an SCP (user rule), by any route
         Sfx.Play3D(this, "SFX\\Character\\D9341\\Damage" + (1 + System.Random.Shared.Next(9)) + ".ogg", 8, 0.8f);
         if (!Autonomous || Undying) { if (from == null) Messages.Show("They don't react.", 70 * 2); return; }
+        if (KnockedOut <= 0) Flinch(fromPos, shove);
         float dmg = shove ? 3 : 8 + (float)System.Random.Shared.NextDouble() * 6;
         Health -= dmg;
         if (KnockedOut > 0)
@@ -1866,18 +1870,20 @@ public partial class NpcHuman
     }
 
     /// <summary>Killed: falls and stays down for good (the pack stays on the body to be searched).</summary>
-    public void Die()
+    public void Die(bool quiet = false)
     {
         if (IsDead || Undying || (ScpProof && ScpActing > 0)) return;   // no SCP kills it
         if (Spared?.Invoke() == true) { Health = Mathf.Max(Health, 25); return; }
         if (System.Environment.GetEnvironmentVariable("DEATHLOG") == "1") GD.Print($"deathlog: {Name} ({Role}) dies at {GlobalPosition} in {Facility?.RoomAt(GlobalPosition)?.Template.Name ?? "?"}\n{System.Environment.StackTrace}");
+        bool out_ = KnockedOut > 0;
         Health = 0; IsDead = true; KnockedOut = 0; CurrSpeed = 0; _route.Clear(); _goal = Goal.Idle; Surrendered = false;
         ShowLid();   // eyes shut
         // fall over from the first frame of the fall (user report 2026-12-09: from a standing frame the
         // animation clamped straight to its last frame, so bodies dropped flat at once)
-        _punch = 0; ReachR = ReachL = null; CompelAt = null;
+        NoBlow(); ReachR = ReachL = null; CompelAt = null;
         SetFrame(Type == Kind.Guard ? 249 : 1);
         Sfx.Play3D(this, "SFX\\General\\BodyFall.ogg", 10);
+        if (!quiet && !out_) Scream();
         DropGun();
         ScpcbD.World.Decals.SpawnOnFloor(this, System.Random.Shared.Next(15, 17), GlobalPosition, 0.25f + (float)System.Random.Shared.NextDouble() * 0.2f);
         if (Is035) Died035();
@@ -1901,7 +1907,7 @@ public partial class NpcHuman
     {
         DropGun();
         Health = Mathf.Max(Health, 1); KnockedOut = 70 * 25; CurrSpeed = 0; _route.Clear(); _goal = Goal.Idle; Surrendered = false;
-        _punch = 0; ReachR = ReachL = null; CompelAt = null;
+        NoBlow(); ReachR = ReachL = null; CompelAt = null;
         SetFrame(Type == Kind.Guard ? 249 : 1);
         Sfx.Play3D(this, "SFX\\General\\BodyFall.ogg", 10);
         if (!Looted && KeyLevel > 0)

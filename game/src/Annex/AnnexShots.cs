@@ -52,7 +52,7 @@ public partial class Annex
                     continue;
                 }
                 float F(int i) => float.Parse(p[i], System.Globalization.CultureInfo.InvariantCulture);
-                var m = Modules.Find(x => x.Number == p[1]);
+                var m = Rooms.FirstOrDefault(x => x.Number == p[1]);
                 if (m == null) { GD.PrintErr($"shots: no module {p[1]}"); continue; }
                 var local = new Vector3(F(2), F(3), F(4));
                 float yaw = Mathf.DegToRad(F(5)), pitch = Mathf.DegToRad(F(6));

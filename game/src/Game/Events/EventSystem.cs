@@ -334,7 +334,7 @@ public partial class EventSystem : Node3D
         using (ScpcbD.Core.LoadProf.T("EV.TimeCheckpointMonitors")) TimeCheckpointMonitors();
         using (ScpcbD.Core.LoadProf.T("EV.UpdateInfect")) UpdateInfect();
         using (ScpcbD.Core.LoadProf.T("EV.Dementia008")) Dementia008();
-        using (ScpcbD.Core.LoadProf.T("EV.Outbreak008")) Outbreak008();
+        using (ScpcbD.Core.LoadProf.T("EV.Outbreak008")) { Outbreak008(); FallenTick(); }
         using (ScpcbD.Core.LoadProf.T("EV.UpdateGasVents")) UpdateGasVents();
         using (ScpcbD.Core.LoadProf.T("EV.UpdateMtf")) UpdateMtf();
         using (ScpcbD.Core.LoadProf.T("EV.UpdateExplosion")) UpdateExplosion();

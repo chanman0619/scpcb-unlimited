@@ -222,7 +222,7 @@ public partial class Npc049 : CharacterBody3D
     }
 
     static Vector3 BodyB(Node3D n) => new(n.GlobalPosition.X / K, n.GlobalPosition.Y / K, -n.GlobalPosition.Z / K);
-    static bool IsBody(Node3D n) => IsInstanceValid(n) && !n.IsQueuedForDeletion() && n.Visible && n switch { NpcHuman h => h.IsDead && !h.Vanished, NpcMtf m => m.IsDead, _ => false };
+    static bool IsBody(Node3D n) => IsInstanceValid(n) && ScpcbD.Game.Events.EventSystem.Current?.Rising(n) != true && !n.IsQueuedForDeletion() && n.Visible && n switch { NpcHuman h => h.IsDead && !h.Vanished, NpcMtf m => m.IsDead, _ => false };
 
     /// <summary>The nearest body within <paramref name="range"/>, on its floor and in its sight. Not the annex rooms' own dead while they're in there:
     /// their modules keep them.</summary>
@@ -280,15 +280,14 @@ public partial class Npc049 : CharacterBody3D
         SetFrame(Frame < KneelAt ? KneelAt : Frame + 1 >= KneelAt + KneelDown + KneelLoop ? KneelAt + KneelDown : Frame + 1);
         if (Surgery <= 0)
         {
-            Surgery = SurgeryTime; PrevState = 1;
+            Surgery = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--049quick") >= 0 ? 280 : SurgeryTime; PrevState = 1;
             if (p is NpcHuman own) ScpcbD.Annex.Annex.Current?.Humans.Remove(own);   // (the annex's people are left out of saves: this body has to be there after a load)
             if (!VoicePlaying) Say($"SFX\\SCP\\049\\Searching{Rand(1, 6)}.ogg");
             GD.Print($"[049] at a body: {p.Name}");
         }
         if ((Surgery -= 1) > 0) return true;
         Surgery = 0; _patient = null;
-        if (p is NpcHuman was) was.Turned(); else { if (p is NpcMtf mw) mw.SpillItems(mw.Pack.ToList()); p.Visible = false; p.ProcessMode = ProcessModeEnum.Disabled; }
-        if (ScpcbD.Game.Events.EventSystem.Current?.SpawnZombiePublic(b with { Y = me.Y }) is { } z) { z.Passive = true; z.State = 1; }
+        if (ScpcbD.Game.Events.EventSystem.Current?.RaiseZombie(p, "dead") is { } z) z.Passive = true;   // the corpse itself gets up (RisenBody)
         GD.Print($"[049] the cure: {p.Name} rises as 049-2");
         return true;
     }

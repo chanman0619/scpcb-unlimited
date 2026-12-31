@@ -16,7 +16,7 @@ namespace ScpcbD.Annex;
 /// circles and dives. It leaves healthy people alone; it hunts the crouching, the bleeding, the ones by themselves, and small creatures.
 /// Low ceilings and shut doors stop it, bullets bring it down for a few minutes, a burst of current for good, and food brings it home.
 /// </summary>
-public sealed class Scp160 : AnnexModule
+public sealed partial class Scp160 : AnnexModule
 {
     public override string Number => "160";
     public override string Title => "Predator Drone";
@@ -92,6 +92,8 @@ public sealed class Scp160 : AnnexModule
     /// <summary>The floor under it, however high it is (AnnexWorld.Floor looks three metres down).</summary>
     float Ground(Vector3 at)
     {
+        // level with where it last was, first: flying at a doorway the ray from its own height found the top of the frame, and it hung there
+        float was = _at.Y - 0.1f; if (at.Y > was - 0.5f && at.Y < was + 5) { var low = A.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(new Vector3(at.X, was + 0.65f, at.Z), new Vector3(at.X, was - 0.7f, at.Z), 1)); if (low.Count > 0) return ((Vector3)low["position"]).Y; }
         var skip = new Godot.Collections.Array<Rid>(); float? first = null; var from = at + Vector3.Up * 0.15f; var to = at + Vector3.Down * 7;   // (not the top of a perch or a crate: whatever is level with where it last was)
         for (int i = 0; i < 4; i++) { var hit = A.GetWorld3D().DirectSpaceState.IntersectRay(Ray.Q(from, to, 1, skip)); if (hit.Count == 0) break; float y = ((Vector3)hit["position"]).Y; if (Mathf.Abs(y - (_at.Y - 0.1f)) < 0.7f) return y; first ??= y; skip.Add((Rid)hit["rid"]); }
         return first ?? AnnexWorld.Floor(A, at);
@@ -123,7 +125,7 @@ public sealed class Scp160 : AnnexModule
             case St.Launch: { float k = Mathf.Min(1, _s / 1.1f); _n.GlobalPosition = _from.Lerp(_aim, Mathf.SmoothStep(0, 1, k)) + Vector3.Up * 0.3f * Mathf.Sin(k * Mathf.Pi); Face(_aim - _from, dt * 3); if (k >= 1) { _st = St.Roam; _s = 0; _goal = _n.GlobalPosition; _think = 0; } break; }
             case St.Roam:
                 if (_baited > 0) { _goal = W(new Vector3(Chute.X - 1.4f, 0.1f, Chute.Z)); if (new Vector2(me.X - _goal.X, me.Z - _goal.Z).Length() < 1.6f) { _vel = Vector3.Zero; if (_baited < 48 && _out) Home(); break; } }
-                else if (new Vector2(me.X - _goal.X, me.Z - _goal.Z).Length() < 1.2f || _s > 26) { _s = 0; _goal = _out ? AnnexWorld.Somewhere(A, me with { Y = Ground(me) + 0.1f }, d => d.Open, 8, 40) ?? me : W(new Vector3(Rnd(-4.2f, 4.2f), 0.1f, Rnd(Z1 + 1.4f, Depth - 1.4f))); }
+                else if (new Vector2(me.X - _goal.X, me.Z - _goal.Z).Length() < 1.2f || _s > 26) { _s = 0; _goal = _out ? AnnexWorld.Somewhere(A, me with { Y = Ground(me) + 0.1f }, d => d.Open, 8, 40) ?? Leave(me) : W(new Vector3(Rnd(-4.2f, 4.2f), 0.1f, Rnd(Z1 + 1.4f, Depth - 1.4f))); }
                 Cruise(_goal, 2.9f, ft, dt); break;
             case St.Circle:
                 if (Target is not { } t) { _st = St.Roam; _s = 0; _goal = me; break; } _ang += dt * 1.15f; var ring = t + new Vector3(Mathf.Sin(_ang), 0, Mathf.Cos(_ang)) * 2.9f; Cruise(ring with { Y = Ground(t) + 0.1f }, 3.6f, ft, dt); if (_s > 3.8f && me.DistanceTo(t) < 5.2f && me.Y > t.Y + 0.7f && !Wall(t)) { _st = St.Wind; _s = 0; Sfx.Play3D(_n, AnnexMesh.AssetPath("shriek160.wav"), 26); }
@@ -133,6 +135,8 @@ public sealed class Scp160 : AnnexModule
             case St.Rise: { float air = Air(me, out var fl); if (air <= 0) air = 1.6f; var up = me with { Y = Mathf.MoveToward(me.Y, fl + air, dt * 3.2f) }; _n.GlobalPosition = up; _at = up with { Y = fl + 0.1f }; if (_s > 1.6f) { _st = Target != null ? St.Circle : St.Roam; _s = 0; _goal = me; } break; }
         }
     }
+    /// <summary>No way to anywhere from here: still in its own room the waypoints don't lead out, so out by the doors first (it hung over its perch for good).</summary>
+    Vector3 Leave(Vector3 me) => InsideLocal(L(me), 0f) && _inner.Open && Entrance?.Open != false ? W(new Vector3(0, 0.1f, -3)) : me;
     void Cruise(Vector3 goal, float speed, float ft, float dt)
     {
         var me = _n.GlobalPosition; float air = Air(me, out var fl); var feet = new Vector3(me.X, fl + 0.1f, me.Z); var next = _w.Advance(A, feet, Via(feet, goal with { Y = Ground(goal) + 0.1f }, (Z1, 0f)), speed * dt, ft, q => air <= 0 || Air(q, out _) > 0); if (air > 0 && Air(next, out _) <= 0) { next = feet; _goal = me; _s += dt * 8; }   // (it won't go in under a low ceiling)
@@ -160,22 +164,22 @@ public sealed class Scp160 : AnnexModule
         float dt = ft / 70f; _t += dt; if (Annex.PhotoMode) return; if (_fuse >= 0 && (_fuse -= dt) < 0) Burst(); if (_baited > 0) _baited -= dt;
         if (!_out && _st < St.Down && (_feed -= dt) < 0) { _feed = 210; if (Players.All.Any(p => InsideLocal(L(p.GlobalPosition)))) { SayNear(W(Chute + Vector3.Up), "The chute clanks, and nothing comes down it. On its perch the thing lifts its head.", 5, 14); _hungry = true; } }
         if (!_out && _st == St.Perched && Players.All.Any(p => L(p.GlobalPosition) is var l && InsideLocal(l) && l.Z > Z1)) Launch();
-        if (_hungry && !_out && _inner.Open) Out("nobody shut the door"); bool active = _st is not (St.Perched or St.Down or St.Dead); if (active) { bool shut = !_out && !Players.All.Any(p => InsideLocal(L(p.GlobalPosition))); if (shut) { _st = St.Perched; _n.GlobalPosition = W(Perch); } else Fly(ft, dt); }
+        if (_hungry && !_out && _inner.Open) Out("nobody shut the door"); bool active = _st is not (St.Perched or St.Down or St.Dead); if (active) { bool shut = !_out && !Players.All.Any(p => InsideLocal(L(p.GlobalPosition))); if (shut) { _st = St.Perched; _n.GlobalPosition = W(Perch); } else if (!_ev) Fly(ft, dt); else _s += dt; }
         if (_st is St.Down or St.Dead)
         {
-            _s += dt; float fl = Ground(_n.GlobalPosition); _n.GlobalPosition = _n.GlobalPosition with { Y = Mathf.MoveToward(_n.GlobalPosition.Y, fl + 0.16f, dt * 5) }; if (_st == St.Down && _s > DownFor) { _hp = Full; SayNear(_n, "Behind you, something starts to spin.", 5, 10); Rise(); }
+            _s += dt; float fl = Ground(_n.GlobalPosition); _n.GlobalPosition = _n.GlobalPosition with { Y = Mathf.MoveToward(_n.GlobalPosition.Y, fl + 0.16f, dt * 5) }; if (_st == St.Down && _s > DownFor && EvAwake()) { _hp = Full; SayNear(_n, "Behind you, something starts to spin.", 5, 10); Rise(); }
         }
-        bool fly = _st is not (St.Perched or St.Down or St.Dead); float tilt = _st is St.Dive ? -38 : _st is St.Roam or St.Circle ? -8 : 0; _n.GlobalRotationDegrees = new Vector3(tilt, _yaw, _st is St.Down or St.Dead ? 17 : 2 * Mathf.Sin(_t * 2.3f) * (fly ? 1 : 0)); Rotors(fly, dt); _hh!.Hear(this, dt);
+        bool fly = _st is not (St.Perched or St.Down or St.Dead); float tilt = _ev ? _evTilt : _st is St.Dive ? -38 : _st is St.Roam or St.Circle ? -8 : 0; _n.GlobalRotationDegrees = new Vector3(tilt, _yaw, _st is St.Down or St.Dead ? 17 : 2 * Mathf.Sin(_t * 2.3f) * (fly ? 1 : 0)); Rotors(fly, dt); _hh!.Hear(this, dt);
     }
     bool _hungry; float _rs;
     void Rotors(bool on, float dt) { _rs = Mathf.MoveToward(_rs, on ? 1 : 0, dt * (on ? 1.5f : 0.6f)); if (_rs > 0) for (int i = 0; i < 4; i++) _rot[i].RotateObjectLocal(Vector3.Up, dt * 38 * _rs * (i % 2 == 0 ? 1 : -1)); if (_hum != null) { _hh!.Play(_rs > 0.05f); _hum.PitchScale = 0.55f + 0.45f * _rs + (_st == St.Dive ? 0.35f : 0); } }
     Vector3 _seen; public override void JoinerTick(float dt) { bool moving = _n.GlobalPosition.DistanceTo(_seen) > 0.0004f; _seen = _n.GlobalPosition; _still = moving ? 0 : _still + dt; Rotors(_still < 1.2f, dt); _hh!.Hear(this, dt); }
     float _still = 9;
 
-    public override void SaveLive(Dictionary<string, string> into) => into[Live.Key("160")] = Live.Of(_st, _out, _n.GlobalPosition, _hp, _s, _blown, _hungry, _yaw);
+    public override void SaveLive(Dictionary<string, string> into) => into[Live.Key("160")] = Live.Of(_st, _out, _ev || _evNet ? _evHome : _n.GlobalPosition, _hp, _s, _blown, _hungry, _yaw);
     public override void LoadLive(Dictionary<string, string> from) { if (!Live.In(from, "160", 8, out var s)) return; _st = s.E<St>(0); if (_st is St.Wind or St.Dive or St.Circle or St.Launch) _st = St.Rise; _out = s.B(1); _n.GlobalPosition = s.V(2); _hp = s.F(3); _s = s.F(4); _blown = s.B(5); _hungry = s.B(6); _yaw = s.F(7); _goal = s.V(2); _at = _goal with { Y = AnnexWorld.Floor(A, _goal) + 0.1f }; if (_out) { _inner.Open = true; _inner.AutoClose = false; } }
     public override void OutTest() { Out("test"); _st = St.Roam; _at = W(new Vector3(0.5f, 0.1f, -3)); _n.GlobalPosition = W(new Vector3(0.5f, 1.9f, -3)); _goal = _n.GlobalPosition; }
-    public override string Describe() => $"{_st} {_s:0.0} out {_out} at {L(_n.GlobalPosition):0.0} hp {_hp:0} want {Want(Player):0.0} alone {_alone:0} target {(_pc != null ? "player" : _npc?.DisplayName ?? (_small != null ? "SCP-" + _small.Number : "-"))} feed {_feed:0} bait {_baited:0} fuse {_fuse:0.0} blown {_blown} acid {_acid:0.0} inj {Player.Injuries:0.00} kill {Player.KillTimer:0} tries {_tries}";
+    public override string Describe() => $"{_st} {_s:0.0} out {_out} doors {Entrance?.Open} {_inner.Open} at {L(_n.GlobalPosition):0.0} hp {_hp:0} want {Want(Player):0.0} alone {_alone:0} target {(_pc != null ? "player" : _npc?.DisplayName ?? (_small != null ? "SCP-" + _small.Number : "-"))} feed {_feed:0} bait {_baited:0} fuse {_fuse:0.0} blown {_blown} acid {_acid:0.0} inj {Player.Injuries:0.00} kill {Player.KillTimer:0} tries {_tries}";
 
     int _tst; NpcHuman? _tn; public override int StepTest => 30;
     public override void Test(string arg)
