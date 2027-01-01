@@ -20,6 +20,7 @@ public partial class NpcHuman
     static readonly Dictionary<string, ScpRule> Rules = new()
     {
         ["017"] = new(Tactic.Flee),
+        ["200"] = new(Tactic.LookAway),                 // looking at it is what brings it
         ["019"] = new(Tactic.Flee, Shoot: true),        // small and fragile: a bullet kills one
         ["023"] = new(Tactic.LookAway),                 // never meet its eyes
         ["054"] = new(Tactic.Flee),

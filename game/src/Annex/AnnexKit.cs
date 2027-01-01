@@ -93,13 +93,15 @@ public sealed class AnnexKit
     }
 
     /// <summary>The two triangles of <see cref="Quad"/>, appended to a SurfaceTool.</summary>
-    static void QuadInto(SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 d, float tile)
+    static void QuadInto(SurfaceTool st, Vector3 a, Vector3 b, Vector3 c, Vector3 d, float tile, bool away = false)
     {
         var n = (b - a).Cross(d - a).Normalized();
         var u = (b - a).Normalized();
         var v = n.Cross(u);
         Vector2 UV(Vector3 p) => new(p.Dot(u) / tile, -p.Dot(v) / tile);
-        void V(Vector3 p) { st.SetNormal(n); st.SetUV(UV(p)); st.AddVertex(p); }
+        // away: facing the other way, the picture laid the same (a box's corners go round as seen from inside it)
+        void V(Vector3 p) { st.SetNormal(away ? -n : n); st.SetUV(UV(p)); st.AddVertex(p); }
+        if (away) { V(a); V(b); V(c); V(a); V(c); V(d); return; }
         V(a); V(c); V(b);
         V(a); V(d); V(c);
     }
@@ -170,8 +172,8 @@ public sealed class AnnexKit
                     var u = Vector3.Up.Cross(nw).Normalized();
                     return new Vector2(w.Dot(u) / tile, -w.Y / tile);
                 }
-                void V(Vector3 p) { st.SetNormal(n); st.SetUV(UV(p)); st.AddVertex(p); }
-                V(a); V(c); V(b); V(a); V(d); V(c);
+                void V(Vector3 p) { st.SetNormal(-n); st.SetUV(UV(p)); st.AddVertex(p); }
+                V(a); V(b); V(c); V(a); V(c); V(d);
             }
             AQ(P(-1, 1, -1), P(1, 1, -1), P(1, 1, 1), P(-1, 1, 1));
             AQ(P(-1, -1, 1), P(1, -1, 1), P(1, -1, -1), P(-1, -1, -1));
@@ -181,12 +183,12 @@ public sealed class AnnexKit
             AQ(P(-1, -1, -1), P(-1, 1, -1), P(-1, 1, 1), P(-1, -1, 1));
         }
         else {
-        QuadInto(st, P(-1, 1, -1), P(1, 1, -1), P(1, 1, 1), P(-1, 1, 1), tile);   // top
-        QuadInto(st, P(-1, -1, 1), P(1, -1, 1), P(1, -1, -1), P(-1, -1, -1), tile); // bottom
-        QuadInto(st, P(-1, -1, 1), P(-1, 1, 1), P(1, 1, 1), P(1, -1, 1), tile);   // +z
-        QuadInto(st, P(1, -1, -1), P(1, 1, -1), P(-1, 1, -1), P(-1, -1, -1), tile); // -z
-        QuadInto(st, P(1, -1, 1), P(1, 1, 1), P(1, 1, -1), P(1, -1, -1), tile);   // +x
-        QuadInto(st, P(-1, -1, -1), P(-1, 1, -1), P(-1, 1, 1), P(-1, -1, 1), tile); // -x
+        QuadInto(st, P(-1, 1, -1), P(1, 1, -1), P(1, 1, 1), P(-1, 1, 1), tile, true);   // top
+        QuadInto(st, P(-1, -1, 1), P(1, -1, 1), P(1, -1, -1), P(-1, -1, -1), tile, true); // bottom
+        QuadInto(st, P(-1, -1, 1), P(-1, 1, 1), P(1, 1, 1), P(1, -1, 1), tile, true);   // +z
+        QuadInto(st, P(1, -1, -1), P(1, 1, -1), P(-1, 1, -1), P(-1, -1, -1), tile, true); // -z
+        QuadInto(st, P(1, -1, 1), P(1, 1, 1), P(1, 1, -1), P(1, -1, -1), tile, true);   // +x
+        QuadInto(st, P(-1, -1, -1), P(-1, 1, -1), P(-1, 1, 1), P(-1, -1, 1), tile, true); // -x
         }
         var built = AnnexMesh.Keep(st);
         if (!aligned) BoxMeshes[(size, tile)] = built;
@@ -228,6 +230,9 @@ public sealed class AnnexKit
 
     /// <summary>A hole in a wall: distance along the wall from its start, width, bottom and top heights.</summary>
     public readonly record struct Hole(float At, float Width, float Bottom, float Top, bool Glass = false);
+
+    /// <summary>How far doorway linings go through a wall, where the next room's own doorway starts before the wall's back (0: right through).</summary>
+    public float Lining;
 
     /// <summary>
     /// A vertical wall from a to b (floor level y = a.Y), height h, facing the side to the left of
@@ -276,11 +281,11 @@ public sealed class AnnexKit
             // reveals (the wall's thickness inside the hole)
             if (!reveals) { cur = s1; continue; }
             var q0 = a + dir * s0; var q1 = a + dir * s1;
-            var rm = revealMat ?? mat;
-            Quad(q0 + up * hole.Bottom, q0 + up * hole.Bottom + outN * thick, q0 + up * hole.Top + outN * thick, q0 + up * hole.Top, rm, tile);
-            Quad(q1 + up * hole.Bottom + outN * thick, q1 + up * hole.Bottom, q1 + up * hole.Top, q1 + up * hole.Top + outN * thick, rm, tile);
-            if (hole.Bottom > 0.01f) Quad(q0 + up * hole.Bottom, q1 + up * hole.Bottom, q1 + up * hole.Bottom + outN * thick, q0 + up * hole.Bottom + outN * thick, rm, tile);
-            Quad(q0 + up * hole.Top + outN * thick, q1 + up * hole.Top + outN * thick, q1 + up * hole.Top, q0 + up * hole.Top, rm, tile);
+            var rm = revealMat ?? mat; float lined = Lining > 0 ? Lining : thick;
+            Quad(q0 + up * hole.Bottom, q0 + up * hole.Bottom + outN * lined, q0 + up * hole.Top + outN * lined, q0 + up * hole.Top, rm, tile);
+            Quad(q1 + up * hole.Bottom + outN * lined, q1 + up * hole.Bottom, q1 + up * hole.Top, q1 + up * hole.Top + outN * lined, rm, tile);
+            if (hole.Bottom > 0.01f) Quad(q0 + up * hole.Bottom, q1 + up * hole.Bottom, q1 + up * hole.Bottom + outN * lined, q0 + up * hole.Bottom + outN * lined, rm, tile);
+            Quad(q0 + up * hole.Top + outN * lined, q1 + up * hole.Top + outN * lined, q1 + up * hole.Top, q0 + up * hole.Top, rm, tile);
             cur = s1;
         }
         Panel(cur, len, 0, h);

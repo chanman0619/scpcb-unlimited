@@ -29,7 +29,7 @@ public sealed class Scp126 : AnnexModule
     const float H = 2.8f, Zc = 4.0f; static bool Log => Array.IndexOf(CmdArgs.All, "--annexlog") >= 0;
     enum Mode { Cell, Follow, Wait, Home }
 
-    Node3D _her = null!; Mode _mode = Mode.Cell; PlayerController? _with; float _hush, _t, _step, _talk = 20, _scout = 6, _sp; Vector3 _goal; readonly AnnexWorld.Walker _walk = new(); int _leg, _line, _lang, _topic; string _toldWhat = "";
+    Node3D _her = null!; Mode _mode = Mode.Cell; PlayerController? _with; float _hush, _t, _step, _talk = 20, _scout = 6, _sp; Vector3 _goal; readonly AnnexWorld.Walker _walk = new() { Lifts = true }; int _leg, _line, _lang, _topic; string _toldWhat = "";
     readonly List<(MeshInstance3D m, Vector2 at)> _lamps = new(); readonly List<(Vector2 at, float t)> _heard = new(); StandardMaterial3D _on = null!, _off = null!; bool _met;
     float _bond, _apart;          // each player's own
 

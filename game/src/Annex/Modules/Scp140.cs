@@ -120,7 +120,7 @@ public sealed partial class Scp140 : AnnexModule
 
     sealed partial class Warrior
     {
-        public readonly Node3D N; public readonly int I; readonly Scp140 M; readonly bool _boss; readonly AnnexFigure _fig; readonly ScpBody _body; readonly AnnexWorld.Walker _walk = new() { Sidestep = true }; readonly Node3D _gear, _robe, _mask, _beam;
+        public readonly Node3D N; public readonly int I; readonly Scp140 M; readonly bool _boss; readonly AnnexFigure _fig; readonly ScpBody _body; readonly AnnexWorld.Walker _walk = new() { Sidestep = true, Lifts = true }; readonly Node3D _gear, _robe, _mask, _beam;
         public bool Out; float _hp, _fr = 210, _swing = -1, _cd, _lost, _think, _fall = -1, _yaw, _call; Vector3 _goal;
         public Warrior(Scp140 m, int i, bool boss)
         {

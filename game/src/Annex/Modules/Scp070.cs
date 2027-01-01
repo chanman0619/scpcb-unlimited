@@ -41,7 +41,7 @@ public sealed partial class Scp070 : AnnexModule
     AnnexFigure _fig = null!;
     Node3D _cellChains = null!;
     ScpBody _hit = null!;
-    readonly AnnexWorld.Walker _walk = new() { Door = _ => true, Sidestep = true };
+    readonly AnnexWorld.Walker _walk = new() { Door = _ => true, Sidestep = true, Lifts = true };
     Vector3 _goal;                         // world
     ItemNode? _tray;
     bool _ateTray;

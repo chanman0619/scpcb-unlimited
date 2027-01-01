@@ -31,6 +31,7 @@ public partial class ZoneMaps : Node3D
         public Texture2D? Tex;
         public int Rot;         // which way is up for its reader (quarter turns)
         public SubViewport? Vp;
+        public MapCanvas? Canvas; public System.Threading.Tasks.Task? Plan;   // laid out on another core
         public bool ReadBack;   // its still has been read back from the viewport
         public bool Drawn;      // its viewport is in the tree (drawn on the next frame)
         public int DrawnFrame;
@@ -67,7 +68,7 @@ public partial class ZoneMaps : Node3D
         ["room2scps"] = "SCP-714/1025", ["room2scps2"] = "SCP-1499", ["room2sroom"] = "SCP-420-J", ["room2servers"] = "SCP-096",
     };
 
-    public enum Mark { None, Scp, Checkpoint, Armory, Security, Control, Tram, Gate }
+    public enum Mark { None, Scp, Checkpoint, Armory, Security, Control, Tram, Gate, Lift }
 
     /// <summary>What a room is on the map, and its label.</summary>
     public static (Mark mark, string label) Classify(RoomInstance r)
@@ -80,6 +81,8 @@ public partial class ZoneMaps : Node3D
         if (TramHubSpecs.Is(n)) return (Mark.Tram, TramHubSpecs.Parse(n).q == 0 ? "TRAM" : "");
         if (HallRoomSpecs.Is(n) && HallRoomSpecs.Of(n).Map is { Length: > 0 } hm) return (Mark.None, hm);
         if (StorageRoomSpecs.IsArmory(n)) return (Mark.Armory, "ARMORY");
+        if (SubLevelSpecs.Is(n)) return (Mark.Lift, n == SubLevelSpecs.Up ? "LIFT DOWN" : "LIFT UP");
+        if (SubLevelSpecs.IsControl(n)) return (Mark.Control, "TRAM CONTROL");
         if (StorageRoomSpecs.IsTramControl(n)) return (Mark.Control, "TRAM CONTROL");
         if (n.Equals("room2sl", System.StringComparison.OrdinalIgnoreCase)) return (Mark.Security, "SECURITY");
         // the electrical centre: its lever gives remote door control (user 2026-12-14: mark it on the Entrance Zone maps)
@@ -96,6 +99,7 @@ public partial class ZoneMaps : Node3D
     static readonly string[] ZoneTitle = { "LIGHT CONTAINMENT ZONE", "HEAVY CONTAINMENT ZONE", "ENTRANCE ZONE" };
     static readonly string[] ZoneShort = { "LCZ", "HCZ", "EZ" };
 
+    public override void _ExitTree() { foreach (var b in _boards) if (b.Canvas is { } c) { b.Canvas = null; try { b.Plan?.Wait(); } catch (System.Exception) { } c.Free(); } }
     public override void _Ready()
     {
         Spots.Clear();   // the last map's boards (static: a load reuses it)
@@ -126,10 +130,14 @@ public partial class ZoneMaps : Node3D
         if (_wait < 10) ++_wait;
         if (GetViewport()?.GetCamera3D() is { } zcam)
         {
-            Board? next = null; float best = DrawReach * DrawReach; var eye = zcam.GlobalPosition;
+            Board? next = null, plan = null; float best = DrawReach * DrawReach, soon = float.MaxValue; bool busy = false; var eye = zcam.GlobalPosition;
             foreach (var b in _boards)
-                if (!b.Drawn && IsInstanceValid(b.Node) && (b.At ??= b.Node.GlobalPosition).DistanceSquaredTo(eye) is var d2 && d2 < best) { best = d2; next = b; }
-            if (next != null) Draw(next);
+            {
+                if (b.Drawn || !IsInstanceValid(b.Node)) continue; float d2 = (b.At ??= b.Node.GlobalPosition).DistanceSquaredTo(eye);
+                if (b.Plan == null) { if (d2 < soon) { soon = d2; plan = b; } } else if (!b.Plan.IsCompleted) busy = true; else if (d2 < best) { best = d2; next = b; }
+            }
+            if (plan != null && !busy) Plan(plan);   // (the nearest first; all of them in the end)
+            if (next != null) { long z0 = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0; Draw(next); if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("(zone map drawn)", z0); }
         }
         if (_wait >= 10)
             foreach (var b in _boards.Where(x => x.Vp != null && x.Drawn && !x.ReadBack && Engine.GetFramesDrawn() > x.DrawnFrame + 1).Take(2).ToList())
@@ -573,6 +581,7 @@ public partial class ZoneMaps : Node3D
     /// <summary>--zonemap-labelcheck=N: lays out every zone's board, each way up, for N seeds without drawing, and
     /// reports texts that overlap each other, labels over another room's square, and labels that found no free spot.
     /// Returns the number of problem boards.</summary>
+    internal static ulong TextHash = 1469598103934665603UL;
     public static int LabelCheck(FacilityLayout layout, string seed, ref int boards, ref int hubsShown)
     {
         int bad = 0;
@@ -584,7 +593,7 @@ public partial class ZoneMaps : Node3D
                 if (here == null) continue;
                 var c = new MapCanvas { Layout = layout, Zone = zone, Here = here, Rot = rot, Size = new Vector2(1800, 1200), Dry = true };
                 c.LoadFont();
-                c.Paint();
+                c.Paint(); foreach (var (tx, rc, _) in c.Texts) foreach (char ch in $"{tx}{rc.Position.X:0.00},{rc.Position.Y:0.00},{rc.Size.X:0.00};") { TextHash ^= ch; TextHash *= 1099511628211UL; }
                 boards++;
                 if (rot == 0) { hubsShown += c.Texts.Count(t => t.text == "TRAM"); ways.AddRange(c.Ways); foreach (var st in c.Stubs) GD.Print($"zonemap-stub {seed} {st}"); }
                 var probs = new List<string>();
@@ -639,13 +648,20 @@ public partial class ZoneMaps : Node3D
     /// <summary>How near the camera a board gets drawn (the fog's reach is at most ~56 m).</summary>
     const float DrawReach = 64f;
 
+    /// <summary>Its map being laid out, away from the main thread; one board at a time.</summary>
+    void Plan(Board b)
+    {
+        if (b.Plan != null) return; var c = b.Canvas = new MapCanvas { Layout = Facility.Layout, Zone = b.Zone, Here = b.Room, Rot = b.Rot, Size = new Vector2(1800, 1200) }; c.LoadFont();
+        b.Plan = System.Threading.Tasks.Task.Run(c.Prepare);
+    }
+
     /// <summary>Its map drawn: the viewport goes into the tree and the board shows it (from the next frame).</summary>
     void Draw(Board b)
     {
         if (b.Drawn) return;
-        b.Drawn = true;
+        Plan(b); b.Drawn = true; b.Plan!.Wait(); if (b.Plan.IsFaulted) GD.PushWarning($"zone map: {b.Plan.Exception?.GetBaseException().Message}");
         b.Vp = new SubViewport { Size = new Vector2I(1800, 1200), RenderTargetUpdateMode = SubViewport.UpdateMode.Once, Disable3D = true, TransparentBg = false };
-        b.Vp.AddChild(new MapCanvas { Layout = Facility.Layout, Zone = b.Zone, Here = b.Room, Rot = b.Rot, Size = new Vector2(1800, 1200) });
+        b.Vp.AddChild(b.Canvas); b.Canvas = null;
         b.DrawnFrame = Engine.GetFramesDrawn();
         AddChild(b.Vp);
         b.Tex = b.Vp.GetTexture();
@@ -683,9 +699,9 @@ public partial class ZoneMaps : Node3D
 
         static readonly Color Bg = new(0.07f, 0.09f, 0.11f), Panel = new(0.11f, 0.14f, 0.17f), Line = new(0.62f, 0.66f, 0.68f),
             Ink = new(0.86f, 0.88f, 0.86f), ScpC = new(0.85f, 0.2f, 0.18f), CpC = new(0.95f, 0.78f, 0.15f), ArmC = new(0.3f, 0.55f, 0.95f),
-            SecC = new(0.3f, 0.8f, 0.4f), CtlC = new(0.2f, 0.82f, 0.85f), TramC = new(1f, 0.55f, 0.15f), GateC = new(0.95f, 0.95f, 0.95f), LinkC = new(0.55f, 0.85f, 1f), HereC = new(0.72f, 0.3f, 1f);   // purple (user 2026-12-13)
+            SecC = new(0.3f, 0.8f, 0.4f), CtlC = new(0.2f, 0.82f, 0.85f), TramC = new(1f, 0.55f, 0.15f), GateC = new(0.95f, 0.95f, 0.95f), LiftC = new(1f, 0.45f, 0.75f), SubC = new(0.35f, 0.5f, 0.95f), LinkC = new(0.55f, 0.85f, 1f), HereC = new(0.72f, 0.3f, 1f);   // purple (user 2026-12-13)
 
-        static Color MarkColor(Mark m) => m switch { Mark.Scp => ScpC, Mark.Checkpoint => CpC, Mark.Armory => ArmC, Mark.Security => SecC, Mark.Control => CtlC, Mark.Tram => TramC, Mark.Gate => GateC, _ => Line };
+        static Color MarkColor(Mark m) => m switch { Mark.Scp => ScpC, Mark.Checkpoint => CpC, Mark.Armory => ArmC, Mark.Security => SecC, Mark.Control => CtlC, Mark.Tram => TramC, Mark.Gate => GateC, Mark.Lift => LiftC, _ => Line };
 
         internal static Color WingColor(Wing w) => w switch { Wing.Biological => new(0.5f, 0.78f, 0.2f), Wing.Dangerous => new(0.95f, 0.36f, 0.12f), Wing.Cognitive => new(0.95f, 0.45f, 0.78f), Wing.Anomalous => new(0.3f, 0.55f, 1f), _ => new(0.9f, 0.82f, 0.5f) };
 
@@ -699,19 +715,20 @@ public partial class ZoneMaps : Node3D
         }
 
         /// <summary>Sizes are given for an 1200x800 map and scaled to the real one.</summary>
-        float S => Size.Y / 800f;
+        float S => _s != 0 ? _s : _s = Size.Y / 800f; float _s;
         int Px(int size) => Mathf.RoundToInt(size * S);
-        float TextW(string s, int size) => _font!.GetStringSize(s, HorizontalAlignment.Left, -1, Px(size)).X;
+        float TextW(string s, int size) { if (!_wide.TryGetValue((s, size), out float w)) _wide[(s, size)] = w = _font!.GetStringSize(s, HorizontalAlignment.Left, -1, Px(size)).X; return w; }
+        readonly Dictionary<(string, int), float> _wide = new();
 
         void Text(string s, Vector2 at, int size, Color c, bool centre = false)
         {
             int px = Px(size);
-            var w = _font!.GetStringSize(s, HorizontalAlignment.Left, -1, px).X;
+            float w = TextW(s, size);
             var p = centre ? at - new Vector2(w / 2, 0) : at;
             Texts.Add((s, TextRect(s, at, size, centre), _owner));
-            if (Dry) return;
-            DrawStringOutline(_font, p, s, HorizontalAlignment.Left, -1, px, Mathf.RoundToInt(6 * S), Bg);
-            DrawString(_font, p, s, HorizontalAlignment.Left, -1, px, c);
+            if (Dry) return; int line = Mathf.RoundToInt(6 * S);
+            void Do() { DrawStringOutline(_font, p, s, HorizontalAlignment.Left, -1, px, line, Bg); DrawString(_font, p, s, HorizontalAlignment.Left, -1, px, c); }
+            if (_rec != null) _rec.Add(Do); else Do();
         }
         /// <summary>The box a Text call covers (baseline at at.Y; caps and descenders, the outline's half).</summary>
         Rect2 TextRect(string s, Vector2 at, int size, bool centre)
@@ -723,17 +740,21 @@ public partial class ZoneMaps : Node3D
 
         // ---- dry runs (--zonemap-labelcheck): every draw call goes through these, which draw nothing then
         internal bool Dry;
+        // Laid out on another core before anyone's near enough to read it, and only drawn on the main one: a crowded board took a second there,
+        // a freeze each time somebody first came near one (user 2026-12-31).
+        List<System.Action>? _rec;
+        internal void Prepare() { _rec = new(); Paint(); }
         /// <summary>Every text drawn this pass and where (the label check reads it).</summary>
         internal readonly List<(string text, Rect2 rect, RoomInstance? owner)> Texts = new();
         RoomInstance? _owner;   // the room the text being drawn labels
         /// <summary>Room squares and labels that found no free spot this pass.</summary>
         internal readonly List<string> Crowded = new();
         internal readonly List<(RoomInstance owner, Rect2 square)> Squares = new();
-        void DRect(Rect2 r, Color c, bool filled = true, float w = -1) { if (!Dry) DrawRect(r, c, filled, w); }
-        void DLine(Vector2 a, Vector2 b, Color c, float w = -1) { if (!Dry) DrawLine(a, b, c, w); }
-        void DCircle(Vector2 p, float r, Color c) { if (!Dry) DrawCircle(p, r, c); }
-        void DArc(Vector2 p, float r, float a0, float a1, int n, Color c, float w = -1) { if (!Dry) DrawArc(p, r, a0, a1, n, c, w); }
-        void DPoly(Vector2[] pts, Color c) { if (!Dry) DrawColoredPolygon(pts, c); }
+        void DRect(Rect2 r, Color c, bool filled = true, float w = -1) { if (Dry) return; if (_rec != null) _rec.Add(() => DrawRect(r, c, filled, w)); else DrawRect(r, c, filled, w); }
+        void DLine(Vector2 a, Vector2 b, Color c, float w = -1) { if (Dry) return; if (_rec != null) _rec.Add(() => DrawLine(a, b, c, w)); else DrawLine(a, b, c, w); }
+        void DCircle(Vector2 p, float r, Color c) { if (Dry) return; if (_rec != null) _rec.Add(() => DrawCircle(p, r, c)); else DrawCircle(p, r, c); }
+        void DArc(Vector2 p, float r, float a0, float a1, int n, Color c, float w = -1) { if (Dry) return; if (_rec != null) _rec.Add(() => DrawArc(p, r, a0, a1, n, c, w)); else DrawArc(p, r, a0, a1, n, c, w); }
+        void DPoly(Vector2[] pts, Color c) { if (Dry) return; if (_rec != null) _rec.Add(() => DrawColoredPolygon(pts, c)); else DrawColoredPolygon(pts, c); }
         /// <summary>The whole board, drawn (or in a dry run, laid out).</summary>
         internal void Paint()
         {
@@ -753,6 +774,7 @@ public partial class ZoneMaps : Node3D
             }
             Pass();
         }
+        readonly List<Vector2> _grid = new(); readonly List<ulong> _near = new();
         HashSet<string> _early = new(); (RoomInstance, int, Vector2) _plannedFor;
         void Pass() { Texts.Clear(); Crowded.Clear(); Squares.Clear(); Ways.Clear(); _Draw2(); }
 
@@ -814,6 +836,13 @@ public partial class ZoneMaps : Node3D
             }
             return _regOf[r] = best;
         }
+        /// <summary>How many cells round its regions a panel shows: two, or three where a room of theirs stands that far out (under a sub-level's tram hub).</summary>
+        int PadFor(List<ZoneRegion> regs)
+        {
+            int pw = regs.Max(g => g.W), ph = regs.Max(g => g.H); var ids = regs.ToDictionary(g => g.Id);
+            foreach (var r in Layout.Rooms) { if (r.Y != 0 || r.Template.Name.StartsWith("checkpoint") || !ids.TryGetValue(RegionOf(r), out var g)) continue; int x = r.GridX - g.X0, y = g.Y1 - r.GridY; if (x < -2 || y < -2 || x >= pw + 2 || y >= ph + 2) return 3; }
+            return 2;
+        }
         TramHubPlacement? HubOf(RoomInstance r) => Layout.TramHubs.FirstOrDefault(h => h.Rooms.Contains(r));
         HashSet<(int, int)>? _doorAt;
         /// <summary>Whether a door joins two neighbouring rooms (rooms' Adjacent is only who's beside whom).</summary>
@@ -837,7 +866,7 @@ public partial class ZoneMaps : Node3D
             var all = new HashSet<RoomInstance>();
             var regs = Layout.Regions.Where(g => g.Type == Zone).ToList();
             if (regs.Count == 0) return all;
-            const int pad = 2;
+            int pad = PadFor(regs);
             int pw = regs.Max(g => g.W) + pad * 2, ph = regs.Max(g => g.H) + pad * 2;
             var inZone = Layout.Rooms.Where(r => r.Y == 0 && !r.Template.Name.StartsWith("checkpoint") && ZoneOf(r) == Zone).ToHashSet();
             foreach (var g in regs)
@@ -900,7 +929,7 @@ public partial class ZoneMaps : Node3D
 
         int ZoneOf(RoomInstance r) => RegionOf(r) is var g and >= 0 && g < Layout.Regions.Count ? Layout.Regions[g].Type : -1;
 
-        public override void _Draw() => Paint();
+        public override void _Draw() { if (_rec is { } done) foreach (var d in done) d(); else Paint(); }
         void _Draw2()
         {
             DRect(new Rect2(Vector2.Zero, Size), Bg);
@@ -908,9 +937,9 @@ public partial class ZoneMaps : Node3D
             Text("FACILITY MAP", new Vector2(Size.X - 30 * S - TextW("FACILITY MAP", 20), 46 * S), 20, Line);
             DLine(new Vector2(30, 62) * S, new Vector2(Size.X - 30 * S, 62 * S), Line, 2 * S);
 
-            var regs = Layout.Regions.Where(g => g.Type == Zone).OrderBy(g => g.Index).ToList();
+            var regs = Layout.Regions.Where(g => g.Type == Zone).OrderBy(g => g.IsSub).ThenBy(g => g.Index).ToList();
             if (regs.Count == 0) return;
-            const int pad = 2;
+            int pad = PadFor(regs);
             float top = 74 * S, bottom = Size.Y - 64 * S, left = 24 * S, right = Size.X - 24 * S, gap = 14 * S, head = 26 * S;
             int pw = regs.Max(g => g.W) + pad * 2, ph = regs.Max(g => g.H) + pad * 2;
             int sw = Rot % 2 == 0 ? pw : ph, sh = Rot % 2 == 0 ? ph : pw;   // the panel's size on the board, turned
@@ -928,10 +957,10 @@ public partial class ZoneMaps : Node3D
             var inZone = Layout.Rooms.Where(r => r.Y == 0 && !r.Template.Name.StartsWith("checkpoint") && ZoneOf(r) == Zone).ToHashSet();
 
             // light's six (layout 19) stand on the board as they stand in the facility, turned as the board is
-            if (Zone == 0 && regs.Count == 6)
+            if (Zone == 0 && regs.Count(g => !g.IsSub) == 6)
             {
                 (int row, int col) Pos(ZoneRegion g) => Rot switch { 1 => (-g.X0, -g.Y0), 2 => (g.Y0, -g.X0), 3 => (g.X0, g.Y0), _ => (-g.Y0, g.X0) };
-                regs = regs.OrderBy(g => Pos(g).row).ThenBy(g => Pos(g).col).ToList();
+                regs = regs.OrderBy(g => g.IsSub).ThenBy(g => g.IsSub ? 0 : Pos(g).row).ThenBy(g => Pos(g).col).ToList();
             }
             for (int i = 0; i < regs.Count; i++)
             {
@@ -939,7 +968,9 @@ public partial class ZoneMaps : Node3D
                 var po = origin + new Vector2((i % cols) * (panelW + gap), (i / cols) * (panelH + gap));
                 DRect(new Rect2(po, new Vector2(panelW, panelH)), Panel);
                 DRect(new Rect2(po, new Vector2(panelW, panelH)), Line with { A = 0.35f }, false, 1);
-                Text(g.Label + (g.Gate != "" ? $"  (GATE {g.Gate})" : ""), po + new Vector2(8, 20) * S, 19, Ink);
+                string name = g.Label;
+                if (g.IsSub) { DRect(new Rect2(po, new Vector2(panelW, panelH)), SubC with { A = 0.16f }); string full = name + " SUB-LEVEL"; if (8 * S + TextW(full, 19) + 12 * S + g.Wings.Sum(w => 16 * S + TextW(Wings.Short(w.Wing), 13)) + g.Wings.Count * 9 * S < panelW - 5 * S) name = full; }
+                Text(name + (g.Gate != "" ? $"  (GATE {g.Gate})" : ""), po + new Vector2(8, 20) * S, 19, Ink);
                 var mo = po + new Vector2(0, head);
                 // its wings (layout 15): each part tinted and outlined in its colour, named in the panel's title
                 if (g.Wings.Count > 0)
@@ -950,7 +981,7 @@ public partial class ZoneMaps : Node3D
                         .Select(t => (t.Wing, r: new Rect2(Mathf.Min(t.a.X, t.b.X), Mathf.Min(t.a.Y, t.b.Y), Mathf.Abs(t.a.X - t.b.X), Mathf.Abs(t.a.Y - t.b.Y)))).OrderBy(t => t.r.Position.X + t.r.Position.Y).ToList();
                     float lw = Mathf.Max(2, 3 * S);
                     foreach (var (w, rc) in parts) { DRect(rc, WingColor(w) with { A = 0.13f }); DRect(rc.Grow(-lw * 0.5f - 0.5f), WingColor(w), false, lw); }
-                    int ws = 17; float x0 = 8 * S + TextW(g.Label, 19) + 12 * S, sq = 11 * S;
+                    int ws = 17; float x0 = 8 * S + TextW(name, 19) + 12 * S, sq = 11 * S;
                     bool brief = false; string Nm(Wing w) => brief ? Wings.Short(w) : Wings.Title(w);
                     float Need() => parts.Sum(t => sq + 5 * S + TextW(Nm(t.Wing), ws)) + (parts.Count - 1) * 9 * S;
                     while (ws > 12 && x0 + Need() > panelW - 5 * S) ws--;
@@ -1012,7 +1043,7 @@ public partial class ZoneMaps : Node3D
                         if (inZone.Contains(a) && RegionOf(a) != g.Id)
                         {
                             float ah = Mathf.Max(5 * S, cell * 0.55f); var side = new Vector2(-dir.Y, dir.X);
-                            DrawColoredPolygon(new[] { end + dir * ah, end + side * ah * 0.75f, end - side * ah * 0.75f }, LinkC);
+                            DPoly(new[] { end + dir * ah, end + side * ah * 0.75f, end - side * ah * 0.75f }, LinkC);
                         }
                         if (r.Template.Name.StartsWith("checkpoint")) continue; // its label says where it goes
                         string to = inZone.Contains(a) ? RegionLabel(RegionOf(a)) : RegionLabel(RegionOf(a)) is { Length: > 0 } rl ? rl : ZoneOf(a) is var za and >= 0 ? ZoneShort[za] : "";
@@ -1117,16 +1148,18 @@ public partial class ZoneMaps : Node3D
                         };
                         // then a grid of spots out to about four cells, nearest first
                         float step = lh * 0.5f, reach = offLines ? cell * 1.6f + lw / 2 : cell * 4 + lw;   // off the lines: only close by
-                        var grid = new List<Vector2>();
+                        _grid.Clear(); _near.Clear();
                         for (float dy = -reach; dy <= reach; dy += step)
-                            for (float dx = -reach; dx <= reach; dx += step) grid.Add(c + new Vector2(dx, dy + lh * 0.3f));
-                        cands.AddRange(grid.OrderBy(g => (g - c).LengthSquared()));
-                        foreach (var cand in cands)
+                            for (float dx = -reach; dx <= reach; dx += step) { var q = c + new Vector2(dx, dy + lh * 0.3f); _near.Add((ulong)System.BitConverter.SingleToUInt32Bits((q - c).LengthSquared()) << 32 | (uint)_grid.Count); _grid.Add(q); }
+                        bool sorted = false;   // (nearest first; of two as near, the one that came first)
+                        for (int ci = 0; ci < 4 + _grid.Count; ci++)
                         {
+                            if (ci == 4 && !sorted) { sorted = true; _near.Sort(); }
+                            var cand = ci < 4 ? cands[ci] : _grid[(int)(uint)_near[ci - 4]];
                             var rect = TextRect(label, cand, size, true);
                             if (!panel.Encloses(rect)) continue;
                             float cover = 0;
-                            foreach (var pl in placedLabels) if (pl.Intersects(rect)) cover += pl.Intersection(rect).Area;
+                            for (int pi = 0; pi < placedLabels.Count; pi++) { var pl = placedLabels[pi]; if (pl.Intersects(rect)) { cover += pl.Intersection(rect).Area; if (size != 10 && cover > 0) break; } }
                             if (cover == 0)
                             {
                                 float lgap = GapTo(rect, own);
@@ -1171,6 +1204,7 @@ public partial class ZoneMaps : Node3D
             if (Layout.Rooms.Any(r => r.Y == 0 && ZoneOf(r) == Zone && Classify(r).mark == Mark.Control)) key.Add((CtlC, "DOOR CONTROL"));
             if (Layout.Rooms.Any(r => r.Y == 0 && ZoneOf(r) == Zone && Classify(r).mark == Mark.Tram)) key.Add((TramC, "TRAM STATION"));
             if (Layout.Rooms.Any(r => r.Y == 0 && ZoneOf(r) == Zone && Classify(r).mark == Mark.Gate)) key.Add((GateC, "GATE"));
+            if (Layout.Rooms.Any(r => r.Y == 0 && ZoneOf(r) == Zone && Classify(r).mark == Mark.Lift)) { key.Add((LiftC, "LIFT")); }
             if (Layout.Regions.Count(g => g.Type == Zone) > 1) key.Add((LinkC, "TO NEXT AREA"));
             key.Add((HereC, "YOU ARE HERE"));
             // the key shrinks until it fits beside the compass (nine entries ran off the edge: 2026-12-18)

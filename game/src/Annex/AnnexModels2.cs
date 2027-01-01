@@ -154,7 +154,7 @@ public static class AnnexEquip
         foreach (float x in new[] { -0.47f, 0.47f }) foreach (float z in new[] { -0.97f, 0.97f })
                 Box(r, new Vector3(x, 0.17f, z), new Vector3(0.04f, 0.34f, 0.04f), frame);
         Box(r, new Vector3(0, 0.6f, 0.98f), new Vector3(1.0f, 0.5f, 0.04f), frame);
-        RB(r, new Vector3(0, 0.42f, 0), new Vector3(0.94f, 0.16f, 1.92f), 0.05f, Solid(new Color(0.88f, 0.88f, 0.85f), 0.9f));
+        RB(r, new Vector3(0, 0.422f, 0), new Vector3(0.94f, 0.16f, 1.92f), 0.05f, Solid(new Color(0.88f, 0.88f, 0.85f), 0.9f));
         RB(r, new Vector3(0, 0.53f, 0.72f), new Vector3(0.6f, 0.1f, 0.34f), 0.05f, Solid(new Color(0.95f, 0.95f, 0.93f), 0.9f));
         RB(r, new Vector3(0, 0.52f, -0.35f), new Vector3(0.96f, 0.06f, 1.05f), 0.03f, ScpcbD.Annex.AnnexKit.Mat("cloth.jpg"), new Vector3(0, 0, 0), 1.5f);
     }

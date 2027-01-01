@@ -183,7 +183,7 @@ public partial class InventoryUi : Control
     }
 
     public override void _Process(double delta)
-    {
+    { using var __pf = ScpcbD.Core.Prof.Span("(frame: inventory ui)");
         MouseFilter = Inv.InvOpen ? MouseFilterEnum.Stop : MouseFilterEnum.Ignore;
         NavInput((float)delta);
         PlaceNavScreen();

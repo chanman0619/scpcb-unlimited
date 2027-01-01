@@ -33,6 +33,8 @@ public partial class SecurityCam : Node3D
     /// <summary>The screen holder (CB hides/shows sc\ScrObj to make it flicker).</summary>
     public Node3D? ScreenHolder => _screen?.GetParent<Node3D>();
     public int RenderInterval = 12;
+    /// <summary>The picture, for another display than its own monitor; Watch: somebody is looking at that one now.</summary>
+    public Texture2D? Feed => _vp?.GetTexture(); ulong _watched; public void Watch() => _watched = Engine.GetPhysicsFrames() + 20; bool Watched => Engine.GetPhysicsFrames() < _watched;
     float _state;
     /// <summary>Only rendered while the player is near (CB: sc\room\dist &lt; 6 or PlayerRoom).</summary>
     public System.Func<bool> Close = () => true;
@@ -146,7 +148,7 @@ public partial class SecurityCam : Node3D
         if (_state < RenderInterval) return;
         _state = 0;
         var main = GetViewport().GetCamera3D();
-        if (main != null && Player.BlinkTimer > -5 && main.IsPositionInFrustum(_screen.GlobalPosition))
+        if (main != null && Player.BlinkTimer > -5 && (Watched || main.IsPositionInFrustum(_screen.GlobalPosition)))
             _vp.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
     }
 }

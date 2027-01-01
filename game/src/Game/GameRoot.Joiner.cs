@@ -23,7 +23,7 @@ namespace ScpcbD.Game;
 public partial class GameRoot
 {
     const byte EvMsg = 10, EvDied = 11, EvInv = 12, EvItem = 13, EvItemGone = 14, EvSound = 15, EvSound2D = 16, EvNpcAudio = 17, EvItemsEnd = 18, EvBatch = 19, EvAnnexUi = 20, EvLevers = 21, EvMoved = 23, EvWake = 24;
-    const byte CmdAct = 1, CmdDied = 2, CmdUiPick = 3, CmdUiText = 4, CmdSave = 5;
+    const byte CmdAct = 1, CmdDied = 2, CmdUiPick = 3, CmdUiText = 4, CmdSave = 5, CmdLift = 6;
 
     // ---------------------------------------------------------------- host
 
@@ -485,12 +485,14 @@ public partial class GameRoot
                 case 'b': { int k = r.ReadInt32(); args[i] = r.ReadBytes(k); break; }
                 case 'a': { int k = r.ReadInt32(); var arr = new string[k]; for (int j = 0; j < k; j++) arr[j] = r.ReadString(); args[i] = arr; break; }
                 case 'd':
-                    args[i] = what is "Prompt" or "Cube" or "Scp294"
+                    args[i] = what is "Prompt" or "Cube" or "Scp294" or "Panel"
                         ? new System.Action<string>(t => SendAnswer(CmdUiText, w => w.Write(t)))
                         : new System.Action<int>(k => SendAnswer(CmdUiPick, w => w.Write(k)));
                     break;
                 default: args[i] = null; break;
             }
+        // a containment room's control panel: shown here from this machine's own room, what's pressed done by the host
+        if (what == "Panel" && args[2] is System.Action<string> pressed && ScpcbD.Annex.Annex.Current?.Modules.Find(m => m.Number == args[0] as string) is { } pm && (int)args[1]! < pm.Boards.Count) { ScpcbD.Annex.PanelUi.Open(pm.Boards[(int)args[1]!], _player, i => pressed("P" + i), () => pressed("C")); return; }
         // SCP-294's keypad: typed on here, poured by the host
         if (what == "Scp294" && args[0] is System.Action<string> say294) { Scp294Ui.Instance?.ShowRemote(say294); if (CoopNet.Log) GD.Print("[net] SCP-294's keypad"); return; }
         if (what == "Scp294Said") { Scp294Ui.Instance?.Said(args[0] as string ?? "", args[1] as string ?? ""); return; }
@@ -645,6 +647,7 @@ public partial class GameRoot
                 break;
             }
             case CmdUiPick: AnswerUi(r, rd.ReadInt32()); break;
+            case CmdLift: if (rd.ReadInt32() is var li and >= 0 && li < ScpcbD.World.Shafts.All.Count) _events.Mend(ScpcbD.World.Shafts.All[li]); break;   // a lift mended on their machine
             case CmdSave: CoopSaveFor(r, pc); break;
             case CmdUiText: AnswerUi(r, rd.ReadString()); break;
             case CmdDied:

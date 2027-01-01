@@ -28,9 +28,19 @@ public partial class EventSystem
 
     IEnumerable<CharacterBody3D> AllNpcs()
     {
-        foreach (var c in GetParent().GetChildren())
-            if (c is CharacterBody3D cb && cb is not ScpcbD.Player.PlayerController && IsInstanceValid(cb)) yield return cb;
+        // from the lists they keep of themselves, never GetChildren: that's every stain and item in the facility, and the lifts ask each tick
+        var root = GetParent(); var all = new List<CharacterBody3D>();
+        foreach (var n in ScpNodes.Under(root)) if (n is CharacterBody3D cb) all.Add(cb);
+        foreach (var h in NpcHuman.All) if (IsInstanceValid(h) && h.GetParent() == root) all.Add(h);
+        foreach (var m in NpcMtf.All) if (IsInstanceValid(m) && m.GetParent() == root) all.Add(m);
+        if (NpcCheck && ++_npcChecks % 70 == 0)
+        {
+            var old = new HashSet<CharacterBody3D>(); foreach (var c in root.GetChildren()) if (c is CharacterBody3D cb && cb is not ScpcbD.Player.PlayerController) old.Add(cb);
+            GD.Print($"[npccheck] {all.Count} listed, {old.Count} by looking{(old.SetEquals(all) && old.Count == all.Count ? ", the same" : $", MISSING {string.Join(",", System.Linq.Enumerable.Except(old, all).Select(x => x.Name))} EXTRA {string.Join(",", System.Linq.Enumerable.Except(all, old).Select(x => x.Name))}")}");
+        }
+        return all;
     }
+    static readonly bool NpcCheck = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--scpnodescheck") >= 0; int _npcChecks;
 
     /// <summary>Co-op: every living player standing in the cabin (alone: the player).</summary>
     List<ScpcbD.Player.PlayerController> PlayersInCabin(Vector3 cabin)
@@ -49,11 +59,12 @@ public partial class EventSystem
         return new Vector3(to.X + x, 0.1f + to.Y + (b.Y - from.Y), to.Z + z);
     }
 
-    float UpdateElevators(float state, DoorNode door1, DoorNode door2, Vector3 room1, Vector3 room2, EventInstance e)
+    float UpdateElevators(float state, DoorNode door1, DoorNode door2, Vector3 room1, Vector3 room2, EventInstance e, DoorNode? wanted = null, Shaft? shaft = null)
     {
         // co-op: anyone's press on either of its doors
         var pressed = Interaction?.PressedDoor;
         foreach (var pl in ScpcbD.Player.Players.All) if (pl.Act?.PressedDoor is { } pd && (pd == door1 || pd == door2)) pressed = pd;
+        if (wanted != null) pressed = wanted;   // (somebody else's: the sub-levels' lifts)
         door1.IsElevatorDoor = 1;
         door2.IsElevatorDoor = 1;
         if (door1.Open && !door2.Open && door1.OpenState >= 180)
@@ -101,7 +112,7 @@ public partial class EventSystem
                 state += down ? -1 : 1;
                 // co-op (user 2026-12-21): everyone in the cabin rides, not only the player the event is about
                 var riders = PlayersInCabin(from);
-                bool inside = riders.Contains(Player);
+                bool inside = riders.Contains(Player); if (shaft == null) VisualStreamer.Expect("lift " + e.Name, inside && Mathf.Abs(state) < 499 ? new[] { Units.FromBlitz(to.X, to.Y, to.Z) } : null);
                 if (inside)
                 {
                     _elevatorSfx.TryGetValue(e, out var chn);
@@ -115,6 +126,12 @@ public partial class EventSystem
                     state = 0;
                     foreach (var rp in riders)
                     {
+                        if (shaft != null)
+                        {
+                            rp.Shift(shaft.Carry(rp.GlobalPosition, down) + new Vector3(0, 0.03f, 0), Mathf.DegToRad(down ? shaft.Turn : -shaft.Turn)); rp.DropSpeed = 0;
+                            if (rp == Player) { Facility.UpdatePlayerRoom(Player.GlobalPosition); Sfx.Play2D(this, $"SFX\\Door\\ElevatorOpen{Rand(1, 3)}.ogg"); }
+                            continue;
+                        }
                         var np = CabinMove(B(rp.GlobalPosition) + new Vector3(0, 0.3f, 0), from, to) - new Vector3(0, 0.3f, 0);
                         rp.Teleport(Units.FromBlitz(np.X, np.Y, np.Z), rp.YawDeg * Mathf.Pi / 180f);
                         rp.DropSpeed = 0;
@@ -126,7 +143,7 @@ public partial class EventSystem
                         var nb = B(n.GlobalPosition);
                         if (!InCabin(nb, from)) continue;
                         var t = CabinMove(nb, from, to);
-                        n.GlobalPosition = Units.FromBlitz(t.X, t.Y, t.Z);
+                        n.GlobalPosition = shaft != null ? shaft.Carry(n.GlobalPosition, down) : Units.FromBlitz(t.X, t.Y, t.Z);
                         n.Velocity = Vector3.Zero;
                         if (n is Npc173 s173) s173.IdleTimer = 10;
                     }
@@ -136,7 +153,7 @@ public partial class EventSystem
                         var ib = B(it.GlobalPosition);
                         if (!InCabin(ib, from)) continue;
                         var t = CabinMove(ib, from, to);
-                        it.GlobalPosition = Units.FromBlitz(t.X, t.Y, t.Z);
+                        it.GlobalPosition = shaft != null ? shaft.Carry(it.GlobalPosition, down) : Units.FromBlitz(t.X, t.Y, t.Z);
                     }
                     arrive.Use(null, false, riders.Count == 0);
                     leave.Open = false;

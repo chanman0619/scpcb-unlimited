@@ -22,6 +22,7 @@ public static class Decals
         17 => "GFX\\decal8.png",
         18 => "GFX\\decalpd6.dc",
         19 => "GFX\\decal19.png",
+        > 20 and < 20 + 10 => ScpcbD.Annex.AnnexMesh.AssetPath($"puke198_{id - 20}.png"),   // what SCP-198 had in it, back up again (Hand198.In)
         _ => "GFX\\decal427.png",
     };
 
@@ -50,7 +51,7 @@ public static class Decals
 
     public static CbDecal? Spawn(Node parent, int id, Vector3 b, float pitch, float yaw, float roll, float size = 1, float alpha = 1, bool multiply = false)
     {
-        var tex = TextureCache.Load(GamePaths.Resolve(TexturePath(id)));
+        var tex = TextureCache.Load(id > 20 && id < 30 ? TexturePath(id) : GamePaths.Resolve(TexturePath(id)));
         if (tex == null) return null;
         var mat = new StandardMaterial3D
         {

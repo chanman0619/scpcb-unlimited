@@ -21,6 +21,10 @@ dotnet build | Out-Null
 Remove-Item (Join-Path $root 'game\assets\annexmodels.bin') -ErrorAction SilentlyContinue
 & $Godot --headless --path . --quit-after 30 -- --no-spikelog --allannex --seed=qwerty --bake-models | Out-Null
 if (-not (Test-Path (Join-Path $root 'game\assets\annexmodels.bin'))) { throw 'the models were not baked (assets/annexmodels.bin)' }
+# which surfaces to lift off each other (World/Unfight.cs): without it a load works it out itself, seconds slower. Several maps, for every kind of room
+Remove-Item (Join-Path $root 'game\assets\annex\unfight.bin') -ErrorAction SilentlyContinue
+foreach ($seed in 'qwerty', 'ggggg', 'sWa3ueneDes3', 'abc123') { & $Godot --headless --path . -- --no-spikelog --seed=$seed --bake-unfight | Out-Null }
+if (-not (Test-Path (Join-Path $root 'game\assets\annex\unfight.bin'))) { throw 'the lifted surfaces were not baked (assets/annex/unfight.bin)' }
 & $Godot --headless --path . --export-release "Windows Desktop" (Join-Path $build 'game\SCPCBUnlimited.exe') | Out-Null
 Pop-Location
 $stage = Join-Path $build 'stage'

@@ -68,7 +68,7 @@ public partial class Npc008 : NpcBasic
                     Animate(64, 93, CurrSpeed * 30);
                     CurrSpeed = Units.CurveValue(Speed * 0.7f, CurrSpeed, 20);
                     MoveForward(CurrSpeed);
-                    if (B.DistanceTo(PB) < 1.0f && DeltaYawToPlayer() <= 60) State = 3;
+                    if (Shafts.Apart(B, PB) < 1.0f && DeltaYawToPlayer() <= 60) State = 3;
                     PathTimer = 0; PathStatus = 0; PathLocation = 0; State3 = 0;
                 }
                 else
@@ -93,7 +93,7 @@ public partial class Npc008 : NpcBasic
                         if (PathTimer < 70 * 5) PathTimer += Rnd(1, 2 + 2 * ScpcbD.Core.Difficulty.Aggressive);
                         else { PathStatus = FindPath(PB); PathTimer = 0; }
                     }
-                    if (B.DistanceTo(PB) > HideDistance)
+                    if (Shafts.Apart(B, PB) > HideDistance)
                     {
                         if (State3 < 70 * (15 + 10 * ScpcbD.Core.Difficulty.Aggressive)) State3 += 1;
                         else { State3 = 70 * 6 * 60; State = 4; }
@@ -108,7 +108,7 @@ public partial class Npc008 : NpcBasic
                 Animate(126, 165, 0.4f, false);
                 if (Frame >= 146 && prev < 146)
                 {
-                    if (B.DistanceTo(PB) < 1.1f && DeltaYawToPlayer() <= 60)
+                    if (Shafts.Apart(B, PB) < 1.1f && DeltaYawToPlayer() <= 60)
                     {
                         Sfx.Play2D(this, $"SFX\\Character\\D9341\\Damage{Rand(6, 9)}.ogg");
                         Player.HurtBy(DeathKind.Zombie, GlobalPosition).Injuries += Rnd(0.4f, 1.0f);
@@ -118,7 +118,7 @@ public partial class Npc008 : NpcBasic
                 }
                 else if (Frame >= 164)
                 {
-                    if (B.DistanceTo(PB) < 1.1f && DeltaYawToPlayer() <= 60) SetFrame(126);
+                    if (Shafts.Apart(B, PB) < 1.1f && DeltaYawToPlayer() <= 60) SetFrame(126);
                     else State = 2;
                 }
                 break;
@@ -135,7 +135,7 @@ public partial class Npc008 : NpcBasic
                         if (w.Door != null || w.Room == null || Rand(1, 3) != 1) continue;
                         float roomDist = new Vector2(w.Room.X - pl.X, w.Room.Z - pl.Z).Length();
                         if (roomDist >= HideDistance) continue;
-                        if (new Vector3(w.Room.X, w.Room.Y, w.Room.Z).DistanceTo(me) >= pl.DistanceTo(me)) continue;
+                        if (new Vector3(w.Room.X, w.Room.Y, w.Room.Z).DistanceTo(me) >= Shafts.Apart(me, pl)) continue;
                         float x = Mathf.Abs(me.X - w.B.X), z = Mathf.Abs(me.Z - w.B.Z);
                         if (x < 12 && x > 4 && z < 12 && z > 4 && roomDist > 4)
                         {
@@ -159,6 +159,6 @@ public partial class Npc008 : NpcBasic
             AddChild(_breath);
         }
         if (!_breath.Playing) _breath.Play();
-        _breath.VolumeDb = Mathf.LinearToDb(Mathf.Max(1 - B.DistanceTo(PB) / 10f, 0.0001f));
+        _breath.VolumeDb = Mathf.LinearToDb(Mathf.Max(1 - Shafts.Apart(B, PB) / 10f, 0.0001f));
     }
 }

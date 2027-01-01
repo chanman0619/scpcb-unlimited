@@ -67,7 +67,7 @@ void fragment(){
     Vector3 _g;
     Vector3 _goal;
     float _goalT, _wob;
-    readonly AnnexWorld.Walker _walk = new() { Door = d => d.Open };
+    readonly AnnexWorld.Walker _walk = new() { Door = d => d.Open, Lifts = true };
     /// <summary>The player's drowsiness, ticks of watching it (DrowsyMax = black out).</summary>
     float _drowsy;
     float _black0 = -1;              // the blackout (ticks), -1 none

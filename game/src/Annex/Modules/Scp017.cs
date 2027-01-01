@@ -50,7 +50,7 @@ public sealed partial class Scp017 : AnnexModule
     // after anyone alive, moving only through the dark; relighting the cell calls it home
     bool _roam;
     Vector3 _g;                        // its global position while roaming
-    readonly AnnexWorld.Walker _walk = new() { Door = Slips };
+    readonly AnnexWorld.Walker _walk = new() { Door = Slips, Lifts = true };
     static bool Slips(DoorNode d) => d.IsElevatorDoor == 0;   // under any door but a lift's
     const float DarkMax = 0.06f;       // brighter than this (a lamp's pool) it won't enter
     static readonly bool PopLog = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--poplog") >= 0;

@@ -9,8 +9,9 @@ namespace ScpcbD.World.Npcs;
 /// its own pitch/yaw/offset, AnimateNPC on a skinned model, sight rays and a few helpers.
 /// Movement is in Blitz units per tick; MoveForward walks along the collider's yaw.
 /// </summary>
-public abstract partial class NpcBasic : CharacterBody3D
+public abstract partial class NpcBasic : CharacterBody3D, IShaftUser
 {
+    public Vector3? ShaftNext => PathStatus == 1 && PathLocation < Path.Length ? Path[PathLocation]?.G3 : null; public bool RidesLifts => false; public void ShaftSwap(Vector3 to) => Shafts.Swap(Path, PathLocation);
     protected NpcBasic() => ScpNodes.Add(this);
 
     protected const float K = Units.BlitzToMeters, RS = 8f / 2048f;
@@ -208,7 +209,7 @@ public abstract partial class NpcBasic : CharacterBody3D
         if (Dormant) return; // hidden far away: no collision work at all
         float ya = Mathf.DegToRad(Yaw + 90);
         var me = B; var pl = PB;
-        if (UseGravity && (AlwaysGravity || new Vector2(me.X - pl.X, me.Z - pl.Z).Length() < 15f * 0.7f)) DropSpeed = Mathf.Max(DropSpeed - 0.005f, -0.2f); else DropSpeed = 0;
+        if (UseGravity && (AlwaysGravity || new Vector2(me.X - pl.X, me.Z - pl.Z).Length() < 15f * 0.7f || Shafts.Steps(GlobalPosition))) DropSpeed = Mathf.Max(DropSpeed - 0.005f, -0.2f); else DropSpeed = 0;
         Velocity = new Vector3(Mathf.Cos(ya) * Move, DropSpeed, -Mathf.Sin(ya) * Move) * K * 70f;
         NpcMotion.Slide(this);
         if (IsOnFloor()) DropSpeed = 0;

@@ -31,6 +31,10 @@ public static class ViewHands
         public bool Left;
         /// <summary>Thick insulated gloves over the hand (SCP-104 and SCP-113 are handled in them).</summary>
         public bool Glove;
+        /// <summary>Close the fingers on what is held, from how they were set (off: exactly as set).</summary>
+        public bool Fit = true;
+        /// <summary>Where the tip of the thumb goes, instead of ThumbDir and ThumbCurl.</summary>
+        public Vector3? ThumbAt;
     }
 
     static readonly Color Skin = new(0.72f, 0.53f, 0.43f);   // matte skin, a shade darker so it doesn't read pale under CB's lights
@@ -166,119 +170,43 @@ public static class ViewHands
         return (pts, at);
     }
 
+    /// <summary>Has the hands ready before the first thing is held (--bake-hands: writes them to their file and quits).</summary>
+    public static void Preload() { if (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--bake-hands") >= 0) { HandSculpt.Bake(); (Engine.GetMainLoop() as SceneTree)?.Quit(); } else HandSculpt.Preload(); }
+    static ShaderMaterial? _skinMat, _gloveMat, _clothMat; static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Grip, Posed> _posed = new(), _posedGlove = new();
+    sealed record Posed(ArrayMesh Mesh, float Shift);
+    static ShaderMaterial Painted(float rough, float spec, float scale, float depth) { SkinTextures(); var m = Mat(Colors.White, 0f, rough); m.SetShaderParameter(Sn.Of("vcol"), true); m.SetShaderParameter(Sn.Of("normal_tex"), _skinNrm!); m.SetShaderParameter(Sn.Of("use_normal"), true); m.SetShaderParameter(Sn.Of("normal_depth"), depth); m.SetShaderParameter(Sn.Of("triplanar"), true); m.SetShaderParameter(Sn.Of("tri_scale"), scale); m.SetShaderParameter(Sn.Of("spec"), spec); return m; }
+    /// <summary>The sleeve's cloth (SCP-198's hand wears it too).</summary>
+    public static ShaderMaterial Cloth => _clothMat ??= Painted(0.95f, 0.15f, 26f, 0.5f);
+
+    /// <summary>The sculpted hand (HandSculpt) in this grip, its fingers closed on whatever is in the parent already; its forearm, in its sleeve, is
+    /// a node of its own at the wrist, so that a moving hand's arm can be turned to run off the screen the right way ("rest": how it lies as built).</summary>
     public static Node3D Build(Node3D parent, Grip g)
     {
-        // no self-lit fill (user 2026-12-12: "make sure they are not brightened"): lit by the room like everything else
-        SkinTextures();
-        var skin = Mat(Skin, 0f, 0.62f);
-        skin.SetShaderParameter(Sn.Of("albedo_tex"), _skinTex); skin.SetShaderParameter(Sn.Of("normal_tex"), _skinNrm);
-        skin.SetShaderParameter(Sn.Of("use_normal"), true); skin.SetShaderParameter(Sn.Of("normal_depth"), 0.16f);
-        skin.SetShaderParameter(Sn.Of("triplanar"), true); skin.SetShaderParameter(Sn.Of("tri_scale"), 9f); skin.SetShaderParameter(Sn.Of("spec"), 0.3f);
-        if (g.Glove) skin = Mat(new Color(0.42f, 0.25f, 0.11f), 0.05f, 0.95f);
-        float fat = g.Glove ? 1.2f : 1f;   // the padding
-        List<Vector2> Pad(List<Vector2> r) { if (g.Glove) for (int i = 0; i < r.Count; i++) r[i] *= fat; return r; }
-        // nails (user 2026-12-12: "the fingernails need to look a little more better"): a pinkish, slightly glossy nail plate
-        // set into the fingertip, curved across, with a paler free edge at the tip
-        var nail = Mat(new Color(0.92f, 0.7f, 0.64f), 0f, 0.28f); nail.SetShaderParameter(Sn.Of("spec"), 0.55f);
-        var nailTip = Mat(new Color(0.9f, 0.78f, 0.72f), 0f, 0.35f); nailTip.SetShaderParameter(Sn.Of("spec"), 0.5f);
-        var nailMesh = new SphereMesh { Radius = 0.5f, Height = 1f, RadialSegments = 16, Rings = 8 };
-        // the nail is a shell moulded to the fingertip (user 2026-12-12: "the nails still dont fit the fingers" - flat chips were
-        // wider than the finger and stood off it): it follows the finger's own oval section, bulges just proud of the skin at the
-        // middle and sinks into it at the edges, with a rounded root (cuticle) and a pale free edge flush with the tip
-        void Nail(Vector3 end, Vector3 tipDir, Vector3 backOut, float rx, float ry, float len)
-        {
-            if (g.Glove) return;
-            var side = tipDir.Cross(backOut).Normalized();
-            Add(NailShell(end, tipDir, backOut, side, rx, ry, len, 0.0012f, len - 0.0006f), nail);
-            Add(NailShell(end, tipDir, backOut, side, rx, ry, len, 0f, 0.0028f, 0.00015f), nailTip);
-        }
-        var sleeve = Mat(new Color(0.78f, 0.38f, 0.1f), 0f, 0.95f);
-        var cuff = Mat(new Color(0.62f, 0.29f, 0.07f), 0f, 0.95f);
-        void Add(Mesh m, Material mat, Transform3D? t = null) =>
-            parent.AddChild(new MeshInstance3D { Mesh = m, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Transform = t ?? Transform3D.Identity });
-
-        var dir = g.Dir.Normalized();
-        var nrm = (g.Normal - dir * g.Normal.Dot(dir)).Normalized();
+        var skin = g.Glove ? _gloveMat ??= Painted(0.9f, 0.2f, 14f, 0.4f) : _skinMat ??= Painted(0.55f, 0.36f, 11f, 0.18f);
+        void Add(Node3D to, Mesh m, Material mat, Transform3D? t = null) => to.AddChild(new MeshInstance3D { Mesh = m, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Transform = t ?? Transform3D.Identity });
+        var dir = g.Dir.Normalized(); var nrm = (g.Normal - dir * g.Normal.Dot(dir)).Normalized();
         // which way the index (and thumb) side lies is fixed by the hand: a right hand's is fingers x palm-normal, a left hand's
         // the other way (user 2026-12-12: "looks like the left hand is holding the knife" - a spec had it backwards, and the
         // rig built a left hand on the right arm). Across only has to agree in sign.
-        var acr = g.Left ? nrm.Cross(dir).Normalized() : dir.Cross(nrm).Normalized();
-        if (acr.Dot(g.Across) < 0) GD.PushWarning($"ViewHands: Across {g.Across} is the other hand's index side for this palm; using {acr}");
-        var axis = dir.Cross(nrm).Normalized();   // turning about this bends toward the palm side
-        var core = g.Palm - nrm * 0.013f;         // the palm's middle, inside the hand
-
-        // the palm: wrist to knuckles, an oval widening and flattening (half-widths across / through the hand)
-        var wrist = core - dir * 0.06f;
-        var palmPts = new List<Vector3> { wrist, core - dir * 0.035f, core - dir * 0.005f, core + dir * 0.025f, core + dir * 0.042f };
-        var palmRad = new List<Vector2> { new(0.027f, 0.02f), new(0.035f, 0.018f), new(0.041f, 0.017f), new(0.045f, 0.0155f), new(0.044f, 0.014f) };
-        // shift the palm slightly toward the little finger near the wrist, and the line of knuckles toward the index
-        for (int i = 0; i < palmPts.Count; i++) palmPts[i] += acr * (-0.004f + 0.002f * i);
-        Add(Tube(palmPts, Pad(palmRad), nrm, 18), skin);
-
-        // the fingers: index, middle, ring, little
-        float[] across = { 0.029f, 0.0095f, -0.0095f, -0.027f };
-        float[] scale = { 0.95f, 1.0f, 0.95f, 0.8f };
-        float[] knuckleBack = { 0.0f, 0.004f, 0.0f, -0.009f };
-        float[][] curl = g.Curl ?? new[] { new[] { 70f, 80f, 55f }, new[] { 75f, 85f, 60f }, new[] { 78f, 85f, 60f }, new[] { 80f, 85f, 60f } };
-        for (int f = 0; f < 4; f++)
+        var acr = g.Left ? nrm.Cross(dir).Normalized() : dir.Cross(nrm).Normalized(); if (acr.Dot(g.Across) < 0) GD.PushWarning($"ViewHands: Across {g.Across} is the other hand's index side for this palm; using {acr}");
+        var core = g.Palm - nrm * 0.013f; var own = new Transform3D(new Basis(acr, nrm, dir), core); bool mirrored = own.Basis.Determinant() < 0; var table = g.Glove ? _posedGlove : _posed;
+        if (!table.TryGetValue(g, out var was) || !GodotObject.IsInstanceValid(was.Mesh))
         {
-            float s = scale[f], r0 = f == 3 ? 0.0096f : 0.011f;   // (user 2026-12-12: the knuckles looked too skinny)
-            var start = core + dir * (0.03f + knuckleBack[f]) + acr * across[f];
-            var fanDir = (dir + acr * (across[f] * 0.35f)).Normalized();
-            var (pts, at) = Bent(start, fanDir, axis, new[] { 0.024f + 0.03f * s, 0.027f * s, 0.022f * s }, curl[f]);
-            float total = at[^1];
-            var rad = new List<Vector2>();
-            for (int i = 0; i < pts.Count; i++)
-            {
-                float u = at[i] / total;
-                float r = r0 * (1 - 0.3f * u);
-                // a slight swelling at the two finger joints
-                r *= 1 + 0.06f * Mathf.Exp(-Mathf.Pow((u - 0.55f) * 12, 2)) + 0.05f * Mathf.Exp(-Mathf.Pow((u - 0.8f) * 12, 2));
-                rad.Add(new Vector2(r * 1.05f, r * 0.92f));
-            }
-            var bend = nrm.Rotated(axis, Mathf.DegToRad(curl[f][0] + curl[f][1] + curl[f][2]));
-            Add(Tube(pts, Pad(rad), nrm, 12), skin);
-            // the nail: on the back of the tip
-            var tipDir = (pts[^1] - pts[^3]).Normalized();
-            var backOut = (-bend - tipDir * (-bend).Dot(tipDir)).Normalized();
-            var side = tipDir.Cross(backOut).Normalized();
-            Nail(pts[^1], tipDir, backOut, rad[^1].X, rad[^1].Y, 0.0155f);
+            float shift = 0; var back = own.AffineInverse(); var td = (back.Basis * g.ThumbDir).Normalized(); var ax = td.Cross(Vector3.Up); ax = ax.LengthSquared() < 1e-6f ? Vector3.Right : ax.Normalized();
+            var pose = new HandSculpt.Pose(g.Curl ?? new[] { new[] { 70f, 80f, 55f }, new[] { 75f, 85f, 60f }, new[] { 78f, 85f, 60f }, new[] { 80f, 85f, 60f } }, td, td.Rotated(ax, Mathf.DegToRad(g.ThumbCurl)).Normalized()) { Arm = back.Basis * (g.Elbow - (core - dir * 0.062f)).Normalized() };
+            if (g.Fit) { var pts = new List<Vector3>(); foreach (var c in parent.GetChildren()) if (c is Node3D m && !m.HasMeta(Sn.Of("rest")) && !m.HasMeta(Sn.Of("hand"))) pts.AddRange(HandSculpt.Points(m, back, 0.15f)); if (pts.Count > 0) { shift = HandSculpt.Settle(pts.ToArray()); own.Origin += nrm * shift; for (int i = 0; i < pts.Count; i++) pts[i] -= new Vector3(0, shift, 0); } if (pts.Count > 0) pose = HandSculpt.Fit(pose, pts.ToArray(), g.ThumbAt == null ? g.ThumbCurl : -1, g.Glove ? 1.18f : 1); } if (g.ThumbAt is { } to) { var (a, b) = HandSculpt.Reach(own.AffineInverse() * to); pose = pose with { Thumb = a, Thumb2 = b }; }
+            was = new Posed(HandSculpt.Bent(pose, own, mirrored, g.Glove), shift); table.AddOrUpdate(g, was);
         }
-
-        // the thumb: out of the heel of the hand on the index side, then two joints along ThumbDir
-        {
-            var tb = core - dir * 0.03f + acr * 0.022f;
-            var td = g.ThumbDir.Normalized();
-            var tAxis = td.Cross(nrm); tAxis = tAxis.LengthSquared() < 1e-6f ? acr : tAxis.Normalized();
-            var mid = tb + (acr * 0.7f + td * 0.5f).Normalized() * 0.03f;
-            var j1 = mid + td * 0.03f;
-            var td2 = td.Rotated(tAxis, Mathf.DegToRad(g.ThumbCurl)).Normalized();
-            var tip = j1 + td2 * 0.026f;
-            var pts = new List<Vector3> { tb, tb.Lerp(mid, 0.5f), mid, mid.Lerp(j1, 0.5f), j1, j1 + td2 * 0.013f, tip };
-            var rad = new List<Vector2> { new(0.017f, 0.014f), new(0.0145f, 0.0125f), new(0.012f, 0.0108f), new(0.0112f, 0.0102f), new(0.0108f, 0.0098f), new(0.0102f, 0.009f), new(0.0094f, 0.0082f) };
-            Add(Tube(pts, Pad(rad), nrm, 12), skin);
-            var backOut = (-nrm - td2 * (-nrm).Dot(td2)).Normalized();
-            var side = td2.Cross(backOut).Normalized();
-            Nail(tip, td2, backOut, rad[^1].X, rad[^1].Y, 0.016f);
-        }
-
-        // the forearm, into the cuff and the sleeve: a node at the wrist, so a moving hand's arm can be turned to run off
-        // the screen the right way ("rest": which way it lies as built)
-        var toElbow = (g.Elbow - wrist).Normalized(); float reach = g.Elbow.DistanceTo(wrist);
-        var arm = new Node3D { Position = wrist }; arm.SetMeta(Sn.Of("rest"), toElbow); parent.AddChild(arm);
-        void Arm(Mesh m, Material mat) => arm.AddChild(new MeshInstance3D { Mesh = m, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-        var armPts = new List<Vector3> { toElbow * 0.005f, toElbow * 0.03f, toElbow * 0.06f };
-        var armRad = new List<Vector2> { new(0.025f, 0.019f), new(0.026f, 0.02f), new(0.028f, 0.022f) };
-        Arm(Tube(armPts, Pad(armRad), nrm, 14), skin);
-        // the glove's gauntlet, flaring over the cuff, with its rolled edge
+        core += nrm * was.Shift; Add(parent, was.Mesh, skin); parent.GetChild(-1).SetMeta(Sn.Of("hand"), true);
+        var wrist = core - dir * 0.062f; var toElbow = (g.Elbow - wrist).Normalized(); float reach = Mathf.Max(0.2f, g.Elbow.DistanceTo(wrist)); var arm = new Node3D { Position = wrist }; arm.SetMeta(Sn.Of("rest"), toElbow); parent.AddChild(arm);
+        var up = nrm - toElbow * nrm.Dot(toElbow); up = up.LengthSquared() < 0.02f ? (acr - toElbow * acr.Dot(toElbow)).Normalized() : up.Normalized(); var side = acr - toElbow * acr.Dot(toElbow) - up * acr.Dot(up); side = side.LengthSquared() < 1e-4f ? up.Cross(toElbow) : side.Normalized(); var along = new Basis(side, up, toElbow);
+        Add(arm, HandSculpt.Forearm(new Transform3D(along, Vector3.Zero), along.Determinant() < 0), _skinMat ??= Painted(0.55f, 0.36f, 11f, 0.18f));
         if (g.Glove)
         {
-            Arm(Tube(new List<Vector3> { toElbow * 0.02f, toElbow * 0.07f, toElbow * 0.13f }, new List<Vector2> { new(0.034f, 0.028f), new(0.043f, 0.039f), new(0.052f, 0.048f) }, nrm, 18), skin);
-            Arm(Tube(new List<Vector3> { toElbow * 0.122f, toElbow * 0.134f }, new List<Vector2> { new(0.055f, 0.051f), new(0.055f, 0.051f) }, nrm, 18), Mat(new Color(0.22f, 0.13f, 0.06f), 0.05f, 0.95f));
+            // the glove's gauntlet, flaring over the cuff, with its rolled edge
+            var hide = Mat(new Color(0.42f, 0.25f, 0.11f), 0.05f, 0.95f); Add(arm, Tube(new List<Vector3> { toElbow * -0.008f, toElbow * 0.02f, toElbow * 0.07f, toElbow * 0.13f }, new List<Vector2> { new(0.0265f, 0.022f), new(0.034f, 0.028f), new(0.043f, 0.039f), new(0.052f, 0.048f) }, nrm, 28), hide);
+            Add(arm, Tube(new List<Vector3> { toElbow * 0.122f, toElbow * 0.134f }, new List<Vector2> { new(0.055f, 0.051f), new(0.055f, 0.051f) }, nrm, 28), Mat(new Color(0.22f, 0.13f, 0.06f), 0.05f, 0.95f));
         }
-        var c0 = toElbow * 0.05f;
-        Arm(Tube(new List<Vector3> { c0, c0 + toElbow * 0.035f }, new List<Vector2> { new(0.036f, 0.032f), new(0.037f, 0.033f) }, nrm, 16), cuff);
-        Arm(Tube(new List<Vector3> { c0 + toElbow * 0.03f, toElbow * reach }, new List<Vector2> { new(0.04f, 0.036f), new(0.05f, 0.045f) }, nrm, 16, false), sleeve);
-        return arm;
+        var right = up.Cross(toElbow).Normalized(); Add(arm, HandSculpt.Sleeve(Mathf.Snapped(reach, 0.04f)), Cloth, new Transform3D(new Basis(right, up, toElbow), toElbow * 0.036f)); return arm;
     }
 }

@@ -26,7 +26,10 @@ public sealed class ZoneRegion
     public readonly List<WingPart> Wings = new();
     public Wing WingAt(int x) { if (Wings.Count == 0) return Wing.None; foreach (var w in Wings) if (x <= w.X1) return w.Wing; return Wings[^1].Wing; }
     public string TypeName => Kind == 1 ? "SHCZ" : Kind == 2 ? "LQZ" : Type switch { 0 => "LCZ", 1 => "HCZ", _ => "EZ" };
-    public string Label => $"{TypeName}-{Index + 1}";
+    /// <summary>Layout 23: the region this is the lower floor of, and the lower floor this one has (-1: none).</summary>
+    public int Parent = -1, Sub = -1;
+    public bool IsSub => Parent >= 0;
+    public string Label => $"{TypeName}-{Index + 1}{(IsSub ? "B" : "")}";
     public override string ToString() => $"{Label} @({X0},{Y0}) {W}x{H}{(Gate != "" ? " gate " + Gate : "")}";
 }
 
@@ -73,7 +76,7 @@ public sealed partial class MapGenerator
         H = 2 + 3 * RegionH + 2 + 2;                    // top margin, three tiers with gap rows, bottom margin
         List<(int type, int x0, int y0)>? v2 = null;
         List<(int type, int kind, int col, int row)>? v3 = null;
-        if (LayoutVersion >= 3) { v3 = RingSlots(out int w3, out int h3); W = w3; H = h3; v2 = new(); }
+        if (LayoutVersion >= 3) { v3 = RingSlots(out int w3, out int h3); PlanSubs(seed, v3, ref h3); W = w3; H = h3; v2 = new(); }
         else if (LayoutVersion >= 2) { v2 = ClusterRects(nL, nH, nE, out int w2, out int h2); W = w2; H = h2; }
         _map = new FacilityLayout { Seed = seed, Width = W, Height = H, Grid = new int[W + 2, H + 2], Names = new string[W + 2, H + 2], MultiZone = true };
         _t = _map.Grid;
@@ -95,6 +98,7 @@ public sealed partial class MapGenerator
                 for (int x = r.X0; x <= r.X1; x++) for (int y = r.Y0; y <= r.Y1; y++) _reg[x, y] = r.Id;
             }
         }
+        AddSubs();
         if (v2 != null)
         {
             int[] idx = new int[3];
@@ -120,7 +124,7 @@ public sealed partial class MapGenerator
             }
         }
         _map.Regions.AddRange(_regions);
-        AssignWings(seed);
+        AssignWings(seed); WingsBelow();
 
         if (v3 != null) LinksV3(slotOf); else if (v2 != null) LinksV2(); else Links();
         // the entrance zone's corridors jog (Bend), all but its biggest region: the zone's tram hub needs a 2x2 block with
@@ -138,6 +142,7 @@ public sealed partial class MapGenerator
             for (int x = 1; x <= W; x++)
                 if (_t[x, y] > 0 && _t[x, y] < 255) _t[x, y] = M1(x + 1, y) + M1(x - 1, y) + M1(x, y + 1) + M1(x, y - 1);
         foreach (var r in _regions) ForceShapes(r);
+        PlaceShafts();
 
         // the annex, then CB's named rooms over the regions
         var gsw = System.Diagnostics.Stopwatch.StartNew();
@@ -175,6 +180,7 @@ public sealed partial class MapGenerator
         TramHubDoors();
         Lap("doors");
         FinishLayout();
+        JoinShafts();
         Lap("finish");
         if (GenProf) Godot.GD.Print("genprof:" + gprof);
         return _map;
@@ -383,8 +389,8 @@ public sealed partial class MapGenerator
         int needR1 = 5;
         if (HasKinds)
         {
-            int regs = Math.Max(1, _regions.Count(q => q.Type == g.Type && q.Kind != KindShz));
-            needR1 = g.Kind == KindShz ? 1 : (Named[g.Type].Count(n => n.Item2 == Room1) + regs - 1) / regs + 1;
+            int regs = Math.Max(1, _regions.Count(q => q.Type == g.Type && q.Kind != KindShz && !q.IsSub));
+            needR1 = g.Kind == KindShz || g.IsSub ? 1 : (Named[g.Type].Count(n => n.Item2 == Room1) + regs - 1) / regs + 1;
         }
         for (int y = g.Y0; y <= g.Y1 && Count(Room1) < needR1; y++)
             for (int x = g.X0 + 1; x <= g.X1 - 1 && Count(Room1) < needR1; x++)
@@ -687,7 +693,7 @@ public sealed partial class MapGenerator
         foreach (var (x, y) in CreationOrder())
         {
             int s = SlotShape(x, y);
-            if (s == 0) continue;
+            if (s == 0 || SubCell(x, y) && KindAt(x, y) != KindShz) continue;   // (nothing CB names, and no event, on a lower floor)
             var k = (RegionAt(x, y), s);
             if (!slots.TryGetValue(k, out var l)) slots[k] = l = new();
             l.Add((x, y));
@@ -695,7 +701,7 @@ public sealed partial class MapGenerator
         // the named rooms: each to one region of its type, spread round the regions in a seeded order
         for (int type = 0; type < 3; type++)
         {
-            var regs = _regions.Where(r => r.Type == type && r.Kind != KindShz).ToList();
+            var regs = _regions.Where(r => r.Type == type && r.Kind != KindShz && !r.IsSub).ToList();
             var order = regs.OrderBy(_ => Rng.Rand(1000)).ToList();
             int turn = 0;
             foreach (var (name, shape, frac) in LayoutVersion >= 10 ? Named[type].Append(Named10[type]) : Named[type])
@@ -729,6 +735,7 @@ public sealed partial class MapGenerator
         if (LayoutVersion >= 10) { KeepInReach("008", Room1, 1); KeepInReach("room2sl", Room2, 0); KeepInReach(StorageRoomSpecs.TramControl + "1", Room2, 0); KeepInReach(StorageRoomSpecs.TramControl + "2", Room2, 1); }
 
         if (LayoutVersion >= 21) PlaceEventRooms(slots);
+        NameLowControls();
 
         // create, cell by cell in CB's order
         foreach (var (x, y) in CreationOrder())
@@ -871,7 +878,9 @@ public sealed partial class MapGenerator
             var r = q.Dequeue();
             foreach (var o in r.Adjacent)
                 if (o != null && seen.Add(o)) q.Enqueue(o);
+            if (r.Far is { } far && seen.Add(far)) q.Enqueue(far);
         }
+        SubProblems(list, seen);
         foreach (var g in _regions)
             if (!_map.Rooms.Any(r => r.Region == g.Id && seen.Contains(r))) list.Add($"{g.Label} unreachable");
         foreach (var g in _regions.Where(g => g.Gate != ""))
@@ -904,7 +913,7 @@ public sealed partial class MapGenerator
                 if (IsShzSpec(spec) && k != KindShz) ShzSpill.Add(spec.Number);
             }
         }
-        foreach (var grp in _map.Rooms.Where(r => r.Template.Commonness == 0 && !IsAnnex(r.Template) && r.Template.Name is not ("checkpoint1" or "checkpoint2" or Checkpoints.Shz or Checkpoints.Lqz or "gateaentrance" or HallName) && !TramHubSpecs.Is(r.Template.Name) && !StorageRoomSpecs.IsShz(r.Template.Name)).GroupBy(r => r.Template.Name))
+        foreach (var grp in _map.Rooms.Where(r => r.Template.Commonness == 0 && !IsAnnex(r.Template) && !SubLevelSpecs.Is(r.Template.Name) && r.Template.Name is not ("checkpoint1" or "checkpoint2" or Checkpoints.Shz or Checkpoints.Lqz or "gateaentrance" or HallName) && !TramHubSpecs.Is(r.Template.Name) && !StorageRoomSpecs.IsShz(r.Template.Name)).GroupBy(r => r.Template.Name))
             if (grp.Count() > 1) list.Add($"{grp.Key} x{grp.Count()}");
         return list;
     }

@@ -19,6 +19,8 @@ public sealed class RoomInstance
     // CalculateRoomExtents results (world space, Blitz units)
     public float MinX, MinY, MinZ, MaxX, MaxY, MaxZ;
     public RoomInstance?[] Adjacent = new RoomInstance?[4];
+    /// <summary>The room at the other end of its lift and stairs (layout 23's shafts).</summary>
+    public RoomInstance? Far;
     public DoorInstance?[] AdjDoor = new DoorInstance?[4];
     /// <summary>CB r\RoomDoors (FillRoom-created doors that events refer to).</summary>
     public DoorInstance?[] RoomDoors = new DoorInstance?[8];
@@ -99,6 +101,8 @@ public sealed class FacilityLayout
     /// <summary>Layout 18: sides of cells with a wall though the cell beyond is carved (an SCP's chamber against a second corridor).</summary>
     public readonly HashSet<(int x, int y, int dx, int dy)> Shut = new();
     public List<ZoneRegion> Regions = new();
+    /// <summary>Layout 23: the shafts between the zones and their sub-levels.</summary>
+    public readonly List<ShaftPlacement> Shafts = new();
 
     /// <summary>The zones that can be got to from the first light one without ever going above 'maxType' (0 light, 1 heavy)
     /// or through a Super Heavy one: where whatever lifts the lockdown to the next zones has to be.</summary>
@@ -129,7 +133,7 @@ public sealed class FacilityLayout
         if (to == null || start == null) return false;
         var seen = new HashSet<RoomInstance> { start }; var q = new Queue<RoomInstance>(); q.Enqueue(start);
         while (q.Count > 0)
-            foreach (var o in q.Dequeue().Adjacent)
+            foreach (var o in q.Dequeue() is var cr && cr.Far != null ? cr.Adjacent.Append(cr.Far) : cr.Adjacent)
                 if (o != null && o.Template.Name != gate && seen.Add(o)) { if (o == to) return false; q.Enqueue(o); }
         return true;
     }
@@ -1079,6 +1083,7 @@ public sealed partial class MapGenerator
         // cells CB fills after the grid: the pocket dimension and the intro room
         used.Add((W - 1, H - 1)); used.Add((1, H - 1));
         used.UnionWith(AnnexAvoid);
+        foreach (var s in _map.Shafts) foreach (var c in new[] { s.UpCell, s.DownCell }) { used.Add(c); foreach (var (dx, dy) in Dirs4) if (_t[c.x + dx, c.y + dy] == 0) used.Add((c.x + dx, c.y + dy)); }   // (a shaft room fills its cell)
         ReserveCbRooms(rng, used, r1, r2, r2c, r3, r4);
         // the start room (CB's first ROOM1 in creation order) reaches far beyond its cell: keep away
         (int x, int y) start = (-9, -9);
@@ -1450,7 +1455,7 @@ public sealed partial class MapGenerator
             // then other rooms may sit beside the module's cells; then off spare corners/dead ends too
             // (multi-zone) a pass whose spots are all in regions fuller than the zone's emptiest is kept
             // as a fallback while later passes look for a spot in an emptier region (pass 24 uses it)
-            List<(int nx, int ny, int dx, int dy, int cx, int cy, List<(int, int)> cells, List<(int, int)> path)>? fallback = null;
+            List<(int nx, int ny, int dx, int dy, int cx, int cy, List<(int, int)> cells, List<(int, int)> path)>? fallback = null, widest = null; int widestD = 0;
             int emptiest = MultiZone && _regions.Any(r => r.Type == s.Zone) ? _regions.Where(r => r.Type == s.Zone).Min(r => _annexRegion.Count(x => x == r.Id)) : 0;
             if (wingPass) emptiest = wingRegs.Count > 1 ? _annexRegion.Count(x => x == wingRegs[0]) : int.MaxValue;   // (a wing all in one region: nothing to even out)
             // layout 16: in the loose passes a way in may run beside another chamber's back or side (claimed, but no corridor: no
@@ -1466,7 +1471,7 @@ public sealed partial class MapGenerator
                 var cands = new List<(int nx, int ny, int dx, int dy, int cx, int cy, List<(int, int)> cells, List<(int, int)> path)>();
                 bool? canDeadEnd = null;   // the grid doesn't change during one scan: ask once (it scans the whole grid)
                 cPass++;
-                if (pass == 24) { if (fallback == null) break; cands = fallback; }
+                if (pass == 24) { if ((widest ?? fallback) == null) break; cands = (widest ?? fallback)!; }
                 else
                 for (int ny = 1; ny <= H - 1; ny++)
                     for (int nx = 1; nx <= W - 2; nx++)
@@ -1571,8 +1576,18 @@ public sealed partial class MapGenerator
                     var roomy = cands.Where(c => Room(c.cx, c.cy) >= 5).ToList();
                     if (roomy.Count == 0) { fallback ??= cands; continue; }
                     cands = roomy;
+                    // layout 24 (user 2026-12-31): the two floors of a zone with a sub-level have the room to stand them evenly: well apart, or as
+                    // far apart as any pass can
+                    if (LayoutVersion >= 24 && cands.Any(c => HasTwoFloors(c.nx, c.ny)))
+                    {
+                        var apart = cands.Where(c => !HasTwoFloors(c.nx, c.ny) || Room(c.cx, c.cy) >= Apart(c.nx, c.ny)).ToList();
+                        if (apart.Count == 0) { int most = cands.Max(c => Room(c.cx, c.cy)); if (most > widestD) { widestD = most; widest = cands.Where(c => Room(c.cx, c.cy) == most).ToList(); } continue; }
+                        cands = apart;
+                    }
                 }
                 var p = cands[rng.Next(cands.Count)];
+                if (LayoutVersion >= 24 && HasTwoFloors(p.nx, p.ny) && _annexAt.Count > 0) { int far = cands.Max(c => Room(c.cx, c.cy)); var best = cands.Where(c => Room(c.cx, c.cy) * 10 >= far * 8).ToList(); p = best[rng.Next(best.Count)]; }
+                else
                 // layout 19 (user 2026-12-28: SCPs stood quite close together): of eight spots, the one furthest from other chambers
                 if (LayoutVersion >= 19 && _annexAt.Count > 0)
                 {
@@ -2041,7 +2056,7 @@ public sealed partial class MapGenerator
     static bool IsCheckpointOrStart(RoomInstance r) => r.Template.Name is "checkpoint1" or "checkpoint2" or Checkpoints.Shz or Checkpoints.Lqz or "start";
     /// <summary>Rooms the overlap passes never swap: checkpoints and the start, and (layout 3) the gates, which belong on
     /// the map's edge (a swap carried two inward on 40 maps in 100, 2026-12-18).</summary>
-    bool Pinned(RoomInstance r) => IsCheckpointOrStart(r)
+    bool Pinned(RoomInstance r) => IsCheckpointOrStart(r) || r.Region >= 0 && r.Region < _regions.Count && _regions[r.Region].IsSub || SubLevelSpecs.Is(r.Template.Name)   // (layout 23: nothing changes floors by a swap)
         // layout 12: the living quarters keep their own rooms (and get no offices by a swap), Super Heavy its own halls
         || (LayoutVersion >= 12 && r.Region >= 0 && r.Region < _regions.Count && (_regions[r.Region].Kind == KindLqz || _regions[r.Region].Kind == KindShz && HallRoomSpecs.Is(r.Template.Name))) || (MultiZone && HasKinds && r.Extra.ContainsKey("gate"))
         // layout 5: the SHZ storerooms stay in their SHZ, and SCP-106's chamber and its office stay side by side

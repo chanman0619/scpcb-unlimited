@@ -167,6 +167,7 @@ public partial class EventSystem
                         case "1:1": Player.InvertMouse = !Player.InvertMouse; break;
                         case "fine": case "very fine": Player.SuperMan = true; break;
                     }
+                    ScpcbD.Annex.Scp198.Remade(Player);
                     Player.Teleport(Units.FromBlitz(o3.X, o3.Y + 1.0f - 0.3f, o3.Z), Player.Rotation.Y);
                     Player.DropSpeed = 0;
                 }

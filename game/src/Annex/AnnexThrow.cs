@@ -184,7 +184,7 @@ public static class AnnexVoid
         var parents = new HashSet<Node?> { a.Facility, a.Facility.GetParent(), NpcHuman.All.FirstOrDefault(GodotObject.IsInstanceValid)?.GetParent() };
         foreach (var p in parents)
             if (p != null)
-                foreach (var c in p.GetChildren())
+                foreach (var c in ScpNodes.Under(p))   // (never GetChildren: every stain and item in the facility, each tick - the game got slower the longer it ran, 2026-12-31)
                     if (c is Npc173 or Npc106 or Npc096 or Npc049 or Npc939 or Npc966 or NpcZombie or Npc860) yield return (Node3D)c;
     }
 

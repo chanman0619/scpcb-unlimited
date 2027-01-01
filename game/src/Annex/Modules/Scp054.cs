@@ -51,7 +51,7 @@ public sealed partial class Scp054 : AnnexModule
     // on foot (user 2026-12-14: "allow SCP-054 to path if her chamber is open")
     Node3D _legs = null!, _column = null!, _legL = null!, _legR = null!, _shinL = null!, _shinR = null!, _armL = null!, _armR = null!, _foreL = null!, _foreR = null!;
     Vector3 _homeRot;
-    readonly AnnexWorld.Walker _walker = new();
+    readonly AnnexWorld.Walker _walker = new() { Lifts = true };
     Vector3 _pos, _climbFrom, _climbTo, _grabAt, _wander;
     bool _climbOut, _grabWalking, _hasWander;
     float _openT, _wet, _phase, _climbT, _stepT, _reach;

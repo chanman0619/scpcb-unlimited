@@ -183,6 +183,9 @@ A = [
 ("195", 'A "Medicinal Whiskey"', "tunedtoadeadchannel", []),
 ("196", 'Time Paradox', "InfiniteOracle", []),
 ("197", 'The Greenhouse', "Sorts", []),
+("198", 'Cup of Joe', "Soulbane", []),
+("199", 'Spy Ferns', "Photosynthetic and MisterFlames", ["notgull"]),
+("200", 'Chrysalis', "underthered", []),
 ]
 
 def entry(n, title, by, rw):

@@ -117,12 +117,10 @@ public static class ModelBuilder
         {
             if (groups.Count == 0) return null;
             var mesh = new ArrayMesh();
-            foreach (var ((mat, _), st) in groups)
-            {
-                st.Index();
-                st.Commit(mesh);
-                mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, mat);
-            }
+            var parts = new List<Unfight.Part>(); var back = new List<(Material mat, Func<Godot.Collections.Array> of)>();
+            foreach (var ((mat, _), st) in groups) { st.Index(); parts.Add(Unfight.From(st.CommitToArrays(), mat, out var of)); back.Add((mat, of)); }
+            Unfight.Run(parts, RMesh.RoomScale * ScpcbD.Core.Units.BlitzToMeters);   // (CB's own units: placed at the rooms' scale)
+            foreach (var (mat, of) in back) { mesh.AddArrays(Mesh.PrimitiveType.Triangles, of()); mesh.SurfaceSetMaterial(mesh.GetSurfaceCount() - 1, mat); }
             return new MeshInstance3D { Name = name, Mesh = mesh };
         }
         if (Build(shown, "Mesh") is { } a) root.AddChild(a);

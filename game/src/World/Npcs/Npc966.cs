@@ -103,7 +103,7 @@ public partial class Npc966 : NpcBasic, IShootable, IMeleeable
         if (Held) { HeldTick(); return; }   // (its event room has it: Annex/EventRooms/Ev966.cs)
         if (_tpCd > 0) _tpCd--;
         var me = B; var pl = PB;
-        float dist = me.DistanceTo(pl);
+        float dist = Shafts.Apart(me, pl);
         if (dist >= HideDistance)
         {
             Obj.Visible = false;
@@ -147,7 +147,7 @@ public partial class Npc966 : NpcBasic, IShootable, IMeleeable
         // someone nearer than the player (user design 2026-12-10): hunted the same way
         if (Player.Unhunted || Player.Decoyed) { dist = 9999; State3 = Mathf.Min(State3, 900); }   // SCP-156
         var prey = _prey.Pick(me, dist, 8);
-        if (prey != null) { pl = prey.B + new Vector3(0, 0.3f, 0); dist = me.DistanceTo(pl); if (State is 5 or 6) State = 8; }
+        if (prey != null) { pl = prey.B + new Vector3(0, 0.3f, 0); dist = Shafts.Apart(me, pl); if (State is 5 or 6) State = 8; }
 
         switch ((int)State)
         {

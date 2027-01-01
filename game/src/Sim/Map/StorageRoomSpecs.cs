@@ -34,6 +34,8 @@ public static class StorageRoomSpecs
     /// name (MapGenerator Named10), from layout 10. The levers and the lamps are TramNetwork's.</summary>
     public const string TramControl = Prefix + "tramctl";
     public static bool IsTramControl(string name) => name.StartsWith(TramControl);
+    /// <summary>The room one is built and stocked as: a lower tram control room as its zone's upper one.</summary>
+    public static string As(string name) => SubLevelSpecs.IsControl(name) ? TramControl + name[^1] : name;
     /// <summary>The lever's cabinet, against the +x wall (Godot room-local metres).</summary>
     public static readonly Vector3 TramCabinet = new(4.1f, 0, 0);
     public static (string name, string temp, Vector3 at)[] Office106Stock() => new (string, string, Vector3)[]

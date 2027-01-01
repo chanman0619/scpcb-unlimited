@@ -52,7 +52,7 @@ public sealed partial class Scp088 : AnnexModule
     readonly List<Label3D> _thermo = new();
     AudioStreamPlayer3D? _hum;
     DoorNode _inner = null!;
-    readonly AnnexWorld.Walker _walk = new() { Door = _ => true };
+    readonly AnnexWorld.Walker _walk = new() { Door = _ => true, Lifts = true };
     readonly List<NpcZombie> _converts = new();
     readonly HashSet<DoorNode> _melted = new();
     readonly List<(MeshInstance3D m, Vector3 at, float t)> _clouds = new();

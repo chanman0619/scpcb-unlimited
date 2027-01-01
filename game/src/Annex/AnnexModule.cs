@@ -773,6 +773,13 @@ public abstract class AnnexModule
         return s;
     }
 
+    /// <summary>The control panels in this room: a display on the wall that comes up across the screen when it's used (PanelBoard.cs).</summary>
+    public readonly List<PanelBoard> Boards = new(); public PlayerController PanelUser => Player;
+    protected PanelBoard Board(Vector3 at, float yaw, float width, Func<PanelView> view, Action<int> press)
+    {
+        var b = PanelBoard.Make(this, Boards.Count, at, yaw, width, view, press); Boards.Add(b); Root.AddChild(b); WallMount(b, Number + " panel"); var o = new Vector3(0, 0, 0.12f).Rotated(Vector3.Up, Mathf.DegToRad(yaw)); ClickBox(at + o, new Vector3(width / 2, width * 0.32f, 0.08f), 2.2f, b.Use, null, yaw); return b;
+    }
+
     /// <summary>What a lock says to somebody carrying its key but not holding it.</summary>
     protected bool KeyInPocket(string temp) => Inv.Slots.Any(i => i?.Data.TempName == temp);
 

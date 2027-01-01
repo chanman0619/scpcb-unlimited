@@ -192,6 +192,8 @@ public partial class NpcHuman
     Goal _goal = Goal.Idle;
     float _goalTimer, _thinkTimer = (float)System.Random.Shared.NextDouble() * 20, _attackCd, _reloadCd, _barkCd, _orderTimer, _stuckTimer;
     readonly List<Vector3> _route = new();
+    public Vector3? ShaftNext => _route.Count > 0 ? _route[0] : PathStatus == 1 && PathLocation < _path.Length ? _path[PathLocation]?.G3 : null; public bool RidesLifts => true;
+    public void ShaftSwap(Vector3 to) { if (_route.Count > 0) _route[0] = to; else Shafts.Swap(_path, PathLocation); }
     /// <summary>Test: the way it means to go (--roomwalk --walklog).</summary>
     public IEnumerable<Vector3> TestRoute => _route;
     Vector3 _routeGoal, _lastPos;
@@ -975,7 +977,7 @@ public partial class NpcHuman
     /// <summary>Follows the route (Godot points); returns the speed wanted. Opens doors on the way.</summary>
     float Walk()
     {
-        if (_route.Count == 0) return 0;
+        if (_route.Count == 0 || Shafts.IsHeld(this)) return 0;
         SlimIn(WaypointGraph.Tight(P));
         var next = _route[0];
         var flat = new Vector3(next.X - P.X, 0, next.Z - P.Z);
@@ -1147,7 +1149,7 @@ public partial class NpcHuman
     /// <summary>Far from the player: glide along the route without physics.</summary>
     void FarMove(float move)
     {
-        if (_route.Count == 0) return;
+        if (_route.Count == 0 || Shafts.IsHeld(this)) return;
         AvoidHoles();
         var next = _route[0];
         var d = next - P; d.Y = 0;

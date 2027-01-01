@@ -140,7 +140,7 @@ public sealed partial class MapGenerator
     void LinksV3(Dictionary<int, (int col, int row)> slotOf)
     {
         var at = slotOf.ToDictionary(kv => kv.Value, kv => _regions[kv.Key]);
-        foreach (var p in _regions)
+        foreach (var p in _regions.Where(q => !q.IsSub))
         {
             var (pc, pr) = slotOf[p.Id];
             foreach (var (dc, dr) in new[] { (1, 0), (0, 1) })
@@ -190,7 +190,7 @@ public sealed partial class MapGenerator
         }
         // the gates (user 2026-12-18: one in every Entrance Zone region; the living quarters have none): on the map's
         // top edge for the top row, on its left or right edge for the side columns
-        var ez = _regions.Where(r => r.Type == 2 && r.Kind == KindNormal).OrderBy(_ => Rng.Rand(1000)).ToList();
+        var ez = _regions.Where(r => r.Type == 2 && r.Kind == KindNormal && !r.IsSub).OrderBy(_ => Rng.Rand(1000)).ToList();
         for (int i = 0; i < ez.Count; i++)
         {
             var r = ez[i];

@@ -40,7 +40,7 @@ public partial class PauseMenu : Control
     /// <summary>While a binding waits, the next key or mouse-button press is the new bind (Esc cancels; see KeyBinds.Capture), and nothing else sees it.</summary>
     // the Audio page's microphone monitor moves on its own: redraw every frame while it's up (else only on input)
     public override void _Process(double delta)
-    {
+    { using var __pf = ScpcbD.Core.Prof.Span("(frame: pause menu)");
         if (Open && _options && _optPage == 3) QueueRedraw();
     }
 

@@ -103,7 +103,7 @@ public partial class GameHud : CanvasLayer
         using var __pp = ScpcbD.Core.LoadProf.T("PP.GameHud"); if (!GetTree().Paused) Messages.Tick(); } // FPSfactor 0 while paused
 
     public override void _Process(double delta)
-    {
+    { using var __pf = ScpcbD.Core.Prof.Span("(frame: hud)");
         var screen = GetViewport().GetVisibleRect().Size;
         _dark.Color = new Color(0, 0, 0, Player.DarkA);
         _deathTint.Color = Player.KillTimer < 0 && !Player.Spectating ? Player.DeathTint : new Color(0, 0, 0, 0);

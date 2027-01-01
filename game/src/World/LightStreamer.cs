@@ -50,7 +50,7 @@ public partial class LightStreamer : Node
     }
 
     public override void _Process(double delta)
-    {
+    { using var __pf = ScpcbD.Core.Prof.Span("(frame: lights)");
         _t -= delta;
         if (_t > 0) return;
         _t = 0.2;

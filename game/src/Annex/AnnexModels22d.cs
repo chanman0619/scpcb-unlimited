@@ -19,7 +19,7 @@ public static class AnnexModels22d
     static void Part(Node3D r, string name, Vector3 at, Action<Node3D> build) { r.AddChild(new Node3D { Name = name, Position = at }); On(r, name, build); }
 
     /// <summary>Many leaves in one mesh: each folded down the middle, bent, pointed.</summary>
-    sealed class Leaves
+    internal sealed class Leaves
     {
         readonly SurfaceTool _s = new(); public Leaves() => _s.Begin(Mesh.PrimitiveType.Triangles);
         public void Add(Vector3 at, Vector3 dir, Vector3 up, float len, float wide, float droop = 0.3f, float fold = 0.25f)
@@ -59,7 +59,7 @@ public static class AnnexModels22d
             case "bench197": On(r, "", n => { for (int k = 0; k < 4; k++) RBox(n, V(0, 0.44f, -0.17f + k * 0.11f), V(1.4f, 0.03f, 0.09f), 0.006f, Wood(0.5f, 0.42f, 0.32f)); for (int k = 0; k < 3; k++) RBox(n, V(0, 0.6f + k * 0.13f, 0.24f + k * 0.03f), V(1.4f, 0.09f, 0.025f), 0.006f, Wood(0.5f, 0.42f, 0.32f), V(13, 0, 0)); foreach (int s in new[] { -1, 1 }) { Tube(n, new[] { V(s * 0.6f, 0.01f, -0.2f), V(s * 0.6f, 0.2f, -0.13f), V(s * 0.6f, 0.42f, -0.2f), V(s * 0.6f, 0.62f, -0.17f), V(s * 0.6f, 0.65f, 0.05f), V(s * 0.6f, 0.62f, 0.24f) }, _ => 0.016f, Black, 40, 12); Tube(n, new[] { V(s * 0.6f, 0.01f, 0.24f), V(s * 0.6f, 0.22f, 0.15f), V(s * 0.6f, 0.45f, 0.22f), V(s * 0.6f, 0.95f, 0.33f) }, _ => 0.016f, Black, 34, 12); RBox(n, V(s * 0.6f, 0.415f, 0.01f), V(0.03f, 0.03f, 0.44f), 0.006f, Black); } }); return true;
             case "tap197": On(r, "", n => { Tube(n, new[] { V(0, -0.9f, -0.03f), V(0, -0.3f, -0.03f), V(0, 0, -0.03f) }, _ => 0.014f, C(0.5f, 0.3f, 0.18f, 0.5f, 0.3f), 8, 12); Tube(n, new[] { V(0, 0, -0.03f), V(0, 0.02f, -0.08f), V(0, 0, -0.13f), V(0, -0.05f, -0.135f) }, _ => 0.014f, C(0.6f, 0.46f, 0.2f, 0.4f, 0.3f), 20, 14); Cyl(n, V(0, 0.05f, -0.08f), 0.006f, 0.06f, C(0.6f, 0.46f, 0.2f, 0.4f, 0.3f), null, 10); RBox(n, V(0, 0.08f, -0.08f), V(0.08f, 0.012f, 0.016f), 0.005f, C(0.6f, 0.46f, 0.2f, 0.4f, 0.3f)); }); return true;
         }
-        return false;
+        return AnnexModels23.Make(name, r);
     }
     static void Fruit(Node3D n) { BallHi(n, V(0, 0, 0), 0.032f, C(0.86f, 0.5f, 0.16f, 0.35f), V(1, 0.94f, 1)); Ball(n, V(-0.012f, 0.004f, -0.02f), 0.02f, C(0.86f, 0.3f, 0.14f, 0.4f), V(1, 1, 0.8f)); Tube(n, new[] { V(0, 0.028f, 0), V(0.002f, 0.04f, 0), V(0.006f, 0.05f, 0.002f) }, _ => 0.0022f, C(0.3f, 0.3f, 0.12f), 6, 6); var l = new Leaves(); l.Add(V(0.002f, 0.036f, 0), V(1, 0.2f, 0.3f), Vector3.Up, 0.034f, 0.016f); l.Done(n, Green(0.22f, 0.42f, 0.14f)); }
     static void Primrose(Node3D n, bool pot) { Pot(n, 0.78f); var l = new Leaves(); for (int k = 0; k < 14; k++) l.Add(V(0, 0.132f, 0), Dir(k * 2.4f, 0.32f + 0.03f * k), Vector3.Up, 0.125f - 0.003f * k, 0.052f, 0.35f); l.Done(n, Green(0.28f, 0.46f, 0.18f)); for (int k = 0; k < 8; k++) { var c = V(0, 0.2f, 0) + Dir(k * 2.4f, 0.55f) * (0.03f + 0.005f * k); Tube(n, new[] { V(0, 0.14f, 0), c * V(0.6f, 0.9f, 0.6f), c }, _ => 0.0016f, Green(0.4f, 0.5f, 0.24f), 6, 6); for (int q = 0; q < 5; q++) { float a = q * Mathf.Tau / 5; Ball(n, c + V(Mathf.Cos(a) * 0.012f, 0.001f, Mathf.Sin(a) * 0.012f), 0.0105f, C(0.88f, 0.82f, 0.46f, 0.9f), V(1, 0.3f, 1)); } Ball(n, c + V(0, 0.002f, 0), 0.0055f, C(0.82f, 0.56f, 0.12f), V(1, 0.6f, 1)); } }

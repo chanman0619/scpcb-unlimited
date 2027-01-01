@@ -58,7 +58,7 @@ public partial class Melee : Node
     {
         float cost = shove ? 20 : 10;
         if (Player.Stamina < cost * 0.5f) { Messages.Show("You're too exhausted to fight.", 70 * 2); return; }
-        Player.Stamina = Mathf.Max(0, Player.Stamina - cost);
+        Player.Stamina = Mathf.Max(0, Player.Stamina - cost * Player.StaminaUse);
         _cooldown = shove ? 60 : 35;
         Player.CameraShake = Mathf.Max(Player.CameraShake, shove ? 2.5f : 1.5f);
         Sfx.Play2D(Player, "SFX\\General\\Slash" + (1 + System.Random.Shared.Next(2)) + ".ogg", 0.35f);
@@ -72,7 +72,7 @@ public partial class Melee : Node
     {
         float cost = shove ? 20 : 10;
         if (Player.Stamina < cost * 0.5f) { Messages.Show("You're too exhausted to fight.", 70 * 2); return; }
-        Player.Stamina = Mathf.Max(0, Player.Stamina - cost);
+        Player.Stamina = Mathf.Max(0, Player.Stamina - cost * Player.StaminaUse);
         _cooldown = shove ? 60 : 35;
         Player.CameraShake = Mathf.Max(Player.CameraShake, shove ? 2.5f : 1.5f);
         Sfx.Play2D(Player, "SFX\\General\\Slash" + (1 + System.Random.Shared.Next(2)) + ".ogg", 0.35f);

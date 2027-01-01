@@ -138,7 +138,8 @@ public partial class GameRoot
         return null;
     }
 
-    public void SaveGame()
+    public void SaveGame() { long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); SaveGameNow(); double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; if (ms > 5) GD.Print($"save: {ms:0} ms"); }
+    void SaveGameNow()
     {
         if (ScpcbD.Net.CoopNet.IsClient && !_snapshotOnly) return;   // co-op: only the host saves (it has the world)
         // a co-op game's save is "co-op <seed>"
@@ -157,13 +158,15 @@ public partial class GameRoot
         s.Statics = SaveData.Snap(null, typeof(WorldState), true);
         foreach (var kv in SaveData.Snap(null, typeof(Drinks), true)) s.Statics["Drinks." + kv.Key] = kv.Value;
         s.Statics["RemoteDoorOn"] = DoorNode.RemoteDoorOn.ToString();
-        s.Statics["Tram"] = ScpcbD.World.TramNetwork.Save();
+        s.Statics["Tram"] = ScpcbD.World.TramNetwork.Save(); s.Statics["Shafts"] = ScpcbD.World.Shafts.Save();
         s.Statics["NavWp"] = ScpcbD.Game.NavWaypoints.SaveLocal();
         s.Statics["NavInk"] = ScpcbD.Game.NavWaypoints.SaveLocalInk();
         // the S-NAV global map is kept in co-op saves only (user 2026-12-21): the host's own layer here, the others' in
         // their co-op records (CoopSaveInto)
         if (ScpcbD.Net.CoopNet.IsHost) s.Statics["NavGlobal"] = ScpcbD.Game.NavWaypoints.MineGlobal();
+        if (CmdArgs.All.Contains("--savetiming")) GD.Print($"save timing: statics {sw.Elapsed.TotalMilliseconds:0} ms");
         if (ScpcbD.Annex.Annex.Current is { } ax) { ax.SaveAfflictions(s.Statics); ax.SaveState(s.Statics); }   // what the annex SCPs have done to you
+        if (CmdArgs.All.Contains("--savetiming")) GD.Print($"save timing: +annex {sw.Elapsed.TotalMilliseconds:0} ms");
         s.Statics["Achievements"] = Achievements.Serialize();
         s.Statics["DocsFound"] = ScpcbD.Player.DocCollection.Save();
         if (Scp173 != null) { s.N173 = SaveData.Snap(Scp173, Scp173.GetType(), false, NpcSkip); s.N173["pos"] = Vec(Scp173.GlobalPosition); }
@@ -191,7 +194,7 @@ public partial class GameRoot
         double tBase = Lap();
         s.Events = _events.ExportEvents();
         double tEv = Lap();
-        s.Npcs = NpcSaves.Save(this, _events);
+        s.Npcs = NpcSaves.Save(this, _events); if (CmdArgs.All.Contains("--savetiming")) GD.Print($"save timing: npc fields {sw.Elapsed.TotalMilliseconds:0} ms");
         s.Statics["PackItems"] = NpcSaves.PackedIds(this);
         double tNpc = Lap();
         foreach (var dc in ScpcbD.World.CbDecal.Live)
@@ -219,6 +222,7 @@ public partial class GameRoot
         s.Write();
         if (CmdArgs.All.Any(a => a.StartsWith("--savetest=")))
         {
+            string full = NpcSaves.PackedIds(this, true); GD.Print($"save: packs {(full == s.Statics["PackItems"] ? "ok" : "DIFFERENT")} ({full.Split(',').Length} items)");
             int deep = NpcSaves.AllDeep(this).Count;
             if (deep != s.Npcs.Count) GD.PrintErr($"save: NPC scan found {s.Npcs.Count} but the full tree has {deep}: an NPC is parented deeper than two levels");
         }
@@ -261,6 +265,7 @@ public partial class GameRoot
         SaveData.Apply(null, typeof(Drinks), true, s.Statics.Where(kv => kv.Key.StartsWith("Drinks.")).ToDictionary(kv => kv.Key[7..], kv => kv.Value));
         if (ScpcbD.Annex.Annex.Current is { } ax) { ax.LoadAfflictions(s.Statics); ax.LoadState(s.Statics); }
         if (s.Statics.TryGetValue("RemoteDoorOn", out var rdo)) DoorNode.RemoteDoorOn = bool.Parse(rdo);
+        ScpcbD.World.Shafts.Load(s.Statics.TryGetValue("Shafts", out var shaftText) ? shaftText : "");
         if (s.Statics.TryGetValue("Tram", out var tram)) ScpcbD.World.TramNetwork.Load(tram); else ScpcbD.World.TramNetwork.Reset();
         if (s.Statics.TryGetValue("NavWp", out var navWp)) ScpcbD.Game.NavWaypoints.Load(navWp); else ScpcbD.Game.NavWaypoints.Reset();
         if (s.Statics.TryGetValue("NavInk", out var navInk)) ScpcbD.Game.NavWaypoints.LoadInk(navInk); else ScpcbD.Game.NavWaypoints.Strokes.Clear();

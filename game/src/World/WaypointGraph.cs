@@ -22,6 +22,8 @@ public sealed class Waypoint
     public int State;
     /// <summary>A floor point sampled in an SCP room (annex hall or module).</summary>
     public bool Annex;
+    /// <summary>On a shaft's stairs or in its car (Shafts.AddPoints), and whose car.</summary>
+    public bool Stair; public ShaftPlacement? Lift; public Waypoint? Twin;
     /// <summary>Index in WaypointGraph.All (set by the NPC route planner's index).</summary>
     public int Id = -1;
     public float F, G, H;
@@ -49,6 +51,7 @@ public sealed class WaypointGraph
     // ---- the last map's network, for a reload of it (its links are thousands of rays at the same walls: 0.8 s)
     static string _keptKey = ""; static (Vector3 b, int room, int door, int approach, bool annex, int[] to, float[] dist)[] _kept = System.Array.Empty<(Vector3, int, int, int, bool, int[], float[])>();
 
+    static (bool stair, int lift)[] _keptStair = System.Array.Empty<(bool, int)>();
     static void Keep(WaypointGraph g, Facility f)
     {
         _keptKey = ""; if (f.MapKey == "") return;
@@ -63,6 +66,7 @@ public sealed class WaypointGraph
             int R(RoomInstance? r) => r == null ? -1 : rooms.GetValueOrDefault(r, -2); int D(DoorInstance? d) => d == null ? -1 : doors.GetValueOrDefault(d, -2);
             k[i] = (w.B, R(w.Room), D(w.Door), D(w.Approach), w.Annex, to, (float[])w.Dist.Clone()); if (k[i].Item2 == -2 || k[i].Item3 == -2 || k[i].Item4 == -2) return;
         }
+        _keptStair = g.All.Select(w => (w.Stair, w.Lift == null ? -1 : f.Layout.Shafts.IndexOf(w.Lift))).ToArray();
         _kept = k; _keptKey = f.MapKey;
     }
 
@@ -76,6 +80,7 @@ public sealed class WaypointGraph
             k.dist.CopyTo(w.Dist, 0); g.All.Add(w);
         }
         for (int i = 0; i < _kept.Length; i++) for (int j = 0; j < Waypoint.MaxLinks; j++) if (_kept[i].to[j] is >= 0 and var n) g.All[i].Connected[j] = g.All[n];
+        for (int i = 0; i < _kept.Length; i++) { g.All[i].Stair = _keptStair[i].stair; if (_keptStair[i].lift >= 0) g.All[i].Lift = f.Layout.Shafts[_keptStair[i].lift]; else if (g.All[i].Stair) g.All[i].Twin = Shafts.TwinOf(f, g.All[i]); }
         return g;
     }
 
@@ -152,6 +157,7 @@ public sealed class WaypointGraph
         __dp.Dispose();
         using (ScpcbD.Core.LoadProf.T("WG.Link")) g.Link(space);
         foreach (var r in f.Layout.Rooms) if (r.Template.Name == Servers) g.LinkServers(r);
+        Shafts.AddPoints(g, f);
         return g;
     }
 
@@ -539,7 +545,7 @@ public sealed class WaypointGraph
         return at == null ? b : at.B + new Vector3(0, 0.15f, 0);
     }
 
-    public int FindPath(Vector3 fromB, Vector3 toB, Waypoint?[] path, System.Func<Vector3, Vector3, bool> visible, System.Func<Waypoint, bool>? blocked = null, bool withEnd = false)
+    public int FindPath(Vector3 fromB, Vector3 toB, Waypoint?[] path, System.Func<Vector3, Vector3, bool> visible, System.Func<Waypoint, bool>? blocked = null, bool withEnd = false, bool lifts = false)
     {
         foreach (var w in All) { w.State = 0; w.F = w.G = w.H = 0; w.Parent = null; }
         System.Array.Clear(path);
@@ -584,6 +590,7 @@ public sealed class WaypointGraph
             {
                 var c = w.Connected[i];
                 if (c == null || c.State >= 2) continue;
+                if (c.Lift != null && (!lifts || !Shafts.Works(c.Lift))) continue;   // (the stairs, for whatever can't work a lift)
                 if (blocked != null && blocked(c)) continue;   // a door this walker can't open (SCP-049: keycard, code, locked)
                 if (c.State == 1)
                 {
@@ -592,7 +599,7 @@ public sealed class WaypointGraph
                 }
                 else
                 {
-                    c.H = Mathf.Abs(c.B.X - end.B.X) + Mathf.Abs(c.B.Z - end.B.Z);
+                    c.H = Shafts.All.Count > 0 && Shafts.Apart(c.B, end.B) is var h && h < c.B.DistanceTo(end.B) - 0.01f ? h : Mathf.Abs(c.B.X - end.B.X) + Mathf.Abs(c.B.Z - end.B.Z);
                     c.G = w.G + w.Dist[i];
                     // its own costs (CB took its parent's, and settled for the first way it came upon: NTF went right round
                     // the facility instead of through room3servers2, user 2026-12-22)

@@ -477,6 +477,7 @@ public static partial class Population
 
     static DoorNode? EdgeDoor(Waypoint a, Waypoint b)
     {
+        if (a.Stair && b.Stair || a.Lift != null || b.Lift != null) return null;   // (two floors' rooms, joined: no door between, whatever stands on the line)
         if (_edgeDoors.TryGetValue((a, b), out var hit)) return hit;
         DoorNode? found = null;
         Vector3 p = a.G3, q = b.G3, ab = q - p; ab.Y = 0;

@@ -166,7 +166,7 @@ public sealed class Scp020 : AnnexModule
         Scientist(ft);
     }
 
-    public override string[] PerPlayer => new[] { "_spores", "_showerT", "_cough", "_sayT", "_warnedRoom" };
+    public override string[] PerPlayer => new[] { "_spores", "_showerT", "_cough", "_sayT", "_warnedRoom", "_washedT" };
     /// <summary>The spores in each player (co-op: each their own), the shower, the readout.</summary>
     public override void PlayerTick(float ft)
     {
@@ -178,12 +178,17 @@ public sealed class Scp020 : AnnexModule
             _spores += rate * ft / 70f * 1.1f; // ~90 s unprotected in the lab
         }
         if (_spores > 0 && !InLab) _spores += 0.08f * ft / 70f * (_spores > 50 ? 1 : 0); // past halfway it grows on its own
+        if (_washedT > 0) _washedT -= ft;
         // out in the facility, wherever the spores have spread
+        bool breathing = false;
         if (!InLab && p.WearingHazmat == 0 && _spread.Count > 0 && Facility.RoomAt(p.GlobalPosition) is { } pr && _spread.Contains(pr))
         {
             if (_spores <= 0 && !_warnedRoom) { _warnedRoom = true; Say("The air in here is oddly warm and close.", 4); }
-            _spores += (p.WearingGasMask > 0 ? 0.3f : 1f) * 0.35f * ft / 70f * 1.1f;
+            breathing = true;
+            if (_washedT <= 0) _spores += (p.WearingGasMask > 0 ? 0.3f : 1f) * 0.35f * ft / 70f * 1.1f;
         }
+        // a breath of it clears by itself in clean air; a real dose needs the shower
+        if (!InLab && !breathing && _spores > 0 && _spores < 5) _spores = Mathf.Max(0, _spores - 0.25f * ft / 70f);
         Symptoms(p, ft);
         // the shower: an early dose washes off
         bool showering = PlayerInside && new Vector2(PlayerLocal.X + 3.2f, PlayerLocal.Z - 1.6f).Length() < 0.8f;
@@ -193,6 +198,7 @@ public sealed class Scp020 : AnnexModule
             _showerT += ft;
             if (_showerT > 70 * 4)
             {
+                if (_spores < 50) { _washedT = Washed; _warnedRoom = false; }
                 if (_spores > 0 && _spores < 50) { _spores = 0; Say("The decon spray stings. When it stops, the strange warmth is gone.", 5); }
                 else if (_spores >= 50) Say("You scrub and scrub. The warmth stays. It's inside you now.", 5);
                 _showerT = -70 * 6;
@@ -295,6 +301,10 @@ public sealed class Scp020 : AnnexModule
     readonly HashSet<NpcHuman> _turned = new();
     float _doorOpenT, _spreadT = 70 * 200, _npcT = 35;
     bool _warnedRoom;
+    /// <summary>How long the decon spray still keeps loose spores off (not the lab's): the way out led straight through the corridor they'd
+    /// got into, and the shower was for nothing (user 2026-12-31: "scp-020 hits the player as soon as they step outside the decon shower").</summary>
+    float _washedT;
+    const float Washed = 70 * 60;
     static readonly bool PopLog = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--poplog") >= 0;
     const int MaxRooms = 10;
 
@@ -357,8 +367,9 @@ public sealed class Scp020 : AnnexModule
 
     public override string[] Afflictions => new[] { "_spores" };   // kept by a save
 
-    public override string Describe() => $"rooms {_spread.Count} npcs {_dose.Count} spores {_spores:0}% stage {_said} office {_office / 70:0.0}s back {_backT / 70:0.0}s{(_hostile ? " HOSTILE" : "")} sci {_sci.GoalName} inj {Player.Injuries:0.00}";
+    public override string Describe() => $"rooms {_spread.Count} npcs {_dose.Count} spores {_spores:0}% stage {_said} washed {Mathf.Max(0, _washedT) / 70:0}s office {_office / 70:0.0}s back {_backT / 70:0.0}s{(_hostile ? " HOSTILE" : "")} sci {_sci.GoalName} inj {Player.Injuries:0.00}";
 
+    int _tst; public override int StepTest => 80;
     public override void Test(string arg)
     {
         switch (arg)
@@ -368,6 +379,12 @@ public sealed class Scp020 : AnnexModule
             case "late": _spores = 95; break;
             case "knife": _office = 70 * 13; break;
             case "cure": _spores = 40; Cure(); break;
+            // a dose, the shower, and out into a corridor that's full of it: nothing for a minute, then it counts again. "breath": a trace clears in clean air
+            case "wash": _tst++;
+                if (_tst == 1) { _spores = 20; Player.Teleport(W(new Vector3(-3.2f, 0.7f, 1.6f)), 0); if (AnnexWorld.NearestRoom(A, W(AnnexWorld.DoorOutside)) is { } w0) Contaminate(w0, "test"); }
+                if (_tst == 8) Player.Teleport(W(AnnexWorld.DoorOutside + new Vector3(0, 0.7f, -1.5f)), 0);
+                GD.Print($"[020t] {_tst}s in {Player.Room?.Template.Name ?? "the annex"}, spread there {(Facility.RoomAt(Player.GlobalPosition) is { } w1 && _spread.Contains(w1))}: {Describe()}"); break;
+            case "breath": _tst++; if (_tst == 1) { _spores = 4; Player.Teleport(W(AnnexWorld.DoorOutside + new Vector3(0, 0.7f, -1.5f)), 0); } GD.Print($"[020t] {_tst}s {Describe()}"); break;
         }
     }
 

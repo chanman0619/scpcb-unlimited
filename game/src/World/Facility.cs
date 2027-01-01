@@ -125,7 +125,7 @@ public partial class Facility : Node3D
             hubCount += layout.TramHubs.Count;
             bad += ScpcbD.World.ZoneMaps.LabelCheck(layout, seed, ref boards, ref hubs);
         }
-        GD.Print($"zonemap-labelcheck: {count} seeds, {boards} boards, {bad} with label problems; tram stations on the maps {hubs} of {hubCount}");
+        GD.Print($"zonemap-labelcheck: {count} seeds, {boards} boards, {bad} with label problems; tram stations on the maps {hubs} of {hubCount}; labels {ScpcbD.World.ZoneMaps.TextHash:x16}");
         f.Free();
     }
 
@@ -151,6 +151,7 @@ public partial class Facility : Node3D
             rooms1 += layout.Rooms.Count(r => r.Y == 0 && r.Template.Shape == ScpcbD.Formats.RoomShape.Room1 && !MapGenerator.IsAnnex(r.Template) && r.Region >= 0);
             unplaced += gen.AnnexUnplaced.Count; overlaps += gen.AnnexOverlaps().Count;
             if (list) GD.Print($"homes {seed}: {gen.Homes()}\ncrowd {seed}: {gen.Crowd()}");
+            if (list && layout.Shafts.Count > 0) GD.Print($"subs {seed}: {gen.Subs()}\nfloors {seed}: {gen.Floors()}");
             if (list) GD.Print($"cbstrays {seed}: {gen.CbStrays()}\nlightout {seed}: {gen.LightOut()}");
             if (gen.WingCount() is var wc && wc.of.Sum() > 0) { for (int w = 0; w < 5; w++) { wingIn[w] += wc.inside[w]; wingOf[w] += wc.of[w]; } wingCbIn += wc.cbIn; wingCbOf += wc.cbOf; wingOut = System.Math.Max(wingOut, wc.mostOut);
                 if (list) GD.Print($"wings {seed}: {string.Join(" | ", layout.Regions.Where(r => r.Wings.Count > 0).Select(r => r.Label + " " + string.Join("+", r.Wings.Select(w => $"{w.Wing}({w.X1 - w.X0 + 1})"))))}: {string.Join(" ", wc.inside.Zip(wc.of, (a, b) => $"{a}/{b}"))} cb {wc.cbIn}/{wc.cbOf} out {wc.mostOut}"); }
@@ -406,6 +407,7 @@ public partial class Facility : Node3D
             if (MapGenerator.LayoutVersion >= 12) HallRoomSpecs.AddTemplates(templates);   // the alternate halls, junctions and living quarters (World/HallRooms.cs)
             StorageRoomSpecs.AddTemplates(templates);   // the procedural storage rooms (World/StorageRooms.cs)
             if (MapGenerator.LayoutVersion >= 21) HallRoomSpecs.AddEventTemplates(templates);
+            if (MapGenerator.LayoutVersion >= 23) SubLevelSpecs.AddTemplates(templates);
             Templates = templates;
             var gen = new MapGenerator(templates, Extents) { IntroEnabled = intro, AnnexSalt = extra == null ? attempt : attempt - boostAt, MultiZone = MapGenerator.MultiZoneDefault, ExtraRegions = extra };
             // layout 14: a cell where a chamber ran into one of CB's rooms on an earlier try stays empty. SCP-106's room could stand
@@ -426,6 +428,7 @@ public partial class Facility : Node3D
                 + (MapGenerator.LayoutVersion >= 9 && gen.OfficeUnplaced != null && attempt < (MapGenerator.LayoutVersion >= 12 ? 5 : 6) ? 1 : 0);   // layout 9: no room for the office in front of SCP-106: a few more tries
             if (MapGenerator.LayoutVersion >= 10) score += gen.LockedOut().Count * 20;   // a lockdown lifted only from beyond it: never such a map (the overlap checks may move a room after it's placed)
             if (MapGenerator.LayoutVersion >= 11) score += gen.NamedUnplaced.Count * 20;   // a map without one of CB's own rooms (SCP-895's coffin): try again
+            if (MapGenerator.LayoutVersion >= 23) score += gen.ShaftsUnplaced.Count * 100;   // a sub-level nobody can get to (seed xgci5nq): never such a map
             if (score < bestScore) { bestScore = score; best = (gen, filler, layout, templates); won = asked; }
             if (System.Environment.GetEnvironmentVariable("OVERLAPLOG") == "1") GD.Print($"annex attempt {attempt}: score {score} named [{string.Join(",", gen.NamedUnplaced.Concat(gen.LockedOut()))}] unplaced {gen.AnnexUnplaced.Count} ({string.Join(",", gen.AnnexUnplaced)}) audit left {gen.AuditLeft} [{string.Join("; ", gen.MapOverlaps().Where(o => o.Kind != "room/room").Select(o => $"{o.Kind} {o.A} x {o.B}"))}] audit [{string.Join("; ", gen.AuditHits)}]");
             if (score == 0) break;
@@ -464,7 +467,7 @@ public partial class Facility : Node3D
         th.Start();
         try
         {
-            var all = RoomTemplate.LoadAll(ini, out _); HallRoomSpecs.AddTemplates(all); StorageRoomSpecs.AddTemplates(all); if (MapGenerator.LayoutVersion >= 21) HallRoomSpecs.AddEventTemplates(all);
+            var all = RoomTemplate.LoadAll(ini, out _); HallRoomSpecs.AddTemplates(all); StorageRoomSpecs.AddTemplates(all); if (MapGenerator.LayoutVersion >= 21) HallRoomSpecs.AddEventTemplates(all); if (MapGenerator.LayoutVersion >= 23) SubLevelSpecs.AddTemplates(all);
             var by = new Dictionary<string, RoomTemplate>(); foreach (var t in all) by.TryAdd(t.Name, t);
             var want = names.Where(by.ContainsKey).Select(n => by[n]).Where(t => !_protos.ContainsKey(t.Name) && !MapGenerator.IsAnnex(t)).ToList();
             TextureCache.Preload(TexturesOf(want));
@@ -690,6 +693,7 @@ public partial class Facility : Node3D
     IReadOnlyList<(System.Numerics.Vector3, System.Numerics.Vector3, System.Numerics.Vector3)>? TemplateTris(RoomTemplate rt)
     {
         if (_tris.TryGetValue(rt.Name, out var t)) return t;
+        if (SubLevelSpecs.Is(rt.Name)) return _tris[rt.Name] = SubLevelSpecs.FloorTris();
         if (HallRoomSpecs.Is(rt.Name)) return _tris[rt.Name] = HallRoomSpecs.FloorTris(rt.Name);
         if (StorageRoomSpecs.Is(rt.Name)) return _tris[rt.Name] = StorageRoomSpecs.FloorTris();
         if (TramHubSpecs.Is(rt.Name)) return _tris[rt.Name] = TramHubSpecs.FloorTris();
@@ -707,6 +711,7 @@ public partial class Facility : Node3D
     (System.Numerics.Vector3 min, System.Numerics.Vector3 max)? Extents(RoomTemplate rt)
     {
         if (_extents.TryGetValue(rt.Name, out var e)) return e;
+        if (SubLevelSpecs.Is(rt.Name)) return _extents[rt.Name] = SubLevelSpecs.Extents(rt.Name);
         if (HallRoomSpecs.Is(rt.Name)) return _extents[rt.Name] = HallRoomSpecs.Extents(rt.Name);
         if (StorageRoomSpecs.Is(rt.Name)) return _extents[rt.Name] = StorageRoomSpecs.Extents();
         if (TramHubSpecs.Is(rt.Name)) return _extents[rt.Name] = TramHubSpecs.Extents();
@@ -741,6 +746,7 @@ public partial class Facility : Node3D
     {
         if (_protos.TryGetValue(rt.Name, out var p)) return p;
         if (MapGenerator.IsAnnex(rt)) return _protos[rt.Name] = null!; // built by the annex (ScpcbD.Annex)
+        if (SubLevelSpecs.Is(rt.Name)) return _protos[rt.Name] = SubLevelRooms.Build(rt.Name);
         if (HallRoomSpecs.Is(rt.Name)) { using var __ph = ScpcbD.Core.LoadProf.T("Proto.Hall"); return _protos[rt.Name] = HallRooms.Build(rt.Name); }
         if (StorageRoomSpecs.Is(rt.Name)) { using var __ps = ScpcbD.Core.LoadProf.T("Proto.Storage"); return _protos[rt.Name] = StorageRooms.Build(rt.Name); }
         if (TramHubSpecs.Is(rt.Name)) { using var __pt = ScpcbD.Core.LoadProf.T("Proto.Tram"); return _protos[rt.Name] = TramHub.Build(rt.Name); }   // the hall hangs off its first cell

@@ -34,7 +34,7 @@ public partial class BlurFx : TextureRect
     }
 
     public override void _Process(double delta)
-    {
+    { using var __pf = ScpcbD.Core.Prof.Span("(frame: blur)");
         // CB updates this once per rendered frame with FPSfactor; the timer itself runs in Drinks.Tick
         float fps = (float)delta * 70f;
         BlurVolume = Mathf.Min(BlurVolume + (0 - BlurVolume) / Mathf.Max(20f / Mathf.Max(fps, 0.0001f), 1f), MaxBlur);

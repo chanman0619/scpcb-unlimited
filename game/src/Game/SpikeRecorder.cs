@@ -22,7 +22,7 @@ public partial class SpikeRecorder : Node
     public Func<bool> Active = () => true;
 
     StreamWriter? _w;
-    readonly double[] _ring = new double[120]; int _ringN, _ringI; double _median = 16.7;
+    long _tick0; readonly double[] _ring = new double[120]; int _ringN, _ringI; double _median = 16.7;
     int _warmup = 120;
     readonly Dictionary<string, double> _prevProf = new(), _prevEv = new(), _frame = new(), _window = new();
     int _pipes0; long _gcPause0; int _gc0, _gc1, _gc2; long _alloc0; double _nodes0, _tex0;
@@ -103,7 +103,8 @@ public partial class SpikeRecorder : Node
     public override void _Process(double delta)
     {
         if (_w == null) return;
-        double ms = delta * 1000.0;
+        // the wall clock: the engine's own delta stops at max_physics_steps_per_frame steps (about 41 ms), however long a freeze was (2026-12-31)
+        long tick = System.Diagnostics.Stopwatch.GetTimestamp(); double ms = _tick0 == 0 ? delta * 1000.0 : (tick - _tick0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; _tick0 = tick; delta = ms / 1000.0;
         _frame.Clear();
         Diff(ScpcbD.Core.Prof.Times, _prevProf, _frame, "");
         Diff(Events.EventSystem.ProfileTimes, _prevEv, _frame, "ev:");
@@ -134,7 +135,7 @@ public partial class SpikeRecorder : Node
         string room = RoomName();
         _recent.Enqueue((ms, room));
         while (_recent.Count > 180) _recent.Dequeue();
-        if (_warmup > 0) { _warmup--; _wAllocStart = alloc; return; }
+        if (_warmup > 0) { if (_warmup < 90 && ms >= 60) Write("HITCH", $"{ms:0.0}ms (just after a pause or a load) alloc {allocKb:0}KB nodes {dNodes:+0;-0} | top {Top(_frame, 5)}"); _warmup--; _wAllocStart = alloc; return; }
 
         // running median of the last 120 frames, refreshed every 30
         _ring[_ringI] = ms; _ringI = (_ringI + 1) % _ring.Length; if (_ringN < _ring.Length) _ringN++;
@@ -147,7 +148,7 @@ public partial class SpikeRecorder : Node
             double rcpu = RenderingServer.ViewportGetMeasuredRenderTimeCpu(_vp) + RenderingServer.GetFrameSetupTimeCpu(), rgpu = RenderingServer.ViewportGetMeasuredRenderTimeGpu(_vp);
             string gc = dg0 + dg1 + dg2 > 0 || gcMs > 0.05 ? $" GC gen{(dg2 > 0 ? 2 : dg1 > 0 ? 1 : 0)} pause {gcMs:0.0}ms" : "";
             Write("HITCH", $"{ms:0.0}ms (median {_median:0.0}) | proc {proc:0.0} phys {phys:0.0} rcpu {rcpu:0.0} rgpu {rgpu:0.0}{gc} alloc {allocKb:0}KB" +
-                $"{(pipes > 0 ? $" shaders +{pipes}" : "")}{(Math.Abs(dNodes) >= 1 ? $" nodes {nodes:0}({dNodes:+0;-0})" : "")}{(Math.Abs(dTexMb) >= 0.5 ? $" tex {tex / 1048576:0}MB({dTexMb:+0;-0})" : "")} | top {Top(_frame, 5)} | slide {Bodies()}");
+                $"{(pipes > 0 ? $" shaders +{pipes}" : "")}{(Math.Abs(dNodes) >= 1 ? $" nodes {nodes:0}({dNodes:+0;-0})" : "")}{(Math.Abs(dTexMb) >= 0.5 ? $" tex {tex / 1048576:0}MB({dTexMb:+0;-0})" : "")} | top {Top(_frame, 9)} | slide {Bodies()}");
             _wHitches++; _sHitches++;
         }
 

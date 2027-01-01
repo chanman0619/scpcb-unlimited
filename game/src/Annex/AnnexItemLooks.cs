@@ -15,6 +15,11 @@ public static class AnnexItemLooks
 {
     static readonly Dictionary<string, string> Looks = new()
     {
+        ["cup198mug"] = "A white mug with blue stripes, half full. There's no maker's name on it.",
+        ["cup198can"] = "A soda can, already open, half full. Where the brand should be there's only colour.",
+        ["cup198bottle"] = "A plastic water bottle, half full. The label has no words on it.",
+        ["cup198foam"] = "A foam cup, half full. It's warmer than it should be.",
+        ["cup198shot"] = "A shot glass, half full of something thick.",
         ["toybear137"] = "A stuffed bear with one button eye. Used on SCP-137, or put down near it, it would be a bear.",
         ["toysoldier137"] = "A green plastic soldier. He's aiming at you. He'd be aiming at anybody.",
         ["toytrain137"] = "A tin train, wound up. It wants a long straight corridor.",

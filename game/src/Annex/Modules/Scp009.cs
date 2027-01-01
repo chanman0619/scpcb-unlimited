@@ -55,6 +55,9 @@ public sealed class Scp009 : AnnexModule
     {
         var wall = AnnexKit.Mat("whitewall.jpg"); // a lab, not a plant room (user 2026-12-08)
         Shell(AnnexKit.Mat("concretefloor.jpg"), wall, AnnexKit.Mat("metal3.jpg"), H);
+        // specks of the spreading ice under the floor: its shaders were built the first time any was seen, a 774 ms freeze as the
+        // units went off (user's playtest 2026-12-31)
+        foreach (var m in new Material[] { AnnexMeshX.RedIce(true), AnnexMeshX.RedIce() }) Root.AddChild(new MeshInstance3D { Mesh = AnnexMeshX.Puddle(0.02f, 900), MaterialOverride = m, Position = new Vector3(0, -0.3f, 7) });
         // fuse room: x -8..-4, z 0..6 (doorway at z 3 on its x = -4 wall)
         Partition(new Vector3(-8, 0, 6), new Vector3(-4, 0, 6), H, wall);
         Partition(new Vector3(-4, 0, 0), new Vector3(-4, 0, 6), H, wall, new AnnexKit.Hole(3f - 1.2f, 2.4f, 0, 2.9f));

@@ -30,7 +30,7 @@ public partial class AnnexVision : CanvasLayer
         _yaw = Mathf.Clamp(_yaw - m.Relative.X * 0.0008f, -0.6f, 0.6f); _pitch = Mathf.Clamp(_pitch - m.Relative.Y * 0.0008f, -0.15f, 0.35f);
     }
     public override void _Process(double delta)
-    {
+    { using var __pf = ScpcbD.Core.Prof.Span("(frame: vision)");
         _t += (float)delta; if (!IsInstanceValid(_who) || _who.KillTimer < 0 || _t > _len + 2.6f || _t > 3.5f && !_who.PlayingDead) { Leave(); return; }
         float k = Mathf.Clamp(_t / _len, 0, 1); _dark.Color = new Color(0, 0, 0, _t < 2.2f ? 1 : _t < 5 ? 1 - (_t - 2.2f) / 2.8f : Mathf.Clamp((_t - _len) / 2f, 0, 1));
         // he doesn't walk: he's nearer whenever you look back

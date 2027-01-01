@@ -12,7 +12,7 @@ public static class AnnexNoise
     public static int Draw(Annex a, Vector3 at, float range)
     {
         int n = 0; const float K = ScpcbD.Core.Units.BlitzToMeters; var b = new Vector3(at.X / K, at.Y / K, -at.Z / K);
-        foreach (var c in a.Facility.GetChildren())
+        foreach (var c in ScpNodes.Under(a.Facility))
         {
             if (c is not Node3D m || !m.IsInsideTree() || m.GlobalPosition.DistanceTo(at) > range || Mathf.Abs(m.GlobalPosition.Y - at.Y) > 5) continue;
             if (c is Npc939 { State: 1 or 2 } d && !d.IgnorePlayer) { d.State = 3; d.LastSeen = 10 * 70; d.EnemyX = b.X; d.EnemyZ = b.Z; n++; }

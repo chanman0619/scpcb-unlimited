@@ -43,7 +43,7 @@ public partial class AnnexMirror : Node3D
     }
 
     public override void _Process(double delta)
-    {
+    { using var __pf = ScpcbD.Core.Prof.Span("(frame: mirror)");
         if (Player == null || !IsInstanceValid(Player)) return;
         var main = GetViewport().GetCamera3D() ?? Player.Camera; // the camera actually drawing (test shots use their own)
         var eye = ToLocal(main.GlobalPosition);

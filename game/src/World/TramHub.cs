@@ -59,7 +59,8 @@ public static class TramHub
             float along = c / 2 is 0 or 2 ? at.X : at.Y;
             open.Gap(side, along, Annex.Annex.DoorHoleW, Pit, Pit + Annex.Annex.DoorHoleH);
         }
-        kit.Room(-I, -I, I, I, -Pit, H + Pit, ballast, wall, ceil, open, floorTile: 3f);
+        kit.Lining = 16f - I;   // to the edge of its own cells: the neighbour's doorway goes on from there (z-fighting, 2026-12-31)
+        kit.Room(-I, -I, I, I, -Pit, H + Pit, ballast, wall, ceil, open, floorTile: 3f); kit.Lining = 0;
         // a CB door's halves slide sideways into a thick wall; the hall's wall is one face, so they stuck out into the hall
         // (user 2026-12-18): a solid block 0.5 m deep beside and over every plain doorway, as deep as CB's own. Built from
         // wall quads running the same way as the hall wall (absolute UVs: the texture carries straight on), and cut off

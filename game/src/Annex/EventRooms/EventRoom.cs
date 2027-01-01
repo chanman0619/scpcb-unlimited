@@ -172,7 +172,7 @@ public abstract partial class EventRoom : AnnexModule
     // ---------------------------------------------------------------- all of them
 
     public static List<EventRoom> All() => new() { new Ev054(), new Ev080(), new Ev098(), new Ev137(), new Ev157(), new Ev056(), new Ev082(),
-        new Ev017(), new Ev019(), new Ev023(), new Ev058(), new Ev060(), new Ev121(), new Ev075(), new Ev088(), new Ev008(), new Ev149(), new Ev153(), new Ev165(), new Ev140(), new Ev150(), new Ev160(), new Ev966() };
+        new Ev017(), new Ev019(), new Ev023(), new Ev058(), new Ev060(), new Ev121(), new Ev075(), new Ev088(), new Ev008(), new Ev149(), new Ev153(), new Ev165(), new Ev140(), new Ev150(), new Ev160(), new Ev966(), new Ev200() };
 
     internal Node3D? WingShell;
     /// <summary>The test wing: the way in, and the two buttons by it.</summary>

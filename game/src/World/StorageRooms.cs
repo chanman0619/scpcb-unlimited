@@ -20,7 +20,7 @@ public static class StorageRooms
     public static Node3D Build(string name)
     {
         if (name == Checkpoints.Lqz) return CheckpointRooms.BuildLqz();
-        var root = new Node3D { Name = name };
+        var root = new Node3D { Name = name }; bool low = SubLevelSpecs.IsControl(name); name = S.As(name);   // (a lower tram control room is built as the upper ones are)
         var kit = new AnnexKit(root) { Cage = name is S.Hazmat or S.Equip };
         float w = S.HalfW, h = S.Height(name);
         var (floor, wall, ceil) = name switch
@@ -57,7 +57,7 @@ public static class StorageRooms
         if (S.IsArmory(name))   // the cage behind the partition gets its own two
             foreach (var z in new[] { -3.6f, 3.6f }) kit.Light(new Vector3(3.1f, h - 0.15f, z), lamp, 0.9f, 7).Name = $"Omni_{li++}";
         // what it is, over each door, facing in
-        string title = name switch { S.Racks => "SUPPLY STORAGE", S.Lockers => "LOCKER ROOM", S.Hazmat => "HAZARDOUS MATERIALS", S.Equip => "EQUIPMENT STORE", S.Archive => "RECORDS ARCHIVE", S.ShzVault => "HIGH-VALUE VAULT", S.ShzSupply => "CONTAINMENT SUPPLY", S.Office106 => "SECURITY OFFICE", S.TramControl + "1" or S.TramControl + "2" or S.TramControl + "3" => "TRAM LINE CONTROL", _ => "SECURITY ARMORY" };
+        string title = name switch { S.Racks => "SUPPLY STORAGE", S.Lockers => "LOCKER ROOM", S.Hazmat => "HAZARDOUS MATERIALS", S.Equip => "EQUIPMENT STORE", S.Archive => "RECORDS ARCHIVE", S.ShzVault => "HIGH-VALUE VAULT", S.ShzSupply => "CONTAINMENT SUPPLY", S.Office106 => "SECURITY OFFICE", S.TramControl + "1" or S.TramControl + "2" or S.TramControl + "3" => low ? "LOWER TRAM LINE CONTROL" : "TRAM LINE CONTROL", _ => "SECURITY ARMORY" };
         var style = name is S.Hazmat or S.ShzSupply ? AnnexPlates.Style.Hazard : S.IsArmory(name) || name is S.ShzVault or S.Office106 ? AnnexPlates.Style.Danger : AnnexPlates.Style.Black;
         if (S.IsArmory(name))   // over the armory door itself, on the aisle side
             kit.Plate("ARMORY - LEVEL 4", new Vector3(S.ArmoryWallX - 0.006f, Annex.Annex.DoorHoleH + 0.35f, 0), -90, 1.7f, AnnexPlates.Style.Danger);
@@ -436,8 +436,8 @@ public static class StorageRooms
             kit.Prop("GFX\\map\\Props\\monitor.x", new Vector3(x + sx * 0.35f, 0.78f, z0 + 0.5f), yaw, 1f, false);
             kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(x - sx * 1.0f, 0, z0 + 0.3f), sx > 0 ? 90 : -90, 1f, false);
         }
-        foreach (var z in new[] { 5.6f, 6.2f }) kit.Prop("GFX\\map\\Props\\cabinet_a.x", new Vector3(-3.95f, 0, z), 90, 1f, true);
-        foreach (var z in new[] { -6.2f, -5.6f }) kit.Prop("GFX\\map\\Props\\cabinet_a.x", new Vector3(3.95f, 0, z), -90, 1f, true);
+        foreach (var z in new[] { 5.49f, 6.31f }) kit.Prop("GFX\\map\\Props\\cabinet_a.x", new Vector3(-3.95f, 0, z), 90, 1f, true);
+        foreach (var z in new[] { -6.31f, -5.49f }) kit.Prop("GFX\\map\\Props\\cabinet_a.x", new Vector3(3.95f, 0, z), -90, 1f, true);
         // the warning by the chamber end
         kit.Plate("SCP-106 - DO NOT ENTER WITHOUT AUTHORISATION", new Vector3(-4.49f, 1.9f, 3.6f), 90, 2.2f, AnnexPlates.Style.Danger);
     }
@@ -469,7 +469,7 @@ public static class StorageRooms
         kit.Collider(new Vector3(-3.3f, 0.39f, -5.7f), new Vector3(2.0f, 0.78f, 1.2f));
         kit.Prop("GFX\\map\\Props\\monitor.x", new Vector3(-4.0f, 0.78f, -5.85f), 90, 1f, false);
         kit.Prop("GFX\\map\\Props\\officeseat_a.x", new Vector3(-2.9f, 0, -4.6f), 180, 1f, false);
-        foreach (var z in new[] { -7.3f, -6.7f })
+        foreach (var z in new[] { -7.41f, -6.59f })
             kit.Prop("GFX\\map\\Props\\cabinet_a.x", new Vector3(3.9f, 0, z), -90, 1f, true);
     }
 

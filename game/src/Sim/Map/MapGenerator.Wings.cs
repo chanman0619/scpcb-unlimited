@@ -14,7 +14,7 @@ public static class Wings
     /// explosive; cognitohazard, memetic and antimemetic; spacetime; sentient. A new SCP has to be added here as well.</summary>
     static readonly Dictionary<Wing, string> Lists = new()
     {
-        [Wing.Biological] = "003 006 009 015 016 020 021 027 038 040 046 047 059 065 074 081 088 107 113 124 129 135 143 149 150 156 164 171 189 193",
+        [Wing.Biological] = "003 006 009 015 016 020 021 027 038 040 046 047 059 065 074 081 088 107 113 124 129 135 143 149 150 156 164 171 189 193 198 199 200",
         [Wing.Dangerous] = "034 039 044 053 057 058 060 063 068 070 072 075 076 082 096 097 098 101 118 121 127 128 137 153 154 157 160 165 169 183 195",
         [Wing.Cognitive] = "010 013 023 025 028 031 033 041 043 048 051 055 061 067 077 078 087 091 092 099 104 122 125 136 139 140 141 142 146 151 152 162 174 178 180 186",
         [Wing.Anomalous] = "004 005 018 022 024 026 037 052 062 064 084 090 093 094 095 109 115 117 119 120 123 132 133 144 145 147 155 159 167 170 175 176 184 185 188 190 192 194",
@@ -58,7 +58,7 @@ public sealed partial class MapGenerator
         var rng = new Random(BlitzRandom.SeedFromString(seed) ^ 0x3A17C9);   // (its own dice: the rest of the map rolls as it would)
         foreach (var (type, kind) in new[] { (0, KindNormal), (1, KindNormal), (1, KindShz) })
         {
-            var regs = _regions.Where(r => r.Type == type && r.Kind == kind).ToList();
+            var regs = _regions.Where(r => r.Type == type && r.Kind == kind && !r.IsSub).ToList();
             int n = regs.Count; if (n == 0) continue;
             var need = new float[Wings.Count];
             foreach (var s in AnnexSpecs) if (WingGroup(s) == (type, kind) && Wings.Of(s.Number) is var w and not Wing.None) need[(int)w]++;
@@ -132,7 +132,7 @@ public sealed partial class MapGenerator
     {
         _cbCell.Clear();
         if (LayoutVersion < 18 || !HasWings) return;
-        bool Mine(int x, int y, int type, Wing w) => x >= 1 && y >= 1 && x <= W - 2 && y <= H - 1 && RegionAt(x, y) is var g and >= 0 && _regions[g].Type == type && _regions[g].Kind == KindNormal && _regions[g].WingAt(x) == w;
+        bool Mine(int x, int y, int type, Wing w) => x >= 1 && y >= 1 && x <= W - 2 && y <= H - 1 && RegionAt(x, y) is var g and >= 0 && _regions[g].Type == type && !_regions[g].IsSub && _regions[g].Kind == KindNormal && _regions[g].WingAt(x) == w;
         for (int type = 0; type < 2; type++)
             foreach (var (name, shape, _) in Named[type])
             {
@@ -189,7 +189,7 @@ public sealed partial class MapGenerator
         // CB's own overlap pass trades rooms' places and leaves each with the other's region
         foreach (var r in _map.Rooms) if (r.Y == 0 && !IsAnnex(r.Template) && RegionAt(r.GridX, r.GridY) is var at and >= 0) r.Region = at;
         var reach = FacilityLayout.ReachBelow(_regions, 1);
-        bool Home(RoomInstance r, Wing w) => r.Region >= 0 && r.Region < _regions.Count && _regions[r.Region].Kind == KindNormal && _regions[r.Region].WingAt(r.GridX) == w;
+        bool Home(RoomInstance r, Wing w) => r.Region >= 0 && r.Region < _regions.Count && !_regions[r.Region].IsSub && _regions[r.Region].Kind == KindNormal && _regions[r.Region].WingAt(r.GridX) == w;
         for (int round = 0; round < 2; round++)
         foreach (var (name, wing) in Wings.CbRooms.OrderBy(k => k.Key, StringComparer.Ordinal))
         {

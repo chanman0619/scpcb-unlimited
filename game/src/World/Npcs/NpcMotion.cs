@@ -17,6 +17,7 @@ public static class NpcMotion
     /// <summary>MoveAndSlide plus step-up; returns true when it climbed a step.</summary>
     public static bool Slide(CharacterBody3D body, float stepHeight = StepHeight)
     {
+        if (ScpcbD.World.Shafts.IsHeld(body)) body.Velocity = new Vector3(0, body.Velocity.Y, 0);   // waiting for a lift, or in one
         // a body shoving a wall it isn't getting past (Class-D crowds piled into 011_lockroom's wall, 2026-12-16
         // spikes.log: ~50 ms/s each) only retries the move every few ticks while it keeps pushing the same way
         if (body is not ScpcbD.Player.PlayerController)

@@ -652,7 +652,7 @@ void fragment(){
     }
 
     public override void _Process(double delta)
-    {
+    { using var __pf = ScpcbD.Core.Prof.Span("(frame: annex ui)");
         // dead: let go of the screen before CB's death menu opens (KillTimer < -360), which is drawn
         // under this layer (SCP-017's engulf left it black, so the death screen never showed)
         if (Player.KillTimer < -300) { _tintWant.A = 0; _vigWant = 0; if (!HoldBlack) _fadeV = Mathf.Min(_fadeV, 0); }

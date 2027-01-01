@@ -93,7 +93,7 @@ public sealed class RoomFiller
     /// waypoints down the aisle (no .rmesh to carry any). Room-local metres to Blitz: halved, z flipped.</summary>
     void FillStorage(float x, float y, float z)
     {
-        string name = r.Template.Name;
+        string name = StorageRoomSpecs.As(r.Template.Name);
         if (name == Checkpoints.Lqz)   // through one of its arches
         {
             for (int k = -1; k <= 1; k++) r.Waypoints.Add(new Vector3(x + Checkpoints.ArchX / 2, y + 66 * RS, z + k * 2.6f));
@@ -199,6 +199,13 @@ public sealed class RoomFiller
         float x = r.X, y = r.Y, z = r.Z;
         DoorInstance d, d2;
         ItemInstance it;
+        if (SubLevelSpecs.Is(r.Template.Name))
+        {
+            var lift = Door(r.Zone, x + SubLevelSpecs.Cabin.X / 2, y, z - SubLevelSpecs.LobbyZ / 2, 0, r.Template.Name == SubLevelSpecs.Up, 3); lift.AutoClose = false; lift.Locked = true; lift.DisableWaypoint = true; r.RoomDoors[0] = lift;
+            if (MapGenerator.LayoutVersion >= 24) Item("Fire Extinguisher", "extinguisher", x + SubLevelSpecs.RackX / 2, y + (SubLevelSpecs.RackY + 0.03f) / 2, z - (SubLevelSpecs.LobbyZ + SubLevelSpecs.Face + 0.13f) / 2);
+            foreach (var (wx, wz) in new[] { (0f, 6.2f), (SubLevelSpecs.StairDoorX, SubLevelSpecs.LobbyZ + 1.1f), (SubLevelSpecs.Cabin.X, SubLevelSpecs.LobbyZ + 1.1f) }) r.Waypoints.Add(new Vector3(x + wx / 2, y + 66 * RS, z - wz / 2));
+            return;
+        }
         if (HallRoomSpecs.Is(r.Template.Name)) { FillHallRoom(x, y, z); return; }
         if (StorageRoomSpecs.Is(r.Template.Name)) { FillStorage(x, y, z); return; }
         if (TramHubSpecs.Is(r.Template.Name)) { FillTramHub(x, y, z); return; }

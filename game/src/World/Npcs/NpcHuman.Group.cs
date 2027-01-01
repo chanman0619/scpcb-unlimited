@@ -61,9 +61,9 @@ public partial class NpcHuman
     {
         ulong f = ScpcbD.Core.Tick.Frame;
         if (f == _groupFrame || f % 30 != 0) return;
-        _groupFrame = f;
+        _groupFrame = f; long q0 = System.Diagnostics.Stopwatch.GetTimestamp(); void Lap(string k) { if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add(k, q0); q0 = System.Diagnostics.Stopwatch.GetTimestamp(); }
         MarkMtfLeaders();
-        PartyTick();
+        PartyTick(); Lap("(gt party)");
         if (NoGroups) return;
 
         SettleFeuds(); // first: a dead leader's group goes to the winner before it would break up
@@ -76,6 +76,7 @@ public partial class NpcHuman
             if (g.Members.Count < 2 || !g.Members.Exists(m => m.Role == g.Role)) { Disband(g); continue; }
             if (!g.Members.Contains(g.Leader)) PickLeader(g);
         }
+        Lap("(gt feuds)");
         // meeting up: someone on their own near another it can go with (seen, and close)
         // (each one's place read once: everyone against everyone is 20,000 pairs, and it all falls in one tick)
         _meetWho.Clear(); _meetAt.Clear();
@@ -105,8 +106,8 @@ public partial class NpcHuman
                 break;
             }
         }
-        Meetings();
-        foreach (var g in Groups) { PassCards(g); UpdateMarks(g); }
+        Lap("(gt join)"); Meetings(); Lap("(gt meetings)");
+        foreach (var g in Groups) { PassCards(g); Lap("(gt cards)"); UpdateMarks(g); Lap("(gt marks)"); }
     }
 
     /// <summary>One line per group, for test logs: leader (card), members with goal and distance to the leader.</summary>

@@ -36,6 +36,8 @@ public partial class Annex
                 // "out.png NNN player": through the player's own eyes, HUD and screen effects shown (lying down, fades)
                 // "out.png model NAME [yaw pitch zoom]": one annex model by itself under plain light, framed to fit (yaw 0: its front)
                 if (p.Length >= 3 && p[1] == "model") { _shots.Add(("model:" + string.Join(':', p[2..]) + ":|" + p[0], Vector3.Zero, Vector3.Zero)); continue; }
+                // "out.png NNN cup FORM FILL [SIP]": SCP-198 in the hand, that full, that far (seconds) into a drink
+                if (p.Length > 4 && p[2] == "cup") { _shots.Add(("cup:" + string.Join(':', p[3..]), Vector3.Zero, Vector3.Zero)); _shots.Add(("wait:20", Vector3.Zero, Vector3.Zero)); _shots.Add((p[0], Vector3.Inf, Vector3.Zero)); continue; }
                 if (p.Length == 3 && p[2] == "player") { _shots.Add((p[0], Vector3.Inf, Vector3.Zero)); continue; }
                 // "out.png NNN photo": the module's own Photo framing (the eye is at the feet: +1.6 m)
                 // "out.png NNN load [metres [x y z]]": a raw loading-screen picture, one spotlight, from that far off, aimed that much aside
@@ -71,6 +73,8 @@ public partial class Annex
             var h = s.file.Split(':'); var inv = Inventory; if (inv.SelectedItem is { } old) { inv.DropItem(old); old.Position += Vector3.Down * 30; } var b = AnnexModule.ToBlitz(Player.GlobalPosition);
             var it = Facility.SpawnItem(h[2], h[1], b.X, b.Y, b.Z); inv.PickItem(it); inv.SelectedItem = it; _shotIdx++; return;
         }
+        if (s.file.StartsWith("spec:")) { AnnexHeldView.TestWant = s.file[5..]; _shotIdx++; return; }
+        if (s.file.StartsWith("cup:")) { var c = s.file.Split(':'); float N(int i) => c.Length > i ? float.Parse(c[i], System.Globalization.CultureInfo.InvariantCulture) : -1; AnnexHeldView.Contents = Mathf.Max(0, (int)N(4)); AnnexHeldView.TestCup("cup198" + c[1], N(2), N(3)); _shotIdx++; return; }
         if (s.file.StartsWith("wait:"))
         {
             if (_shotWait < 0) _shotWait = int.Parse(s.file[5..]);

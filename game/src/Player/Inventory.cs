@@ -114,7 +114,7 @@ public partial class Inventory : Node
         switch (a.Kind)
         {
             case PlayerActKind.Select: if (it != null) SelectedItem = it; break;
-            case PlayerActKind.Deselect: SelectedItem = null; break;
+            case PlayerActKind.Deselect: if (SelectedItem == null) ScpcbD.Annex.Scp198.Drink(Player); SelectedItem = null; break;
             case PlayerActKind.Use:
                 if (it == null) break;
                 if (IsBox(it.Data)) break;   // opened on their own screen; what they do inside comes as Box* acts
@@ -302,6 +302,7 @@ public partial class Inventory : Node
             if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } && Input.MouseMode == Input.MouseModeEnum.Captured && SelectedItem != null
                 && !ScpcbD.Game.NavWaypoints.HasWaypoints(SelectedItem.Data.Template.Name))
             { SelectedItem = null; NetAct?.Invoke(new PlayerAct(PlayerActKind.Deselect)); }
+            else if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } && Input.MouseMode == Input.MouseModeEnum.Captured && SelectedItem == null && ScpcbD.Annex.AnnexHeldView.Fused != null) NetAct?.Invoke(new PlayerAct(PlayerActKind.Deselect));   // (a drink from SCP-198)
             return;
         }
         if (e is InputEventMouseButton { Pressed: true } mb && Input.MouseMode == Input.MouseModeEnum.Captured)
@@ -313,6 +314,7 @@ public partial class Inventory : Node
             else if (mb.ButtonIndex == MouseButton.Right && SelectedItem is { } navSel && ScpcbD.Game.NavWaypoints.HasWaypoints(navSel.Data.Template.Name)
                 && ScpcbD.Game.NavWaypoints.RequestControl?.Invoke() == true) GetViewport().SetInputAsHandled();
             else if (mb.ButtonIndex == MouseButton.Right && SelectedItem != null) SelectedItem = null; // MouseHit2
+            else if (mb.ButtonIndex == MouseButton.Right && ScpcbD.Annex.Scp198.Drink(Player)) GetViewport().SetInputAsHandled();
             // any S-NAV: the wheel zooms its map
             else if (mb.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown && NavUi?.NavWheel(mb.ButtonIndex == MouseButton.WheelUp) == true) GetViewport().SetInputAsHandled();
             // an empty hand: talk to the Class-D in front of you (the player's group, user 2026-12-14)

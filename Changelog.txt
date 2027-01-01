@@ -3,6 +3,32 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.31 (2026-12-31)
+Save files from v0.21 to v0.30 are compatible with this version and keep their map; start a new game for the new SCPs and lower levels. In multiplayer, every player needs v0.31.
+
+- Added three SCPs: SCP-198 (Cup of Joe), SCP-199 (Spy Ferns) and SCP-200 (Chrysalis).
+- SCP-198, SCP-199 and SCP-200 are now part of the facility map.
+- Added an event room for SCP-200.
+- Crowded zones now have a lower level, reached by two lifts and an emergency stairwell without a loading screen. Staff and SCPs use them too. Lower levels are on the zone maps.
+- Lower levels have their own tram line, with its own control levers.
+- Lifts can break down. The panel beside the lift on either floor repairs it.
+- SCP-106 and SCP-079 can now interfere with lifts, and SCP-169 or an overloading generator can break one.
+- Added an achievement for escaping with SCP-198.
+- New first-person hands for every item, with fingers that close around what is held.
+- SCPs are spread out more evenly in zones that have a lower level.
+- Fire extinguishers on the walls can now be taken and used.
+
+BugFixes:
+- Fixed long freezes when walking through the facility and when saving.
+- Fixed the game getting slower the longer it was played.
+- Fixed a freeze just after getting away from SCP-106 or SCP-173.
+- Fixed surfaces flickering against each other in many rooms, in SCP-079's chamber and at the tram halls' doorways.
+- Fixed a long freeze the first time SCP-009 spread.
+- Fixed SCP-188 after loading a save.
+- SCP-020's decontamination shower now keeps its spores off you for a minute, and a breath of them clears by itself in clean air.
+
+----------------------------------------------------------------------------------
+
 v0.30 (2026-12-30)
 Save files from v0.21 to v0.29 are compatible with this version and keep their map; start a new game for the new SCPs. In multiplayer, every player needs v0.30.
 

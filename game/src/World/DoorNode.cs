@@ -193,7 +193,7 @@ public partial class DoorNode : Node3D
                     break;
                 }
         }
-        if (frame != null) { frame.Name = "Frame"; AddChild(frame); }
+        if (frame != null) { frame.Scale *= new Vector3(1, 0.9992f, 1); /* 2 mm under the opening it stands in, not on its plane */ frame.Name = "Frame"; AddChild(frame); }
         if (!d.HasObj2) { _obj2?.Free(); _obj2 = null; }
 
         __dm.Dispose(); var __db = ScpcbD.Core.LoadProf.T("Door.Bodies");

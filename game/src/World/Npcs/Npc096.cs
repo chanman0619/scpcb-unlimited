@@ -13,8 +13,9 @@ namespace ScpcbD.World.Npcs;
 /// in sight, your eyes open) triggers it. While chasing unseen it follows waypoint paths and
 /// throws doors open on the way.
 /// </summary>
-public partial class Npc096 : CharacterBody3D
+public partial class Npc096 : CharacterBody3D, IShaftUser
 {
+    public Vector3? ShaftNext => PathStatus == 1 && PathLocation < _path.Length ? _path[PathLocation]?.G3 : null; public bool RidesLifts => true; public void ShaftSwap(Vector3 to) => Shafts.Swap(_path, PathLocation);
     public Npc096() => ScpNodes.Add(this);
 
     const float K = Units.BlitzToMeters;
@@ -234,7 +235,7 @@ public partial class Npc096 : CharacterBody3D
         using var __scp = NpcHuman.ScpScope();
         const float fps = 1f;
         var me = B; var pl = PB;
-        float dist = me.DistanceTo(pl);
+        float dist = Shafts.Apart(me, pl);
         float move = 0;
         if (_sitT > 0) _sitT -= fps;
 
@@ -292,7 +293,7 @@ public partial class Npc096 : CharacterBody3D
                 BreakDoors();
                 if (Target != null && !IsInstanceValid(Target)) Target = null;
                 if (Target == null && (Player.Unhunted || Player.Decoyed)) { State = 5; State3 = 0; SetFrame(312); if (_chase != null) { _chase.QueueFree(); _chase = null; } Voice("", 1, 0); break; }   // SCP-156: whoever saw its face is dead
-                if (Target != null) { pl = Target.B; dist = me.DistanceTo(pl); }
+                if (Target != null) { pl = Target.B; dist = Shafts.Apart(me, pl); }
                 else Voice("SFX\\SCP\\096\\Scream.ogg", 7.5f, dist);
                 if (Target == null && _chase == null)
                 {
@@ -385,7 +386,7 @@ public partial class Npc096 : CharacterBody3D
                         if (PathTimer <= 0)
                         {
                             PathLocation = 0;
-                            PathStatus = Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(me, pl + new Vector3(0, 0.2f, 0), _path, Visible);
+                            PathStatus = Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(me, pl + new Vector3(0, 0.2f, 0), _path, Visible, lifts: true);
                             PathTimer = PathStatus == 1 ? 70 * 5 : 70;
                             if (LogChase) GD.Print($"[096chase] path {(PathStatus == 1 ? "found" : PathStatus == 0 ? "there" : "NONE")} dist {dist:0.0}");
                             if (PathStatus == 2) TeleportCloser();   // nowhere to walk: closer the way CB does it from afar
@@ -453,7 +454,7 @@ public partial class Npc096 : CharacterBody3D
         }
 
         // Generic NPC gravity near the player; movement with collision (EntityType HIT_PLAYER).
-        if (new Vector2(me.X - pl.X, me.Z - pl.Z).Length() < 15f * 0.7f) DropSpeed = Mathf.Max(DropSpeed - 0.005f, -0.2f); else DropSpeed = 0;
+        if (new Vector2(me.X - pl.X, me.Z - pl.Z).Length() < 15f * 0.7f || Shafts.Steps(GlobalPosition)) DropSpeed = Mathf.Max(DropSpeed - 0.005f, -0.2f); else DropSpeed = 0;
         float ya = Mathf.DegToRad(_yaw + 90);
         var v = new Vector3(Mathf.Cos(ya) * move, DropSpeed, -Mathf.Sin(ya) * move) * K * 70f;
         Velocity = v;
@@ -466,7 +467,7 @@ public partial class Npc096 : CharacterBody3D
     {
         var me = B; var pl = PB;
         if (Target != null && IsInstanceValid(Target)) pl = Target.B;
-        float now = pl.DistanceTo(me);
+        float now = Shafts.Apart(me, pl);
         Vector3? best = null; float bestDist = 0;
         foreach (var w in Facility.Waypoints)
         {
@@ -507,7 +508,7 @@ public partial class Npc096 : CharacterBody3D
 
     void ChaseStuck(Vector3 me, Vector3 pl, float fps)
     {
-        if (me.DistanceTo(pl) < 2.5f || CurrSpeed < Speed * 0.5f) { _stuckT = 0; _stuckFrom = me; return; }
+        if (Shafts.Apart(me, pl) < 2.5f || CurrSpeed < Speed * 0.5f) { _stuckT = 0; _stuckFrom = me; return; }
         _stuckT += fps;
         if (_stuckT < 70 * 1.5f) return;
         bool stuck = new Vector2(me.X - _stuckFrom.X, me.Z - _stuckFrom.Z).Length() < 0.6f;
@@ -520,11 +521,11 @@ public partial class Npc096 : CharacterBody3D
             using var hit = GetWorld3D().DirectSpaceState.IntersectRay(ScpcbD.Core.Ray.Q(GlobalPosition + Vector3.Up * 0.3f, new Vector3(nextB.X, nextB.Y, -nextB.Z) * K + Vector3.Up * 0.3f, 1 | DoorNode.DoorLayer));
             string what = hit.Count > 0 ? ((Node)hit["collider"]).GetPath().ToString().Split('/')[^2..].Aggregate((x, y) => x + "/" + y) : "nothing";
             var nd = Facility.Doors.Where(IsInstanceValid).OrderBy(d => d.GlobalPosition.DistanceTo(GlobalPosition)).FirstOrDefault();
-            GD.Print($"[096chase] stuck x{_stuckN} at {me:0.0}, target {pl.DistanceTo(me):0.0} away (dy {pl.Y - me.Y:0.0}), {(_lastSeen ? "running straight" : $"path {PathStatus} #{PathLocation} -> {nextB:0.0}")}, blocked by {what}; nearest door {(nd == null ? "-" : $"#{nd.Data.Index} {nd.GlobalPosition.DistanceTo(GlobalPosition):0.00}m open {nd.Open} locked {nd.Locked} elev {nd.IsElevatorDoor}")}; touching [{string.Join(", ", Enumerable.Range(0, GetSlideCollisionCount()).Select(i => ((Node)GetSlideCollision(i).GetCollider()).GetPath().ToString().Split('/')[^2..].Aggregate((x, y) => x + "/" + y) + " n" + GetSlideCollision(i).GetNormal().ToString("0.0")))}] mask {CollisionMask} vel {Velocity:0.00} frame {Frame:0} speed {CurrSpeed:0.000} seen {_lastSeen} noDirect {_noDirect:0} pathTimer {PathTimer:0}");
+            GD.Print($"[096chase] stuck x{_stuckN} at {me:0.0}, target {Shafts.Apart(me, pl):0.0} away (dy {pl.Y - me.Y:0.0}), {(_lastSeen ? "running straight" : $"path {PathStatus} #{PathLocation} -> {nextB:0.0}")}, blocked by {what}; nearest door {(nd == null ? "-" : $"#{nd.Data.Index} {nd.GlobalPosition.DistanceTo(GlobalPosition):0.00}m open {nd.Open} locked {nd.Locked} elev {nd.IsElevatorDoor}")}; touching [{string.Join(", ", Enumerable.Range(0, GetSlideCollisionCount()).Select(i => ((Node)GetSlideCollision(i).GetCollider()).GetPath().ToString().Split('/')[^2..].Aggregate((x, y) => x + "/" + y) + " n" + GetSlideCollision(i).GetNormal().ToString("0.0")))}] mask {CollisionMask} vel {Velocity:0.00} frame {Frame:0} speed {CurrSpeed:0.000} seen {_lastSeen} noDirect {_noDirect:0} pathTimer {PathTimer:0}");
         }
         _lastSeen = false; _noDirect = 70 * 3;
         if (_stuckN < 3) { PathStatus = 0; PathTimer = 0; }   // walk the waypoints, freshly planned
-        else if (me.DistanceTo(pl) < 8 && !Visible(pl, me) && SpotBeside(pl) is { } beside)
+        else if (Shafts.Apart(me, pl) < 8 && !Visible(pl, me) && SpotBeside(pl) is { } beside)
         {
             // right by them but walled off (the start room's cell: waypoints end on the far side): a clear spot next to them
             _stuckN = 0; PlaceAt(beside); PathStatus = 0; PathTimer = 0;

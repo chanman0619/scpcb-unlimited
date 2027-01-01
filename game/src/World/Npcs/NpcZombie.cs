@@ -10,8 +10,9 @@ namespace ScpcbD.World.Npcs;
 /// (checks sight every 3 s; chases for 5 s after seeing the player, else waypoint paths),
 /// 3 swinging (two attacks, each 0.4-1.0 injuries inside 1.1 units and 60 degrees).
 /// </summary>
-public partial class NpcZombie : CharacterBody3D
+public partial class NpcZombie : CharacterBody3D, IShaftUser
 {
+    public Vector3? ShaftNext => PathStatus == 1 && PathLocation < _path.Length ? _path[PathLocation]?.G3 : null; public bool RidesLifts => true; public void ShaftSwap(Vector3 to) => Shafts.Swap(_path, PathLocation);
     public NpcZombie() => ScpNodes.Add(this);
 
     const float K = Units.BlitzToMeters;
@@ -139,7 +140,7 @@ public partial class NpcZombie : CharacterBody3D
                 if (PathStatus != 1 && PathTimer <= 0)
                 {
                     PathLocation = 0;
-                    PathStatus = Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(me, leadB + new Vector3(0, 0.1f, 0), _path, Visible);
+                    PathStatus = Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(me, leadB + new Vector3(0, 0.1f, 0), _path, Visible, lifts: true);
                     PathTimer = 70 * 3;
                 }
                 if (PathStatus == 1 && PathLocation < 20 && _path[PathLocation] is { } w)
@@ -176,7 +177,7 @@ public partial class NpcZombie : CharacterBody3D
             if (_tgt.IsDead) NpcHuman.WitnessKill(_tgt, this);
             return;
         }
-        if (me.DistanceTo(pl) >= 1.1f) return;
+        if (Shafts.Apart(me, pl) >= 1.1f) return;
         if (Mathf.Abs(Mathf.Wrap(YawTo(me, pl) - _yaw + 180, 0, 360) - 180) > 60) return;
         Sfx.Play2D(this, $"SFX\\Character\\D9341\\Damage{Rand(6, 9)}.ogg");
         Player.HurtBy(DeathKind.Zombie, GlobalPosition).Injuries += Rnd(0.4f, 1.0f);
@@ -213,7 +214,7 @@ public partial class NpcZombie : CharacterBody3D
             else _led = false;
         }
         else _led = false;
-        if (!_led) _tgt = !IsDead && !(Passive && !_provoked) ? _prey.Pick(me, me.DistanceTo(pl), 8) : null;
+        if (!_led) _tgt = !IsDead && !(Passive && !_provoked) ? _prey.Pick(me, Shafts.Apart(me, pl), 8) : null;
         if (_tgt != null) pl = _tgt.B + new Vector3(0, 0.3f, 0);
         if (follow is { } fl) { FollowLeader(me, fl); return; }
         if (Mathf.Abs(pl.Y - me.Y) >= 4.0f) { Velocity = Vector3.Zero; return; }
@@ -224,7 +225,7 @@ public partial class NpcZombie : CharacterBody3D
             {
                 case 0:
                     Animate(719, 777, 0.2f, false);
-                    if (Frame == 777 && Rand(1, 700) == 1 && me.DistanceTo(pl) < 5.0f) SetFrame(719);
+                    if (Frame == 777 && Rand(1, 700) == 1 && Shafts.Apart(me, pl) < 5.0f) SetFrame(719);
                     break;
                 case 1:
                     if (Frame >= 682) { Animate(926, 935, 0.3f, false); if (Frame == 935) State = 2; }
@@ -233,21 +234,21 @@ public partial class NpcZombie : CharacterBody3D
                 case 2:
                     if (Passive && !_provoked)
                     {
-                        if (HP < 100 || me.DistanceTo(pl) < 0.75f) { _provoked = true; State2 = 70 * 5; }
+                        if (HP < 100 || Shafts.Apart(me, pl) < 0.75f) { _provoked = true; State2 = 70 * 5; }
                         else { Animate(926, 935, 0.02f); _breath.Stop(); break; }
                     }
                     if (State3 < 0)
                     {
-                        if (me.DistanceTo(pl) < 5.0f && Visible(pl, me)) State2 = 70 * 5;
+                        if (Shafts.Apart(me, pl) < 5.0f && Visible(pl, me)) State2 = 70 * 5;
                         State3 = 70 * 3;
                     }
                     else State3 -= fps;
                     if (State2 > 0)
                     {
                         if (!_breath.Playing) _breath.Play();
-                        _breath.VolumeDb = Mathf.LinearToDb(Mathf.Max(0.6f * (1 - me.DistanceTo(pl) / 6f), 0.0001f));
+                        _breath.VolumeDb = Mathf.LinearToDb(Mathf.Max(0.6f * (1 - Shafts.Apart(me, pl) / 6f), 0.0001f));
                         PathStatus = 0;
-                        float dist = me.DistanceTo(pl);
+                        float dist = Shafts.Apart(me, pl);
                         _yaw = CurveAngle(YawTo(me, pl), _yaw, 30);
                         if (dist < 0.7f) { State = 3; SetFrame(Rand(1, 2) == 1 ? 2 : 66); }
                         else
@@ -283,7 +284,7 @@ public partial class NpcZombie : CharacterBody3D
                         if (PathTimer <= 0)
                         {
                             PathLocation = 0;
-                            PathStatus = Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(me, pl + new Vector3(0, 0.1f, 0), _path, Visible);
+                            PathStatus = Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(me, pl + new Vector3(0, 0.1f, 0), _path, Visible, lifts: true);
                             PathTimer += 70 * 5;
                         }
                     }
@@ -309,7 +310,7 @@ public partial class NpcZombie : CharacterBody3D
         else Animate(133, 157, 0.5f, false);
 
         float ya = Mathf.DegToRad(_yaw + 90);
-        if (new Vector2(me.X - pl.X, me.Z - pl.Z).Length() < 15f * 0.7f) DropSpeed = Mathf.Max(DropSpeed - 0.005f, -0.2f); else DropSpeed = 0;
+        if (new Vector2(me.X - pl.X, me.Z - pl.Z).Length() < 15f * 0.7f || Shafts.Steps(GlobalPosition)) DropSpeed = Mathf.Max(DropSpeed - 0.005f, -0.2f); else DropSpeed = 0;
         Velocity = new Vector3(Mathf.Cos(ya) * move, DropSpeed, -Mathf.Sin(ya) * move) * K * 70f;
         NpcMotion.Slide(this);
         if (IsOnFloor()) DropSpeed = 0;

@@ -58,6 +58,29 @@ public partial class AnnexHeldView : Node
         },
     };
 
+    /// <summary>SCP-198: the cup that has the local player's hand, seen whenever nothing else is held.</summary>
+    public static string? Fused;
+    /// <summary>...how full it is (1: to the brim), how much of it fills in a second, and the seconds since a drink from it (-1: none).</summary>
+    public static float Fill, FillRate, SipFor = -1; public const float SipSecs = 1.5f;
+    /// <summary>The player's game ended with it still on their hand.</summary>
+    public static bool FusedToTheEnd; float _level = -1;
+    static readonly Vector3 CupAt = new(0.105f, -0.2f, -0.33f);
+    /// <summary>Tipped a little towards the eyes so that what's in it is always seen; up to the mouth and back for a drink.</summary>
+    void Cup198(string want, float dt)
+    {
+        Fill = Mathf.Min(1, Fill + FillRate * dt); float up = 0, shown = Fill; if (SipFor >= 0) { SipFor = _sipHold >= 0 ? _sipHold : SipFor + dt; up = S(0, 0.4f, SipFor) * (1 - S(1.02f, SipSecs, SipFor)); shown = Mathf.Max(Fill, _sipFrom * (1 - S(0.42f, 1.0f, SipFor))); if (SipFor > SipSecs) SipFor = -1; } else _sipFrom = Fill;
+        int f = System.Array.FindIndex(AnnexModels23.Forms, x => want.EndsWith(x)); if (Mathf.Abs(shown - _level) > 0.002f || shown >= 1 && _level < 1) { _level = shown; AnnexModels23.Level(_view, f, shown); }
+        _raise = Mathf.MoveToward(_raise, 0, 0.08f); float ms = Time.GetTicksMsec() / 1000f, bob = Mathf.Sin(ms * 6.25f) * Player.CurrSpeed * 0.2f, full = Fill >= 1 ? 1 : 0; float gulp = up > 0.95f ? Mathf.Sin(SipFor * 21) * 0.004f : 0;
+        _view.Position = CupAt.Lerp(new Vector3(0.012f, -0.135f, -0.225f), up) + new Vector3(full * 0.0006f * Mathf.Sin(ms * 41), bob - _raise * 0.25f + gulp + full * 0.0005f * Mathf.Sin(ms * 53), 0) + new Vector3(0.09f, -0.07f, 0) * Player.Kneel;   // (held out to the side while they're sick)
+        _view.Basis = Basis.FromEuler(new Vector3(Mathf.DegToRad(Mathf.Lerp(36, 74, up)), 0, Mathf.DegToRad(4 * (1 - up))));
+        // what's in it leans as the hand is carried about, and takes a while to lie flat
+        var cam = Player.GlobalRotation.Y; float turn = Mathf.Wrap(cam - _yawWas, -Mathf.Pi, Mathf.Pi) / Mathf.Max(dt, 0.001f); _yawWas = cam; var push = new Vector2(Mathf.Clamp(turn * 0.1f, -0.5f, 0.5f), Mathf.Cos(ms * 6.25f) * Mathf.Min(Player.CurrSpeed * 6, 0.22f)); _sloshV += (push * 60 - _slosh * 150 - _sloshV * 5) * Mathf.Min(dt, 0.03f); _slosh = (_slosh + _sloshV * Mathf.Min(dt, 0.03f)).Clamp(new Vector2(-0.4f, -0.4f), new Vector2(0.4f, 0.4f)); if (_sipHold >= 0 || FillRate == 0) _slosh = Vector2.Zero; Hand198.Pour(_view, shown > Fill + 0.01f ? _wasIn : Contents, _slosh); if (SipFor < 0) _wasIn = Contents;
+    }
+    Vector2 _slosh, _sloshV; float _yawWas; int _wasIn; /// <summary>...and what of (Hand198.In).</summary>
+    public static int Contents;
+    float _sipFrom; static float _sipHold = -1;
+    /// <summary>Test: held so (screenshots).</summary>
+    public static void TestCup(string cup, float fill, float sip) { Fused = cup; Fill = fill; FillRate = 0; _sipHold = SipFor = sip; if (_live != null) { _live._sipFrom = fill; _live._wasIn = Contents; } }
     static AnnexHeldView? _live;
     static readonly Dictionary<string, Spec> More = new()
     {
@@ -112,6 +135,12 @@ public partial class AnnexHeldView : Node
         };
         Specs["hole123"] = new Spec { Model = "hole123", Pos = new Vector3(0, -0.6f, -0.8f), Scale = 0.8f, Hand = Side(1), Hand2 = Side(-1) };
         // the 2026-12-23 batch: small things lying forward over the right palm, fingers up round them
+        // something flat by its right edge: the fingers spread out under it, the thumb over the top (x: the edge, y0 and y1: its underside and top, over: how far in the thumb reaches)
+        ViewHands.Grip Edge(float x, float y0, float y1, float z, float over = 0.03f) => new()
+        {
+            Fit = false, Palm = new Vector3(x - 0.016f, y0 - 0.0075f, z), Dir = new Vector3(-0.72f, 0, -0.69f).Normalized(), Across = new Vector3(0.69f, 0, -0.72f).Normalized(), Normal = Vector3.Up, Curl = new[] { new[] { 1f, 4f, 4f }, new[] { 1f, 4f, 4f }, new[] { 1f, 5f, 4f }, new[] { 2f, 6f, 5f } },
+            ThumbDir = new Vector3(-0.35f, 0.8f, -0.45f), ThumbCurl = 30, ThumbAt = new Vector3(x - over, y1 + 0.009f, z - 0.032f), Elbow = new Vector3(x + 0.17f, -0.26f, z + 0.36f),
+        };
         ViewHands.Grip Lay(float y, float z, float curl = 1, float x = 0) => new()
         {
             Palm = new Vector3(0.004f + x, y, z), Dir = new Vector3(-0.3f, 0, -0.95f).Normalized(), Across = new Vector3(0.95f, 0, -0.3f).Normalized(), Normal = Vector3.Up,
@@ -154,7 +183,7 @@ public partial class AnnexHeldView : Node
         // SCP-115-2: the controller in both hands, thumbs on its sticks
         ViewHands.Grip Rc(int s) => new()
         {
-            Palm = new Vector3(s * 0.084f, 0.012f, 0.05f), Dir = new Vector3(-s * 0.35f, -0.3f, -0.89f).Normalized(), Across = new Vector3(0, 1, -0.3f).Normalized(), Normal = new Vector3(-s, 0, -0.3f).Normalized(),
+            Palm = new Vector3(s * 0.082f, 0.02f, 0.03f), ThumbAt = new Vector3(s * 0.052f, 0.083f, 0.006f), Dir = new Vector3(-s * 0.35f, -0.3f, -0.89f).Normalized(), Across = new Vector3(0, 1, -0.3f).Normalized(), Normal = new Vector3(-s, 0, -0.3f).Normalized(),
             Curl = new[] { new[] { 40f, 50f, 30f }, new[] { 52f, 60f, 36f }, new[] { 58f, 62f, 38f }, new[] { 62f, 62f, 38f } }, ThumbDir = new Vector3(-s * 0.55f, 0.45f, -0.7f), ThumbCurl = 24, Elbow = new Vector3(s * 0.34f, -0.24f, 0.45f), Left = s < 0,
         };
         Specs["rc115"] = new Spec { Model = "rc115", Pos = new Vector3(0, -0.27f, -0.42f), Rot = new Vector3(26, 0, 0), Scale = 1.15f, Hand = Rc(1), Hand2 = Rc(-1) };
@@ -197,28 +226,36 @@ public partial class AnnexHeldView : Node
         Specs["scp154"] = new Spec { Model = "hold154", Pos = BowIdle, Rot = BowIdleRot, Scale = 1f,
             Hand = new ViewHands.Grip { Left = true, Palm = new Vector3(-0.022f, 0, 0.014f), Dir = new Vector3(0, 0.1f, -1).Normalized(), Across = new Vector3(0, 1, 0.1f).Normalized(), Normal = Vector3.Right, Curl = new[] { new[] { 58f, 66f, 38f }, new[] { 60f, 66f, 40f }, new[] { 62f, 66f, 40f }, new[] { 64f, 64f, 40f } }, ThumbDir = new Vector3(0.7f, 0.5f, -0.2f), ThumbCurl = 30, Elbow = AnnexModels18.Elbow154 },
             Aux = new ViewHands.Grip { Palm = new Vector3(0.02f, 0, 0.012f), Dir = new Vector3(-0.35f, 0.12f, -1).Normalized(), Across = new Vector3(0, 1, 0.1f).Normalized(), Normal = new Vector3(-1, 0, 0.35f).Normalized(), Curl = new[] { new[] { 48f, 82f, 40f }, new[] { 50f, 84f, 42f }, new[] { 56f, 84f, 44f }, new[] { 74f, 84f, 50f } }, ThumbDir = new Vector3(-0.6f, 0.35f, -0.5f), ThumbCurl = 34, Elbow = new Vector3(0.3f, -0.2f, 0.32f) } };
-        Specs["knife"] = new Spec { Model = "knife141", Pos = new Vector3(0.17f, -0.21f, -0.4f), Rot = new Vector3(18, 12, 80), Scale = 1.05f, Hand = Lay(-0.002f, 0.03f, 1.1f) };
+        // a haft along z in the right fist, as SCP-034 is held (user 2026-12-31: "better hand modeling and posing"): what's at -z points out ahead and up
+        ViewHands.Grip Haft(float r, float y, float z, Vector3? elbow = null) => new() { Palm = new Vector3(-r, y, z), Dir = Vector3.Up, Across = Vector3.Forward, Normal = Vector3.Right, Curl = Specs["scp034"].Hand!.Curl, ThumbDir = new Vector3(0.7f, 0.7f, -0.15f), ThumbCurl = 20, Elbow = (elbow ?? new Vector3(-0.07f, -0.34f, 0.115f)) + new Vector3(0, 0, z) };
+        Specs["knife"] = new Spec { Model = "knife141", Pos = new Vector3(0.17f, -0.205f, -0.38f), Scale = 1.15f, Blade = new Vector3(-0.31f, 0.62f, -0.72f), Back = new Vector3(-0.75f, -0.15f, 0.45f), Hand = Haft(0.017f, -0.012f, 0.052f) };
         Specs["seeds156"] = new Spec { Model = "bag156", Pos = new Vector3(0.14f, -0.2f, -0.38f), Rot = new Vector3(28, 14, 0), Scale = 1.15f, Hand = Lay(-0.002f, 0.03f, 0.9f) };
-        Specs["gloves162"] = new Spec { Model = "gloves162", Pos = new Vector3(0.12f, -0.26f, -0.45f), Rot = new Vector3(20, 10, 0), Scale = 1f, Hand = Fist(0.04f, 0.05f) };
+        Specs["gloves162"] = new Spec { Model = "gloves162", Pos = new Vector3(0.02f, -0.24f, -0.47f), Rot = new Vector3(24, 10, 0), Scale = 0.85f, Hand = new ViewHands.Grip { Palm = new Vector3(0.155f, -0.03f, 0.05f), ThumbAt = new Vector3(0.138f, 0.045f, 0.03f), Dir = new Vector3(-0.8f, 0, -0.6f).Normalized(), Across = Vector3.Right, Normal = Vector3.Up, Curl = new[] { new[] { 10f, 14f, 8f }, new[] { 10f, 14f, 8f }, new[] { 10f, 14f, 8f }, new[] { 10f, 14f, 8f } }, ThumbDir = new Vector3(-0.35f, 0.8f, -0.45f), ThumbCurl = 30, Elbow = new Vector3(0.3f, -0.22f, 0.42f) } };
         Specs["hooks162"] = new Spec { Model = "hooks162", Pos = new Vector3(0.15f, -0.22f, -0.42f), Rot = new Vector3(14, 12, 0), Scale = 1f, Hand = Fist(0.045f, 0.03f) };
-        Specs["filter163"] = new Spec { Model = "filter163", Pos = new Vector3(0.14f, -0.25f, -0.45f), Rot = new Vector3(8, 14, 0), Scale = 1f, Hand = Fist(0.06f, 0.05f) };
-        Specs["dose164"] = new Spec { Model = "dose164", Pos = new Vector3(0.15f, -0.22f, -0.42f), Rot = new Vector3(20, -20, 60), Scale = 1f, Hand = Fist(0.02f, 0.0f) };
+        Specs["filter163"] = new Spec { Model = "filter163", Pos = new Vector3(0.02f, -0.25f, -0.45f), Rot = new Vector3(8, 14, 0), Scale = 1f, Hand = Edge(0.15f, 0.002f, 0.04f, 0.03f, -0.011f) };
+        Specs["dose164"] = new Spec { Model = "dose164", Pos = new Vector3(0.15f, -0.17f, -0.4f), Scale = 1.15f, Blade = new Vector3(-0.35f, 0.85f, -0.4f), Back = new Vector3(-0.42f, 0.17f, 0.72f), Hand = Haft(0.013f, -0.01f, 0.02f, new Vector3(0.03f, -0.34f, 0.165f)) };
         Specs["fuel165"] = new Spec { Model = "fuel165", Pos = new Vector3(0.16f, -0.29f, -0.45f), Rot = new Vector3(6, 20, 4), Scale = 1f, Hand = Fist(0.041f, 0.1f) };
         foreach (var m172 in new[] { "engineer", "medic", "soldier", "caretaker", "king" }) Specs["mod172" + m172] = new Spec { Model = "mod172" + m172, Pos = new Vector3(0.12f, -0.21f, -0.4f), Rot = new Vector3(14, 168, 4), Scale = 1.05f, Hand = Fist(0.045f, 0.03f) };
         Specs["twine167"] = new Spec { Model = "twine167", Pos = new Vector3(0.12f, -0.2f, -0.4f), Rot = new Vector3(10, 20, 0), Scale = 1f, Hand = Lay(0f, 0.03f, 0.9f) };
         var tin = Fist(0, 0); Specs["paint167"] = new Spec { Model = "hold167", Pos = new Vector3(0f, -0.2f, -0.42f), Rot = new Vector3(6, 0, 0), Scale = 1f, Hand = new ViewHands.Grip { Palm = new Vector3(0.172f, -0.012f, 0.026f), Dir = tin.Dir, Across = tin.Across, Normal = tin.Normal, Curl = tin.Curl, ThumbDir = tin.ThumbDir, ThumbCurl = 30, Elbow = tin.Elbow }, Hand2 = new ViewHands.Grip { Left = true, Palm = new Vector3(-0.17f - 0.05f, 0.0f, -0.006f), Dir = tin.Dir, Across = tin.Across, Normal = Vector3.Right, Curl = tin.Curl, ThumbDir = new Vector3(0.7f, 0.5f, -0.2f), ThumbCurl = 30, Elbow = new Vector3(-0.2f, -0.25f, 0.42f) } };
         Specs["idol167"] = new Spec { Model = "idol167", Pos = new Vector3(0.12f, -0.22f, -0.4f), Rot = new Vector3(10, 0, 0), Scale = 1f, Hand = Fist(0.045f, 0.02f), Turn = 180 };
         Specs["dummy174"] = new Spec { Model = "hold174", Pos = new Vector3(0.17f, -0.27f, -0.5f), Rot = new Vector3(4, -28, 4), Scale = 0.95f, Hand = Fist(0.02f, 0.06f) };
-        Specs["map175"] = new Spec { Model = "map175", Pos = new Vector3(0.05f, -0.15f, -0.4f), Rot = new Vector3(54, 5, 0), Scale = 0.95f, Turn = 180, Hand = Lay(-0.03f, 0.1f, 0.25f, 0.05f) };
+        Specs["map175"] = new Spec { Model = "map175", Pos = new Vector3(0.05f, -0.15f, -0.4f), Rot = new Vector3(54, 5, 0), Scale = 0.95f, Turn = 180, Hand = Edge(0.115f, 0.003f, 0.012f, 0.03f) };
         Specs["glue170"] = new Spec { Model = "glue170", Pos = new Vector3(0.13f, -0.2f, -0.4f), Rot = new Vector3(-28, 8, 6), Scale = 1.15f, Hand = Fist(0.02f, 0.045f) };
-        Specs["calc168"] = new Spec { Model = "hold168", Pos = new Vector3(0.05f, -0.165f, -0.33f), Rot = new Vector3(52, 4, 0), Scale = 1.05f, Hand = Lay(-0.028f, 0.03f, 0.2f) };
-        Specs["photo168"] = new Spec { Model = "photo168", Pos = new Vector3(0.05f, -0.15f, -0.34f), Rot = new Vector3(54, 4, 0), Scale = 1f, Turn = 180, Hand = Lay(-0.03f, 0.05f, 0.2f, 0.05f) };
+        Specs["calc168"] = new Spec { Model = "hold168", Pos = new Vector3(0.05f, -0.165f, -0.33f), Rot = new Vector3(52, 4, 0), Scale = 1.05f, Hand = Edge(0.0865f, 0f, 0.0335f, 0.01f, 0.02f) };
+        Specs["photo168"] = new Spec { Model = "photo168", Pos = new Vector3(0.05f, -0.15f, -0.34f), Rot = new Vector3(54, 4, 0), Scale = 1f, Turn = 180, Hand = Edge(0.105f, 0f, 0.006f, 0.02f) };
         Specs["sign159"] = new Spec { Model = "hold159", Pos = new Vector3(0f, -0.3f, -0.6f), Rot = new Vector3(48, 0, 0), Scale = 1f, Hand = Board(1), Hand2 = Board(-1) };
+        for (int f = 0; f < 5; f++)
+        {
+            Specs["cup198" + AnnexModels23.Forms[f]] = new Spec { Model = "hold198" + AnnexModels23.Forms[f], Pos = CupAt, Scale = 1.2f };   // (its hand is part of it: Hand198)
+        }
+        Specs["grip198"] = new Spec { Model = "grip198", Pos = new Vector3(0.17f, -0.23f, -0.62f), Rot = new Vector3(8, 9, 0), Scale = 1f, Hand = new ViewHands.Grip { Palm = new Vector3(0.022f, 0.012f, 0.362f), Dir = new Vector3(0, 0.1f, -1).Normalized(), Across = new Vector3(0, 1, 0.1f).Normalized(), Normal = Vector3.Left, Curl = Fist(0, 0).Curl, ThumbDir = new Vector3(-0.7f, 0.5f, -0.2f), ThumbCurl = 30, Elbow = new Vector3(0.2f, -0.25f, 0.5f) } };
+        Specs["flower199"] = new Spec { Model = "flower199", Pos = new Vector3(0.14f, -0.125f, -0.4f), Scale = 1.1f, Blade = new Vector3(-0.2f, 0.88f, -0.42f), Back = new Vector3(-0.75f, -0.15f, 0.45f), Hand = Haft(0.007f, -0.018f, 0.118f) };
         Specs["jar158"] = new Spec { Model = "jar158", Pos = new Vector3(0.17f, -0.27f, -0.42f), Rot = new Vector3(4, 8, 3), Scale = 1f, Hand = Fist(0.04f, 0.08f) };
         Specs["soul158"] = new Spec { Model = "soul158", Pos = new Vector3(0.135f, -0.215f, -0.33f), Rot = new Vector3(4, -22, 3), Scale = 1f, Hand = Fist(0.04f, 0.08f) };
-        Specs["bag138"] = new Spec { Model = "bag138", Pos = new Vector3(0.15f, -0.22f, -0.4f), Rot = new Vector3(24, 14, 0), Scale = 1.1f, Hand = Lay(-0.002f, 0.03f, 0.9f) };
-        Specs["copy140"] = new Spec { Model = "copy140", Pos = new Vector3(0.14f, -0.24f, -0.44f), Rot = new Vector3(26, 10, 0), Scale = 0.95f, Hand = Lay(-0.002f, 0.04f, 0.5f) };
-        Specs["page140"] = Specs["blank140"] = new Spec { Model = "page140", Pos = new Vector3(0.13f, -0.2f, -0.4f), Rot = new Vector3(42, 10, 0), Scale = 0.9f, Hand = Lay(-0.024f, 0.075f, 0f, 0.05f) };
+        Specs["bag138"] = new Spec { Model = "bag138", Pos = new Vector3(0.15f, -0.22f, -0.4f), Rot = new Vector3(24, 14, 0), Scale = 1.1f, Hand = Edge(0.0555f, 0.002f, 0.03f, 0.02f, 0.022f) };
+        Specs["copy140"] = new Spec { Model = "copy140", Pos = new Vector3(0.09f, -0.22f, -0.44f), Rot = new Vector3(26, 10, 0), Scale = 0.95f, Hand = Edge(0.085f, 0f, 0.032f, 0.0f, -0.011f) };
+        Specs["page140"] = Specs["blank140"] = new Spec { Model = "page140", Pos = new Vector3(0.08f, -0.2f, -0.4f), Rot = new Vector3(42, 10, 0), Scale = 0.9f, Hand = Edge(0.105f, 0f, 0.0025f, 0.03f) };
         // SCP-093's revolver and the lavender for SCP-049: both are used from the hand and could not be held at all until 2026-12-25
         Specs["revolver093"] = new Spec { Model = "revolver093", Pos = new Vector3(0.15f, -0.16f, -0.42f), Rot = new Vector3(2, 4, 0), Scale = 1.3f, Hand = new ViewHands.Grip
         {
@@ -226,7 +263,7 @@ public partial class AnnexHeldView : Node
             Curl = new[] { new[] { 42f, 60f, 30f }, new[] { 74f, 84f, 50f }, new[] { 78f, 84f, 50f }, new[] { 80f, 84f, 50f } },
             ThumbDir = new Vector3(-0.5f, 0.45f, -0.7f), ThumbCurl = 24, Elbow = new Vector3(0.16f, -0.24f, 0.42f),
         } };
-        Specs["lavender049"] = new Spec { Model = "lavender049", Pos = new Vector3(0.13f, -0.2f, -0.4f), Rot = new Vector3(34, 14, 0), Scale = 1.3f, Hand = Lay(-0.002f, 0.05f, 1.1f) };
+        Specs["lavender049"] = new Spec { Model = "lavender049", Pos = new Vector3(0.145f, -0.17f, -0.39f), Scale = 1.3f, Blade = new Vector3(-0.2f, 0.86f, -0.46f), Back = new Vector3(-0.75f, -0.15f, 0.45f), Hand = Haft(0.007f, -0.012f, 0.05f) };
         foreach (var t in new[] { "toybear137", "toysoldier137", "toytrain137", "toyduck137", "toyprincess137" }) Specs[t] = new Spec { Model = t, Pos = new Vector3(0.15f, -0.27f, -0.44f), Rot = new Vector3(8, 24, 0), Scale = 0.95f, Hand = Lay(-0.002f, 0.03f, 0.8f) };
         // SCP-109: the canteen by its shoulder in the right hand; the left comes for the cork
         Specs["canteen109"] = new Spec
@@ -325,7 +362,7 @@ public partial class AnnexHeldView : Node
     /// <summary>Test hook: --heldmove=drink|pour|windup plays that move round and round at quarter speed (screenshots).</summary>
     static readonly string? SlowMove = System.Array.Find(ScpcbD.Core.CmdArgs.All, x => x.StartsWith("--heldmove="))?[11..];
     float _slowT;
-    static readonly Vector3 CanIdle = new(0.2f, -0.36f, -0.42f);
+    static readonly Vector3 CanIdle = new(0.15f, -0.36f, -0.42f);
 
     // ---------------------------------------------------------------- moves with a timeline (user 2026-12-22)
 
@@ -578,9 +615,11 @@ public partial class AnnexHeldView : Node
     public static float Scrubbing;
     float _scrubPh;
 
+    /// <summary>Pictures: this one is held, whatever is carried ("spec:name" in a shots file; --heldkeys lists them).</summary>
+    public static string? TestWant;
     public override void _Ready()
     {
-        _live = this;
+        _live = this; ViewHands.Preload(); if (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--heldkeys") >= 0) GD.Print("heldkeys " + string.Join(" ", System.Linq.Enumerable.Select(System.Linq.Enumerable.Where(Specs, k => k.Value.Hand != null), k => k.Key)));
         _view = new Node3D { Name = "AnnexHeld", Visible = false };
         Player.Camera.AddChild(_view);
     }
@@ -590,7 +629,9 @@ public partial class AnnexHeldView : Node
         using var __pp = ScpcbD.Core.LoadProf.T("PP.AnnexHeldView");
         var sel = Inventory.SelectedItem;
         string? want = sel != null && !Inventory.InvOpen && Player.KillTimer >= 0 && Specs.ContainsKey(sel.Data.TempName) ? sel.Data.TempName : null;
-        PerchTick((float)delta);
+        if (want == null && sel == null && Fused != null && !Inventory.InvOpen && Player.KillTimer >= 0) want = Fused;
+        if (Fused != null && want != Fused) Fill = Mathf.Min(1, Fill + FillRate * (float)delta); if (ScpcbD.Game.GameRoot.NetPuppet) Player.StaminaUse = Fused != null && Fill >= 1 ? 3 : 1;   // (out of sight it fills all the same)
+        PerchTick((float)delta); if (TestWant != null) want = Specs.ContainsKey(TestWant) ? TestWant : null;
         if (--_carryFor > 0 && _carried != null && Player.KillTimer >= 0 && !Inventory.InvOpen) want = _carried;
         if (_detached) return;
         bool held154 = want == "scp154"; if (BowClock((float)delta, held154) && want == null && !Inventory.InvOpen) want = "scp154";
@@ -613,6 +654,7 @@ public partial class AnnexHeldView : Node
         _toss = 0;
         if (want != _shown) Show(want);
         if (want == null) return;
+        if (TestWant != null) { var ts = Specs[want]; _view.Position = ts.Pos; if (ts.Blade is { } tb && ts.Back is { } tk) { var tz = -tb.Normalized(); var tx = (tk - tz * tk.Dot(tz)).Normalized(); _view.Basis = new Basis(tx, tz.Cross(tx), tz); } else _view.RotationDegrees = ts.Rot; return; }
         if (want == Scp133.Temp) AnnexModels15.ShowDots(_view, sel!.Data.State);   // the dots left on the sheet
         if (want == Scp168.Temp) Scp168.Write(_view);
         if (want == Scp174.Temp) Scp174.Move(_view);
@@ -622,6 +664,7 @@ public partial class AnnexHeldView : Node
         var s = Specs[want];
         if (_move is "drink" or "pour" && want == "canteen109") { _raise = 0; Canteen(_move, _moveT); return; }
         if (want == "canteen109") Canteen("drink", 0);
+        if (want == Fused) { Cup198(want, (float)delta); return; }
         if (want == "scp154") { BowMove((float)delta, held154); return; }
         if (want == AnnexUvLamp.Temp && _view.FindChild("Glow", true, false) is Node3D uv) uv.Visible = sel!.Data.State == 0;
         if (want == "sword143") { Kendo((float)delta); return; } _ken = -1;
@@ -660,13 +703,14 @@ public partial class AnnexHeldView : Node
     void Show(string? name)
     {
         foreach (var c in _view.GetChildren()) { _view.RemoveChild(c); c.QueueFree(); }
-        _shown = name;
+        _shown = name; _level = -1;
         _view.Visible = name != null;
         if (name == null) return;
         var s = Specs[name];
         var holder = new Node3D { Scale = Vector3.One * s.Scale };
         _view.AddChild(holder);
         if (AnnexModels.Make(s.Model) is { } model) { model.SetMeta(Sn.Of("held_item"), true); holder.AddChild(model); if (s.Turn != 0) model.RotationDegrees = new Vector3(0, s.Turn, 0); }
+        if (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--handfit") >= 0) foreach (var pt in new[] { HandSculpt.Points((Node3D)holder.GetChild(0), Transform3D.Identity, 0.6f) }) if (pt.Length > 0) { Vector3 lo = pt[0], hi = pt[0]; foreach (var q in pt) { lo = lo.Min(q); hi = hi.Max(q); } GD.Print($"[box] {name} {lo:0.000} {hi:0.000}"); foreach (int ax in new[] { 0, 1, 2 }) { var o = ""; for (int k = 0; k < 8; k++) { float s0 = lo[ax] + (hi[ax] - lo[ax]) * k / 8, s1 = lo[ax] + (hi[ax] - lo[ax]) * (k + 1) / 8; var l2 = Vector3.One * 9; var h2 = -l2; foreach (var q in pt) if (q[ax] >= s0 && q[ax] <= s1) { l2 = l2.Min(q); h2 = h2.Max(q); } o += $" [{h2.X - l2.X:0.000} {h2.Y - l2.Y:0.000} {h2.Z - l2.Z:0.000}]"; } GD.Print($"[box]   along {"xyz"[ax]}{o}"); } }
         ToViewModel(holder);
         _aux = _arm = _arm2 = null; _ken = -1; _corkAt = null; _poured = false;
         bool glove = s.Gloves && AnnexGloves.On(Player, Inventory);

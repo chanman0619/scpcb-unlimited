@@ -87,6 +87,21 @@ public sealed class LeaderMarks
     /// <summary>Test hook (--leadershot): a style to use on every NPC look-test whatever the model.</summary>
     public static Style? TestStyle;
 
+    static readonly System.Collections.Generic.Dictionary<(ulong, int), Godot.Collections.Array> _read = new();
+    /// <summary>A body's corners: read back from the graphics card once (it waits for that: 27 ms a leader, 2026-12-31).</summary>
+    static Godot.Collections.Array Arrays(ArrayMesh m, int si) { var k = (m.GetInstanceId(), si); if (!_read.TryGetValue(k, out var a)) { if (_read.Count > 80) _read.Clear(); _read[k] = a = m.SurfaceGetArrays(si); } return a; }
+    /// <summary>At the end of a load: the bodies of everyone about and of the MTF read beforehand.</summary>
+    public static void Warm()
+    {
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); int had = _read.Count;
+        void Body(Node3D? o) { if (o == null || !GodotObject.IsInstanceValid(o)) return; foreach (var n in o.FindChildren("*", "Skeleton3D", true, false)) if (n.GetParent() is MeshInstance3D { Mesh: ArrayMesh m }) for (int i = 0; i < m.GetSurfaceCount(); i++) Arrays(m, i); }
+        var mtf = ScpcbD.World.ModelBuilder.Instantiate(ScpcbD.Core.GamePaths.Resolve("GFX\\npcs\\MTF2.b3d")); Body(mtf); mtf?.Free();
+        foreach (var h in NpcHuman.All) Body(h);
+        GD.Print($"load: {_read.Count - had} bodies read in {(System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000 / System.Diagnostics.Stopwatch.Frequency} ms");
+    }
+    /// <summary>Near enough to a player that anybody could see them; until then they needn't be made.</summary>
+    public static bool Seeable(Vector3 at) { foreach (var p in ScpcbD.Player.Players.All) if (GodotObject.IsInstanceValid(p) && p.GlobalPosition.DistanceSquaredTo(at) < 70 * 70) return true; return ScpcbD.Player.Players.All.Count == 0; }
+
     static int Bone(Skeleton3D sk, params string[] hints)
     {
         foreach (var h in hints)
@@ -347,7 +362,7 @@ public sealed class LeaderMarks
         var toSk = (body.GlobalTransform.AffineInverse() * sk.GlobalTransform).AffineInverse();
         for (int si = 0; si < mesh.GetSurfaceCount(); si++)
         {
-            var a = mesh.SurfaceGetArrays(si);
+            var a = Arrays(mesh, si);
             if (a[(int)Mesh.ArrayType.Bones].VariantType == Variant.Type.Nil) continue;
             var pos = a[(int)Mesh.ArrayType.Vertex].AsVector3Array(); var bon = a[(int)Mesh.ArrayType.Bones].AsInt32Array(); var wei = a[(int)Mesh.ArrayType.Weights].AsFloat32Array();
             for (int i = 0; i < pos.Length; i++)
@@ -496,7 +511,7 @@ public sealed class LeaderMarks
             float top = float.MinValue;
             for (int si = 0; si < mesh.GetSurfaceCount(); si++)
             {
-                var a = mesh.SurfaceGetArrays(si);
+                var a = Arrays(mesh, si);
                 if (a[(int)Mesh.ArrayType.Bones].VariantType == Variant.Type.Nil) continue;
                 var pos = a[(int)Mesh.ArrayType.Vertex].AsVector3Array(); var bon = a[(int)Mesh.ArrayType.Bones].AsInt32Array(); var wei = a[(int)Mesh.ArrayType.Weights].AsFloat32Array();
                 for (int i = 0; i < pos.Length; i++)
@@ -580,7 +595,7 @@ public sealed class LeaderMarks
         var outB = new List<int>(); var outW = new List<float>();
         for (int si = 0; si < mesh.GetSurfaceCount(); si++)
         {
-            var a = mesh.SurfaceGetArrays(si);
+            var a = Arrays(mesh, si);
             if (a[(int)Mesh.ArrayType.Bones].VariantType == Variant.Type.Nil) continue;
             var pos = a[(int)Mesh.ArrayType.Vertex].AsVector3Array();
             var nrm = a[(int)Mesh.ArrayType.Normal].AsVector3Array();
@@ -635,7 +650,7 @@ public sealed class LeaderMarks
             var cnt = new int[sk.GetBoneCount()]; var hi = new float[sk.GetBoneCount()];
             for (int si = 0; si < mesh.GetSurfaceCount(); si++)
             {
-                var a = mesh.SurfaceGetArrays(si);
+                var a = Arrays(mesh, si);
                 if (a[(int)Mesh.ArrayType.Bones].VariantType == Variant.Type.Nil) continue;
                 var pos = a[(int)Mesh.ArrayType.Vertex].AsVector3Array(); var bon = a[(int)Mesh.ArrayType.Bones].AsInt32Array(); var wei = a[(int)Mesh.ArrayType.Weights].AsFloat32Array();
                 for (int i = 0; i < pos.Length; i++)
@@ -666,7 +681,7 @@ public sealed class LeaderMarks
                 for (int i = 0; i < legBone.Length; i++) { string n = sk.GetBoneName(i).ToLowerInvariant(); legBone[i] = n.Contains("pelvis") || n.Contains("thigh") || n.Contains("calf") || n.Contains("leg") || n.Contains("spine") || n == "torso"; }
                 for (int si = 0; si < mesh.GetSurfaceCount(); si++)
                 {
-                    var sa = mesh.SurfaceGetArrays(si);
+                    var sa = Arrays(mesh, si);
                     if (sa[(int)Mesh.ArrayType.Bones].VariantType == Variant.Type.Nil) continue;
                     var vp = sa[(int)Mesh.ArrayType.Vertex].AsVector3Array(); var vb = sa[(int)Mesh.ArrayType.Bones].AsInt32Array(); var vw = sa[(int)Mesh.ArrayType.Weights].AsFloat32Array();
                     for (int i = 0; i < vp.Length; i++)

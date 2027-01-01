@@ -139,7 +139,7 @@ void fragment(){
     public override void LoadLive(Dictionary<string, string> from)
     {
         if (!from.TryGetValue(Live.Key("188"), out var s)) return; for (int i = _marks.Count - 1; i >= 0; i--) if (!GodotObject.IsInstanceValid(_marks[i].N)) _marks.RemoveAt(i); else if (!_marks[i].N.HasMeta("own")) { _marks[i].N.QueueFree(); _marks.RemoveAt(i); }
-        var part = s.Split('|'); var h = part[0].Split(';'); _t = float.Parse(h[0], Num); _next = float.Parse(h[1], Num); foreach (var q in part.Skip(1)) { var v = q.Split(';'); if (v.Length < 12) continue; var f = v.Select(x => float.Parse(x, Num)).ToArray(); Draw(new Vector3(f[0], f[1], f[2]), new Vector3(f[3], f[4], f[5]), f[6], f[7], (int)f[8], (On)(int)f[9], f[10], f[11]); }
+        var part = s.Split('|'); var h = part[0].Split(';'); _t = float.Parse(h[0], Num); _next = float.Parse(h[1], Num); foreach (var q in part.Skip(1)) { var v = q.Split(';'); if (v.Length < 12) continue; var f = v.Select(x => float.Parse(x, Num)).ToArray(); Draw(new Vector3(f[0], f[1], f[2]), new Vector3(f[3], f[4], f[5]).Normalized(), f[6], f[7], (int)f[8], (On)(int)f[9], f[10], f[11]); }
     }
     public override string Describe() => $"t {_t:0} reach {Far:0} m, {_marks.Count(m => !m.N.HasMeta("own"))} drawings outside ({_marks.Count(m => !m.Whole)} still growing), furthest {(_marks.Count == 0 ? 0 : _marks.Max(m => m.At.DistanceTo(W(Vector3.Zero)))):0} m";
     int _tst; public override int StepTest => 60;

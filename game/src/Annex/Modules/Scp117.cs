@@ -154,6 +154,7 @@ public sealed class Scp117 : AnnexModule
     public override bool UseItem(ItemNode item)
     {
         string t = item.Data.TempName;
+        if (t is Temp or "hack117" && ScpcbD.World.Shafts.FaultSeen(Player) != null) { Inv.SelectedItem = item; Say("Hold it to the panel and click.", 3); return true; }
         if (t == Temp) { Open(item); return true; }
         if (!item.Data.Template.Name.StartsWith(Prefix)) return false;
         var f = Track(item); f.Left = Idle; f.By = Player;
@@ -173,6 +174,11 @@ public sealed class Scp117 : AnnexModule
 
     public override bool HeldClick(ItemNode held)
     {
+        // a failed lift's panel (user 2026-12-31): it wires it by itself (the panel's screen: EventSystem.LiftPanels)
+        if (held.Data.TempName is Temp or "hack117" && ScpcbD.World.Shafts.FaultSeen(Player) != null)
+        {
+            Tired(10); Say("It opens into a comb of fine contacts and pulls itself into the wiring.", 5); if (held.Data.TempName != Temp) Worked(Player, held); else { Player.Injuries += UseWound; Say(Messages.Text + " SCP-117 has cut your palm open.", 6); } return true;
+        }
         if (held.Data.TempName == Temp) { Open(held); return true; }
         return held.Data.TempName is "driver117" or "cutter117" or "nozzle117" && Bench(held.Data.TempName);
     }
@@ -411,6 +417,13 @@ public sealed class Scp117 : AnnexModule
                 if (_tst == 3) { UseItem(Any()!); P($"became {Any()?.Data.Template.Name}"); }
                 break;
             case "hold": if (_tst == 2) Inv.SelectedItem = Any(); break;
+            // on a failed lift's panel: it opens the cover, wires it by itself, and the lift runs again
+            case "lift": if (ScpcbD.World.Shafts.All.Count == 0) break; var ls = ScpcbD.World.Shafts.All[0]; var lp = ls.Panels[0].Node;
+                if (_tst == 1) { ls.Broken = true; if (ls.Breaker is { } lb) { lb.Pitch = -80; lb.Refresh(); } Player.Teleport(lp.GlobalPosition + lp.GlobalBasis.Z * 1.0f + Vector3.Down * 0.6f, 0); }
+                if (_tst is > 1 and < 5) { Look(lp.GlobalPosition + lp.GlobalBasis.Z * 0.1f); Inv.SelectedItem = Any(); }
+                if (_tst == 4) P($"fault seen {ScpcbD.World.Shafts.FaultSeen(Player) != null}, click taken {HeldClick(Any()!)}");
+                if (_tst == 5) { ScpcbD.World.LiftPanel.Instance?.Open(ls, true, true); }
+                P($"{_tst}s: broken {ls.Broken} wiring open {ScpcbD.World.LiftPanel.Instance?.IsOpen} injuries {Player.Injuries:0.00} | {Messages.Text}"); break;
         }
     }
 

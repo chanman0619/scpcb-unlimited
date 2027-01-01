@@ -401,6 +401,9 @@ T = [
 ('195','right','center',['One bottle of SCP-195 will do for you.', 'SCP-195 lends you what it takes from later.', 'The hands do what they like. Do not stand near the hands.']),
 ('196','right','center',['SCP-196 is Safe. Do not ask any more questions about SCP-196.', 'Nobody is to be armed near SCP-196. Nobody is to say why.', 'Save often around SCP-196.']),
 ('197','right','center',['Say hello to SCP-197. They notice.', 'Plants that have come out of SCP-197 will remember you when they go back.', 'Do not stand near the ivy.']),
+('198','right','center',['Count the cups before you pick one up.', 'If the cup is full and nobody poured it, it is SCP-198.', 'SCP-198 fills again. Drink before it reaches the brim.']),
+('199','right','center',['SCP-199 reports to somebody. Nobody answers.', 'Keep the door shut. SCP-199 travels on the air.', 'If a green balloon stops in front of you, stand still and carry flowers.']),
+('200','right','center',['Keep SCP-200 warm. Keep it damp. Keep your voice down.', 'SCP-200 has been asleep for years. It has a pulse.', 'If SCP-200 is out, look at the floor.']),
 ]
 
 def ini():

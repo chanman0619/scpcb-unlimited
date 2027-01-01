@@ -19,8 +19,9 @@ namespace ScpcbD.World.Npcs;
 ///    and gives up (back under the map) after ~50 s of chasing unseen.
 /// Like CB it resets its collider every tick, so it passes through walls and doors.
 /// </summary>
-public partial class Npc106 : Node3D
+public partial class Npc106 : Node3D, IShaftUser
 {
+    public Vector3? ShaftNext => PathStatus == 1 && PathLocation < _path.Length ? _path[PathLocation]?.G3 : null; public bool RidesLifts => true; public void ShaftSwap(Vector3 to) => Shafts.Swap(_path, PathLocation);
     public Npc106() => ScpNodes.Add(this);
 
     const float K = Units.BlitzToMeters;
@@ -246,6 +247,7 @@ public partial class Npc106 : Node3D
     void MoveForward(float d)
     {
         float a = Mathf.DegToRad(_yaw + 90f);
+        if (Shafts.IsHeld(this)) return;
         B += new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * d;
     }
 
@@ -709,6 +711,6 @@ public partial class Npc106 : Node3D
     {
         PathLocation = 0;
         var graph = Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState);
-        return graph.FindPath(B, targetB, _path, (a, b) => Visible(a, b));
+        return graph.FindPath(B, targetB, _path, (a, b) => Visible(a, b), lifts: true);
     }
 }

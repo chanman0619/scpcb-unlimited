@@ -30,7 +30,7 @@ public partial class EventSystem : Node3D
     readonly Dictionary<EventInstance, NpcHuman?[]> _npcs = new();
     NpcHuman?[] Npcs(EventInstance e) { if (!_npcs.TryGetValue(e, out var a)) _npcs[e] = a = new NpcHuman?[4]; return a; }
 
-    NpcHuman SpawnHuman(NpcHuman.Kind kind, Vector3 b)
+    internal NpcHuman SpawnHuman(NpcHuman.Kind kind, Vector3 b)
     {
         var n = new NpcHuman { Type = kind, Name = kind.ToString(), Player = Player, Facility = Facility, ProcessMode = ProcessModeEnum.Pausable };
         GetParent().AddChild(n);
@@ -202,7 +202,8 @@ public partial class EventSystem : Node3D
         // once set, stayed on their screen everywhere - this used to come after the joiner's return)
         foreach (var pl in Players.All) if (pl.Act != null) pl.Act.EventHand = null;
         if (Interaction != null) Interaction.EventHand = null;
-        PdLeft();
+        using (ScpcbD.Core.LoadProf.T("EV.PdLeft")) PdLeft();
+        using (ScpcbD.Core.LoadProf.T("EV.ShaftPlayer")) ShaftPlayer();
         if (ScpcbD.Game.GameRoot.NetPuppet)
         {
             JoinerTunnels(); JoinerIntroCells(); JoinerTesla();
@@ -214,6 +215,7 @@ public partial class EventSystem : Node3D
         }   // co-op client: the host runs the events (the tunnels' floor is built here too)
         using (ScpcbD.Core.LoadProf.T("EV.TopUp")) Population.TopUp();
         if (Audio != null) Audio.EventMusic = -1;
+        using (ScpcbD.Core.LoadProf.T("EV.ShaftTick")) ShaftTick();
         DoorNode.PlayerInRoom2Elevator = PlayerRoom?.Template.Name == "room2elevator";
         for (int i = _events.Count - 1; i >= 0; i--)
         {

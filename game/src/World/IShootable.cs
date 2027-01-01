@@ -34,6 +34,7 @@ public static class ScpAttack
         "098",   // SCP-098's crabs (approved card 2026-12-17: "guns and stomping kill them one by one")
         "121",   // SCP-121's furniture beast (approved card 2026-12-22: "killed, it drops everything it ate")
         "160",   // SCP-160 (approved card 2026-12-22: "bullets down it a few minutes")
+        "199",   // SCP-199's balloons (approved card 2026-12-22: "pop it")
         "966",   // SCP-966 (user 2026-12-20: "allow players and npcs to kill 966 instances as long as they can see them with
                  // nightvision"): Npc966 takes hits only while it's visible (night vision, within its 15-unit range)
     };

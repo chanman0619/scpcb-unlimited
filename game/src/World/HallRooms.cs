@@ -1018,7 +1018,7 @@ public partial class SlowFan : Node3D
     AudioStreamPlayer3D? _hum;
 
     public override void _Process(double delta)
-    {
+    { using var __pf = ScpcbD.Core.Prof.Span("(frame: hall rooms)");
         if (!IsVisibleInTree()) { if (_hum is { Playing: true }) _hum.Stop(); return; }   // the streamer has the room away
         RotateY(Speed * (float)delta);
         if (GetViewport()?.GetCamera3D() is not { } cam) return;

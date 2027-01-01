@@ -176,3 +176,18 @@ public sealed partial class Scp160
     public bool EvFell => _st >= St.Down;
     public void EvEnd(Vector3 to) { if (!_ev) return; _ev = false; _n.Visible = true; if (_st >= St.Down) return; _n.GlobalPosition = to + Vector3.Up * 2f; _at = to + Vector3.Up * 0.1f; _goal = _n.GlobalPosition; _st = St.Roam; _s = 0; _think = 8; _pc = null; _npc = null; _w.Path.Clear(); }
 }
+
+public sealed partial class Scp200
+{
+    public bool EvOut => _out && _st is St.Roam or St.Back && _out;
+    public Vector3 EvBody => _n.GlobalPosition;
+    /// <summary>The player has it in sight, eyes open.</summary>
+    public bool EvSeen => !Player.EyesClosed && Sees(L(_n.GlobalPosition + _n.GlobalBasis.Y * 1.1f), 22);
+    /// <summary>Where it is, which way it faces, how far round it hangs (180: from the ceiling), how far its wings are open.</summary>
+    public void EvAt(Vector3 at, float yaw, float roll, float open, float low = 0) { _ev = true; _lowTo = low; _n.Visible = true; _at = at; _yaw = yaw; _n.GlobalPosition = at; _n.GlobalRotationDegrees = new Vector3(0, yaw, roll); _openTo = open; _st = St.Roam; }
+    /// <summary>Whoever it takes in its event room (all machines).</summary>
+    public AnnexFigure? EvMan; const float EvManFront = 1;
+    public void EvDo(Sculpt200.Act a) => Fx("act", (int)a);
+    public void EvStrike() { _pc = Player; _npc = null; Hit(); }
+    public void EvEnd(Vector3 to) { if (!_ev) return; _ev = false; _act = Sculpt200.Act.None; _at = _was = _goal = to; _n.GlobalPosition = to; _st = St.Roam; _s = 99; _cool = 8; _think = 6; _pc = null; _npc = null; _w.Path.Clear(); }
+}

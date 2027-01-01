@@ -235,7 +235,7 @@ public static class AnnexModels15c
     {
         var a = C(0.42f, 0.24f, 0.23f, 1); var b = C(0.55f, 0.42f, 0.3f, 1); var c = C(0.3f, 0.17f, 0.18f, 1); var f = C(0.62f, 0.54f, 0.42f, 1);
         Cyl(r, V(0, 0.004f, 0), 1.35f, 0.008f, a, null, 72); Cyl(r, V(0, 0.0077f, 0), 1.2f, 0.008f, b, null, 72); Cyl(r, V(0, 0.0114f, 0), 1.14f, 0.008f, c, null, 72); Cyl(r, V(0, 0.0151f, 0), 0.62f, 0.008f, b, null, 60); Cyl(r, V(0, 0.0188f, 0), 0.56f, 0.008f, a, null, 60);
-        for (int i = 0; i < 16; i++) { float k = i * Mathf.Tau / 16; Ball(r, V(Mathf.Cos(k) * 0.88f, 0.0175f, Mathf.Sin(k) * 0.88f), 0.1f, i % 2 == 0 ? b : a, V(1, 0.02f, 1)); } for (int i = 0; i < 8; i++) { float k = i * Mathf.Tau / 8; var n = Sub(r, "P" + i, V(Mathf.Cos(k) * 0.26f, 0.0252f, Mathf.Sin(k) * 0.26f)); n.RotationDegrees = V(0, -Mathf.RadToDeg(k), 0); Ball(n, V(0, 0, 0), 0.2f, c, V(1, 0.01f, 0.32f)); }
+        for (int i = 0; i < 16; i++) { float k = i * Mathf.Tau / 16; Ball(r, V(Mathf.Cos(k) * 0.88f, 0.0195f, Mathf.Sin(k) * 0.88f), 0.1f, i % 2 == 0 ? b : a, V(1, 0.02f, 1)); } for (int i = 0; i < 8; i++) { float k = i * Mathf.Tau / 8; var n = Sub(r, "P" + i, V(Mathf.Cos(k) * 0.26f, 0.0252f, Mathf.Sin(k) * 0.26f)); n.RotationDegrees = V(0, -Mathf.RadToDeg(k), 0); Ball(n, V(0, 0, 0), 0.2f, c, V(1, 0.01f, 0.32f)); }
         for (int i = 0; i < 90; i++) { float k = i * Mathf.Tau / 90; Rod(r, V(Mathf.Cos(k) * 1.34f, 0.005f, Mathf.Sin(k) * 1.34f), V(Mathf.Cos(k + 0.012f) * 1.41f, 0.003f, Mathf.Sin(k + 0.012f) * 1.41f), 0.004f, f, 0.002f); }
     }
 

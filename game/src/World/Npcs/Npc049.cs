@@ -12,8 +12,9 @@ namespace ScpcbD.World.Npcs;
 /// closing them behind it; a touch kills), 3 the kill, 4 on room4's catwalk, 5 room2sl.
 /// Idle &gt; 0.1 parks it under the map; at 0.1 it re-enters two rooms from the player.
 /// </summary>
-public partial class Npc049 : CharacterBody3D
+public partial class Npc049 : CharacterBody3D, IShaftUser
 {
+    public Vector3? ShaftNext => PathStatus == 1 && PathLocation < _path.Length ? _path[PathLocation]?.G3 : null; public bool RidesLifts => true; public void ShaftSwap(Vector3 to) => Shafts.Swap(_path, PathLocation);
     public Npc049() => ScpNodes.Add(this);
 
     const float K = Units.BlitzToMeters, HideDistance = CbAtmosphere.HideDistance;
@@ -135,7 +136,7 @@ public partial class Npc049 : CharacterBody3D
     {
         if (Player.Unhunted || Player.Decoyed) return 0;   // SCP-156 (its room decides how long he's fooled)
         var me = B; var pl = PB;
-        if (me.DistanceTo(pl) > 8.0f - Player.CrouchState + Player.PlayerSoundVolume) return 0;
+        if (Shafts.Apart(me, pl) > 8.0f - Player.CrouchState + Player.PlayerSoundVolume) return 0;
         float dy = Mathf.Abs(Mathf.Wrap(YawTo(me, pl) - _yaw + 180, 0, 360) - 180);
         if (Player.PlayerSoundVolume > 1.0f)
         {
@@ -170,7 +171,7 @@ public partial class Npc049 : CharacterBody3D
         _snagT = 0; _snagAt = B;
         // (user 2026-12-14: "give scp-049 better pathing") routes round the doors it can't open instead of walking up
         // to one, giving up and re-planning the same way
-        return Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(B, target, _path, Visible, Shut);
+        return Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(B, target, _path, Visible, Shut, lifts: true);
     }
     static float Flat(Vector3 a, Vector3 b) => Mathf.Abs(a.Y - b.Y) > 1.5f ? a.DistanceTo(b) : new Vector2(a.X - b.X, a.Z - b.Z).Length();
     bool Shut(Waypoint w) => w.Door != null && Facility.DoorFor(w.Door) is { } d && d.IsElevatorDoor == 0 && CantOperate(d);
@@ -345,7 +346,7 @@ public partial class Npc049 : CharacterBody3D
         if (_tpCd > 0) _tpCd -= fps;
         float prev = Frame;
         var me = B; var pl = PB;
-        float dist = me.DistanceTo(pl);
+        float dist = Shafts.Apart(me, pl);
         float move = 0;
 
         if (Idle > 0.1f)
@@ -362,7 +363,7 @@ public partial class Npc049 : CharacterBody3D
             if (ReturnRoom(proom) is not { } back) return;   // nowhere but beside a player: not yet
             PlaceAt(new Vector3(back.X, 0.5f, back.Z));
             Idle = 0;
-            me = B; dist = me.DistanceTo(pl);
+            me = B; dist = Shafts.Apart(me, pl);
         }
 
         switch (State)
@@ -498,7 +499,7 @@ public partial class Npc049 : CharacterBody3D
         }
 
         float ya = Mathf.DegToRad(_yaw + 90);
-        if (new Vector2(me.X - pl.X, me.Z - pl.Z).Length() < 15f * 0.7f) DropSpeed = Mathf.Max(DropSpeed - 0.005f, -0.2f); else DropSpeed = 0;
+        if (new Vector2(me.X - pl.X, me.Z - pl.Z).Length() < 15f * 0.7f || Shafts.Steps(GlobalPosition)) DropSpeed = Mathf.Max(DropSpeed - 0.005f, -0.2f); else DropSpeed = 0;
         Velocity = new Vector3(Mathf.Cos(ya) * move, DropSpeed, -Mathf.Sin(ya) * move) * K * 70f;
         NpcMotion.Slide(this);
         if (IsOnFloor()) DropSpeed = 0;

@@ -15,7 +15,7 @@ namespace ScpcbD.World.Npcs;
 ///  start shooting when the player is in front, 5 follow EnemyX/Z, 7/9 idle, 8 frozen, 10 walk,
 ///  11 hunt the player, 12 aim, 13 idle 202-244, 14 path then idle; default: idle looking around.
 /// </summary>
-public partial class NpcHuman : CharacterBody3D, ILootable
+public partial class NpcHuman : CharacterBody3D, ILootable, IShaftUser
 {
     public enum Kind { ClassD, Clerk, Guard }
     const float K = Units.BlitzToMeters;
@@ -215,7 +215,8 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     /// <summary>A using-scope marking SCP code: <c>using var _ = NpcHuman.ScpScope();</c></summary>
     public static ScpScopeT ScpScope() { ScpActing++; return default; }
     public readonly struct ScpScopeT : System.IDisposable { public void Dispose() => ScpActing--; }
-    public override void _ExitTree() => _all.Remove(this);
+    public override void _EnterTree() => ILootable.InWorld.Add(this);
+    public override void _ExitTree() { _all.Remove(this); ILootable.InWorld.Remove(this); }
 
     public override void _Ready()
     {
@@ -233,6 +234,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     /// badge shows the best keycard held (0 = none).</summary>
     public void ShowLeader(bool on, int card)
     {
+        if (on && _marks == null && !_marksTried && !LeaderMarks.Seeable(GlobalPosition)) return;
         if (on && _marks == null && !_marksTried)
         {
             _marksTried = true;
@@ -647,7 +649,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable
     public int FindPath(Vector3 targetB)
     {
         PathLocation = 0;
-        PathStatus = Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(B, targetB, _path, Visible);
+        PathStatus = Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(B, targetB, _path, Visible, lifts: true);
         return PathStatus;
     }
 

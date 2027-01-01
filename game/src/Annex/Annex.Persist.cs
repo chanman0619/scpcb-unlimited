@@ -81,7 +81,7 @@ public partial class Annex
         foreach (var m in Modules)
         {
             if (OutNow.TryGetValue(m.Number, out var isOut) && isOut(m)) into[$"AnnexOut.{m.Number}"] = "1";
-            m.SaveLive(into);
+            long q = System.Diagnostics.Stopwatch.GetTimestamp(); m.SaveLive(into); double qms = (System.Diagnostics.Stopwatch.GetTimestamp() - q) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; if (qms > 3 && ScpcbD.Core.CmdArgs.All.Contains("--savetiming")) GD.Print($"save timing: SCP-{m.Number} {qms:0} ms");
             SaveStaff(m, into);
             if (!Schedules.TryGetValue(m.Number, out var fields)) continue;
             foreach (var name in fields)

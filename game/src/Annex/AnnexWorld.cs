@@ -296,7 +296,7 @@ public static class AnnexWorld
     /// <summary>The last Route found no way (it gives the straight line then).</summary>
     public static bool NoWay { get; private set; }
 
-    public static List<Vector3> Route(Annex a, Vector3 from, Vector3 to, System.Func<DoorNode, bool> door)
+    public static List<Vector3> Route(Annex a, Vector3 from, Vector3 to, System.Func<DoorNode, bool> door, bool lifts = false)
     {
         NoWay = false;
         var straight = new List<Vector3> { to };
@@ -327,12 +327,12 @@ public static class AnnexWorld
             for (int i = 0; i < Waypoint.MaxLinks; i++)
             {
                 var c = w.Connected[i];
-                if (c == null || !Pass(c)) continue;
+                if (c == null || !Pass(c) || c.Lift != null && (!lifts || !Shafts.Works(c.Lift))) continue;
                 int v = Link(u, i, c);
                 float nc = _cost[u] + w.Dist[i];
                 if (_stamp[v] == gen && _cost[v] <= nc) continue;
                 _stamp[v] = gen; _cost[v] = nc; _par[v] = u;
-                _open.Enqueue(v, nc + c.G3.DistanceTo(e.G3) / K);
+                _open.Enqueue(v, nc + Shafts.Apart(c.B, e.B));
             }
         }
         if (!found) { NoWay = true; return straight; }
@@ -358,12 +358,19 @@ public static class AnnexWorld
 
         /// <summary>Held up at a door frame or a post it can't slide past, it steps to one side for a moment (SCP-070, SCP-058).</summary>
         public bool Sidestep;
+        /// <summary>It works a lift (the humanoid ones); the rest take the stairs.</summary>
+        public bool Lifts;
         float _held, _side; Vector3 _sideDir;
 
         /// <summary>Moves 'at' toward 'goal' by 'dist' metres. 'canStep' may veto a step (017: into light).</summary>
         bool _failed;
         public Vector3 Advance(Annex a, Vector3 at, Vector3 goal, float dist, float ft, System.Func<Vector3, bool>? canStep = null)
         {
+            if (Shafts.All.Count > 0)
+            {
+                if (Shafts.Carried(at) is { } went) at = went; else if (Shafts.Settle(at) is { } half) at = half;
+                if (Path.Count > 0) { if (Lifts && Shafts.Holds(at, Path[0])) return at; if (Shafts.Twin(at, Path[0]) is { } tw) Path[0] = tw; }
+            }
             _replan -= ft;
             // a failed search (no way through: an empty path) waits a second before it's tried again: it was re-run every
             // tick - each a whole route search - for every annex SCP whose goal was cut off (stress test 2026-12-18)
@@ -373,11 +380,11 @@ public static class AnnexWorld
             else if (_replan <= 0 || Path.Count == 0 && !_failed || _planned.DistanceTo(goal) > 3)
             {
                 _planned = goal;
-                Path = Route(a, at, goal, Door); NoWay = AnnexWorld.NoWay;
+                Path = Route(a, at, goal, Door, Lifts); NoWay = AnnexWorld.NoWay;
                 _failed = Path.Count == 0;
                 _replan = _failed ? 70 : 70 * 2;
             }
-            while (Path.Count > 1 && new Vector2(Path[0].X - at.X, Path[0].Z - at.Z).Length() < 0.6f) Path.RemoveAt(0);
+            while (Path.Count > 1 && new Vector2(Path[0].X - at.X, Path[0].Z - at.Z).Length() < 0.6f) { Path.RemoveAt(0); if (Shafts.Twin(at, Path[0]) is { } tn) Path[0] = tn; }
             if (Path.Count == 0) return at;
             var next = Step(a, at, Path[0], dist, skip: Skip);
             if (Sidestep && dist > 0.001f)

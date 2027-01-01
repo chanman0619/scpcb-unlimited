@@ -28,7 +28,7 @@ public sealed class Ev098 : EventRoom
         {
             var c = Holes[i]; Kit.Box(c + new Vector3(0, 0.003f, 0), new Vector3(0.7f, 0.006f, 0.7f), dark, 1f, false);
             foreach (int s in new[] { -1, 1 }) { Kit.Box(c + new Vector3(s * 0.38f, 0.006f, 0), new Vector3(0.06f, 0.012f, 0.82f), steel, 1f, false); Kit.Box(c + new Vector3(0, 0.006f, s * 0.38f), new Vector3(0.7f, 0.012f, 0.06f), steel, 1f, false); }
-            var g = _grate[i] = new Node3D { Name = "Grate" + i, Position = c + new Vector3(0, 0.017f, 0) }; Root.AddChild(g); for (int k = -4; k <= 4; k++) AnnexMesh.Box(g, new Vector3(k * 0.078f, 0, 0), new Vector3(0.026f, 0.014f, 0.68f), steel); foreach (float z in new[] { -0.31f, 0f, 0.31f }) AnnexMesh.Box(g, new Vector3(0, 0.001f, z), new Vector3(0.68f, 0.012f, 0.03f), steel);
+            var g = _grate[i] = new Node3D { Name = "Grate" + i, Position = c + new Vector3(0, 0.017f, 0) }; Root.AddChild(g); for (int k = -4; k <= 4; k++) AnnexMesh.Box(g, new Vector3(k * 0.078f, 0, 0), new Vector3(0.026f, 0.014f, 0.68f), steel); foreach (float z in new[] { -0.31f, 0f, 0.31f }) AnnexMesh.Box(g, new Vector3(0, -0.001f, z), new Vector3(0.68f, 0.012f, 0.03f), steel);
         }
         // what comes up through the bars before the bars come up: feelers, tasting the air
         var horn = AnnexMesh.Solid(new Color(0.62f, 0.2f, 0.1f), 0.5f); var muck = AnnexMesh.Solid(new Color(0.05f, 0.07f, 0.06f), 0.15f);

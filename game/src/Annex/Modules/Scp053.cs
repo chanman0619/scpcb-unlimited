@@ -35,7 +35,7 @@ public sealed partial class Scp053 : AnnexModule
     ScpBody _body = null!;
     Label3D _timer = null!;
     DoorNode _inner = null!;
-    readonly AnnexWorld.Walker _walk = new() { Door = d => d.Open };
+    readonly AnnexWorld.Walker _walk = new() { Door = d => d.Open, Lifts = true };
     Vector3 _goal;
     /// <summary>The player's SCP-053 paranoia, 0..100, for the HUD's debuff row.</summary>
     public static float Level;

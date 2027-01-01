@@ -41,6 +41,7 @@ public static class RMeshBuilder
         __pm.Dispose(); var __pg = ScpcbD.Core.LoadProf.T("RM.Mesh");
         var arrayMesh = new ArrayMesh();
         var collisionFaces = new List<Vector3>();
+        var made = new List<(Material mat, Unfight.Part p, List<Vector2> uv2, List<Color> col)>();
         foreach (var (_, (mat, alpha, surfs)) in groups)
         {
             var pos = new List<Vector3>(); var uv = new List<Vector2>(); var uv2 = new List<Vector2>();
@@ -65,13 +66,18 @@ public static class RMeshBuilder
                 }
             }
             if (idx.Count == 0) continue;
+            var part = new Unfight.Part { V = pos, UV = uv, I = idx, Mat = mat, Clear = alpha, Copy = k => { pos.Add(pos[k]); uv.Add(uv[k]); uv2.Add(uv2[k]); col.Add(col[k]); } }; made.Add((mat, part, uv2, col));
+        }
+        Unfight.Run(made.ConvertAll(m => m.p));
+        foreach (var (mat, p, uv2, col) in made)
+        {
             var arrays = new Godot.Collections.Array();
             arrays.Resize((int)Mesh.ArrayType.Max);
-            arrays[(int)Mesh.ArrayType.Vertex] = pos.ToArray();
-            arrays[(int)Mesh.ArrayType.TexUV] = uv.ToArray();
+            arrays[(int)Mesh.ArrayType.Vertex] = p.V.ToArray();
+            arrays[(int)Mesh.ArrayType.TexUV] = p.UV!.ToArray();
             arrays[(int)Mesh.ArrayType.TexUV2] = uv2.ToArray();
             arrays[(int)Mesh.ArrayType.Color] = col.ToArray();
-            arrays[(int)Mesh.ArrayType.Index] = idx.ToArray();
+            arrays[(int)Mesh.ArrayType.Index] = p.I!.ToArray();
             arrayMesh.AddArrays(Mesh.PrimitiveType.Triangles, arrays);
             arrayMesh.SurfaceSetMaterial(arrayMesh.GetSurfaceCount() - 1, mat);
         }

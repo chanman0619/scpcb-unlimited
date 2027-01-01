@@ -144,13 +144,13 @@ public static class Room079Annex
         float x0 = X(1168) + 0.004f, x1 = X(1752) - 0.004f, zEnd = Z(160), top = Y(-32) - 0.004f;
         const float T = 0.2f;
         // over the front wall, up to the ceiling
-        kit.Box(new Vector3((x0 + x1) / 2, (3.0f + top) / 2, -0.13f), new Vector3(x1 - x0 + 2 * T, top - 3.0f, 0.26f), Wall, 2f, true);
+        kit.Box(new Vector3((x0 + x1) / 2, (3.0f + top) / 2, -0.13f), new Vector3(x1 - x0 + 2 * T - 0.01f, top - 3.0f, 0.26f), Wall, 2f, true);
         // either side
-        kit.Box(new Vector3(x0 - T / 2, top / 2, zEnd / 2), new Vector3(T, top + 0.1f, -zEnd), Wall, 2f, true);
-        kit.Box(new Vector3(x1 + T / 2, top / 2, zEnd / 2), new Vector3(T, top + 0.1f, -zEnd), Wall, 2f, true);
-        kit.Box(new Vector3((x0 + x1) / 2, top + T / 2, zEnd / 2), new Vector3(x1 - x0 + 2 * T, T, -zEnd), Ceiling, 2f, true);
+        kit.Box(new Vector3(x0 - T / 2, top / 2, zEnd / 2), new Vector3(T, top + 0.09f, -zEnd - 0.01f), Wall, 2f, true);
+        kit.Box(new Vector3(x1 + T / 2, top / 2, zEnd / 2), new Vector3(T, top + 0.09f, -zEnd - 0.01f), Wall, 2f, true);
+        kit.Box(new Vector3((x0 + x1) / 2, top + T / 2, zEnd / 2), new Vector3(x1 - x0 + 2 * T + 0.01f, T, -zEnd), Ceiling, 2f, true);
         // the floor went with the chamber's (one big triangle): up to CB's last step, under its front edge a little
-        kit.Box(new Vector3((x0 + x1) / 2, -0.05f, Z(190) / 2), new Vector3(x1 - x0 + 2 * T, 0.1f, -Z(190)), Floor, 2f, true);
+        kit.Box(new Vector3((x0 + x1) / 2, -0.05f, Z(190) / 2), new Vector3(x1 - x0 + 2 * T + 0.01f, 0.1f, -Z(190)), Floor, 2f, true);
         kit.Light(new Vector3(0, 3.6f, -1.2f), new Color(1f, 0.92f, 0.8f), 0.8f, 7f);
         // the observation window's shutters: behind the glass, slats across, both panes
         float w0 = X(456), w1 = X(1130), wy0 = Y(-350), wy1 = Y(-130), wz = Z(150);

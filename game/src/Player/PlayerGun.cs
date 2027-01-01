@@ -43,7 +43,7 @@ public partial class PlayerGun : Node
     public string LastHit { get; private set; } = "";
 
     /// <summary>The gun in hand right now (selected, inventory shut, alive), or null.</summary>
-    public ItemNode? Held => Inventory.SelectedItem is { } s && (Guns.IsGun(s.Data.TempName) || Living(s)) && !ScpcbD.Annex.Scp101.ArmLost && !Inventory.InvOpen && Player.KillTimer >= 0 ? s : null;
+    public ItemNode? Held => Inventory.SelectedItem is { } s && (Guns.IsGun(s.Data.TempName) || Living(s)) && !ScpcbD.Annex.Scp101.ArmLost && !ScpcbD.Annex.Scp198.Has(Player) && !Inventory.InvOpen && Player.KillTimer >= 0 ? s : null;
 
     /// <summary>SCP-127, the gun that is alive: teeth instead of rounds, no reloading; R moves its selector.</summary>
     static bool Living(ItemNode g) => g.Data.TempName == ScpcbD.Annex.Scp127.Temp;

@@ -25,6 +25,31 @@ public partial class VisualStreamer : Node
     readonly List<Entry> _realms = new();
     /// <summary>Told of each thing about to be drawn again (AnnexDetail puts its shapes in).</summary>
     public System.Action<Node3D>? Showing;
+    /// <summary>Whether a thing can be shown without anything having to be made for it first (AnnexDetail).</summary>
+    public System.Func<Node3D, bool>? Ready;
+    /// <summary>Places the player may be put down at any moment - the other end of the lift or stairs they're near (Shafts), of the tram they've
+    /// called for: what's round them is made ready and shown a little at a time beforehand (freezes, 2026-12-31).</summary>
+    public static readonly List<Vector3> Ahead = new(); int _aheadIn; static readonly Dictionary<string, Vector3[]> _ahead = new();
+    /// <summary>What a frame may spend on it, in milliseconds (more while the screen is black).</summary>
+    public static float AheadMs = 1;
+    /// <summary>One kind of way's far ends (null: none now).</summary>
+    public static void Expect(string way, params Vector3[]? at)
+    {
+        bool none = at == null || at.Length == 0; if (none ? !_ahead.Remove(way) : _ahead.TryGetValue(way, out var was) && System.Linq.Enumerable.SequenceEqual(was, at!)) return;
+        if (!none) _ahead[way] = at!; Ahead.Clear(); foreach (var a in _ahead.Values) Ahead.AddRange(a);
+    }
+    public static void ExpectNothing() { _ahead.Clear(); Ahead.Clear(); }
+    void LookAhead(float far)
+    {
+        if (Ahead.Count == 0 || --_aheadIn > 0) return; long t0 = System.Diagnostics.Stopwatch.GetTimestamp(), most = (long)(System.Diagnostics.Stopwatch.Frequency * AheadMs / 1000); bool any = false;
+        foreach (var e in _all)
+        {
+            if (e.On || !IsInstanceValid(e.N)) continue; bool near = false; foreach (var p in Ahead) if (Near(e, p, far)) { near = true; break; }
+            if (!near) continue; any = true; if (Ready != null && !Ready(e.N)) continue;
+            Show(e); if (System.Diagnostics.Stopwatch.GetTimestamp() - t0 > most) return;
+        }
+        if (!any) _aheadIn = 20;
+    }
     /// <summary>A streamed node's centre and reach.</summary>
     public (Vector3 c, float r)? Where(Node3D n) { foreach (var e in _all) if (e.N == n) return (e.P, e.R); return null; }
     void Show(Entry e) { Showing?.Invoke(e.N); e.On = true; StreamHidden.Remove(e.N); e.N.Visible = true; _shown.Add(e); }
@@ -135,13 +160,13 @@ public partial class VisualStreamer : Node
 
     readonly List<Vector3> _was = new(); float _farWas; int _lookIn;
     public override void _Process(double delta)
-    {
+    { using var __pf = ScpcbD.Core.Prof.Span("(frame: visuals)");
         if (_all.Count == 0) return;
         var cam = GetViewport()?.GetCamera3D();
         if (cam == null) return;
         float far = cam.Far;
         if (far > 200f) { ShowAll(); return; }   // fog off: everything's in sight
-        float maxIn = far + _maxR;
+        LookAhead(far); float maxIn = far + _maxR;
         _foci.Clear();
         _foci.Add(cam.GlobalPosition);
         if (RemoteEye is { } re) _foci.Add(re);
@@ -160,6 +185,7 @@ public partial class VisualStreamer : Node
         {
             bool near = false;
             foreach (var f in _foci) if (Near(e, f, far + Hyst) || InRealm(e, f) || StrayNear(e.N, f, far + Hyst)) { near = true; break; }
+            if (!near) foreach (var p in Ahead) if (Near(e, p, far + Hyst)) { near = true; break; }
             if (!near) (off ??= new List<Entry>()).Add(e);
         }
         if (off != null) foreach (var e in off) { _shown.Remove(e); e.On = false; if (IsInstanceValid(e.N)) { e.N.Visible = false; StreamHidden.Add(e.N); } }

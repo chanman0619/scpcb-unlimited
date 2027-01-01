@@ -1,4 +1,4 @@
-﻿using System.Linq;
+using System.Linq;
 using Godot;
 using ScpcbD.Core;
 using ScpcbD.Player;
@@ -388,6 +388,8 @@ public partial class GameRoot : Node3D
         AddChild(audio);
 
         _events = new ScpcbD.Game.Events.EventSystem { Name = "Events", Facility = _facility, Player = _player, Scp173 = Scp173, Scp106 = Scp106, Audio = audio, Interaction = _interaction, Inventory = _inventory, Atmosphere = _atmo, ProcessMode = ProcessModeEnum.Pausable };
+        _events.ScreenClick = ScreenSelected;
+        _events.LiftMended = i => SendAnswer(CmdLift, w => w.Write(i));   // (a joiner's)
         AddChild(_events);
         // the zone maps on the walls (user 2026-12-12)
         ScpcbD.World.ZoneMaps.Off = ScpcbD.Core.CmdArgs.All.Contains("--no-zonemaps");
@@ -397,6 +399,7 @@ public partial class GameRoot : Node3D
         AddChild(new ScpcbD.World.MetalDetectors { Name = "MetalDetectors", Facility = _facility, Player = _player, ProcessMode = ProcessModeEnum.Pausable });
         AddChild(new ScpcbD.World.ZoneMaps { Name = "ZoneMaps", Facility = _facility, Player = _player, Interaction = _interaction, Seed = seed, ProcessMode = ProcessModeEnum.Pausable });
         if (!(GameSettings.Launch && GameSettings.LaunchLoad != "")) { ScpcbD.World.TramNetwork.Reset(); ScpcbD.Game.NavWaypoints.Reset(); }   // a new game: the line locked, every hub dark (a load restores them before this)
+        ScpcbD.World.Shafts.AddPanels(_facility);
         if (_facility.Layout.TramHubs.Count > 0) AddChild(new ScpcbD.World.TramNetwork { Name = "TramNetwork", Facility = _facility, Player = _player, Interaction = _interaction, ProcessMode = ProcessModeEnum.Pausable });
         ScpcbD.Core.LoadTimer.Mark("npcs+events");
         // the post-breach population (a loaded game replaces it with the saved NPCs)
@@ -517,6 +520,17 @@ public partial class GameRoot : Node3D
         return $"population: {d + sci + grd} alive (Class-D {d}, scientists {sci}, guards {grd})   dead {dead}   pocket dim {pd}   escaped {ScpcbD.World.Npcs.NpcHuman.Escaped}";
     }
     System.Collections.Generic.List<ScpcbD.Sim.Map.RoomInstance>? _tour; int _tourAt;
+    /// <summary>--walktour=SECONDS[:N]: the player carried room to room at a sprint (6 m/s) from the Nth start, always to the nearest one not seen
+    /// yet: what someone running through the map meets, for the freeze log (the tour above only teleports).</summary>
+    System.Collections.Generic.HashSet<ScpcbD.Sim.Map.RoomInstance>? _wtSeen; Vector3 _wtAt, _wtTo; float _wtT; int _wtN;
+    void WalkTour(string arg)
+    {
+        if (_frames < 300) return; var a = arg.Split(':'); float secs = float.Parse(a[0]);
+        var rooms = _facility.Layout.Rooms.Where(r => r.Y == 0 && r.Template.Name is not ("pocketdimension" or "dimension1499" or "room860" or "gatea" or "exit1")).ToList();
+        if (_wtSeen == null) { _wtSeen = new(); var s = a.Length > 1 ? rooms[int.Parse(a[1]) * 97 % rooms.Count] : rooms.OrderBy(r => Units.FromBlitz(r.X, r.Y, r.Z).DistanceSquaredTo(_player.GlobalPosition)).First(); _wtAt = _wtTo = Units.FromBlitz(s.X, s.Y, s.Z); _wtSeen.Add(s); _wtN = 1; }
+        if (_wtAt.DistanceTo(_wtTo) < 0.1f) { var n = rooms.Where(r => !_wtSeen.Contains(r)).OrderBy(r => Units.FromBlitz(r.X, r.Y, r.Z).DistanceSquaredTo(_wtAt)).First(); _wtSeen.Add(n); _wtN++; _wtTo = Units.FromBlitz(n.X, n.Y, n.Z); }
+        var d = _wtTo - _wtAt; _wtAt = _wtAt.MoveToward(_wtTo, 6f / 70f); _player.Teleport(_wtAt + Vector3.Up * 0.3f, d.LengthSquared() > 0.01f ? Mathf.Atan2(-d.X, -d.Z) : _player.Rotation.Y); if ((_wtT += 1 / 70f) > secs) { GD.Print($"walktour: done, {_wtN} rooms"); GetTree().Quit(); }
+    }
     void Tour(int n)
     {
         if (_frames < 300 || (_frames - 300) % 210 != 0) return;
@@ -1626,7 +1640,6 @@ public partial class GameRoot : Node3D
     {
         ScpcbD.Core.FastExit.BeforeExit -= OnFastExit;
         ClearNetHooks();
-        if (_threatHooked) { GetTree().NodeAdded -= ThreatNodeAdded; _threatHooked = false; }
         SaveData.Flush(); if (QuitClock.IsRunning) GD.Print($"quitmenu: GameRoot exit tree at {QuitClock.ElapsedMilliseconds} ms"); }
 
     static string RandomSeed()
@@ -1639,7 +1652,7 @@ public partial class GameRoot : Node3D
     }
 
     public override void _Process(double delta)
-    {
+    { using var __pf = ScpcbD.Core.Prof.Span("(frame: gameroot)");
         StressTick(delta);   // --netstress
         ItemCheckTick();     // --itemcheck
         if (_loadFrames < 3 && ScpcbD.Core.LoadProf.On) GD.Print($"loadprof frame{_loadFrames + 1}: process {Performance.GetMonitor(Performance.Monitor.TimeProcess) * 1000:0} ms physics {Performance.GetMonitor(Performance.Monitor.TimePhysicsProcess) * 1000:0} ms, pipelines compiled: mesh {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.PipelineCompilationsMesh)} surface {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.PipelineCompilationsSurface)} draw {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.PipelineCompilationsDraw)} spec {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.PipelineCompilationsSpecialization)}, objects {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalObjectsInFrame)} draws {RenderingServer.GetRenderingInfo(RenderingServer.RenderingInfo.TotalDrawCallsInFrame)} | prof " + string.Join(", ", System.Linq.Enumerable.Take(System.Linq.Enumerable.OrderByDescending(ScpcbD.Core.Prof.Times, k => k.Value), 12).Select(k => $"{k.Key} {k.Value:0}"))); if (ScpcbD.Core.LoadProf.On) ScpcbD.Core.Prof.Times.Clear();
@@ -2412,7 +2425,7 @@ public partial class GameRoot : Node3D
             }
             if (_frames % 350 == 0) GD.Print($"dropmany t={_frames}: {Engine.GetFramesPerSecond()} fps, {_facility.Items.Count(i => IsInstanceValid(i) && !i.Data.Picked && i.Data.Name == dn)} {dn} on the floor");
         }
-        TunnelTestTick(); ShotTestsTick();   // --nettunnels, --cpshots, --doccodes
+        TunnelTestTick(); ShotTestsTick(); ShaftTestTick();   // --nettunnels, --cpshots, --doccodes
         if (!ScpcbD.Net.CoopNet.Active) ElevTestTick();   // --netelevtest alone (co-op runs it from NetTick)
         // --navbat: an Ultimate handed over nearly flat, held out for 5 s
         if (ScpcbD.Core.CmdArgs.All.Contains("--navbat"))
@@ -2448,6 +2461,7 @@ public partial class GameRoot : Node3D
         // --tour=N: the player is put down in N rooms spread over the whole map, 3 s each, then quits: a whole-run fps
         // check with the spike log (--spikelog=file) recording every room it passes through
         if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--tour=")) is { } tour) Tour(int.Parse(tour[7..]));
+        if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--walktour=")) is { } wtour) WalkTour(wtour[11..]);
         // --sleeptest: doors and items sleep at rest and wake on any change (2026-12-17 perf pass)
         if (ScpcbD.Core.CmdArgs.All.Contains("--sleeptest")) SleepTest();
         // --itemy=TEMPNAME: where items of that kind have come to rest (Blitz Y), every 2 s
@@ -2863,6 +2877,8 @@ public partial class GameRoot : Node3D
         StorePickTest();
         PdNpcTest();
         HudTest();
+        if (_frames == 50 && ScpcbD.World.Unfight.Baking) { ScpcbD.World.Unfight.Bake(); GetTree().Quit(); }
+        if (_frames == 100 && ScpcbD.Core.CmdArgs.All.Any(a => a.StartsWith("--zfightall"))) ScpcbD.World.ZFightAll.Run(_facility, this);
         if (ScpcbD.Core.CmdArgs.All.Any(a => a.StartsWith("--loadsave=")) && _frames == 100) GD.Print($"loaded: {SaveTestSummary()} {ScpcbD.Annex.AnnexScp079.Describe()}");
         if (ScpcbD.Core.CmdArgs.All.Any(a => a.StartsWith("--loadsave=")) && _frames == 100) GD.Print("batteries: " + string.Join(", ", _inventory.Slots.Where(x => x != null && (x.Data.TempName == "nav" || Radio.IsRadio(x.Data.TempName))).Select(x => $"{x!.Data.Name} {x.Data.State:0.0} ch {x.Data.State2:0}")));
         if (ScpcbD.Core.CmdArgs.All.Any(a => a.StartsWith("--loadsave=")) && _frames is 100 or 700) GD.Print($"census t={_frames}: {NpcCensus()}");

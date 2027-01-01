@@ -45,6 +45,8 @@ public partial class PlayerController : CharacterBody3D
 
     // CB player state
     public float Stamina = 100f, StaminaEffect = 1f;
+    /// <summary>Times over that everything costs in stamina (SCP-198 full to the brim: 3).</summary>
+    public float StaminaUse = 1f;
     /// <summary>Co-op host: stamina the host's game took from a joined player (a punch, a shove), sent to their
     /// machine - which runs their stamina itself - with the vitals, and cleared.</summary>
     // ---- co-op host: what the host's game did to a joined player's body between its own ticks (their machine moves
@@ -99,6 +101,8 @@ public partial class PlayerController : CharacterBody3D
     public bool RestoreSanity = true;
     public float BlinkTimer, BlinkFreq, BlinkEffect = 1f, EyeIrritation;
     public bool Crouch;
+    /// <summary>Being sick (Sickness): seconds into it, whether they were crouching before, how far down on the knee (0..1) and how hard the heave is.</summary>
+    public float SickT, Kneel, Heave; public bool SickBefore;
     public float CrouchState, CurrSpeed, Shake, DropSpeed, Injuries, Bloodloss;
     /// <summary>SCP-040's changes: BleedMult scales blood loss (thicker skin), StaminaBonus adds to the stamina cap (bigger lungs).</summary>
     public static float BleedMult { get => Players.Focus?.BleedMultOwn ?? 1f; set { if (Players.Focus is { } p) p.BleedMultOwn = value; } }
@@ -433,6 +437,13 @@ public partial class PlayerController : CharacterBody3D
         if (jump) { NudgePos = Vector3.Zero; NudgeYaw = NudgePitch = 0; Cmd.Yaw = _yaw; Cmd.Pitch = _pitch; PushEpoch++; Moved!(this, yaw); if (_hasBase) { _bPos = GlobalPosition; _bYaw = _yaw; _bPitch = _pitch; } }   // (sent whole: not a nudge)
     }
 
+    /// <summary>To the same place elsewhere (a stairwell's other half, a lift's other floor): turned with it, still looking and walking as they were.</summary>
+    public void Shift(Vector3 to, float turn)
+    {
+        bool jump = !IsLocal && Moved != null && IsInsideTree(); GlobalPosition = to; _yaw += turn; Velocity = Velocity.Rotated(Vector3.Up, turn); ApplyLook(0);
+        if (jump) { NudgePos = Vector3.Zero; NudgeYaw = NudgePitch = 0; Cmd.Yaw = _yaw; Cmd.Pitch = _pitch; PushEpoch++; Moved!(this, _yaw); }
+    }
+
     /// <summary>Scripted moves (SCP-044's climb into the breech): no collision, position set from outside.</summary>
     public void SetNoclip(bool on) { Noclip = on; _collider.Disabled = on; }
 
@@ -510,7 +521,7 @@ public partial class PlayerController : CharacterBody3D
     void PhysicsBody(double delta)
 {
         const float fps = 1f; // FPSfactor at 70 ticks/s
-        Drinks.Tick(this);
+        Drinks.Tick(this); Sickness.Tick(this);
         ScpEffects.Tick(this);
         GuardTimers();
         // DeafPlayer: SCP-427's locket heals it
@@ -580,7 +591,7 @@ public partial class PlayerController : CharacterBody3D
             if (!Crouch && sprintKey && Stamina > 0f)
             {
                 sprint = 2.5f;
-                Stamina -= fps * 0.4f * StaminaEffect;
+                Stamina -= fps * 0.4f * StaminaEffect * StaminaUse;
                 if (Stamina <= 0) Stamina = -20f;
             }
             float prev = Shake % 360;
@@ -657,7 +668,7 @@ public partial class PlayerController : CharacterBody3D
         // ---- camera: MouseLook's bob (up) and injury roll
         float up = Mathf.Sin(Mathf.DegToRad(Shake)) / (20f + CrouchState * 20f) * 0.6f;
         float roll = Mathf.Clamp(Mathf.Sin(Mathf.DegToRad(Shake / 2)) * 2.5f * Mathf.Min(Injuries + 0.25f, 3f), -8f, 8f);
-        Camera.Position = new Vector3(0, (up + 0.6f - CrouchState * 0.3f) * K + EyeOffset - SeatDrop, 0);
+        Camera.Position = new Vector3(0, (up + 0.6f - CrouchState * 0.3f) * K + EyeOffset - SeatDrop - Kneel * (0.17f + 0.05f * Heave) * K, 0);
         if (Lying || _lieT > 0)
         {
             // lying on the back (SCP-046): the eye sinks to the floor and turns to the ceiling; getting up reverses it

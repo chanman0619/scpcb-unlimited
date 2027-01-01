@@ -86,7 +86,7 @@ public static partial class Population
             for (int k = 0; k < x.Nb[i].Length; k++)
             {
                 int c = x.Nb[i][k];
-                if (x.Ng[i][k] != null || x.Ng[c][x.Back[i][k]] != null) continue;
+                if (x.Ng[i][k] != null || x.Ng[c][x.Back[i][k]] != null || Shafts.Between(x.W[i], x.W[c])) continue;
                 int a = Find(i), b = Find(c);
                 if (a != b) parent[a] = b;
             }
@@ -340,7 +340,7 @@ public static partial class Population
         {
             if (steps++ > limit) { _why = "limit"; break; }
             if (u == b) { found = true; break; }
-            if (_cost[u] + (b >= 0 ? x.W[u].B.DistanceTo(bg) : 0) < pri - 0.001f) continue; // stale entry
+            if (_cost[u] + (b >= 0 ? Shafts.Apart(x.W[u].B, bg) : 0) < pri - 0.001f) continue; // stale entry
             _reached.Add(u);
             var wu = x.W[u];
             int au = x.Area[u];
@@ -348,7 +348,7 @@ public static partial class Population
             {
                 if (_stamp[v] == _gen && _cost[v] <= nc) return;
                 _stamp[v] = _gen; _cost[v] = nc; _par[v] = u;
-                _open.Enqueue(v, nc + (b >= 0 ? x.W[v].B.DistanceTo(bg) : 0));
+                _open.Enqueue(v, nc + (b >= 0 ? Shafts.Apart(x.W[v].B, bg) : 0));
             }
             // across this area: to its other portals, and to the goal if it's here
             foreach (int p in x.AreaPortals[au])
@@ -360,6 +360,7 @@ public static partial class Population
                 var c = x.W[x.Nb[u][k]];
                 if (x.Area[c.Id] == au) continue;
                 if (x.Ng[u][k] is { } door && Shut(n, door)) { if (!_narrow.Contains(door)) _blocked.Add((u, door)); continue; }
+                if (Shafts.Dead(wu, c)) continue;
                 Relax(c.Id, _cost[u] + x.Nd[u][k] * Detour(n, wu, c) + RoomPenalty(n, wu, c));
             }
         }
@@ -386,18 +387,18 @@ public static partial class Population
         {
             if (steps++ > limit) break;
             if (u == b) { NavSteps += steps; if (ScpcbD.Core.Prof.Detail) ScpcbD.Core.Prof.Times["(nav fine k)"] = ScpcbD.Core.Prof.Times.GetValueOrDefault("(nav fine k)") + steps / 1000.0; return true; }
-            if (_cost[u] + x.W[u].B.DistanceTo(bg) < pri - 0.001f) continue;
+            if (_cost[u] + Shafts.Apart(x.W[u].B, bg) < pri - 0.001f) continue;
             var wu = x.W[u];
             for (int k = 0; k < x.Nb[u].Length; k++)
             {
                 var c = x.W[x.Nb[u][k]];
                 int v = c.Id;
                 if (!anywhere && _areaStamp[x.Area[v]] != _areaGen) continue;
-                if (x.Ng[u][k] is { } door && Shut(n, door)) continue;
+                if (x.Ng[u][k] is { } door && Shut(n, door) || Shafts.Dead(wu, c)) continue;
                 float nc = _cost[u] + x.Nd[u][k] * Detour(n, wu, c) + RoomPenalty(n, wu, c);
                 if (_stamp[v] == _gen && _cost[v] <= nc) continue;
                 _stamp[v] = _gen; _cost[v] = nc; _par[v] = u;
-                _open.Enqueue(v, nc + c.B.DistanceTo(bg));
+                _open.Enqueue(v, nc + Shafts.Apart(c.B, bg));
             }
         }
         NavSteps += steps;
@@ -540,7 +541,7 @@ public static partial class Population
                 foreach (int ca in comps)
                 {
                     foreach (int ar in reach.Areas[ca])
-                        foreach (int w in x.AreaWaypoints[ar]) { float d = x.W[w].B.DistanceSquaredTo(x.W[b].B); if (d < bd) { bd = d; best0 = w; } }
+                        foreach (int w in x.AreaWaypoints[ar]) { float d = Shafts.Apart(x.W[w].B, x.W[b].B); if (d < bd) { bd = d; best0 = w; } }
                     _edges.AddRange(reach.Edge[ca]);
                 }
                 DoorInstance? door0 = null;

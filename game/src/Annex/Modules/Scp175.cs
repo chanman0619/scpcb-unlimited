@@ -76,17 +76,21 @@ public sealed class Scp175 : AnnexModule
     int Seed => (A.Facility.Layout?.Seed ?? "").Aggregate(1750, (h, c) => h * 31 + c) & 0x7fffffff;
     static bool Plain(RoomInstance r) { string n = r.Template.Name.ToLowerInvariant(); return !MapGenerator.IsAnnex(r.Template) && !TramHubSpecs.Is(r.Template.Name) && r.Extra.ContainsKey("gate") == false && !new[] { "checkpoint", "gate", "exit", "tunnel", "forest", "pocket", "dimension", "173", "106", "049", "008", "079", "860", "tesla", "elevator", "shaft", "860", "lockroom", "test", "sl", "096", "966", "939", "035", "914", "1499", "ccont" }.Any(n.Contains); }
 
-    void Place()
+    // a bit each tick (all at once it stopped the game just after a load); a save in the middle finishes it first
+    IEnumerator<int>? _placing;
+    void PlaceStep(bool all = false) { if (_placing == null) return; do { if (!_placing.MoveNext()) { _placing = null; return; } } while (all); }
+    void Place() { _placed = true; _placing = PlaceSome().GetEnumerator(); }
+    IEnumerable<int> PlaceSome()
     {
-        _placed = true; var space = A.GetWorld3D().DirectSpaceState;
-        if (!A.InGrid) { Put(new Stash { Region = -1, Kind = 0, By = 1, At = W(new Vector3(-2.1f, 0, 4.9f)), Yaw = RootYawDeg }); Put(new Stash { Region = -1, Kind = 3, By = 2, At = W(new Vector3(-1.95f, 0, 2.55f)), Yaw = RootYawDeg }); return; }
-        WaypointGraph g; try { g = A.Facility.GetWaypointGraph(space); } catch { return; } var by = new Dictionary<RoomInstance, List<Waypoint>>(); foreach (var w in g.All) if (w.Room != null && w.Door == null && w.Approach == null) { if (!by.TryGetValue(w.Room, out var l)) by[w.Room] = l = new(); l.Add(w); }
+        var space = A.GetWorld3D().DirectSpaceState;
+        if (!A.InGrid) { Put(new Stash { Region = -1, Kind = 0, By = 1, At = W(new Vector3(-2.1f, 0, 4.9f)), Yaw = RootYawDeg }); Put(new Stash { Region = -1, Kind = 3, By = 2, At = W(new Vector3(-1.95f, 0, 2.55f)), Yaw = RootYawDeg }); yield break; }
+        WaypointGraph g; try { g = A.Facility.GetWaypointGraph(space); } catch { yield break; } var by = new Dictionary<RoomInstance, List<Waypoint>>(); foreach (var w in g.All) if (w.Room != null && w.Door == null && w.Approach == null) { if (!by.TryGetValue(w.Room, out var l)) by[w.Room] = l = new(); l.Add(w); }
         foreach (var reg in A.Facility.Layout.Regions)
         {
-            var rng = new Random(Seed ^ (reg.Id * 7919)); var rooms = A.Facility.Layout.Rooms.Where(r => r.GridX >= reg.X0 && r.GridX <= reg.X1 && r.GridY >= reg.Y0 && r.GridY <= reg.Y1 && by.ContainsKey(r) && Plain(r)).OrderBy(r => r.GridX * 100 + r.GridY).ToList(); for (int i = rooms.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); (rooms[i], rooms[j]) = (rooms[j], rooms[i]); }
+            yield return 0; space = A.GetWorld3D().DirectSpaceState; var rng = new Random(Seed ^ (reg.Id * 7919)); var rooms = A.Facility.Layout.Rooms.Where(r => r.GridX >= reg.X0 && r.GridX <= reg.X1 && r.GridY >= reg.Y0 && r.GridY <= reg.Y1 && by.ContainsKey(r) && Plain(r)).OrderBy(r => r.GridX * 100 + r.GridY).ToList(); for (int i = rooms.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); (rooms[i], rooms[j]) = (rooms[j], rooms[i]); }
             int k0 = rng.Next(3), hand = rng.Next(20) is var q && q < 7 ? 0 : q < 13 ? 1 : q < 17 ? 2 : 3; Stash? s = null; foreach (var r in rooms.Take(24)) { foreach (var w in by[r].Take(6)) { for (int k = 0; k < 3 && s == null; k++) if ((k0 + k) % 3 != 2 || r.Zone == 3) s = Spot(space, w.G3, (k0 + k) % 3, rng); if (s != null) break; } if (s != null) { s.Room = r; break; } }
             if (s == null) { if (Log) GD.Print($"[175] nowhere in {reg.Label}"); continue; } s.Region = reg.Id; s.By = hand; Put(s); if (Log) GD.Print($"[175] {reg.Label}: {KindModel[Form(s)]} by {(Map175.Hand)hand} in {s.Room!.Template.Name} at {s.At:0.0}");
-            if (!Every && !Rolled(Seed, reg.Id)) continue; rng = new Random((int)(Mix(Seed, reg.Id * 31 + 6) >> 1)); Stash? c = null; foreach (var r in rooms.Where(x => x != s.Room).Reverse().Take(24)) { foreach (var w in by[r].Take(8)) { int f = rng.Next(2); c = Spot(space, w.G3, f, rng) ?? Spot(space, w.G3, 1 - f, rng); if (c != null) break; } if (c != null) { c.Room = r; break; } }
+            if (!Every && !Rolled(Seed, reg.Id)) continue; yield return 0; rng = new Random((int)(Mix(Seed, reg.Id * 31 + 6) >> 1)); Stash? c = null; foreach (var r in rooms.Where(x => x != s.Room).Reverse().Take(24)) { foreach (var w in by[r].Take(8)) { int f = rng.Next(2); c = Spot(space, w.G3, f, rng) ?? Spot(space, w.G3, 1 - f, rng); if (c != null) break; } if (c != null) { c.Room = r; break; } }
             if (c == null) { if (Log) GD.Print($"[175] nowhere for a rare one in {reg.Label}"); continue; } c.Region = reg.Id; c.By = rng.Next(4); c.Kind += 3; Put(c); if (Log) GD.Print($"[175] RARE {reg.Label}: {KindModel[c.Kind]} in {c.Room!.Template.Name} at {c.At:0.0}");
         }
     }
@@ -149,7 +153,7 @@ public sealed class Scp175 : AnnexModule
     public static void Paint(Node3D view) { if (view.FindChild("Face", true, false) is not MeshInstance3D m || m.MaterialOverride is not ShaderMaterial s) return; var t = _face ?? Map175.Blank(); if (s.GetShaderParameter(Sn.Of("albedo_tex")).As<Texture2D>() == t) return; s.SetShaderParameter(Sn.Of("albedo_tex"), t); s.SetShaderParameter(Sn.Of("tint"), _face != null ? Colors.White : new Color(0.8f, 0.7f, 0.48f)); }
     int _was = -9; float _chk;
     public override string[] PerPlayer => new[] { "_was", "_chk" };
-    public override void Tick(float ft) { _t += ft / 70f; if (_t > 1.5f && !_placed && !Annex.PhotoMode) Place(); }
+    public override void Tick(float ft) { _t += ft / 70f; if (_t > 1.5f && !_placed && !Annex.PhotoMode) Place(); PlaceStep(); }
     public override void PlayerTick(float ft)
     {
         if ((_chk -= ft / 70f) > 0) return; _chk = 0.5f; if (Inv.Slots.FirstOrDefault(s => s?.Data.TempName == Temp) == null) { if (Player.IsLocal) _face = null; _was = -9; return; } var n = Near(Player.GlobalPosition); int id = n == null ? -2 : _st.IndexOf(n) is var ix0 && ix0 >= 0 ? ix0 : -2; if (Player.IsLocal) _face = n != null ? Draw(n) : null;
@@ -158,10 +162,10 @@ public sealed class Scp175 : AnnexModule
     bool Show() { var n = Near(Player.GlobalPosition); if (n == null) { Say("Yellow, brittle, empty. There's nothing hidden near here.", 4); return true; } A.Ui.ShowPicture(Draw(n), "SCP-175"); return true; }
     public override bool HeldClick(ItemNode held) => held.Data.TempName == Temp && Show();
 
-    public override void SaveLive(Dictionary<string, string> into) { if (!_placed) return; into[Live.Key("175") + ".st"] = Live.List(_st, s => Live.Of(s.Region, s.Kind, s.By, s.Room != null ? A.Facility.Layout.Rooms.IndexOf(s.Room) : -1, s.At, s.Yaw, s.Open)); }
+    public override void SaveLive(Dictionary<string, string> into) { PlaceStep(true); if (!_placed) return; into[Live.Key("175") + ".st"] = Live.List(_st, s => Live.Of(s.Region, s.Kind, s.By, s.Room != null ? A.Facility.Layout.Rooms.IndexOf(s.Room) : -1, s.At, s.Yaw, s.Open)); }
     public override void LoadLive(Dictionary<string, string> from)
     {
-        if (!from.ContainsKey(Live.Key("175") + ".st")) return; foreach (var s in _st) if (GodotObject.IsInstanceValid(s.N)) { AnnexRoomSync.Spawned.Remove(s.N); s.N.QueueFree(); } _st.Clear(); _placed = true;
+        if (!from.ContainsKey(Live.Key("175") + ".st")) return; _placing = null; foreach (var s in _st) if (GodotObject.IsInstanceValid(s.N)) { AnnexRoomSync.Spawned.Remove(s.N); s.N.QueueFree(); } _st.Clear(); _placed = true;
         foreach (var g in Live.Each(from, "175", ".st")) { int r = g.I(3); Put(new Stash { Region = g.I(0), Kind = g.I(1), By = g.I(2), Room = r >= 0 && r < A.Facility.Layout.Rooms.Count ? A.Facility.Layout.Rooms[r] : null, At = g.V(4), Yaw = g.F(5), Open = g.B(6) }); }
     }
     public override string Describe() => $"placed {_placed} stashes [{string.Join("; ", _st.Select(s => $"r{s.Region} {KindModel[Form(s)]} {(Map175.Hand)s.By} {s.Room?.Template.Name ?? "-"} {(s.Open ? "open" : "shut")}"))}] here {(Near(Player.GlobalPosition) is { } n ? _st.IndexOf(n) : -1)} | {Messages.Text}";

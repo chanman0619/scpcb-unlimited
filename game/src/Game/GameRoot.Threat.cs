@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
 using ScpcbD.World.Npcs;
 
@@ -9,10 +10,8 @@ namespace ScpcbD.Game;
 /// fighting or shooting them.</summary>
 public partial class GameRoot
 {
-    readonly List<Node3D> _threatScps = new();
-    bool _threatHooked;
+    static readonly bool ThreatCheck = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--scpnodescheck") >= 0; ulong _threatChecked;
     static bool IsThreatScp(Node n) => n is Npc049 or Npc096 or Npc939 or NpcZombie or Npc008 or Npc1499 or Npc860 or Npc966 or NpcTentacle or Npc066;
-    void ThreatNodeAdded(Node n) { if (IsThreatScp(n) && !_threatScps.Contains((Node3D)n)) _threatScps.Add((Node3D)n); }
 
     bool UnderThreat() => UnderThreat(_player);
 
@@ -28,18 +27,12 @@ public partial class GameRoot
         if (Scp106 is { } s106 && !s106.Idle && s106.State <= 0 && (s106.ChasesPlayer || s106.PlayerDistance < 8) && (s106.Player == pl || !ScpcbD.Player.Players.Multi)) return true;
         foreach (var h in NpcHuman.All) if (h.FightsPlayer && h.GlobalPosition.DistanceTo(p) < 15) return true;
         foreach (var m in NpcMtf.All) if (!m.IsDead && Near(m, 15)) return true;
-        // the other SCPs: kept up to date as they enter the tree. The old way searched the whole tree every 2 s
-        // (FindChildren over ~97k nodes: a stall every 2 s, "Player" 87 ms/s in the 2026-12-16 benchmark)
-        if (!_threatHooked)
+        // the other SCPs, from the list they keep of themselves. (The first look used to search the whole tree, 300,000 nodes: a 170 ms
+        // freeze, just as the player had got away from SCP-106 or SCP-173, which are asked about first; user's playtest 2026-12-31)
+        if (ThreatCheck && Engine.GetPhysicsFrames() - _threatChecked > 350) { _threatChecked = Engine.GetPhysicsFrames(); var a = ScpNodes.InTree().Where(IsThreatScp).ToHashSet(); var b = GetTree().Root.FindChildren("*", "CharacterBody3D", true, false).Where(IsThreatScp).Cast<Node3D>().ToHashSet(); GD.Print($"[threatcheck] {a.Count} listed, {b.Count} by looking{(a.SetEquals(b) ? ", the same" : ": NOT the same " + string.Join(",", b.Except(a).Concat(a.Except(b)).Select(x => x.Name)))}"); }
+        foreach (var n in ScpNodes.InTree())
         {
-            _threatHooked = true;
-            GetTree().NodeAdded += ThreatNodeAdded;
-            foreach (var n in GetTree().Root.FindChildren("*", "CharacterBody3D", true, false)) ThreatNodeAdded(n);
-        }
-        _threatScps.RemoveAll(n => !IsInstanceValid(n));
-        foreach (var n in _threatScps)
-        {
-            if (!n.IsInsideTree()) continue;
+            if (!IsThreatScp(n)) continue;
             if (n is Npc096 s096 && s096.State is 0 or 5) continue;   // crying or wandering: not after anyone
             if (Near(n, 12)) return true;
         }

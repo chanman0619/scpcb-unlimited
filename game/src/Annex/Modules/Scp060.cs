@@ -55,7 +55,7 @@ public sealed partial class Scp060 : AnnexModule
     AnnexFires.Fire? _logFire;
     CpuParticles3D _flames = null!;
     OmniLight3D _glow = null!;
-    readonly AnnexWorld.Walker _walk = new() { Door = _ => true };
+    readonly AnnexWorld.Walker _walk = new() { Door = _ => true, Lifts = true };
     float _stateT, _gait, _trail, _leapT, _slow, _regrowT;
     bool _saplingDead;
     int _hits;

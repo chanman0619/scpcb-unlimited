@@ -57,6 +57,7 @@ public partial class EndingScreen : Control
             case 2: ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.Keter); break;
             case 3: ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.BeatChaos); break;
         }
+        if (WorldState.EscapeGate != "" && ScpcbD.Annex.AnnexHeldView.FusedToTheEnd) ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.Road198);
         if (!_beatenFired) { _beatenFired = true; OnBeaten?.Invoke(); }
         if (WorldState.EndingTimer == 0) WorldState.EndingTimer = -0.1f;
         if (_finalTime < 0) _finalTime = PlayTime?.Invoke() ?? 0;   // the clock stops where the game ends

@@ -81,10 +81,16 @@ public static class HallRoomSpecs
         S("ev150", RoomShape.Room2, 2, Normal, 0, "A Heavy Containment corridor with a burner strip in the floor."),
         S("ev160", RoomShape.Room2, 2, Normal, 0, "A Heavy Containment corridor under an air shaft."),
         S("ev966", RoomShape.Room2, 2, Normal, 0, "A Heavy Containment corridor with a night vision monitor."),
+        S("ev200", RoomShape.Room2, 1, Normal, 0, "A Light Containment ward with its beds pushed to the walls."),
     };
     /// <summary>Built in the test wing only until the user has signed them off (--eventrooms puts them in the map too, for tests).</summary>
-    static readonly HashSet<string> Unsigned = new();   // (all 23 signed off by 2026-12-30)
-    public static readonly Spec[] EventsPlaced = Events.Where(s => !Unsigned.Contains(s.Name[Prefix.Length..]) || System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--eventrooms") >= 0).ToArray();
+    static readonly HashSet<string> Unsigned = new() { };   // (the first 23 signed off by 2026-12-30, ev200 on 2026-12-31)
+    /// <summary>The layout an event room came with, if not 21: older saves rebuild their map without it.</summary>
+    static readonly Dictionary<string, int> Since = new() { ["ev200"] = 23 };
+    static readonly Spec[] _signed = Events.Where(s => !Unsigned.Contains(s.Name[Prefix.Length..]) || System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--eventrooms") >= 0).ToArray();
+    static Spec[]? _placed; static int _placedFor = -1;
+    /// <summary>Those the layout being built has.</summary>
+    public static Spec[] EventsPlaced { get { int v = MapGenerator.LayoutVersion; if (_placed == null || _placedFor != v) { _placed = _signed.Where(s => Since.GetValueOrDefault(s.Name[Prefix.Length..]) <= v).ToArray(); _placedFor = v; } return _placed; } }
     public static bool IsEvent(string name) => name.StartsWith(Prefix + "ev");
     static readonly Dictionary<string, Spec> ByName = All.Concat(Events).ToDictionary(s => s.Name);
     public static bool Is(string name) => name.StartsWith(Prefix);

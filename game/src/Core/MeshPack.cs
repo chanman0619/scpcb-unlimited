@@ -73,13 +73,13 @@ public sealed class MeshPack
     public Opened Unpack()
     {
         using var z = new DeflateStream(new MemoryStream(_z), CompressionMode.Decompress);
-        var f = new float[_v]; void Get(Action<int, float> s) { z.ReadExactly(MemoryMarshal.AsBytes<float>(f)); for (int i = 0; i < f.Length; i++) s(i, f[i]); }
+        var f = new float[_v]; void Get(Span<float> to, int at, int step) { z.ReadExactly(MemoryMarshal.AsBytes<float>(f)); for (int i = 0; i < f.Length; i++, at += step) to[at] = f[i]; }
         var a = new Opened();
-        var v = new Vector3[_v]; for (int c = 0; c < 3; c++) { int k = c; Get((i, x) => v[i][k] = x); } a.V = v;
-        var n = new Vector3[_v]; for (int c = 0; c < 3; c++) { int k = c; Get((i, x) => n[i][k] = x); } a.N = n;
-        if ((_fmt & 1) != 0) { var u = new Vector2[_v]; Get((i, x) => u[i].X = x); Get((i, x) => u[i].Y = x); a.UV = u; }
-        if ((_fmt & 2) != 0) { var t = new float[_v * 4]; if (_plainT) for (int i = 0; i < t.Length; i += 4) t[i] = t[i + 3] = 1; else for (int c = 0; c < 4; c++) { int k = c; Get((i, x) => t[i * 4 + k] = x); } a.T = t; }
-        if ((_fmt & 4) != 0) { var q = new Color[_v]; for (int c = 0; c < 4; c++) { int k = c; Get((i, x) => q[i][k] = x); } a.C = q; }
+        var v = new Vector3[_v]; for (int c = 0; c < 3; c++) Get(MemoryMarshal.Cast<Vector3, float>(v), c, 3); a.V = v;
+        var n = new Vector3[_v]; for (int c = 0; c < 3; c++) Get(MemoryMarshal.Cast<Vector3, float>(n), c, 3); a.N = n;
+        if ((_fmt & 1) != 0) { var u = new Vector2[_v]; for (int c = 0; c < 2; c++) Get(MemoryMarshal.Cast<Vector2, float>(u), c, 2); a.UV = u; }
+        if ((_fmt & 2) != 0) { var t = new float[_v * 4]; if (_plainT) for (int i = 0; i < t.Length; i += 4) t[i] = t[i + 3] = 1; else for (int c = 0; c < 4; c++) Get(t, c, 4); a.T = t; }
+        if ((_fmt & 4) != 0) { var q = new Color[_v]; for (int c = 0; c < 4; c++) Get(MemoryMarshal.Cast<Color, float>(q), c, 4); a.C = q; }
         var ix = new int[_i]; z.ReadExactly(MemoryMarshal.AsBytes<int>(ix)); for (int i = 1; i < ix.Length; i++) ix[i] += ix[i - 1]; a.I = ix;
         return a;
     }
@@ -93,6 +93,6 @@ public sealed class MeshPack
         System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(2, GCCollectionMode.Aggressive, true, true); if (System.Runtime.GCSettings.LatencyMode != was) System.Runtime.GCSettings.LatencyMode = was;
         GD.Print($"load: tidied up in {(System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000 / System.Diagnostics.Stopwatch.Frequency} ms");
-        ScpcbD.World.Sfx.Warm();
+        ScpcbD.World.Sfx.Warm(); ScpcbD.World.Npcs.LeaderMarks.Warm();
     }
 }

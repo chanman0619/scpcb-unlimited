@@ -55,7 +55,7 @@ public partial class LabelStore : Node
     }
 
     public override void _Process(double delta)
-    {
+    { using var __pf = ScpcbD.Core.Prof.Span("(frame: labels)");
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp(); int done = 0;
         for (int i = 0; i < _jobs.Count; i++)
         {

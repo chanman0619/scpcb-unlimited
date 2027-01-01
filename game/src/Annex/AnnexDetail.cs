@@ -16,11 +16,11 @@ namespace ScpcbD.Annex;
 public partial class AnnexDetail : Node
 {
     public static readonly bool Off = VisualStreamer.Off || Array.Exists(ScpcbD.Core.CmdArgs.All, a => a == "--no-lazymesh" || a.StartsWith("--annex-zfight"));
-    sealed class Lazy { public ArrayMesh M = null!; public Godot.Collections.Array? Arr; public MeshPack? Pack; public Vector3 Lo, Hi; public Godot.Collections.Array Full => Arr ?? Pack!.Open(); public bool In, Used, Whole; public int Near; }
+    sealed class Lazy { public ArrayMesh M = null!; public Godot.Collections.Array? Arr; public MeshPack? Pack; public Vector3 Lo, Hi; public volatile MeshPack.Opened? Ready; public volatile bool Asked; public Godot.Collections.Array Full => Arr ?? (Ready ?? Pack!.Unpack()).Arrays(); public bool In, Used, Whole; public int Near; }
     static readonly Dictionary<ulong, Lazy> All = new();
     /// <summary>While chambers are being built: new meshes start as stand-ins.</summary>
     internal static bool Defer;
-    static AnnexDetail? _now;
+    static AnnexDetail? _now; static string _doing = ""; static readonly bool Slow = Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--detailslow") >= 0;
 
     sealed class Room { public Node3D Root = null!; public Vector3 C; public float R; public List<Lazy> L = new(); public int At; public bool Want; public double Gone; }
     readonly List<Room> _rooms = new(); readonly Dictionary<Node3D, Room> _of = new();
@@ -51,10 +51,11 @@ public partial class AnnexDetail : Node
     static void Swap(Lazy l, bool full)
     {
         if (l.In == full || l.Whole || !GodotObject.IsInstanceValid(l.M)) return;
-        var mat = l.M.SurfaceGetMaterial(0);
+        var mat = l.M.SurfaceGetMaterial(0); long p0 = Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         l.M.AddArrays(Mesh.PrimitiveType.Triangles, full ? l.Full : StandIn(l.Lo, l.Hi));
         if (mat != null) l.M.SurfaceSetMaterial(1, mat);
-        l.M.SurfaceRemove(0); l.In = full;
+        l.M.SurfaceRemove(0); l.In = full; l.Ready = null; l.Asked = false;
+        if (Prof.On) { Prof.Add(full ? "(shapes in)" : "(shapes out)", p0); double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - p0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; if (ms > 8 && Slow) GD.Print($"[detail] {ms:0.0} ms {(full ? "in" : "out")}: {_doing} mesh of {(l.Pack != null ? l.Pack.Bytes / 1024 : -1)} KB packed, extent {(l.Hi - l.Lo)}"); }
     }
 
     /// <summary>The arrays of a mesh that may be a stand-in just now.</summary>
@@ -105,7 +106,7 @@ public partial class AnnexDetail : Node
             }
             Walk(m.Root); d._rooms.Add(r); d._of[m.Root] = r;
         }
-        a.AddChild(d); _now = d; st.Showing = d.Shown;
+        a.AddChild(d); _now = d; st.Showing = d.Shown; st.Ready = d.Whole;
     }
 
     /// <summary>The first frames are done (merges, first ticks): what hasn't a chamber is made whole, and what appears from now on too.</summary>
@@ -156,14 +157,19 @@ public partial class AnnexDetail : Node
     void Near(Room r, bool on)
     {
         if (r.Want == on) return; r.Want = on; r.At = 0;
-        foreach (var l in r.L) l.Near += on ? 1 : -1;
+        foreach (var l in r.L) { l.Near += on ? 1 : -1; if (l.Near <= 0) { l.Asked = false; l.Ready = null; } }
     }
 
     /// <summary>The streamer is about to draw a chamber: all of it, now.</summary>
     void Shown(Node3D root)
     {
         if (!_of.TryGetValue(root, out var r)) return;
-        Near(r, true); r.Gone = 0; for (; r.At < r.L.Count; r.At++) if (r.L[r.At].Near > 0) Swap(r.L[r.At], true);
+        _doing = root.Name + " (at once)"; Near(r, true); r.Gone = 0; long s0 = System.Diagnostics.Stopwatch.GetTimestamp(); int put = 0;
+        // what isn't unpacked yet: on every core at once (freezes, 2026-12-31: a second and more on arriving somewhere by lift or tram)
+        List<Lazy>? todo = null; for (int i = r.At; i < r.L.Count; i++) if (r.L[i] is { Near: > 0, In: false, Whole: false, Arr: null, Pack: not null, Ready: null } q) (todo ??= new()).Add(q);
+        if (todo is { Count: > 1 }) System.Threading.Tasks.Parallel.For(0, todo.Count, i => todo[i].Ready = todo[i].Pack!.Unpack());
+        for (; r.At < r.L.Count; r.At++) if (r.L[r.At] is { Near: > 0, In: false, Whole: false } l) { Swap(l, true); put++; }
+        if (Slow && put > 0) GD.Print($"[detail] {(System.Diagnostics.Stopwatch.GetTimestamp() - s0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:0} ms at once: {root.Name}, {put} meshes");
     }
 
     static readonly bool Walk = Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--detailwalk") >= 0; int _wf, _bad; float _worst; double _all; int _over; long _was; 
@@ -178,9 +184,18 @@ public partial class AnnexDetail : Node
         if ((_wf - 120) % 16 >= 3) foreach (var r in _rooms) if (IsInstanceValid(r.Root) && r.Root.Visible) foreach (var l in r.L) if (!l.In && !l.Whole) { _bad++; GD.Print($"detailwalk: {r.Root.Name} drawn but not whole"); break; }
     }
 
+    /// <summary>The next few of a room's shapes, unpacked on another core.</summary>
+    static void Ask(Room r)
+    {
+        List<Lazy>? todo = null; for (int i = r.At, n = 0; i < r.L.Count && n < 64; i++) if (r.L[i] is { Near: > 0, In: false, Whole: false, Arr: null, Pack: not null, Ready: null } l) { n++; if (!l.Asked) { l.Asked = true; (todo ??= new()).Add(l); } }
+        if (todo != null) System.Threading.Tasks.Task.Run(() => { foreach (var l in todo) if (l.Asked) l.Ready = l.Pack!.Unpack(); });
+    }
+    /// <summary>Everything of this chamber is on the card (or it isn't one): it can be shown for nothing.</summary>
+    bool Whole(Node3D root) { if (!_of.TryGetValue(root, out var r)) return true; if (!r.Want) return false; for (; r.At < r.L.Count; r.At++) if (r.L[r.At] is { Near: > 0, In: false, Whole: false }) return false; return true; }
+
     int _tick;
     public override void _Process(double delta)
-    {
+    { using var __pf = ScpcbD.Core.Prof.Span("(frame: detail)");
         if (Walk && Annex.Current is { } wa) WalkTick(wa);
         var cam = GetViewport()?.GetCamera3D(); if (cam == null) return;
         if (_tick++ % 8 == 0)
@@ -189,18 +204,20 @@ public partial class AnnexDetail : Node
             foreach (var r in _rooms)
             {
                 if (!IsInstanceValid(r.Root)) continue;
-                float d = r.C.DistanceTo(eye) - r.R - far;
+                float d = r.C.DistanceTo(eye) - r.R - far; foreach (var q in VisualStreamer.Ahead) d = Mathf.Min(d, r.C.DistanceTo(q) - r.R - far);
                 if (r.Root.Visible || d < 25) { Near(r, true); r.Gone = 0; }
                 else if (r.Want && d > 45 && (r.Gone += delta * 8) > 20) Near(r, false);
             }
         }
         // a little each frame: in for those coming up, out for those left behind
-        long t0 = System.Diagnostics.Stopwatch.GetTimestamp(), most = System.Diagnostics.Stopwatch.Frequency / 1000;
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp(), most = (long)(System.Diagnostics.Stopwatch.Frequency * (VisualStreamer.Ahead.Count > 0 ? 1.5f * VisualStreamer.AheadMs : 1) / 1000);
         foreach (var r in _rooms)
             for (; r.At < r.L.Count; r.At++)
             {
                 var l = r.L[r.At]; if (l.In == l.Near > 0) continue;
-                Swap(l, l.Near > 0); if (System.Diagnostics.Stopwatch.GetTimestamp() - t0 > most) { r.At++; return; }
+                // unpacked on another core first; this one only hands it to the graphics card
+                if (l.Near > 0 && l is { Arr: null, Whole: false, Pack: not null, Ready: null }) { Ask(r); break; }
+                _doing = r.Root.Name; Swap(l, l.Near > 0); if (System.Diagnostics.Stopwatch.GetTimestamp() - t0 > most) { r.At++; return; }
             }
     }
 

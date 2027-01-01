@@ -14,8 +14,9 @@ namespace ScpcbD.World.Npcs;
 /// SCP-106/049, 5 aiming at a point, 6 shooting the player as SCP-049-2, 7 firing at State2's
 /// yaw, 8 keeping clear of SCP-096, 9 shooting SCP-049-2.
 /// </summary>
-public partial class NpcMtf : CharacterBody3D, ILootable
+public partial class NpcMtf : CharacterBody3D, ILootable, IShaftUser
 {
+    public Vector3? ShaftNext => PathStatus == 1 && PathLocation < _path.Length ? _path[PathLocation]?.G3 : null; public bool RidesLifts => true; public void ShaftSwap(Vector3 to) => Shafts.Swap(_path, PathLocation);
     const float K = Units.BlitzToMeters, RS = 8f / 2048f, HideDistance = CbAtmosphere.HideDistance;
 
     /// <summary>The player this one is about: retargeted each tick to the nearest (co-op; Players.Retarget).</summary>
@@ -133,12 +134,14 @@ public partial class NpcMtf : CharacterBody3D, ILootable
         AddChild(_breath);
     }
 
-    public override void _ExitTree() => All.Remove(this);
+    public override void _EnterTree() => ILootable.InWorld.Add(this);
+    public override void _ExitTree() { All.Remove(this); ILootable.InWorld.Remove(this); }
 
     LeaderMarks? _marks; bool _marksTried;
     /// <summary>The squad leader's marked helmet, and a badge in the colour of the best keycard held.</summary>
     public void ShowLeader(bool on, int card)
     {
+        if (on && _marks == null && !_marksTried && !LeaderMarks.Seeable(GlobalPosition)) return;
         if (on && _marks == null && !_marksTried)
         {
             _marksTried = true;
@@ -218,7 +221,7 @@ public partial class NpcMtf : CharacterBody3D, ILootable
         if (NpcHuman.PlayerDisguised) return 0;   // SCP-034: wearing someone's face, the player is just another face to them
         if (NpcHuman.HearsPlayerThoughts?.Invoke(GlobalPosition) == true) return Visible(B, PB) ? 1 : 2;   // SCP-041: they hear you think
         var me = B; var pl = PB;
-        float d = me.DistanceTo(pl);
+        float d = Shafts.Apart(me, pl);
         if (d > 8.0f - Player.CrouchState + Player.PlayerSoundVolume) return 0;
         // (CB: any noise over 1 - walking, even crouch walking - made them see the player behind them. Now the
         // shared stealth rules, World/Npcs/Stealth.cs: seen in front (the 60-degree half cone of CB), at the side
@@ -244,7 +247,7 @@ public partial class NpcMtf : CharacterBody3D, ILootable
     /// <summary>Inside solid geometry (nothing walkable can see it): put back on the nearest point. Checked as it plans a way.</summary>
     public void Unwedge(bool always = false, bool arriving = false, bool stuck = false)
     {
-        if (!always && B.DistanceTo(PB) < 10 && Visible(PB, B)) return;   // not before the player's eyes
+        if (!always && Shafts.Apart(B, PB) < 10 && Visible(PB, B)) return;   // not before the player's eyes
         var to = Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).Walkable(GetWorld3D().DirectSpaceState, B, Facility.RoomAt(GlobalPosition), arriving, stuck);
         if (to.DistanceTo(B) < 0.05f) return;
         GD.Print($"[mtf] {Name} {(stuck ? "was stuck" : "couldn't walk from")} at {GlobalPosition:0.0}: put at {new Vector3(to.X, to.Y, -to.Z) * K:0.0}");
@@ -258,7 +261,7 @@ public partial class NpcMtf : CharacterBody3D, ILootable
     int FindPath(Vector3 target)
     {
         PathLocation = 0;
-        return Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(B, target, _path, Visible, withEnd: true);
+        return Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(B, target, _path, Visible, withEnd: true, lifts: true);
     }
 
     /// <summary>After FindPath: skip the first waypoint when the second one is more straight ahead.</summary>
@@ -457,7 +460,7 @@ public partial class NpcMtf : CharacterBody3D, ILootable
         // CB snaps a dead MTF to frame 532; frames 509..532 lead into that pose, so a fresh death plays them as the fall
         if (IsDead) { BlinkTimer = -1; _deadFrame = Mathf.Min(_deadFrame + 0.35f, 532); SetFrame(_deadFrame); _breath.Stop(); PoseObj(); return; }
         var me = B; var pl = PB;
-        float playerDist = me.DistanceTo(pl), dist = playerDist;
+        float playerDist = Shafts.Apart(me, pl), dist = playerDist;
 
         BlinkTimer -= fps;
         if (BlinkTimer <= -5)
@@ -555,7 +558,7 @@ public partial class NpcMtf : CharacterBody3D, ILootable
         float ya = Mathf.DegToRad(_yaw + 90);
         bool back = false, falls = base.Visible && NpcMotion.Falls(this, !IsDead, out back);
         if (back) { PathStatus = 0; PathTimer = 0; DropSpeed = 0; }
-        if (falls || new Vector2(me.X - pl.X, me.Z - pl.Z).Length() < 15f * 0.7f) DropSpeed = Mathf.Max(DropSpeed - 0.005f, -0.03f); else DropSpeed = 0;
+        if (falls || new Vector2(me.X - pl.X, me.Z - pl.Z).Length() < 15f * 0.7f || Shafts.Steps(GlobalPosition)) DropSpeed = Mathf.Max(DropSpeed - 0.005f, -0.03f); else DropSpeed = 0;
         Velocity = new Vector3(Mathf.Cos(ya) * _move, DropSpeed, -Mathf.Sin(ya) * _move) * K * 70f;
         if (WaypointGraph.Tight(GlobalPosition) is var steep && steep != _steep) { _steep = steep; FloorMaxAngle = Mathf.DegToRad(steep ? 72 : 60); }   // as NpcHuman.SlimIn
         NpcMotion.Slide(this);

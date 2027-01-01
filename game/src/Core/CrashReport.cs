@@ -73,7 +73,7 @@ public partial class CrashReport : Node
     int _crashAt = -1;
 
     public override void _Process(double delta)
-    {
+    { using var __pf = ScpcbD.Core.Prof.Span("(frame: crash report)");
         _t += delta;
         if (_t >= 5) { _t = 0; WriteSession(); }
         if (_crashAt < 0 && CmdArgs.All.FirstOrDefault(a => a.StartsWith("--crashtest=")) is { } ct) _crashAt = (int)Engine.GetProcessFrames() + 600;

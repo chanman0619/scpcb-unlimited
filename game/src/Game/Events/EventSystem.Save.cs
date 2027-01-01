@@ -36,5 +36,5 @@ public partial class EventSystem
     }
 
     /// <summary>CanSave: false while SCP-1123's vision plays (room1123 states 1-6).</summary>
-    public bool CanSave => !_events.Any(e => e.Name == "room1123" && PlayerRoom == e.Room && e.State > 0 && e.State < 7);
+    public bool CanSave => _taking == null && !_events.Any(e => e.Name == "room1123" && PlayerRoom == e.Room && e.State > 0 && e.State < 7);
 }

@@ -755,6 +755,7 @@ public static class AnnexMesh
                 used.Add(mi);
             }
             if (used.Count < 2) continue;
+            var lie = new List<ScpcbD.World.Unfight.Part>(); foreach (var g in groups.Values) foreach (var ((mat, _), bg) in g) if (bg.Piece(mat) is { } pc) lie.Add(pc); ScpcbD.World.Unfight.Run(lie);
             foreach (var (gk, g) in groups)
             {
                 // a mesh holds at most 256 surfaces: past that, another instance
@@ -823,6 +824,7 @@ public static class AnnexMesh
             while (prune && up != root && up.GetType() == typeof(Node3D) && up.GetChildCount() == 0 && up.GetMetaList().Count == 0 && up.GetGroups().Count == 0 && up.Name.ToString().StartsWith('@'))
             { var q = up.GetParent(); q.RemoveChild(up); up.Free(); up = q; }
         }
+        var parts = new List<ScpcbD.World.Unfight.Part>(); foreach (var ((mat, _), bg) in groups) if (bg.Piece(mat) is { } pc) parts.Add(pc); ScpcbD.World.Unfight.Run(parts);
         foreach (var ((mat, _), bg) in groups)
         {
             var mesh = new ArrayMesh();
@@ -924,6 +926,11 @@ public static class AnnexMesh
             else if (flip)
                 for (int k = 0; k + 2 < v.Length; k += 3) { (_v[b + k + 1], _v[b + k + 2]) = (_v[b + k + 2], _v[b + k + 1]); }
         }
+        /// <summary>What's in it so far, for Unfight (null: it went through a SurfaceTool).</summary>
+        public ScpcbD.World.Unfight.Part? Piece(Material mat) => _st != null ? null : new ScpcbD.World.Unfight.Part { V = _v, N = Has(Mesh.ArrayType.Normal) ? _n : null, UV = Has(Mesh.ArrayType.TexUV) ? _uv : null, I = Has(Mesh.ArrayType.Index) ? _i : null, Copy = k =>
+        {
+            _v.Add(_v[k]); if (Has(Mesh.ArrayType.Normal)) _n.Add(_n[k]); if (Has(Mesh.ArrayType.Tangent)) for (int q = 0; q < 4; q++) _t.Add(_t[k * 4 + q]); if (Has(Mesh.ArrayType.Color)) _c.Add(_c[k]); if (Has(Mesh.ArrayType.TexUV)) _uv.Add(_uv[k]); if (Has(Mesh.ArrayType.TexUV2)) _uv2.Add(_uv2[k]);
+        } }.Of(mat);
         public static long AddTicks, Verts;
         /// <summary>Adds the group as one more surface of <paramref name="target"/>; returns its index.</summary>
         public int CommitInto(ArrayMesh target)

@@ -15,4 +15,7 @@ public static class Prof
     public static readonly Dictionary<string, double> Times = new();
     public static void Add(string name, long t0) =>
         Times[name] = Times.GetValueOrDefault(name) + (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+    /// <summary>For what runs once a frame: a freeze in one of those said only "proc 408" (2026-12-31).</summary>
+    public static Timed Span(string name) => new(name);
+    public readonly struct Timed : System.IDisposable { readonly string _n; readonly long _t; public Timed(string n) { _n = n; _t = On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0; } public void Dispose() { if (_t != 0) Add(_n, _t); } }
 }

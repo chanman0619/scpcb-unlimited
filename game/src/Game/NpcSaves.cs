@@ -133,8 +133,8 @@ public static class NpcSaves
 
     /// <summary>Every item id in any pack of the world's NPCs, the annex's own people included (they aren't
     /// saved: their modules rebuild them with fresh loadouts, so their saved pack items have to go on load).</summary>
-    public static string PackedIds(Node root) => string.Join(",", root.FindChildren("*", "", true, false).OfType<ScpcbD.World.Npcs.ILootable>()
-        .Where(l => l is Node nn && !nn.IsQueuedForDeletion()).SelectMany(l => l.LootPack).Where(i => GodotObject.IsInstanceValid(i)).Select(i => i.Data.Id).Distinct());
+    public static string PackedIds(Node root, bool search = false) => string.Join(",", (search ? root.FindChildren("*", "", true, false).OfType<ScpcbD.World.Npcs.ILootable>() : ScpcbD.World.Npcs.ILootable.InWorld)
+        .Where(l => l is Node nn && GodotObject.IsInstanceValid(nn) && !nn.IsQueuedForDeletion()).SelectMany(l => l.LootPack).Where(i => GodotObject.IsInstanceValid(i)).Select(i => i.Data.Id).Distinct().OrderBy(i => i));
 
     public static void Load(Node root, object events, List<NpcSave> saved, int layout, IReadOnlyDictionary<int, ItemNode> items, Action<ItemNode> removeItem)
     {

@@ -486,6 +486,12 @@ by "tunedtoadeadchannel"
 by "InfiniteOracle"
 		SCP-197 is based on "SCP-197 - The Greenhouse"
 by "Sorts"
+		SCP-198 is based on "SCP-198 - Cup of Joe"
+by "Soulbane"
+		SCP-199 is based on "SCP-199 - Spy Ferns"
+by "Photosynthetic and MisterFlames", rewritten by "notgull"
+		SCP-200 is based on "SCP-200 - Chrysalis"
+by "underthered"
 		SCP-205 is based on "SCP-205 - Shadow Lamps",
 by "Sorts"
 		SCP-294 is based on "SCP-294 - The Coffee Machine",
