@@ -289,7 +289,7 @@ public sealed partial class Scp054 : AnnexModule
         float want = (0.4f + Mathf.Sin(_t * 0.01f) * 0.4f) * Mathf.Clamp(_level * 4, 0, 1);
         Show(FountainAt + new Vector3(0, 0.2f + 0.25f * _level, 0), Mathf.Max(0, want));
         if (!_breached) return;
-        if (_climateOk && _level > 0.9f && _hops > 0)
+        if (_climateOk && _level > 0.9f && !_inner.Open)
         {
             _state = State.Settled;
             SayNear(W(FountainAt), "She sinks into the cool fountain with something like a sigh, and stays.", 5);

@@ -699,6 +699,16 @@ public static partial class Population
         return $"CUT OFF (level {n.DoorLevel}; their end {x.W[b].G3.DistanceTo(to):0.0} m off it, {r.Areas[c].Count} areas) by " + string.Join(" ", r.Edge[c].Select(q => q.door).Distinct().Take(8).Select(d => $"#{d.Index}:{d.Room?.Template.Name} key {d.KeyCard} code '{d.Code}' kind {d.Kind} {(_f.DoorFor(d) is { } dn ? $"locked {dn.Locked} open {dn.Open} {dn.Name} at {dn.GlobalPosition:0.0}" : "no node")}"));
     }
 
+    /// <summary>Test: every point people walk by around a spot, the bit of the map it belongs to and what it's joined to.</summary>
+    public static void DumpPoints(NpcHuman n, Vector3 at, float within)
+    {
+        var x = Nav(n); if (x == null) return; var r = ReachFor(x, n.DoorLevel);
+        for (int i = 0; i < x.W.Length; i++) if (new Vector2(x.W[i].G3.X - at.X, x.W[i].G3.Z - at.Z).Length() < within) GD.Print($"[pt] {i} {x.W[i].G3:0.0} part {r.Comp[x.Area[i]]}{(x.W[i].Door != null ? " door" : "")} -> {string.Join(" ", x.Nb[i])}");
+        var sp = n.GetWorld3D().DirectSpaceState;
+        for (int i = 0; i < x.W.Length; i++) if (x.Nb[i].Count() == 0 && new Vector2(x.W[i].G3.X - at.X, x.W[i].G3.Z - at.Z).Length() < within)
+            for (int k = 0; k < x.W.Length; k++) if (k != i && x.W[k].G3.DistanceTo(x.W[i].G3) < 7) foreach (float u in new[] { 0f, 0.3f, 0.9f }) { var h = sp.IntersectRay(ScpcbD.Core.Ray.Q(x.W[i].G3 + Vector3.Up * u, x.W[k].G3 + Vector3.Up * u, 1)); if (h.Count > 0) GD.Print($"[pt] {i} to {k} at +{u}: hits {(h["collider"].AsGodotObject() as Node)?.GetPath()} at {(Vector3)h["position"]:0.00} n {(Vector3)h["normal"]:0.00}"); else GD.Print($"[pt] {i} to {k} at +{u}: clear"); }
+    }
+
     /// <summary>A lockdown was lifted: the reach maps (kept a moment) are out of date now, not when they next run out.</summary>
     public static void DoorsChanged() { _reach.Clear(); _guideExit.Clear(); }
 

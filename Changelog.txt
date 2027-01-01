@@ -3,6 +3,19 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.32.1 (2027-01-01)
+Save files from v0.21 to v0.32 are compatible with this version and keep their map. In multiplayer, every player needs v0.32.1.
+
+BugFixes:
+- Fixed staff and SCPs being unable to walk to large parts of the facility, including stairs, pits, lower levels and the controls in SCP-106's chamber. This had been the case since v0.28.
+- Fixed guards standing still while their squad leader walked on without them.
+- Fixed guards standing in front of SCP-173 without ever boxing it.
+- Fixed guards letting SCP-054 out again while recontaining it. They now shut its chamber once it has returned.
+- Fixed SCP-058 stopping outside its room on the way back to it.
+- Fixed SCP-088 standing still for good when it could not reach someone.
+
+----------------------------------------------------------------------------------
+
 v0.32 (2026-12-31)
 Save files from v0.21 to v0.31 are compatible with this version and keep their map. In multiplayer, every player needs v0.32.
 

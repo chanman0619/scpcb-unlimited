@@ -204,7 +204,7 @@ public sealed partial class Scp088 : AnnexModule
     // ---------------------------------------------------------------- tick
 
     int _thermoShown = int.MinValue;
-    float _preyT;
+    float _preyT, _still, _givenUp; Vector3 _anchor;
     Node3D? _breakerHandle;
 
     public override System.Collections.Generic.IEnumerable<Vector3>? CoastBodies => GodotObject.IsInstanceValid(_fig) ? new[] { _fig.GlobalPosition } : System.Array.Empty<Vector3>();   // think-rate LOD: checked to run on elapsed time
@@ -309,7 +309,10 @@ public sealed partial class Scp088 : AnnexModule
         if (_s == S.Roam)
         {
             // once a second (with no prey in range it searched every tick: perf 2026-12-17)
-            if ((_preyT -= ft) <= 0) { _prey = AnnexWorld.Nearest(A, at, 30); _preyT = 70; }
+            // no way to them: it leaves them and wanders on (it stood at the same wall for good; 2026-12-31)
+            if (_givenUp > 0) _givenUp -= ft; if (at.DistanceTo(_anchor) > 1) { _anchor = at; _still = 0; } else if (Recontainment.Held("088", at) >= 1) _still += ft;
+            if (_still > 70 * 8 && (_prey is not { } np || np.At.DistanceTo(at) > 3)) { if (_prey != null) _givenUp = 70 * 20; _prey = null; _goal = at; _still = 0; _preyT = 0; }
+            if ((_preyT -= ft) <= 0) { _prey = AnnexWorld.Nearest(A, at, _givenUp > 0 ? 6 : 30); _preyT = 70; }
             if (_prey is { } p) _goal = p.At;
             else if (at.DistanceTo(_goal) < 1.5f && Facility.Waypoints.Count > 0)
             {
@@ -342,7 +345,7 @@ public sealed partial class Scp088 : AnnexModule
         if (_s == S.Roam)
         {
             Touch(dist, ft);
-            if ((_sprayT -= ft) <= 0 && _prey is { } sp && dist < 5 && dist > 0.9f) { StartSpit(sp); _sprayT = 70 * Rnd(7, 12); }
+            if ((_sprayT -= ft * Recontainment.Held("088", at)) <= 0 && _prey is { } sp && dist < 5 && dist > 0.9f) { StartSpit(sp); _sprayT = 70 * Rnd(7, 12); }
             if ((_gasT -= ft * Recontainment.Held("088", at)) <= 0) { Exhale(next); _gasT = 70 * Rnd(30, 45); }
             if (ColdAt(next)) { if ((_coldT += ft) > 70 * 12) StartSettle(next); }
             else _coldT = Mathf.Max(0, _coldT - ft);
@@ -382,7 +385,7 @@ public sealed partial class Scp088 : AnnexModule
 
     void Touch(float dist, float ft)
     {
-        if ((_touchT -= ft) > 0 || _prey is not { } p || dist > 0.95f) return;
+        if ((_touchT -= ft) > 0 || Recontainment.Held("088", _fig.GlobalPosition) <= 0 || _prey is not { } p || dist > 0.95f) return;
         _touchT = 70 * 5;
         if (p.Npc is { } h) { Convert(h); _prey = null; return; }
         if (Player.WearingHazmat > 0)

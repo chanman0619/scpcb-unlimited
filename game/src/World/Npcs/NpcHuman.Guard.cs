@@ -272,12 +272,23 @@ public partial class NpcHuman
 
     int _box; ulong _boxAt; const int BoxTicks = 70 * 15;
     /// <summary>Two or more guards with it: as the NTF do it, they close in with their eyes on it instead of backing off.</summary>
+    Vector3 _boxP; ulong _boxPAt, _boxRound, _boxPlan;
     bool BoxIt(Node3D n, Vector3 at, float d, out float walk)
     {
         walk = 0;
         if (n is not Npc173 { Idle: < 2 } s || !Beat || NoContain || Group is not { } g || g.Leader.Role != HumanRole.Guard || g.HasScientists || Mathf.Abs(at.Y - P.Y) > 2.5f) { _box = 0; return false; }
-        int with = g.Members.Count(m => m.Role == HumanRole.Guard && !m.Down && m.P.DistanceTo(at) < 26 && m._goal == Goal.Counter && m._tactic == Tactic.Stare && m.LineOfSight(m.P + Vector3.Up * 1.5f, at + Vector3.Up * 0.8f));
-        if (with < 2 || g.Leader.Down) { _box = 0; return false; }
+        bool Sees(NpcHuman m) => m.LineOfSight(m.P + Vector3.Up * 1.5f, at + Vector3.Up * 0.8f);
+        var here = g.Members.Where(m => m.Role == HumanRole.Guard && !m.Down && m.P.DistanceTo(at) < 26 && m._goal == Goal.Counter && m._tactic == Tactic.Stare).ToList(); int with = here.Count(Sees);
+        if (here.Count < 2 || with < 1 || g.Leader.Down) { _box = 0; return false; }
+        // one who can't see it from there, or who gets nowhere going straight at it (something low in between): round by the way people walk,
+        // while the others keep their eyes on it (they stood 13 m off it for good; 2026-12-31)
+        if (P.DistanceTo(_boxP) > 0.4f) { _boxP = P; _boxPAt = Now; }
+        bool seesIt = Sees(this); if (d > 2.6f && here.Any(m => m != this && Sees(m)) && (!seesIt || Now - _boxPAt > 70 * 2)) _boxRound = Now + 70 * 5;
+        if (Now < _boxRound && d > 1.5f)
+        {
+            _moveYaw = null; _running = false; if (_route.Count == 0 || _routeGoal.DistanceTo(at) > 2) { if (Now < _boxPlan) return true; _boxPlan = Now + 70; if (!PlanTo(at)) { _route.Clear(); _boxRound = 0; return true; } }
+            walk = Walk(); return true;
+        }
         _moveYaw = null; _route.Clear(); _running = false; TurnTo(at, 2);
         bool lead = g.Leader == this; float near = lead ? 1.5f : 2.6f;
         if (d > near) { walk = StuckCheck(0.012f); return true; }

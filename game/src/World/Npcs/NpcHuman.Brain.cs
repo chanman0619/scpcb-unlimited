@@ -630,12 +630,13 @@ public partial class NpcHuman
         { SetGoal(Goal.Escape); if (PlanTo(edge)) return; }
         DM(40); if (ext2 is { } exit)
         {
+            if (_cutKept is { } kept && IsInstanceValid(kept) && Now < _cutUntil && !kept.Open && P.DistanceTo(_exploreFrom) < 12 && (KnownShut(kept) || Crowded(kept))) { _cutDoor = kept; if (StartExplore()) return; }   // looked a moment ago
             SetGoal(Goal.Escape);
             bool ok = PlanTo(exit);
             if (ok && _cutDoor == null) return;                       // a way out: go
             // cut off: a door already found shut (or with someone stood stuck at it) isn't worth
             // walking back to; work through the mental map instead. A door not yet tried, try it.
-            if (_cutDoor != null && (KnownShut(_cutDoor) || Crowded(_cutDoor))) { if (StartExplore()) return; }
+            if (_cutDoor != null && (KnownShut(_cutDoor) || Crowded(_cutDoor))) { _cutKept = _cutDoor; _cutUntil = Now + 70 * 8; if (StartExplore()) return; }
             else if (ok) return;
         }
         DM(41); var wp2 = Timed("d.wander", Population.WanderPoint);
@@ -899,7 +900,9 @@ public partial class NpcHuman
                 break;
             case Goal.Explore:
                 want = Walk();
-                if (_route.Count == 0) _thinkTimer = Mathf.Min(_thinkTimer, 2);
+                // (there already, without having gone anywhere: shut in. A moment before it all gets worked out again - a 6 ms search for the
+                // way out ten times a second from one person behind a locked door; 2027-01-01)
+                if (_route.Count == 0 && _thinkTimer > 2 && P.DistanceTo(_exploreFrom) > 1) _thinkTimer = 2;
                 break;
             case Goal.Fetch:
                 want = Walk();
@@ -1479,6 +1482,7 @@ public partial class NpcHuman
     /// go for the chambers first (that's where the good cards are); scientists never pick a Keter /
     /// dangerous-Euclid chamber and lean to the safe ones and offices.
     /// </summary>
+    Vector3 _exploreFrom; DoorNode? _cutKept; ulong _cutUntil;
     bool StartExplore()
     {
         using var __lp = ScpcbD.Core.LoadProf.T("d.StartExplore");
@@ -1505,7 +1509,7 @@ public partial class NpcHuman
             _searched.Clear(); _knownShut.Clear(); _exploreTries.Clear();
             return false;
         }
-        _exploreRoom = pick;
+        _exploreRoom = pick; _exploreFrom = P;
         // a search that keeps getting interrupted (fleeing, a guard's order) counts as done after 3 goes
         if ((_exploreTries[pick] = _exploreTries.GetValueOrDefault(pick) + 1) >= 3) { _searched.Add(pick); _exploreTries.Remove(pick); }
         SetGoal(Goal.Explore);

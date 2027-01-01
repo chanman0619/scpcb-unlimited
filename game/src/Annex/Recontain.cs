@@ -139,10 +139,19 @@ public sealed partial class Scp054
         if (_state != State.Settled) { base.BreachAgain(); return; }
         _climateOk = false; _refilled = false; _level = Mathf.Min(_level, 0.5f); _hops = 0; _state = State.Home; _grabT = 70 * 8; UpdatePanel();
     }
-    /// <summary>The climate panel reset and the spring water back on: next time she's home, she stays.</summary>
-    public override NpcHuman.StationJob? Recontain(NpcHuman h) => !_breached || _iced || _lamps || _fountainRed || _melted || _climateOk && _refilled ? null : Job(h)
-        .Step(Stand(new Vector3(Width / 2 - 0.8f, 0, 1.2f)), 90, _ => { if (!_climateOk) { _climateOk = true; _scr.Did("CLIMATE RESET"); Sound("SFX\\Interact\\Button.ogg", new Vector3(Width / 2 - 0.1f, 1.75f, 1.2f), 5); } return true; }, W(new Vector3(Width / 2, 1.9f, 1.2f)))
-        .Step(Stand(new Vector3(Width / 2 - 1.9f, 0, Depth - 0.9f)), 120, _ => { if (!_refilled) { _refilled = true; Sound("SFX\\General\\Hiss.ogg", new Vector3(Width / 2 - 1.5f, 0.8f, Depth - 0.9f), 8); } return true; }, W(new Vector3(Width / 2 - 0.9f, 0.8f, Depth - 0.9f)));
+    /// <summary>The climate panel reset and the spring water back on; once she's back in the fountain, her chamber is shut.</summary>
+    public override NpcHuman.StationJob? Recontain(NpcHuman h)
+    {
+        if (!_breached || _iced || _lamps || _fountainRed || _melted || _climateOk && _refilled && !_inner.Open) return null;
+        var j = Job(h).Step(Stand(new Vector3(Width / 2 - 0.8f, 0, 1.2f)), 90, _ => { if (!_climateOk) { _climateOk = true; _scr.Did("CLIMATE RESET"); Sound("SFX\\Interact\\Button.ogg", new Vector3(Width / 2 - 0.1f, 1.75f, 1.2f), 5); } return true; }, W(new Vector3(Width / 2, 1.9f, 1.2f)));
+        if (_state == State.Home && !_inner.Open && _level > 0.9f) return j;   // still in there, and the fountain full: cool again is all she wants, and going in would let her out
+        return j.Step(Stand(new Vector3(Width / 2 - 1.9f, 0, Depth - 0.9f)), 120, _ => { if (!_refilled) { _refilled = true; Sound("SFX\\General\\Hiss.ogg", new Vector3(Width / 2 - 1.5f, 0.8f, Depth - 0.9f), 8); } return true; }, W(new Vector3(Width / 2 - 0.9f, 0.8f, Depth - 0.9f)))
+        .Step(Stand(new Vector3(-1.2f, 0, LockZ - 1.1f)), 40, _ =>
+        {
+            if (!_inner.Open) return true; if (_state is not (State.Home or State.Settled) || AnyoneIn(p => p.Z > LockZ)) return false;
+            _inner.Open = false; _scr.Did("ENCLOSURE SEALED"); if (Log) GD.Print("[054] shut in by a guard"); return true;
+        }, W(new Vector3(0, 1.2f, LockZ)), 70 * 240);
+    }
 }
 
 public sealed partial class Scp058

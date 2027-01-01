@@ -58,7 +58,8 @@ public sealed partial class Scp184 : AnnexModule
         Human(NpcHuman.Kind.Guard, new Vector3(2.4f, 0, 9.4f), 0, "Agent Tamlin").PostIn(this, 0);
         // the way in: here, until it's somewhere else
         _way = new Node3D { Name = "Way184" }; _way.SetMeta(AnnexRoomSync.OwnAnim, true); A.AddChild(_way); _way.AddChild(AnnexModels.Make("way184")!); Gloom(_way); Home();
-        var floor = new StaticBody3D { CollisionLayer = 1, CollisionMask = 0 }; A.AddChild(floor); floor.GlobalPosition = At + Vector3.Down * 0.53f; floor.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(1600, 1, 1600) } });
+        var floor = new StaticBody3D { CollisionLayer = 1, CollisionMask = 0, Position = A.ToLocal(At + Vector3.Down * 0.53f) }; A.AddChild(floor);   // (placed first: added and then moved, it lay across the whole map until the next physics step, and every way down below the floor was thought blocked; 2026-12-31)
+        floor.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(1600, 1, 1600) } });
         Kinds(); for (int i = 0; i < 6; i++) Grow(true); Dress184();
     }
     void Dress184() { _burnt.Visible = !_fixed; _mended.Visible = _fixed; _lamp.Visible = _on && _fixed; _arm.Rotation = new Vector3(_on ? 0 : -1.15f, 0, 0); _shown.Visible = _held; }

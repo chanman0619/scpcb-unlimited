@@ -84,7 +84,7 @@ public sealed partial class Scp167 : AnnexModule
     static readonly StandardMaterial3D Rope = AnnexMesh.Solid(new Color(0.62f, 0.5f, 0.31f), 1), Red = AnnexMesh.Solid(new Color(0.58f, 0.05f, 0.04f), 0.7f);
     Cell MakeCell()
     {
-        var c = new Cell { N = new Node3D { Visible = false } }; c.N.SetMeta(AnnexRoomSync.OwnAnim, true); A.AddChild(c.N); var p = AnnexModels20d.Plastic; var body = new StaticBody3D { CollisionLayer = 1, CollisionMask = 0 }; c.N.AddChild(body);
+        var c = new Cell { N = new Node3D { Visible = false, Position = new Vector3(2500, -360, 2500) } }; c.N.SetMeta(AnnexRoomSync.OwnAnim, true); A.AddChild(c.N); var p = AnnexModels20d.Plastic; var body = new StaticBody3D { CollisionLayer = 1, CollisionMask = 0 }; c.N.AddChild(body);
         void Slab(Node3D under, StaticBody3D? on, Vector3 at, Vector3 size) { under.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = size }, MaterialOverride = p, Position = at }); on?.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size }, Position = at }); }
         Slab(c.N, body, new Vector3(0, -0.06f, 0), new Vector3(10, 0.12f, 10)); Slab(c.N, body, new Vector3(0, 9.82f, 0), new Vector3(10, 0.12f, 10));
         for (int d = 0; d < 4; d++)

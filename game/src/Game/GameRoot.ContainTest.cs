@@ -57,6 +57,7 @@ public partial class GameRoot
                 var g = _ct[n].squad.Find(h => IsInstanceValid(h)); if (g == null) continue; int k = g.KeyLevel; g.KeyLevel = 5;
                 var j = n == "106" ? ScpcbD.Game.Events.EventSystem.Current?.Femur(g) : Ax.Current?.Modules.Find(x => x.Number == n)?.Recontain(g); if (j == null) GD.Print($"[ct] reach {n}: nothing to be done now");
                 else for (int i = 0; i < j.Steps.Count; i++) if ((j.Steps[i].At ?? j.Steps[i].Target?.Invoke()) is { } to) GD.Print($"[ct] reach {n} (door {(Ax.Current?.Modules.Find(x => x.Number == n)?.Entrance is { } en ? $"#{en.Data.Index} at {en.GlobalPosition:0.0} locked {en.Locked} open {en.Open} key {en.Data.KeyCard}" : "-")}) step {i + 1} at {to:0.0} in the room {Ax.Current?.Modules.Find(x => x.Number == n)?.L(to):0.0}: {Population.ReachTest(g, c, to)}");
+                if (n == "106" && CmdArgs.All.Contains("--points")) Population.DumpPoints(g, j?.Steps[0].At ?? c, 26);
                 g.KeyLevel = k;
             }
         if (_frames < 620 || _frames % 70 != 0) return;
@@ -66,7 +67,7 @@ public partial class GameRoot
             if (loose && _frames is > 690 && _frames % 1400 == 0 && !sq.Exists(h => IsInstanceValid(h) && !h.IsDead && h.OnContainJob)) lead?.TestReport(n);
             if (_frames == 700) lead?.TestReport(n);
             string now = $"{(loose ? "loose" : "IN")} alive {sq.Count(h => IsInstanceValid(h) && !h.IsDead)} {lead?.ContainState} at {lead?.GlobalPosition.ToString("0.0")}";
-            if (n == "173" && _frames % 350 == 0 && Scp173 is { } st && lead != null) GD.Print($"[ct] {_frames / 70}s 173 itself: idle {st.Idle} at {st.GlobalPosition:0.0} {lead.GlobalPosition.DistanceTo(st.GlobalPosition):0.0} m off, shown {st.Visible}/{st.ModelVisible}, seen by {string.Join(" ", sq.Where(h => IsInstanceValid(h) && !h.IsDead && h.CanSee(st.GlobalPosition)).Select(h => h.Name + ":" + h.GoalTactic))} listed {lead.ScpListed(st)}");
+            if (n == "173" && _frames % 350 == 0 && Scp173 is { } st && lead != null) GD.Print($"[ct] {_frames / 70}s 173 itself: idle {st.Idle} at {st.GlobalPosition:0.0} {lead.GlobalPosition.DistanceTo(st.GlobalPosition):0.0} m off, shown {st.Visible}/{st.ModelVisible}, seen by {string.Join(" ", sq.Where(h => IsInstanceValid(h) && !h.IsDead && h.CanSee(st.GlobalPosition)).Select(h => h.Name + ":" + h.GoalTactic))} listed {lead.ScpListed(st)} touch {lead.TouchLog}");
             string mates = string.Join(" ", sq.Where(h => h != lead && IsInstanceValid(h)).Select(h => $"[{h.Name} {(h.IsDead ? "dead" : h.WatchState)} {h.GlobalPosition.DistanceTo(lead?.GlobalPosition ?? Vector3.Zero):0.0}m]"));
             if (_frames % 700 == 0 && lead is { OnContainJob: true }) foreach (var h in sq) if (h != lead && IsInstanceValid(h) && !h.IsDead && h.GlobalPosition.DistanceTo(lead.GlobalPosition) is > 9 and < 40) GD.Print($"[ct] {_frames / 70}s {h.Name} behind at {h.GlobalPosition:0.0} {h.GoalTactic}: {Population.ReachTest(h, h.GlobalPosition, lead.GlobalPosition)}");
             string key = now[..System.Math.Max(0, now.IndexOf(" fear", System.StringComparison.Ordinal) is var k && k > 0 ? k : now.Length)];
@@ -76,5 +77,6 @@ public partial class GameRoot
             _ct[n] = (sq, key, was && !loose ? _frames : outAt, loose);
         }
         if (_frames % 2100 == 0) GD.Print($"[ct] {_frames / 70}s {Recontainment.Describe()}");
+        if (_ct.Count > 0 && _ct.Values.All(c => c.outAt > 0 && !c.was && _frames > c.outAt + 350) && !CmdArgs.All.Any(x => x.StartsWith("--again="))) { GD.Print($"[ct] {_frames / 70}s all in: done"); GetTree().Quit(); }
     }
 }

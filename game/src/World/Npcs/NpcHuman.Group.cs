@@ -457,7 +457,9 @@ public partial class NpcHuman
                 // out of the player's way the follow can be looser: a fresh route every 3 s, not every second
                 // (perf 2026-12-17: these re-plans were ~33 routes a second in the stress run)
                 _gPlanCd = !far ? 70 : lead.LongTrip ? 40 : lead.Role == HumanRole.Guard ? 80 : 210;   // (being taken out: at 3 s they ran out of route and stood, and the guard with them)
-                if (!PlanTo(lead.P)) _route.Clear();
+                // (crossing a wide hall the leader can be more than 3 m off every point people walk by, and no way ends there: the squad stood and
+                // watched it go on alone. The point it is making for, then, or the nearest one to it; 2026-12-31)
+                if (!PlanTo(lead.P) && !(lead._route.Count > 0 && PlanTo(lead._route[0])) && !(Population.NearestNav(lead.P, _ => true) is { } by && PlanTo(by))) _route.Clear();
             }
             _running = toLead > (lead.OnContain && lead._running ? 2.5f : 6);
             if (_route.Count > 0) return Walk();

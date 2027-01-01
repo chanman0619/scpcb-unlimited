@@ -98,10 +98,26 @@ public sealed class WaypointGraph
         GD.Print($"[kept] waypoints {n}, {bad} differ");
     }
 
+    /// <summary>--bodycheck: solid things the physics engine hasn't got where they are yet (added at the map's middle, then moved): the network would be worked out round where they aren't.</summary>
+    static void BodyCheck(Facility f)
+    {
+        int n = 0, off = 0; var todo = new Stack<Node>(); todo.Push(f.GetParent());
+        while (todo.Count > 0)
+        {
+            var q = todo.Pop(); foreach (var c in q.GetChildren()) todo.Push(c);
+            if (q is not StaticBody3D b || (b.CollisionLayer & 1) == 0) continue; n++;
+            var at = PhysicsServer3D.BodyGetState(b.GetRid(), PhysicsServer3D.BodyState.Transform).AsTransform3D();
+            if (at.Origin.DistanceTo(b.GlobalPosition) < 0.02f) continue;
+            if (off++ < 30) GD.Print($"[body] {b.GetPath()} is at {b.GlobalPosition:0.0}, physics has it at {at.Origin:0.0}: {string.Join(" ", b.GetChildren().OfType<CollisionShape3D>().Take(3).Select(s => s.Shape is BoxShape3D x ? x.Size.ToString() : s.Shape?.GetType().Name))}");
+        }
+        GD.Print($"[body] {n} solid things, {off} not where physics has them");
+    }
+
     static WaypointGraph BuildNew(Facility f, PhysicsDirectSpaceState3D space)
     {
         var g = new WaypointGraph();
         _tight.Clear();
+        if (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--bodycheck") >= 0) BodyCheck(f);
         foreach (var r in f.Layout.Rooms)
         {
             foreach (var w in r.Waypoints) g.All.Add(new Waypoint { B = new Vector3(w.X, w.Y, w.Z), Room = r });

@@ -163,8 +163,9 @@ public abstract partial class AnnexModule
     public Vector3 Via(Vector3 at, Vector3 goal, params (float z, float x)[] walls)
     {
         var a = L(at); var g = L(goal);
-        if (Mathf.Abs(a.X) > Width / 2 + 2 || a.Z < -2.5f || a.Z > Depth + 0.5f) return goal;   // not in or at the module
-        if (a.Z > WallT && Mathf.Abs(a.X) > Width / 2 + 0.2f) return goal;   // beside it, not in it
+        // not in or at the module, or beside it. One that wants in makes for the front door: on its way to the room itself it stopped at the
+        // nearest corridor to it, outside a wall, for good (SCP-058 on its way home; 2026-12-31)
+        if (Mathf.Abs(a.X) > Width / 2 + 2 || a.Z < -2.5f || a.Z > Depth + 0.5f || a.Z > WallT && Mathf.Abs(a.X) > Width / 2 + 0.2f) return InsideLocal(g) ? W(new Vector3(0, 0, -1.3f)) : goal;
         // a goal out in the facility is reached by the front door, wherever it lies: one behind the room counted as being past
         // the inner walls, and whatever was leaving turned back at its inner door for good (SCP-070; 2026-12-25)
         if (Mathf.Abs(g.X) > Width / 2 + 0.5f || g.Z > Depth + 0.5f) g.Z = -10;
