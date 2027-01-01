@@ -383,7 +383,7 @@ public sealed partial class Scp010 : AnnexModule
     void Rename(Puppet w, string name)
     {
         w.Name = name.Length > 24 ? name[..24] : name;
-        if (w.Scp == "") w.Npc.Name = w.Name.Replace(".", "").Replace(":", "").Replace("/", "");   // the SCPs keep their node names
+        if (w.Scp == "") { w.Npc.Name = w.Name.Replace(".", "").Replace(":", "").Replace("/", ""); w.Npc.DNumber = w.Npc.DNumber; w.Npc.DisplayName = w.Name; }   // the SCPs keep their node names
         if (w.Tag != null) w.Tag.Text = $"{Ch(w)} {w.Name}";
         Say($"{Chan(w)} is now \"{w.Name}\".", 3);
     }
@@ -590,14 +590,14 @@ public sealed partial class Scp010 : AnnexModule
         // one of the facility's people: the collar has the body now, not their own head (out of its group, brain off)
         if (h.Autonomous) { h.Role = ScpcbD.World.Npcs.HumanRole.None; h.Release(); }
         h.KnockedOut = 0; h.Surrendered = false;
-        var pw = new Puppet { Npc = h, Collar = free, Mode = Puppet.Cmd.Hold, HoldYaw = h.Yaw, Name = h.Type == NpcHuman.Kind.Guard ? "Guard" : h.Name };
+        var pw = new Puppet { Npc = h, Collar = free, Mode = Puppet.Cmd.Hold, HoldYaw = h.Yaw, Name = h.Type == NpcHuman.Kind.Guard ? "Guard" : h.DisplayName };
         _wearers.Add(pw);
         Link(pw); // you fitted it: you know its channel
         h.State = 99;
         FitCollar(h);
         if (h == _guard) _guardAlert = false;
         Sfx.Play2D(Player, "SFX\\Interact\\PickItem2.ogg");
-        Say($"The collar snaps shut around {h.Name}'s neck. It's #{free}.", 6);
+        Say($"The collar snaps shut around {h.DisplayName}'s neck. It's #{free}.", 6);
         return true;
     }
 

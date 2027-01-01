@@ -421,7 +421,7 @@ public sealed class Scp031 : AnnexModule
                 if (space.CastHits(ScpcbD.Core.Ray.Q(eye, pw, 1))) continue;
                 h.Compel(new Vector3(pw.X, hp.Y, pw.Z), pw);
                 if (PopLog) GD.Print($"[031] {h.Name} is lured toward a pod");
-                if (hp.DistanceTo(Player.GlobalPosition) < 12) SayNear(h, $"{h.Name} stops dead, staring up at the vent. \"...Mom?\"", 4);
+                if (hp.DistanceTo(Player.GlobalPosition) < 12) SayNear(h, $"{h.DisplayName} stops dead, staring up at the vent. \"...Mom?\"", 4);
                 break;
             }
         }
@@ -430,7 +430,7 @@ public sealed class Scp031 : AnnexModule
     void Absorb(NpcHuman h, Pod p)
     {
         if (PopLog) GD.Print($"[031] {h.Name} absorbed");
-        if (h.GlobalPosition.DistanceTo(Player.GlobalPosition) < 14) SayNear(h, $"The growth folds around {h.Name}. The muffled sound inside goes on for a long time.", 5);
+        if (h.GlobalPosition.DistanceTo(Player.GlobalPosition) < 14) SayNear(h, $"The growth folds around {h.DisplayName}. The muffled sound inside goes on for a long time.", 5);
         var at = p.At;
         p.Dead = true;
         p.Node.QueueFree();

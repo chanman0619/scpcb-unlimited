@@ -120,11 +120,11 @@ public static partial class Population
             case HumanRole.Guard:
                 (string name, string file)? unit = SkinRng.NextDouble() < 0.55 ? null : GuardUnits[SkinRng.Next(GuardUnits.Length)];
                 int no = 1;
-                while (NpcHuman.All.Any(h => GodotObject.IsInstanceValid(h) && h.Role == HumanRole.Guard && h.Name.ToString().EndsWith($"Guard {no}"))) no++;
+                while (NpcHuman.All.Any(h => GodotObject.IsInstanceValid(h) && h.Role == HumanRole.Guard && h.DisplayName.EndsWith($"Guard {no}"))) no++;
                 return (NpcHuman.Kind.Guard, 3, unit == null ? $"Guard {no}" : $"{unit.Value.name} Guard {no}", unit == null ? null : $"g_{unit.Value.file}.jpg", null);
             case HumanRole.Scientist:
                 bool f = SkinRng.NextDouble() < 0.45;
-                return (f ? NpcHuman.Kind.Clerk : NpcHuman.Kind.ClassD, 2 + Rng.Next(2), $"Dr. {Names[Rng.Next(Names.Length)]}", PickSkin(f ? "f_s" : "m_s"), null);
+                return (f ? NpcHuman.Kind.Clerk : NpcHuman.Kind.ClassD, 2 + Rng.Next(2), NewDoctor(), PickSkin(f ? "f_s" : "m_s"), null);
             default:
                 bool w = SkinRng.NextDouble() < 0.3;
                 return (w ? NpcHuman.Kind.Clerk : NpcHuman.Kind.ClassD, 0, $"D-{1000 + Rng.Next(9000)}", PickSkin(w ? "f_d" : "m_d"),

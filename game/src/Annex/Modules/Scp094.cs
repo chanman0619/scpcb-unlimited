@@ -352,7 +352,7 @@ public sealed partial class Scp094 : AnnexModule
             {
                 _taken.Add(n);
                 if (n is NpcHuman gone) gone.Vanish(); else { n.Visible = false; n.ProcessMode = Node.ProcessModeEnum.Disabled; n.GlobalPosition += Vector3.Down * 500; }
-                SayNear(W(Sphere), scp ? $"{n.Name} is dragged across the floor, through the door - and is gone." : "A body slides across the floor and vanishes into the sphere.", 4, 25);
+                SayNear(W(Sphere), scp ? $"{(n is NpcHuman sh ? sh.DisplayName : n.Name.ToString())} is dragged across the floor, through the door - and is gone." : "A body slides across the floor and vanishes into the sphere.", 4, 25);
                 if (Log) GD.Print($"[094] took {n.Name}");
             }
         }

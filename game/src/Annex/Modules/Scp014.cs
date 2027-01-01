@@ -206,7 +206,7 @@ public sealed class Scp014 : AnnexModule
                 _spring = FullWind;
                 Sfx.Play3D(_robert, "SFX\\Interact\\LeverFlip.ogg", 5, 0.5f);
                 if (_music != null) { _music.PitchScale = 1f; if (!_music.Playing) _music.Play(); }
-                if (PlayerInside || DistTo(CrankFront) < 10) Say($"{_winder.Name} cranks the gramophone. Robert: \"Oh, thank you, thank you. It's so quiet without it.\"", 5);
+                if (PlayerInside || DistTo(CrankFront) < 10) Say($"{_winder.DisplayName} cranks the gramophone. Robert: \"Oh, thank you, thank you. It's so quiet without it.\"", 5);
                 if (PopLog) GD.Print($"[014] {_winder.Name} wound the gramophone");
                 _winder.GoVia(W(AnnexWorld.DoorInside), W(AnnexWorld.DoorOutside));
                 _winder = null;

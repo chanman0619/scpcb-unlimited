@@ -30,7 +30,7 @@ public partial class Npc008 : NpcBasic
         Speed = 2.0f / 100f;
         ObjYOffset = -0.2f;
         ObjYaw = -180;
-        if (Body != "" && Anim != null) { PlaceObj(); _risen = RisenBody.Make(this, Obj, Anim, Body, BodyLie, 330, 11, 20, 32); }
+        if (Body != "" && Anim != null) { PlaceObj(); _risen = RisenBody.Make(this, Obj, Anim, Body, BodyLie, 330, 11, 20, 29); }
         SetFrame(11);
     }
 
@@ -41,7 +41,7 @@ public partial class Npc008 : NpcBasic
     /// <summary>Lies down over the corpse it gets up from (once, when it's made).</summary>
     public void LieOver(float floorY)
     {
-        if (_risen == null) return; Yaw = 0; PlaceObj(); Anim?.SetFrame(12); if (_risen.Over() is not { } o) return;
+        if (_risen == null) return; Yaw = 0; PlaceObj(); Anim?.SetFrame(12); if (_risen.Over(floorY) is not { } o) return;
         Yaw = o.yaw; PlaceObj(); GlobalPosition = o.at with { Y = floorY + 0.21f * K }; Velocity = Vector3.Zero; DropSpeed = 0; State = 1; SetFrame(11);
     }
 

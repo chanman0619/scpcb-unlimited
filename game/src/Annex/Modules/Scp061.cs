@@ -242,7 +242,7 @@ public sealed class Scp061 : AnnexModule
             case 3: Command(Cmd.Stand); break;
             case 4: Command(Cmd.Come); break;
             case 5:
-                foreach (var h in _held.ToList()) if (GodotObject.IsInstanceValid(h) && h.HasGun) { h.DropWeapon(); SayNear(h, $"{h.Name} lets the weapon fall from slack fingers.", 4); }
+                foreach (var h in _held.ToList()) if (GodotObject.IsInstanceValid(h) && h.HasGun) { h.DropWeapon(); SayNear(h, $"{h.DisplayName} lets the weapon fall from slack fingers.", 4); }
                 break;
             case 6: Command(Cmd.Follow); break;
             case 7: Shutdown(); break;
@@ -258,7 +258,7 @@ public sealed class Scp061 : AnnexModule
         // "Stop" on a running belt: thrown off it (the treadmill log: get them to a safe, neutral position first)
         if (c == Cmd.Stop && _cmd == Cmd.Jog)
         {
-            foreach (var h in _held.ToList()) if (GodotObject.IsInstanceValid(h) && !h.IsDead) { h.Hurt(18); h.GlobalPosition = W(MillAt + new Vector3(0.3f, 0.7f, 1.5f)); SayNear(h, $"{h.Name} stops dead on the moving belt and is flung off the back of it.", 4); }
+            foreach (var h in _held.ToList()) if (GodotObject.IsInstanceValid(h) && !h.IsDead) { h.Hurt(18); h.GlobalPosition = W(MillAt + new Vector3(0.3f, 0.7f, 1.5f)); SayNear(h, $"{h.DisplayName} stops dead on the moving belt and is flung off the back of it.", 4); }
             if (_playerHeld) { _thrown = 35; Player.Injuries += 0.4f; }
         }
         _cmd = c == Cmd.Stop ? Cmd.Stand : c;
@@ -270,7 +270,7 @@ public sealed class Scp061 : AnnexModule
     /// <summary>The unlabelled code: the hearing centre shuts down for good in anyone who hears it.</summary>
     void Shutdown()
     {
-        foreach (var h in _held.ToList()) if (GodotObject.IsInstanceValid(h)) SayNear(h, $"{h.Name} flinches once, then turns their head, puzzled, as if the room had gone silent.", 5);
+        foreach (var h in _held.ToList()) if (GodotObject.IsInstanceValid(h)) SayNear(h, $"{h.DisplayName} flinches once, then turns their head, puzzled, as if the room had gone silent.", 5);
         bool reaches = _playerHeld || _chamberDoor.Open;
         if (reaches && !Player.Deaf)
         {

@@ -201,7 +201,7 @@ public sealed partial class Scp027
         else if (who is "other" or "none") _deadAt = at;
         if (who != "other") return;
         var name = g.S(3);
-        var h = NpcHuman.All.Where(n => GodotObject.IsInstanceValid(n) && !n.IsDead && n.DisplayName == name && n.GlobalPosition.DistanceTo(at) < 3).OrderBy(n => n.GlobalPosition.DistanceTo(at)).FirstOrDefault();
+        var h = NpcHuman.All.Where(n => GodotObject.IsInstanceValid(n) && !n.IsDead && (n.DisplayName == name || NpcHuman.MadeUp(name) || name.Contains("_ ")) && n.GlobalPosition.DistanceTo(at) < 3).OrderBy(n => n.GlobalPosition.DistanceTo(at)).FirstOrDefault();
         if (h != null) { _host = h; AttachSwarm(h); _route.Clear(); } else StartRoam(at);   // (nobody there now: it goes looking)
     }
     void DropSwarm() { _swarmNode?.QueueFree(); _swarmNode = null; _hostBuzz?.QueueFree(); _hostBuzz = null; }
@@ -323,7 +323,7 @@ public sealed partial class Scp059
         foreach (var w in Live.Each(from, Number, ".who"))
         {
             var (name, at) = (w.S(0), w.V(1));
-            var h = NpcHuman.All.Where(n => GodotObject.IsInstanceValid(n) && !n.IsDead && !_hosts.Contains(n) && n.DisplayName == name && n.GlobalPosition.DistanceTo(at) < 3).OrderBy(n => n.GlobalPosition.DistanceTo(at)).FirstOrDefault();
+            var h = NpcHuman.All.Where(n => GodotObject.IsInstanceValid(n) && !n.IsDead && !_hosts.Contains(n) && (n.DisplayName == name || NpcHuman.MadeUp(name) || name.Contains("_ ")) && n.GlobalPosition.DistanceTo(at) < 3).OrderBy(n => n.GlobalPosition.DistanceTo(at)).FirstOrDefault();
             if (h != null) Infect(h, true);
         }
     }

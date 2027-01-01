@@ -1149,7 +1149,7 @@ public partial class Annex : Node3D
         if (_frame == 45 && Args.Contains("--annex-zfight-halls"))   // the same check of layout 12's alternate rooms, side by side
         {
             World.HallRooms.Merge = false; string only = Args.FirstOrDefault(a => a.StartsWith("--zf-only="))?[10..] ?? "";
-            foreach (var sp in ScpcbD.Sim.Map.HallRoomSpecs.All.Where(q => q.Name.Contains(only))) { var r = World.HallRooms.Build(sp.Name); AddChild(r); GD.Print("zfroom " + sp.Name); ZFightReport(r); r.Free(); }
+            foreach (var sp in ScpcbD.Sim.Map.HallRoomSpecs.All.Concat(ScpcbD.Sim.Map.HallRoomSpecs.Corners).Where(q => q.Name.Contains(only))) { var r = World.HallRooms.Build(sp.Name); AddChild(r); GD.Print("zfroom " + sp.Name); ZFightReport(r); r.Free(); }
         }
         if (_frame == 45 && Args.Contains("--annex-zfight-tram"))   // and of the tram halls: one per zone
         {

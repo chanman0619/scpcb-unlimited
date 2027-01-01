@@ -57,17 +57,28 @@ public static class AnnexModels4
         Cyl(r, new Vector3(0, 0.153f, 0.02f), 0.125f, 0.006f, black, null, 28);                                  // the record
         Cyl(r, new Vector3(0, 0.158f, 0.02f), 0.035f, 0.004f, Solid(new Color(0.6f, 0.12f, 0.1f), 0.8f), null, 16); // label
         Cyl(r, new Vector3(0, 0.16f, 0.02f), 0.005f, 0.04f, Brass, null, 8);                                     // spindle
-        // the neck rising from the back corner, and the horn opening forward over the record
-        var neck = Tube(new List<Vector3> { new(0.12f, 0.12f, -0.12f), new(0.13f, 0.25f, -0.13f), new(0.09f, 0.36f, -0.08f) }, t => 0.02f + t * 0.006f, 10);
-        Inst(neck, Brass, r);
-        var horn = Inst(Lathe(new[] { new Vector2(0.024f, 0), new Vector2(0.03f, 0.12f), new Vector2(0.055f, 0.24f), new Vector2(0.11f, 0.33f), new Vector2(0.2f, 0.37f) }, 28), Brass, r,
-            new Vector3(0.08f, 0.33f, -0.07f), new Vector3(60, 0, 0));
+        // the case's plinth and lid moulding
+        Box(r, new Vector3(0, 0.012f, 0), new Vector3(0.37f, 0.024f, 0.37f), Wood); Box(r, new Vector3(0, 0.126f, 0), new Vector3(0.362f, 0.012f, 0.362f), Wood);
+        // the back bracket, the elbow up out of it and over, and the horn going on from it in one line (user 2027-01-01: "looks off": the neck was
+        // kinked at a corner and the horn sat on it askew)
+        const float lean = 52; float sl = Mathf.Sin(Mathf.DegToRad(lean)), cl = Mathf.Cos(Mathf.DegToRad(lean));   // off upright, over the record
+        Vector3 foot = new(0, 0.14f, -0.145f), mouth = new(0, 0.4f, -0.1f); var dir = new Vector3(0, cl, sl);
+        Cyl(r, foot + Vector3.Up * 0.008f, 0.022f, 0.018f, Brass, null, 16);
+        var pts = new List<Vector3>(); Vector3 c1 = foot + Vector3.Up * 0.16f, c2 = mouth - dir * 0.13f;
+        for (int i = 0; i <= 16; i++) { float t = i / 16f, u = 1 - t; pts.Add(u * u * u * foot + 3 * u * u * t * c1 + 3 * u * t * t * c2 + t * t * t * mouth); }
+        Inst(Tube(pts, t => 0.014f + t * 0.007f, 14), Brass, r);
+        Cyl(r, mouth, 0.026f, 0.02f, Brass, new Vector3(lean, 0, 0), 16);   // the collar
+        var horn = Inst(Lathe(new[] { new Vector2(0.021f, 0), new Vector2(0.027f, 0.08f), new Vector2(0.038f, 0.16f), new Vector2(0.056f, 0.23f), new Vector2(0.084f, 0.29f), new Vector2(0.125f, 0.335f), new Vector2(0.17f, 0.36f), new Vector2(0.205f, 0.37f), new Vector2(0.213f, 0.366f) }, 36), Brass, r,
+            mouth, new Vector3(lean, 0, 0));
         horn.CastShadow = GeometryInstance3D.ShadowCastingSetting.On;
-        // the tone arm across to the record, the crank on the right
-        Box(r, new Vector3(0.07f, 0.18f, 0.0f), new Vector3(0.012f, 0.012f, 0.16f), Brass, new Vector3(0, 30, 0));
-        Cyl(r, new Vector3(0.19f, 0.08f, 0.05f), 0.008f, 0.06f, Brass, new Vector3(0, 0, 90), 8);
-        Box(r, new Vector3(0.222f, 0.06f, 0.05f), new Vector3(0.01f, 0.07f, 0.012f), Brass);
-        Cyl(r, new Vector3(0.235f, 0.03f, 0.05f), 0.01f, 0.04f, Wood, new Vector3(0, 0, 90), 8);
+        // the tone arm from the bracket to the record, its sound box and needle
+        Vector3 ta = new(0.02f, 0.2f, -0.14f), tb = new(0.085f, 0.185f, 0.01f);
+        Inst(Tube(new List<Vector3> { ta, ta + new Vector3(0.05f, 0.012f, 0.03f), tb + new Vector3(0.012f, 0.01f, -0.06f), tb }, _ => 0.007f, 8), Brass, r);
+        Cyl(r, tb + new Vector3(0, -0.004f, 0.012f), 0.022f, 0.012f, Brass, new Vector3(0, 0, 90), 16); Cyl(r, tb + new Vector3(0, -0.02f, 0.02f), 0.002f, 0.024f, Brass, null, 6);
+        // the crank on the right: a shaft, an arm down, a wooden grip
+        Cyl(r, new Vector3(0.2f, 0.08f, 0.05f), 0.007f, 0.07f, Brass, new Vector3(0, 0, 90), 10);
+        Box(r, new Vector3(0.235f, 0.055f, 0.05f), new Vector3(0.008f, 0.07f, 0.014f), Brass);
+        Cyl(r, new Vector3(0.26f, 0.026f, 0.05f), 0.011f, 0.05f, Wood, new Vector3(0, 0, 90), 10);
     }
 
     /// <summary>A canister of fast-setting sealant: a yellow can, a black nozzle, a hazard band.</summary>

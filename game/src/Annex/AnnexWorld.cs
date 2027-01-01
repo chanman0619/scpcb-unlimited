@@ -187,6 +187,9 @@ public static class AnnexWorld
         var from = at + Vector3.Up * h;
         if (Ray.Hit(space, from, from + dir * (step + radius), out _, out var n, 1 | DoorNode.DoorLayer, skip))
         {
+            // a flight's high bottom step (half a metre in room106's): up it, where there are stairs
+            if (WaypointGraph.Tight(at + Vector3.Up * 0.5f) && !Ray.Hits(space, at + Vector3.Up * 0.75f, at + Vector3.Up * 0.75f + dir * (step + radius), 1 | DoorNode.DoorLayer, skip)
+                && Ray.Hit(space, at + dir * (radius + 0.05f) + Vector3.Up * 0.75f, at + dir * (radius + 0.05f) + Vector3.Down * 0.2f, out var tread, out _, 1)) return (at + dir * (radius + 0.05f)) with { Y = tread.Y };
             n.Y = 0;
             if (n.LengthSquared() < 0.01f) return at;
             n = n.Normalized();
@@ -197,7 +200,7 @@ public static class AnnexWorld
             dir = slide;
         }
         var p = at + dir * step;
-        p.Y = Floor(a, p);
+        p.Y = Floor(a, p); if (p.Y < at.Y - 1.2f && to.Y > p.Y + 1) p.Y = at.Y;   // (a seam in a landing, not a way down)
         return p;
     }
 
@@ -224,7 +227,7 @@ public static class AnnexWorld
         int gx = Mathf.FloorToInt(p.X / 10), gz = Mathf.FloorToInt(p.Z / 10);
         for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
             if (_wpGrid.TryGetValue((gx + i, gz + j), out var cell))
-                foreach (var (at, w) in cell) { if (Mathf.Abs(at.Y - p.Y) > 3) continue; float d = at.DistanceSquaredTo(p); if (d < 100) near.Add((d, w)); }
+                foreach (var (at, w) in cell) { if (Mathf.Abs(at.Y - p.Y) > 3) continue; float d = at.DistanceSquaredTo(p); if (d < 100) near.Add((d + WaypointGraph.OffLevel(at.Y - p.Y), w)); }
         if (near.Count == 0) return null;
         near.Sort((x, y) => x.d.CompareTo(y.d));
         // on the same side of a chamber's walls as the thing itself, if there are any (someone in the corridor behind SCP-017's

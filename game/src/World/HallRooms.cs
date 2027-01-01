@@ -143,6 +143,7 @@ public static class HallRooms
         var open = new AnnexKit.Openings();
         if (spec.Shape is RoomShape.Room2 or RoomShape.Room4) open.Door(0, 0, DoorW, DoorH);
         open.Door(2, 0, DoorW, DoorH);
+        if (spec.Shape == RoomShape.Room2C) open.Door(1, 0, DoorW, DoorH);
         if (spec.Shape is RoomShape.Room3 or RoomShape.Room4) { open.Door(1, 0, DoorW, DoorH); open.Door(3, 0, DoorW, DoorH); }
         if (n == "lczglass") foreach (int s in new[] { 1, 3 }) foreach (float z in new[] { -4.4f, 0f, 4.4f }) open.Window(s, z, 3.0f, 1.0f, 2.5f);
 
@@ -167,12 +168,13 @@ public static class HallRooms
             _ => (Tex("tilefloor.jpg"), Tex("whitewall.jpg"), Tex("ceiling.jpg")),
         };
        
-        b.K.Room(-w, z0, w, z1, 0, b.Hgt, floor, wall, ceil, open, !H.IsFan(name));
+        b.K.Room(H.West(name), z0, w, z1, 0, b.Hgt, floor, wall, ceil, open, !H.IsFan(name));
         var rng = new System.Random(n.Sum(c => c * 31));
         Node3D? fan = null;
         if (H.IsCatwalk(name)) Catwalks(b, shz);
         else if (H.IsFan(name)) fan = FanRoom(b, ceil);
         else if (H.IsEvent(name)) { }   // (dressed by its own class: Annex/EventRooms)
+        else if (H.IsCorner(name)) LczCorner(b, rng);
         else switch (n)
         {
             case "lczglass": LczGlass(b, rng); break;
@@ -224,35 +226,35 @@ public static class HallRooms
     /// flights up from the floor and one between the levels.</summary>
     static void Catwalks(B b, bool shz)
     {
-        const float y1 = 3.4f, y2 = 5.9f, o = 7.78f, i = 6.35f, t = 0.08f;
+        const float y1 = 3.4f, y2 = 5.9f, o = 7.78f, i = 6.35f, t = 0.08f, hb = 0.8f;   // (bridges and flights wide enough for a Class-D's body, 1.28 m: WaypointGraph.Catwalks walks them)
         var deck = Tex("metal3.jpg", 0.85f, 0.85f, 0.88f); var rail = shz ? Paint(0.5f, 0.12f, 0.1f) : Paint(0.72f, 0.58f, 0.12f); var steel = Paint(0.3f, 0.31f, 0.34f);
         void Deck(float x0, float zz0, float x1, float zz1, float y) => b.K.Box(new Vector3((x0 + x1) / 2, y - t / 2, (zz0 + zz1) / 2), new Vector3(x1 - x0, t, zz1 - zz0), deck, 1f, true);
         void Beam(float x0, float zz0, float x1, float zz1, float y) => b.K.Box(new Vector3((x0 + x1) / 2, y - t - 0.09f, (zz0 + zz1) / 2), new Vector3(Mathf.Max(0.08f, x1 - x0), 0.17f, Mathf.Max(0.08f, zz1 - zz0)), steel, 1f, false);
         // the gallery
         Deck(-o, i, o, o, y1); Deck(-o, -o, o, -i, y1); Deck(i, -i, o, i, y1); Deck(-o, -i, -i, i, y1);
         // its bridge, along x
-        Deck(-i, -0.7f, i, 0.7f, y1);
+        Deck(-i, -hb, i, hb, y1);
         foreach (float e in new[] { -0.62f, 0.62f }) Beam(-i, e, i, e, y1);
         foreach (int s in new[] { -1, 1 }) { Beam(-i, s * (i + 0.05f), i, s * (i + 0.05f), y1); Beam(s * (i + 0.05f), -i, s * (i + 0.05f), i, y1); }
         // flight A up in the +x +z quarter, B in the -x +z one (both meet the +z gallery); C from the bridge's -x end to the upper deck
-        const float sx = 5.55f, sw = 1.2f;
+        const float sx = 5.55f, sw = 1.5f;
         b.Stairs(sx, sw, 1.45f, 0, i, y1, deck, rail);
         b.Stairs(-sx, sw, 1.45f, 0, i, y1, deck, rail);
-        b.Stairs(-sx, sw, -0.7f, y1, -4.3f, y2, deck, rail);
+        b.Stairs(-sx, sw, -hb, y1, -4.3f, y2, deck, rail);
         float a0 = sx - sw / 2, a1 = sx + sw / 2;
         // gallery rails, open where the flights and the bridge meet it
         b.Rail(-a0, i, a0, i, y1, rail); b.Rail(a1, i, i, i, y1, rail); b.Rail(-i, i, -a1, i, y1, rail);
         b.Rail(-i, -i, i, -i, y1, rail);
-        foreach (int s in new[] { -1, 1 }) { b.Rail(s * i, 0.7f, s * i, i, y1, rail); b.Rail(s * i, -i, s * i, -0.7f, y1, rail); }
-        b.Rail(-i, 0.7f, i, 0.7f, y1, rail); b.Rail(-a0, -0.7f, i, -0.7f, y1, rail); b.Rail(-i, -0.7f, -a1, -0.7f, y1, rail);
+        foreach (int s in new[] { -1, 1 }) { b.Rail(s * i, hb, s * i, i, y1, rail); b.Rail(s * i, -i, s * i, -hb, y1, rail); }
+        b.Rail(-i, hb, i, hb, y1, rail); b.Rail(-a0, -hb, i, -hb, y1, rail); b.Rail(-i, -hb, -a1, -hb, y1, rail);
         // the upper deck: a landing over the flight's head, then the high bridge to the +z wall
-        Deck(-a1, -5.7f, 0.7f, -4.3f, y2); Deck(-0.7f, -4.3f, 0.7f, o, y2);
+        Deck(-a1, -5.9f, hb, -4.3f, y2); Deck(-hb, -4.3f, hb, o, y2);
         foreach (float e in new[] { -0.62f, 0.62f }) Beam(e, -4.3f, e, o, y2);
-        Beam(-a1, -5.62f, 0.7f, -5.62f, y2); Beam(-a0, -4.38f, -0.7f, -4.38f, y2);
-        b.Rail(-a1, -5.7f, 0.7f, -5.7f, y2, rail); b.Rail(-a1, -5.7f, -a1, -4.3f, y2, rail); b.Rail(-a0, -4.3f, -0.7f, -4.3f, y2, rail);
-        b.Rail(0.7f, -5.7f, 0.7f, o, y2, rail); b.Rail(-0.7f, -4.3f, -0.7f, o, y2, rail);
+        Beam(-a1, -5.82f, hb, -5.82f, y2); Beam(-a0, -4.38f, -hb, -4.38f, y2);
+        b.Rail(-a1, -5.9f, hb, -5.9f, y2, rail); b.Rail(-a1, -5.9f, -a1, -4.3f, y2, rail); b.Rail(-a0, -4.3f, -hb, -4.3f, y2, rail);
+        b.Rail(hb, -5.9f, hb, o, y2, rail); b.Rail(-hb, -4.3f, -hb, o, y2, rail);
         // hung from the ceiling, the gallery on brackets
-        foreach (var (hx, hz) in new[] { (-0.66f, -4.36f), (0.66f, -5.66f), (-0.66f, 1.5f), (0.66f, 1.5f), (-0.66f, 5.2f), (0.66f, 5.2f), (-a1 + 0.04f, -5.66f) })
+        foreach (var (hx, hz) in new[] { (-hb + 0.04f, -4.36f), (hb - 0.04f, -5.86f), (-hb + 0.04f, 1.5f), (hb - 0.04f, 1.5f), (-hb + 0.04f, 5.2f), (hb - 0.04f, 5.2f), (-a1 + 0.04f, -5.86f) })
             b.Bar(new Vector3(hx, y2, hz), new Vector3(hx, b.Hgt, hz), 0.03f, steel);
         for (float p = -6f; p <= 6.1f; p += 3f)
             foreach (int s in new[] { -1, 1 })
@@ -281,6 +283,103 @@ public static class HallRooms
             b.K.Box(new Vector3(lx * 7.72f, 2.95f, lz * 7.72f), new Vector3(lx != 0 ? 0.12f : 0.34f, 0.14f, lz != 0 ? 0.12f : 0.34f), AnnexKit.Flat(glow, true, 1.4f), 1f, false);
             b.Glowing(new Vector3(lx * 7.2f, 2.85f, lz * 7.2f), glow, 1.3f, 7f);
         }
+    }
+
+    /// <summary>A light containment corner (openings +z and +x): the way round it 3.2 m wide, and behind Level 1 doors a storeroom outside the bend,
+    /// inside it, or both. Without the inner one that quarter is a waiting bay.</summary>
+    static void LczCorner(B b, System.Random rng)
+    {
+        const float c = H.CornerWall, t = H.CornerWallT, m = c + t / 2, E = 7.8f; float h = b.Hgt, x0 = H.West(b.Root.Name), z0 = b.Z0;
+        var wall = Tex("whitewall.jpg"); var dado = Paint(0.35f, 0.47f, 0.46f); var dark = Paint(0.2f, 0.21f, 0.23f); var grey = Paint(0.55f, 0.57f, 0.6f);
+        bool west = !b.N.EndsWith("in"), inner = b.N != "lczcorner";
+        AnnexKit.Hole Hole(float at) => new(at - DoorW / 2, DoorW, 0, DoorH);
+        // a stripe and a skirting along a wall's corridor face, clear of the doorway in it
+        void Band(bool alongZ, float face, float side, float from, float to, float? door = null)
+        {
+            var runs = door is { } d ? new[] { (from, d - DoorW / 2 - 0.14f), (d + DoorW / 2 + 0.14f, to) } : new[] { (from, to) };
+            foreach (var (p, q) in runs)
+            {
+                if (q - p < 0.1f) continue; float mid = (p + q) / 2, len = q - p;
+                foreach (var (y, hh, th, mat) in new[] { (1.15f, 0.16f, 0.03f, dado), (0.07f, 0.14f, 0.02f, dark) })
+                    if (alongZ) b.Box(face + side * (th / 2 + 0.002f), y, mid, th, hh, len, mat); else b.Box(mid, y, face + side * (th / 2 + 0.002f), len, hh, th, mat);
+            }
+        }
+        // the store outside the bend: along the -x side, closed off at z 3.2
+        const float cz = 3.2f;
+        if (west)
+        {
+            // (a wall's line is its front face, on the left hand going along it; its thickness lies behind)
+            b.K.Wall(new Vector3(-c, 0, E), new Vector3(-c, 0, z0), h, wall, new List<AnnexKit.Hole> { Hole(E - 0.7f) }, t, 2f, twoSided: true);
+            b.K.Wall(new Vector3(-m - t / 2, 0, cz), new Vector3(x0, 0, cz), h, wall, null, 0.2f, 2f, twoSided: true);
+            Band(true, -c, 1, z0 + 0.03f, E - 0.03f, 0.7f);
+            Shelves(b, rng, x0, 1, -1.75f, 2.95f);
+            Clutter(b, rng, x0 + 0.95f, cz - 0.55f, -m - t / 2 - 0.45f, z0 + 0.45f);
+            b.Lamp((x0 - m) / 2, 0.7f, 0.9f, 6f, new Color(1f, 0.93f, 0.8f));
+            b.K.Plate("STORES", new Vector3(-c + 0.006f, DoorH + 0.34f, 0.7f), 90, 0.9f, AnnexPlates.Style.Black);
+        }
+        else Band(true, x0, 1, z0 + 0.03f, E - 0.03f);
+        if (inner)
+        {
+            b.K.Wall(new Vector3(c, 0, c + 0.01f), new Vector3(c, 0, E), h, wall, null, t, 2f, twoSided: true);
+            b.K.Wall(new Vector3(E, 0, c), new Vector3(c, 0, c), h, wall, new List<AnnexKit.Hole> { Hole(E - 4.7f) }, t, 2f, twoSided: true);
+            b.Box(c + 0.02f, h / 2, c + 0.02f, 0.08f, h - 0.01f, 0.08f, grey);   // the corner's edge, capped
+            Band(true, c, -1, c + 0.065f, E - 0.03f); Band(false, c, -1, c + 0.065f, E - 0.03f, 4.7f);
+            Shelves(b, rng, E, -1, 2.2f, 6.9f);
+            Clutter(b, rng, E - 1.1f, 7.3f, m + t / 2 + 0.5f, 7.2f);
+            // a work table with a lamp's worth of paper on it, against the +z wall
+            b.Box(4.4f, 0.82f, 7.35f, 1.9f, 0.05f, 0.8f, Tex("wood.jpg")); foreach (int s in new[] { -1, 1 }) foreach (float z in new[] { 7.03f, 7.67f }) b.Box(4.4f + s * 0.88f, 0.4f, z, 0.06f, 0.79f, 0.06f, dark);
+            b.K.Collider(new Vector3(4.4f, 0.42f, 7.35f), new Vector3(1.9f, 0.84f, 0.8f));
+            for (int k = 0; k < 3; k++) b.Box(3.8f + k * 0.5f, 0.855f + k * 0.001f, 7.3f, 0.21f, 0.012f + 0.01f * k, 0.3f, Paint(0.88f, 0.87f, 0.82f), false, 1f, rng.Next(-20, 20));
+            b.Lamp(4.8f, 4.7f, 0.95f, 7f, new Color(1f, 0.93f, 0.8f));
+            b.K.Plate("STORES", new Vector3(4.7f, DoorH + 0.34f, c - 0.006f), 180, 0.9f, AnnexPlates.Style.Black);
+        }
+        else
+        {
+            // the waiting bay inside the bend: seats along both walls, a planter between them, a notice board
+            var seat = Paint(0.2f, 0.34f, 0.4f);
+            void Row(float x, float z, float yaw)
+            {
+                var g = new Node3D { Position = new Vector3(x, 0, z), RotationDegrees = new Vector3(0, yaw, 0) }; b.Root.AddChild(g);
+                b.K.Box(new Vector3(0, 0.2f, 0), new Vector3(1.9f, 0.4f, 0.06f), dark, 1f, false, g);
+                for (int k = -1; k <= 1; k++) { b.K.Box(new Vector3(k * 0.66f, 0.45f, 0.06f), new Vector3(0.56f, 0.06f, 0.5f), seat, 1f, false, g); b.K.Box(new Vector3(k * 0.66f, 0.78f, -0.18f), new Vector3(0.56f, 0.5f, 0.05f), seat, 1f, false, g); }
+                bool q = Mathf.Abs(yaw) is > 45 and < 135; b.K.Collider(new Vector3(x, 0.24f, z), q ? new Vector3(0.6f, 0.48f, 2f) : new Vector3(2f, 0.48f, 0.6f));
+            }
+            Row(E - 0.3f, 3.3f, -90); Row(E - 0.3f, 5.6f, -90); Row(3.2f, E - 0.3f, 180); Row(5.5f, E - 0.3f, 180);
+            Planter(b, 2.1f, 2.1f, 0.9f, true);
+            b.Box(5.5f, 1.75f, E - 0.022f, 1.5f, 0.9f, 0.03f, Tex("wood.jpg")); for (int k = 0; k < 4; k++) b.Box(5.0f + k * 0.33f, 1.72f + (k % 2) * 0.16f, E - 0.04f, 0.21f, 0.29f, 0.004f, Paint(0.9f, 0.89f, 0.84f));
+            Band(true, E, -1, c, E - 0.03f); Band(false, E, -1, c, E - 0.03f);
+            b.Lamp(5f, 5f, 0.8f, 8f);
+        }
+        Band(false, z0, 1, (west ? -c : x0) + 0.03f, E - 0.03f);
+        // pipes along the outer walls, high, and the lamps of the way round
+        var pipe = Tex("Pipes_NoRust2.jpg", 0.8f, 0.8f, 0.8f); float px = west ? -c : x0;
+        b.Bar(new Vector3(px + 0.16f, h - 0.3f, z0 + 0.16f), new Vector3(px + 0.16f, h - 0.3f, E), 0.07f, pipe); b.Bar(new Vector3(px + 0.16f, h - 0.3f, z0 + 0.16f), new Vector3(E, h - 0.3f, z0 + 0.16f), 0.07f, pipe);
+        b.Lamp(0, 0.1f, 0.85f, 8f); b.Lamp(0, 5.2f, 0.7f, 7f); b.Lamp(5.2f, 0, 0.7f, 7f);
+    }
+
+    /// <summary>Steel shelving against a wall at x, four levels; the one at chest height is left clear for what lies on it. s: which way the room is.</summary>
+    static void Shelves(B b, System.Random rng, float x, int s, float z0, float z1)
+    {
+        var post = Paint(0.36f, 0.39f, 0.42f); var board = Paint(0.62f, 0.64f, 0.66f); const float D = 0.55f; float cx = x + s * (D / 2 + 0.03f), zc = (z0 + z1) / 2, len = z1 - z0;
+        int n = Mathf.Max(1, Mathf.RoundToInt(len / 1.6f));
+        for (int i = 0; i <= n; i++) foreach (int e in new[] { -1, 1 }) b.Box(cx + e * (D / 2 - 0.022f), 1.1f, Mathf.Lerp(z0 + 0.03f, z1 - 0.03f, i / (float)n), 0.04f, 2.2f, 0.04f, post);
+        foreach (float y in new[] { 0.2f, 0.62f, H.CornerShelf, 1.6f }) b.Box(cx, y - 0.015f, zc, D - 0.06f, 0.03f, len - 0.035f, board);
+        b.K.Collider(new Vector3(cx, H.CornerShelf / 2, zc), new Vector3(D, H.CornerShelf, len)); b.K.Collider(new Vector3(cx, 1.585f, zc), new Vector3(D, 0.03f, len));
+        var mats = new Material[] { Tex("wood.jpg", 0.85f, 0.75f, 0.58f), Tex("wood.jpg", 0.72f, 0.62f, 0.48f), Paint(0.3f, 0.4f, 0.46f), Paint(0.5f, 0.52f, 0.5f) };
+        foreach (float y in new[] { 0.2f, 0.62f, 1.6f })
+            for (float z = z0 + 0.3f; z < z1 - 0.3f;)
+            {
+                float w = 0.28f + (float)rng.NextDouble() * 0.26f, hh = 0.16f + (float)rng.NextDouble() * 0.16f;
+                if (rng.Next(4) > 0) b.Box(cx + s * 0.01f * rng.Next(-3, 3), y + hh / 2 + 0.001f, z + w / 2, 0.36f, hh, w - 0.04f, mats[rng.Next(mats.Length)]);
+                z += w + 0.05f;
+            }
+    }
+
+    /// <summary>A stack of boxes, and a bucket, out of the way.</summary>
+    static void Clutter(B b, System.Random rng, float x, float z, float x2, float z2)
+    {
+        b.Box(x, 0.22f, z, 0.5f, 0.44f, 0.5f, Tex("wood.jpg", 0.85f, 0.75f, 0.58f), true, 1f, rng.Next(-12, 12)); b.Box(x + 0.02f, 0.6f, z, 0.38f, 0.3f, 0.38f, Tex("wood.jpg", 0.72f, 0.62f, 0.48f), false, 1f, rng.Next(-25, 25));
+        b.K.Cylinder(new Vector3(x2, 0.17f, z2), 0.15f, 0.34f, Paint(0.25f, 0.38f, 0.5f));
     }
 
     static IEnumerable<(int x, int z)> Doorways(B b)

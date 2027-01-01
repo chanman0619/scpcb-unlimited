@@ -404,7 +404,7 @@ public sealed partial class Scp088 : AnnexModule
     void Convert(NpcHuman h)
     {
         if (ScpcbD.Game.Events.EventSystem.Current is not { } ev || !ev.FallThen(h, 2.6f, b => { var z = ev.RaiseZombie(b, "scales"); z.Name = "SCP-088-1"; z.Passive = false; Lead(z); })) return;
-        SayNear(h.GlobalPosition, $"It catches {h.Name} by the face and leans in. They fold up on the floor, screaming, skin splitting into scales.", 5, 10);
+        SayNear(h.GlobalPosition, $"It catches {h.DisplayName} by the face and leans in. They fold up on the floor, screaming, skin splitting into scales.", 5, 10);
         if (Log) GD.Print($"[088] converts {h.Name} ({_converts.Count} now)");
     }
 

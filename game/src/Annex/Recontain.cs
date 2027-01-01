@@ -131,6 +131,40 @@ public sealed partial class Scp019
         .Step(Stand(new Vector3(-0.7f, 0, Wall - 1.5f)), 60, _ => { if (_fire >= 0) return true; if (AnyoneIn(p => p.Z > Wall)) return false; _scr.Did("INCINERATOR FIRED", true); _fire = 0; Sound("SFX\\General\\Hiss.ogg", VaseAt, 14, 1f); return true; }, W(new Vector3(-0.7f, 1, Wall)));
 }
 
+public sealed partial class Scp037
+{
+    float _callT; public int AlarmHeard;
+    /// <summary>The coils failing, and something can still be done.</summary>
+    public bool Failing => _started && !_burst && !(_aligned && _breaker);
+    public override void OutTest() { _started = true; _coil = 55; }
+    /// <summary>Under 60 % the site's guards are told (user 2027-01-01: "we should be looking into why they did not attempt to recontain it").</summary>
+    void CallGuards(float ft)
+    {
+        if (!Failing || _coil >= 60 && !_shieldUp) { _callT = 0; return; }
+        if ((_callT -= ft) > 0) return; _callT = 70 * 4;
+        if (Facility.RoomAt(W(new Vector3(0, 1, 2))) is not { } here) return;
+        NpcHuman.Alarm("037", here, W(new Vector3(0, 0.3f, 1.5f)));
+        // and through the whole of its section, for every player in it (user 2027-01-01: "put a zone wide alarm for the inner zone it spawns in");
+        // in the room itself the shield's own alarm is going by then
+        AlarmHeard = 0;
+        foreach (var p in ScpcbD.Player.Players.All)
+        {
+            if (!GodotObject.IsInstanceValid(p) || p.KillTimer < 0 || Facility.RoomAt(p.GlobalPosition) is not { } r || r.Zone != here.Zone || r.Region != here.Region || _shieldUp && p.GlobalPosition.DistanceTo(W(new Vector3(0, 1, 2))) < 20) continue;
+            using (ScpcbD.Player.Players.FocusOn(p)) Sfx.Play2D(A, "SFX\\Alarm\\Alarm.ogg", 0.45f);
+            AlarmHeard++;
+        }
+    }
+    /// <summary>The breaker back on, and the coils put in phase at the console, as the procedure on the wall says.</summary>
+    public override NpcHuman.StationJob? Recontain(NpcHuman h) => !Failing ? null : Job(h)
+        .Step(Stand(new Vector3(-Width / 2 + 0.8f, 0, 2.2f)), 50, _ => { if (!_breaker) Breaker(); return true; }, W(new Vector3(-Width / 2, 1.5f, 2.2f)), 70 * 240)   // (the alarm can find them at the other end of the zone)
+        .Step(Stand(new Vector3(-0.9f, 0, Wall - 1.6f)), 70 * 4, _ =>
+        {
+            if (_burst || _aligned) return true; if (Mathf.Abs(Needle) >= 0.18f) return false;   // (waits for the needle)
+            _coil = 100; _aligned = true; _fluct = 0; _scr.Did("PHASE LOCKED"); Sound("SFX\\Interact\\Button.ogg", new Vector3(-0.9f, 1.12f, Wall - 0.5f), 4); UpdateReadout();
+            if (Log) GD.Print("[037] coils locked in phase by the staff"); return true;
+        }, W(new Vector3(-0.9f, 1.1f, Wall)));
+}
+
 public sealed partial class Scp054
 {
     public override bool? AtLarge => _breached && !_melted && _state is not (State.Settled or State.Frozen);

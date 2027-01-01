@@ -222,7 +222,7 @@ public partial class NpcHuman
                 if (!IsInstanceValid(b) || now - when > RecallTicks) { (gone ??= new()).Add(b); continue; }
                 if (LootClaimed(b) || BodyClaimed(b)) continue;   // somebody's on the way there already (never crowd: user 2026-12-08)
                 // staff carry cards; one of their own, less likely
-                Add((b.Role == HumanRole.ClassD ? 15 : 40) + (need > 0 || cut ? 30 : 0), "b" + b.Iid, $"{b.Name}'s body", at, null, b);
+                Add((b.Role == HumanRole.ClassD ? 15 : 40) + (need > 0 || cut ? 30 : 0), "b" + b.Iid, $"{b.DisplayName}'s body", at, null, b);
             }
             if (gone != null) foreach (var b in gone) _bodies.Remove(b);
         }

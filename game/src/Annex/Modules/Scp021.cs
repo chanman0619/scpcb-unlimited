@@ -344,7 +344,7 @@ public sealed class Scp021 : AnnexModule
         Player.IgnoreInjurySlow = false;
         Player.CameraShake = Mathf.Max(Player.CameraShake, 3);
         Sfx.Play3D(h, "SFX\\Character\\D9341\\Damage5.ogg", 6, 0.8f);
-        Say($"You grab {h.Name} and press your wound to theirs. The dragon pours out of you into them. {h.Name} screams. You feel weak, sore, and yourself again.", 7);
+        Say($"You grab {h.DisplayName} and press your wound to theirs. The dragon pours out of you into them. {h.DisplayName} screams. You feel weak, sore, and yourself again.", 7);
         h.Fear = 100;
         if (h == _d139) { _dragonInHim = true; _d139.Reskin("d139_00.jpg"); }
     }

@@ -160,10 +160,10 @@ public sealed partial class Scp027 : AnnexModule
                 // he sinks to the floor (and gets back up as it wears off), not frozen on the fall's first frame
                 // (KnockedOut stays 0: set, the base NPC update took him back and stood him up again)
                 bool guard = h.Type == NpcHuman.Kind.Guard;
-                if (_koT > 70 * 1.5f) { if (guard) h.Animate(249, 286, 0.3f, false); else h.Animate(1, 19, 0.25f, false); }
-                else { if (guard) h.Animate(286, 249, -0.6f, false); else h.Animate(19, 1, -0.3f, false); }
+                if (_koT > 2) { if (guard) h.Animate(249, 286, 0.3f, false); else h.Animate(1, 19, 0.25f, false); }
+                else _koT = h.RiseTick(true) ? 0 : 2;
             }
-            else h.KnockedOut = Mathf.Max(h.KnockedOut, 100);   // under the brain: it plays the fall and the getting up
+            else h.KnockedOut = Mathf.Max(h.KnockedOut, NpcHuman.RiseTicks + 1);   // under the brain: it plays the fall and the getting up
             if (_swarmNode != null) _swarmNode.Density = Mathf.Max(0.12f, _swarmNode.Density - ft * 0.004f);
             if (_koT <= 0) { if (h.State == 99) h.KnockedOut = 0; if (Log) GD.Print("[027] host comes round"); }
             return;

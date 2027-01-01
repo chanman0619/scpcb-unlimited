@@ -88,7 +88,7 @@ public sealed partial class Scp010
             if (!GodotObject.IsInstanceValid(h) || h.IsDead || !h.WearsScp || h.Is035 || h.Role != HumanRole.None || h.State != 99 || A.Humans.Contains(h) || _wearers.Exists(w => w.Npc == h)) continue;
             int free = 2; while (_wearers.Exists(w => w.Collar == free) && free < 7) free++;
             FitCollar(h);
-            var w2 = new Puppet { Npc = h, Collar = free, Mode = Puppet.Cmd.Hold, HoldYaw = h.Yaw, Name = h.Type == NpcHuman.Kind.Guard ? "Guard" : h.Name };
+            var w2 = new Puppet { Npc = h, Collar = free, Mode = Puppet.Cmd.Hold, HoldYaw = h.Yaw, Name = h.Type == NpcHuman.Kind.Guard ? "Guard" : h.DisplayName };
             _wearers.Add(w2); if (!joined) Link(w2);
             GD.Print($"[010] load: an older save: {h.Name} is on collar #{free} again");
         }
@@ -115,7 +115,7 @@ public sealed partial class Scp010
             if (h == null) { GD.Print("[st] 010 no facility Class-D here"); continue; }
             if (h.Autonomous) { h.Role = HumanRole.None; h.Release(); }
             h.State = 99; FitCollar(h); h.Stash(Item("First Aid Kit", "firstaid", PlayerLocal + Vector3.Up));
-            var w = new Puppet { Npc = h, Collar = num, Mode = Puppet.Cmd.Hold, HoldYaw = h.Yaw, Name = h == _guard ? "Guard" : h.Name };
+            var w = new Puppet { Npc = h, Collar = num, Mode = Puppet.Cmd.Hold, HoldYaw = h.Yaw, Name = h == _guard ? "Guard" : h.DisplayName };
             _wearers.Add(w); Link(w);
         }
         Rename(_wearers.Find(w => w.Npc == _guard)!, "Steve");

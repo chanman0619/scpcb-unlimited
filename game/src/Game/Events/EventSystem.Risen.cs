@@ -14,7 +14,7 @@ namespace ScpcbD.Game.Events;
 /// </summary>
 public partial class EventSystem
 {
-    sealed class Fallen { public Node3D Body = null!; public float Left, Was = -1; public Action<Node3D> Then = null!; }
+    sealed class Fallen { public Node3D Body = null!; public bool Lay; public float Left, Was = -1; public Action<Node3D> Then = null!; }
     readonly List<Fallen> _fallen = new();
     /// <summary>Lying dead and about to get up: not a body for anyone else to use.</summary>
     public bool Rising(Node3D n) => _fallen.Any(f => f.Body == n);
@@ -22,10 +22,10 @@ public partial class EventSystem
     /// <summary>They drop dead where they stand; and after <paramref name="secs"/> on the floor, that happens to the body.</summary>
     public bool FallThen(Node3D who, float secs, Action<Node3D> then)
     {
-        if (Rising(who)) return false;
+        if (Rising(who)) return false; bool lay = who is NpcHuman { IsDead: true } or NpcMtf { IsDead: true };   // (a body that lies some other way gets up from that)
         if (who is NpcHuman h) { if (h.Vanished) return false; h.Undying = false; if (!h.IsDead) h.Die(true); if (!h.IsDead) return false; if (!h.Autonomous) { h.State = 99; h.SetFrame(h.Type == NpcHuman.Kind.Guard ? 249 : 1); } }
         else if (who is NpcMtf { IsDead: false } m) m.Killed();
-        _fallen.Add(new Fallen { Body = who, Left = 70 * secs, Then = then }); return true;
+        _fallen.Add(new Fallen { Body = who, Lay = lay, Left = 70 * secs, Then = then }); return true;
     }
     /// <summary>--risetest[=008]: two seconds in, a Class-D, a scientist, a guard and an MTF soldier in a row in front of the player drop dead and get up again.</summary>
     static readonly string? RiseTest = CmdArgs.All.FirstOrDefault(a => a.StartsWith("--risetest")); int _riseT;
@@ -50,7 +50,7 @@ public partial class EventSystem
         {
             var f = _fallen[i]; if (!IsInstanceValid(f.Body) || f.Body is NpcHuman { Vanished: true } || !f.Body.Visible) { _fallen.RemoveAt(i); continue; }
             // (someone an event was leading, or far off and asleep, doesn't play their own fall: it's played for them)
-            bool down = true; if (f.Body is NpcHuman h) { float end = h.Type == NpcHuman.Kind.Guard ? 288 : 19; down = h.Frame >= end - 0.6f && h.Frame <= end + 0.1f; if (h.Frame > end + 0.1f) h.SetFrame(end - 18); if (!down && h.Frame == f.Was) h.SetFrame(Mathf.Min(end, h.Frame + (end > 100 ? 0.3f : 0.25f))); f.Was = h.Frame; }
+            bool down = true; if (!f.Lay && f.Body is NpcHuman h) { float end = h.Type == NpcHuman.Kind.Guard ? 288 : 19; down = h.Frame >= end - 0.6f && h.Frame <= end + 0.1f; if (h.Frame > end + 0.1f) h.SetFrame(end - 18); if (!down && h.Frame == f.Was) h.SetFrame(Mathf.Min(end, h.Frame + (end > 100 ? 0.3f : 0.25f))); f.Was = h.Frame; }
             if ((f.Left -= 1) > 0 || !down && f.Left > -280) continue; _fallen.RemoveAt(i); f.Then(f.Body);
         }
     }

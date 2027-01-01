@@ -48,7 +48,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable, IShaftUser
     Vector3 _motionFrom; bool _motionInit; float _motionV;
     /// <summary>The name shown in messages. Node names can't hold "." (Godot turns "Dr. Navarro" into "Dr_ Navarro":
     /// user report 2026-12-12), so a module's named NPC keeps its real name here.</summary>
-    public string DisplayName { get => _displayName ?? NodeName; set { _displayName = value; if (!_dNumSet) { _dNum = null; ApplyPatch(); } } }
+    public string DisplayName { get => _displayName ?? ShownName(); set { _displayName = RealName(value); if (!_dNumSet) { _dNum = null; ApplyPatch(); } } }
 
     string? _dNum; bool _dNumSet;
     string? _tex;   // the CB texture LoadModel put on (null = the model's own)
@@ -59,7 +59,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable, IShaftUser
         get
         {
             if (_dNum != null) return _dNum;
-            var m = System.Text.RegularExpressions.Regex.Match(DisplayName, @"^D-(\d{2,5})");
+            var m = System.Text.RegularExpressions.Regex.Match(_displayName ?? NodeName, @"^D-(\d{2,5})");
             return _dNum = m.Success ? m.Groups[1].Value : (1000 + System.Random.Shared.Next(9000)).ToString();
         }
         set { _dNum = value; _dNumSet = true; ApplyPatch(); }
@@ -440,13 +440,14 @@ public partial class NpcHuman : CharacterBody3D, ILootable, IShaftUser
         var cam = Player.Camera;
         var chest = GlobalPosition + Vector3.Up * 0.9f;
         float d = cam.GlobalPosition.DistanceTo(chest);
-        bool seen = d < 6f || PoseAlways || _shots || (d < cam.Far + 2f && (cam.IsPositionInFrustum(chest) || cam.IsPositionInFrustum(GlobalPosition) || cam.IsPositionInFrustum(chest + Vector3.Up * 0.9f)));
+        bool seen = d < 6f || PoseAlways || Rising && RiseLog || _shots || (d < cam.Far + 2f && (cam.IsPositionInFrustum(chest) || cam.IsPositionInFrustum(GlobalPosition) || cam.IsPositionInFrustum(chest + Vector3.Up * 0.9f)));
         CamSeen = seen;
         if (seen)
         {
             float watch = HeadWatch?.Invoke(this) ?? 0;
             bool punching = MeleeShows, reaching = ReachR != null || ReachL != null, hooked = PoseHook != null || BareGuard || watch > 0;
             if (punching || _punchWas || reaching || _reachWas || hooked || _hookWas) _anim.Invalidate();
+            if (RisePose()) { FollowBones(); ShowGun(); _hookWas = true; return; }
             _anim.SetFrame(Frame);
             PoseHook?.Invoke(this);
             if (BareGuard && PoseHook == null) ArmsDown();
@@ -455,6 +456,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable, IShaftUser
             else if (punching) ApplyFight();
             _punchWas = punching; _reachWas = reaching;
             if (watch > 0) LookHead(cam.GlobalPosition, watch);
+            if (_riseFade > 0) RiseFade();
             FollowBones(); ShowGun();
         } // a no-op when already posed at Frame
     }
@@ -798,7 +800,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable, IShaftUser
         // a module posing the whole body (SCP-074's host curled on his side): the model turned and shifted as a piece
         if (ModelTilt is { } mt) { turn = mt; at += ModelShift; }
         // knocked out: still breathing, the body rising and falling a little (user 2026-12-13)
-        if (KnockedOut > 60 && !IsDead) at += Vector3.Up * 0.008f * (0.5f + 0.5f * Mathf.Sin(Time.GetTicksMsec() / 640f + GetInstanceId() % 7));
+        if (KnockedOut > RiseTicks && !Rising && !IsDead) at += Vector3.Up * 0.008f * (0.5f + 0.5f * Mathf.Sin(Time.GetTicksMsec() / 640f + GetInstanceId() % 7));
         if (_obj.Position != at) _obj.Position = at;
         if (_obj.Rotation != turn) _obj.Rotation = turn;
         if (ModelScale != 1 || ModelBulk != 1)

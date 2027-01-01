@@ -550,6 +550,7 @@ public partial class GameRoot : INetGame
                 var (ff, _) = FrameOf(n.GetType());
                 sm.From = n.GlobalPosition; sm.To = pos; sm.RotFrom = n.Rotation.Y; sm.RotTo = rot;
                 sm.FrFrom = ff != null ? (float)ff.GetValue(n)! : fr; sm.FrTo = fr; sm.T = 0;
+                if (n is ScpcbD.World.Npcs.NpcHuman && (sm.FrFrom >= 1000) != (fr >= 1000)) sm.FrFrom = fr;   // (getting up is counted from 1000: NpcHuman.Rise)
             }
         }
         // the time between the host's words, for the gliding

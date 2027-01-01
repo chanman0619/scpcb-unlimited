@@ -37,7 +37,7 @@ public sealed class Waypoint
 /// InitWayPoints (same room or a door, under 7 units apart, in sight with doors hidden, at most
 /// five links each), searched by FindPath's A*.
 /// </summary>
-public sealed class WaypointGraph
+public sealed partial class WaypointGraph
 {
     public readonly List<Waypoint> All = new();
     const float K = Units.BlitzToMeters;
@@ -116,7 +116,7 @@ public sealed class WaypointGraph
     static WaypointGraph BuildNew(Facility f, PhysicsDirectSpaceState3D space)
     {
         var g = new WaypointGraph();
-        _tight.Clear();
+        _tight.Clear(); _narrow.Clear();
         if (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--bodycheck") >= 0) BodyCheck(f);
         foreach (var r in f.Layout.Rooms)
         {
@@ -173,6 +173,8 @@ public sealed class WaypointGraph
         __dp.Dispose();
         using (ScpcbD.Core.LoadProf.T("WG.Link")) g.Link(space);
         foreach (var r in f.Layout.Rooms) if (r.Template.Name == Servers) g.LinkServers(r);
+        foreach (var r in f.Layout.Rooms) if (HallRoomSpecs.Is(r.Template.Name) && HallRoomSpecs.IsCatwalk(r.Template.Name) && f.RoomNodes.TryGetValue(r, out var cw)) g.AddCatwalk(r, cw.GlobalTransform);
+        using (ScpcbD.Core.LoadProf.T("WG.Narrow")) g.FindNarrow(space);
         Shafts.AddPoints(g, f);
         return g;
     }
@@ -276,6 +278,7 @@ public sealed class WaypointGraph
                 // height above it is clear and there's floor under it all the way (room2sl's monitoring room: user
                 // 2026-12-14 "npcs cannot path to the lever")
                 if (space.CastHits(q) && !(Mathf.Abs(w.G3.Y - w2.G3.Y) > 0.4f && StairLink(space, w.G3, w2.G3))) continue;
+                if (!OldAir && !w.Annex && !w2.Annex && Mathf.Abs(w.G3.Y - w2.G3.Y) > 0.7f && OverNothing(space, w.G3, w2.G3)) continue;
                 // a link through a doorway must be wide enough for a body, not just a line: two more
                 // rays half a body-width to each side (else a diagonal clips the frame)
                 if ((w.Door != null || w2.Door != null) && !approachPair && !Wide(space, w.G3, w2.G3)) continue;
@@ -456,6 +459,7 @@ public sealed class WaypointGraph
     public static bool Tight(Vector3 g)
     {
         foreach (var (inv, box) in _tight) if (box.HasPoint(inv * g)) return true;
+        if (_narrow.TryGetValue(NarrowCell(g), out var l)) foreach (var (inv, box) in l) if (box.HasPoint(inv * g)) return true;
         return false;
     }
 
@@ -573,7 +577,10 @@ public sealed class WaypointGraph
             float d2 = (w.B - temp).LengthSquared();
             if (d2 < dist)
             {
-                if (!visible(w.B, temp)) d2 *= 3;
+                float dy = (w.B.Y - temp.Y) * K;
+                // (on a flight of stairs under a gallery, the point just overhead is through its floor)
+                if (!visible(w.B, temp)) { d2 *= 3; if (Mathf.Abs(dy) > 0.8f) dy = 9; }
+                d2 += OffLevel(dy) / (K * K);
                 if (d2 < dist) { dist = d2; start = w; }
             }
         }
@@ -583,7 +590,8 @@ public sealed class WaypointGraph
         Waypoint? end = null; dist = 400;
         foreach (var w in All)
         {
-            float d2 = (toB - w.B).LengthSquared();
+            float d2 = (toB - w.B).LengthSquared(); if (d2 >= dist) continue;
+            d2 += OffLevel((w.B.Y - toB.Y) * K) / (K * K);
             if (d2 < dist) { dist = d2; end = w; }
         }
         if (end == start)

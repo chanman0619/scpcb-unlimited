@@ -97,7 +97,7 @@ public partial class NpcZombie : CharacterBody3D, IShaftUser
     /// <summary>Lies down over the corpse it gets up from (once, when it's made), in its first frame of getting up.</summary>
     public void LieOver(float floorY)
     {
-        if (_risen == null) return; _yaw = 0; Rotation = Vector3.Zero; _anim?.SetFrame(400); if (_risen.Over() is not { } o) return;
+        if (_risen == null) return; _yaw = 0; Rotation = Vector3.Zero; _anim?.SetFrame(400); if (_risen.Over(floorY) is not { } o) return;
         var at = o.at with { Y = floorY + 0.21f * K }; _yaw = o.yaw; Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0); GlobalPosition = at; Velocity = Vector3.Zero; DropSpeed = 0; State = 1; SetFrame(155);
     }
     public void SetFrame(float f) { Frame = f; _anim?.SetFrame(f); _risen?.Pose(f, IsDead); }

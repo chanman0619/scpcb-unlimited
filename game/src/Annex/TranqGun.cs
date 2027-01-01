@@ -240,7 +240,7 @@ public partial class TranqGun : Node
                 // a dart: they stagger, and go down for the better part of a minute
                 h.KnockedOut = Mathf.Max(h.KnockedOut, 70 * 45);
                 Sfx.Play3D(h, "SFX\\General\\BodyFall.ogg", 10);
-                Messages.Show($"The dart takes {h.Name} in the side. They stagger, and go down.", 70 * 4);
+                Messages.Show($"The dart takes {h.DisplayName} in the side. They stagger, and go down.", 70 * 4);
                 NpcHuman.PlayerLastAttackMs = Time.GetTicksMsec();
                 break;
             case NpcMtf m:

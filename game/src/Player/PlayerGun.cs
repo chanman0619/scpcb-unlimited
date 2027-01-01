@@ -94,6 +94,7 @@ public partial class PlayerGun : Node
         foreach (var (x, y, w, h) in new[] { (-9, -1, 6, 2), (3, -1, 6, 2), (-1, -9, 2, 6), (-1, 3, 2, 6) })
             _cross.AddChild(new ColorRect { Position = new Vector2(x, y), Size = new Vector2(w, h), Color = new Color(1, 1, 1, 0.7f), MouseFilter = Control.MouseFilterEnum.Ignore });
         _hud.AddChild(_cross);
+        if (System.Array.Exists(ScpcbD.Core.CmdArgs.All, x => x.StartsWith("--trailer="))) _ammo.Modulate = _cross.Modulate = Colors.Transparent;   // filming
     }
 
     public override void _PhysicsProcess(double delta)

@@ -110,7 +110,9 @@ public sealed partial class Scp017 : AnnexModule
         }
 
         // it: a shape of perfect black that light doesn't touch
-        _black = new StandardMaterial3D { AlbedoColor = Colors.Black, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha };
+        _black = new StandardMaterial3D { AlbedoColor = Colors.Black, ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded, Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
+            // drawn before the cage's acrylic, hiding what is behind it: sorted by their middles, one inside the other, it came and went as the view moved (user 2027-01-01)
+            RenderPriority = -1, DepthDrawMode = BaseMaterial3D.DepthDrawModeEnum.Always };
         _shadow = new Node3D { Name = "Scp017" };
         Root.AddChild(_shadow);
         AnnexMesh.Inst(AnnexMesh.Lathe(new[] { new Vector2(0.32f, 0), new Vector2(0.27f, 0.6f), new Vector2(0.22f, 1.25f), new Vector2(0.12f, 1.45f), new Vector2(0.14f, 1.62f), new Vector2(0.01f, 1.8f) }, 14), _black, _shadow, new Vector3(0, -0.95f, 0));

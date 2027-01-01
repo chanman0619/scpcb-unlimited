@@ -16,6 +16,8 @@ public partial class GameHud : CanvasLayer
     public PlayerController Player = null!;
     public Camera3D Camera = null!;
 
+    /// <summary>Being filmed (GameRoot.Trailer): what happens to the eyes still shows, the bars and words don't.</summary>
+    public static bool Film;
     Label _msg = null!, _msgShadow = null!;
     ColorRect _dark = null!, _deathTint = null!;
     TextureRect _gasOverlay = null!, _nvOverlay = null!, _infectOverlay = null!;
@@ -127,7 +129,7 @@ public partial class GameHud : CanvasLayer
         }
 
         float a = Mathf.Min(Messages.Timer / 2f, 255f) / 255f;
-        _msg.Visible = _msgShadow.Visible = Messages.Timer > 0;
+        _msg.Visible = _msgShadow.Visible = Messages.Timer > 0 && !Film;
         if (_msg.Visible)
         {
             _msg.Text = _msgShadow.Text = Messages.Text;
@@ -178,7 +180,7 @@ public partial class GameHud : CanvasLayer
         public override void _Draw()
         {
             var p = Hud.Player;
-            if (p.Spectating) return;   // co-op, dead and watching someone: their bars aren't ours
+            if (p.Spectating || Film) return;   // co-op, dead and watching someone: their bars aren't ours
             // options: HUD size - drawn at CB's size in a screen shrunk (or grown) by the scale, then scaled back up, so
             // everything keeps its distance from the screen's edges in proportion
             _s = Mathf.Clamp(ScpcbD.Core.GameSettings.HudScale, 0.5f, 2f);

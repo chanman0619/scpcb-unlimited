@@ -362,7 +362,7 @@ public sealed class Scp020 : AnnexModule
         if (h.Role == HumanRole.None) h.Role = HumanRole.ClassD;
         if (n.Npc != null) h.Attack(n.Npc); else h.AttackPlayer(berserk: true);
         if (h.GlobalPosition.DistanceTo(Player.GlobalPosition) < 12)
-            Say($"{h.Name}, drenched in sweat: \"Why does everyone keep LEAVING? Stay. STAY!\"", 4);
+            Say($"{h.DisplayName}, drenched in sweat: \"Why does everyone keep LEAVING? Stay. STAY!\"", 4);
     }
 
     public override string[] Afflictions => new[] { "_spores" };   // kept by a save

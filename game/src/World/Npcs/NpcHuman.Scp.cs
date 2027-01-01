@@ -486,7 +486,7 @@ public partial class NpcHuman
             float d = h.P.DistanceTo(victim.P);
             if (d > 22 || !h.LineOfSight(h.P + Vector3.Up * 1.5f, victim.P + Vector3.Up)) continue;
             h.Fear = Mathf.Min(100, h.Fear + 40);
-            h.Learn(kind, 0.3f, $"saw it kill {victim.Name}");
+            h.Learn(kind, 0.3f, $"saw it kill {(victim is NpcHuman vh ? vh.DisplayName : victim.Name.ToString())}");
             h._threat = scp.GlobalPosition; h._hasThreat = true; h._thinkTimer = 0;
         }
     }

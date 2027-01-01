@@ -206,6 +206,7 @@ public partial class Facility : Node3D
             if (probs.Count > 0) { bad++; GD.Print($"mzcheck {seed}: {zones}: {string.Join("; ", probs)}"); }
             else if (list) GD.Print($"mzcheck {seed}: {zones}: ok, {layout.Rooms.Count} rooms, {layout.Width}x{layout.Height}");
             if (dumpDir != null) DumpLayout(layout, System.IO.Path.Combine(dumpDir, seed + ".png"));
+            if (list && layout.Rooms.Where(r => HallRoomSpecs.IsCorner(r.Template.Name)).ToList() is { Count: > 0 } cr) GD.Print($"corners: {cr.Count} rooms (zones {string.Join(",", cr.Select(r => r.Zone).Distinct())}) of {layout.Rooms.Count(r => r.Zone == 1 && r.Template.Shape == ScpcbD.Formats.RoomShape.Room2C)} light corners, {layout.Doors.Count(d => d.Room != null && cr.Contains(d.Room) && d.KeyCard == HallRoomSpecs.CornerKey)} level 1 doors, {gen.Items.Items.Count(i => i.Room != null && cr.Contains(i.Room) && i.Template.TempName == "key2")} level 2 cards, loot {string.Join(" ", gen.Items.Items.Where(i => i.Room != null && cr.Contains(i.Room)).Select(i => i.Template.TempName))}");
             if (list) GD.Print("hallhist: " + string.Join(" ", layout.Rooms.Where(r => HallRoomSpecs.Is(r.Template.Name)).GroupBy(r => r.Template.Name[HallRoomSpecs.Prefix.Length..]).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Count()}")));
             if (list) GD.Print("mzhist: " + string.Join(", ", layout.Rooms.GroupBy(r => r.Template.Name).OrderByDescending(g => g.Count()).Take(18).Select(g => $"{g.Key} {g.Count()}")));
         }
@@ -407,7 +408,7 @@ public partial class Facility : Node3D
             if (MapGenerator.LayoutVersion >= 12) HallRoomSpecs.AddTemplates(templates);   // the alternate halls, junctions and living quarters (World/HallRooms.cs)
             StorageRoomSpecs.AddTemplates(templates);   // the procedural storage rooms (World/StorageRooms.cs)
             if (MapGenerator.LayoutVersion >= 21) HallRoomSpecs.AddEventTemplates(templates);
-            if (MapGenerator.LayoutVersion >= 23) SubLevelSpecs.AddTemplates(templates);
+            if (MapGenerator.LayoutVersion >= 23) SubLevelSpecs.AddTemplates(templates); if (MapGenerator.LayoutVersion >= 25) HallRoomSpecs.AddCornerTemplates(templates);
             Templates = templates;
             var gen = new MapGenerator(templates, Extents) { IntroEnabled = intro, AnnexSalt = extra == null ? attempt : attempt - boostAt, MultiZone = MapGenerator.MultiZoneDefault, ExtraRegions = extra };
             // layout 14: a cell where a chamber ran into one of CB's rooms on an earlier try stays empty. SCP-106's room could stand
@@ -467,7 +468,7 @@ public partial class Facility : Node3D
         th.Start();
         try
         {
-            var all = RoomTemplate.LoadAll(ini, out _); HallRoomSpecs.AddTemplates(all); StorageRoomSpecs.AddTemplates(all); if (MapGenerator.LayoutVersion >= 21) HallRoomSpecs.AddEventTemplates(all); if (MapGenerator.LayoutVersion >= 23) SubLevelSpecs.AddTemplates(all);
+            var all = RoomTemplate.LoadAll(ini, out _); HallRoomSpecs.AddTemplates(all); StorageRoomSpecs.AddTemplates(all); if (MapGenerator.LayoutVersion >= 21) HallRoomSpecs.AddEventTemplates(all); if (MapGenerator.LayoutVersion >= 23) SubLevelSpecs.AddTemplates(all); if (MapGenerator.LayoutVersion >= 25) HallRoomSpecs.AddCornerTemplates(all);
             var by = new Dictionary<string, RoomTemplate>(); foreach (var t in all) by.TryAdd(t.Name, t);
             var want = names.Where(by.ContainsKey).Select(n => by[n]).Where(t => !_protos.ContainsKey(t.Name) && !MapGenerator.IsAnnex(t)).ToList();
             TextureCache.Preload(TexturesOf(want));

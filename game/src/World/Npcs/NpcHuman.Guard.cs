@@ -100,7 +100,7 @@ public partial class NpcHuman
         foreach (var h in _seen)
         {
             if (h.IsDead) { if (P.DistanceTo(h.P) > 3 ? !Found.Contains(h.GetInstanceId()) : Found.Add(h.GetInstanceId())) GiveLead(h.P, false, 2, "a body"); }
-            else if (h.Role == HumanRole.Scientist && h._goal == Goal.Flee && h._hasThreat && Now > _askNext) { _askNext = Now + 70 * 20; GiveLead(h._threat, true, 1, $"{h.Name} running from something"); }
+            else if (h.Role == HumanRole.Scientist && h._goal == Goal.Flee && h._hasThreat && Now > _askNext) { _askNext = Now + 70 * 20; GiveLead(h._threat, true, 1, $"{h.DisplayName} running from something"); }
         }
     }
 
@@ -175,7 +175,7 @@ public partial class NpcHuman
 
     // ---------------------------------------------------------------- putting SCPs back
 
-    sealed class Sight { public string Kind = ""; public Vector3 Where; public ulong At, Rest; public int Zone, Region, Tries; public NpcHuman? By; }
+    sealed class Sight { public string Kind = ""; public Vector3 Where; public ulong At, Rest; public int Zone, Region, Tries; public NpcHuman? By; public bool Alarm; public ulong Since; }
     static readonly Dictionary<string, Sight> Sights = new();
     static readonly bool NoContain = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--nocontain") >= 0;
     float _containCd;
@@ -190,14 +190,55 @@ public partial class NpcHuman
         s.At = Now; s.Zone = PostZone; s.Region = PostRegion; s.Where = n.GlobalPosition;
     }
 
+    /// <summary>A containment alarm (SCP-037's): every guard in that zone hears of it, seen or not, and one is enough to go. False: it's being seen to.</summary>
+    public static void Alarm(string kind, RoomInstance room, Vector3 where)
+    {
+        if (NoContain) return;
+        if (!Sights.TryGetValue(kind, out var s)) { Sights[kind] = s = new Sight { Kind = kind, Alarm = true }; if (GuardLog) GD.Print($"[CONTAIN] alarm: SCP-{kind}"); }
+        if (!s.Alarm || Now - s.At > 70 * 30) s.Since = Now;
+        s.Alarm = true; s.At = Now; s.Zone = room.Zone; s.Region = room.Region; s.Where = where;
+    }
+    /// <summary>A researcher who could work the controls themselves: when a zone has no guard to spare (light containment often has none but those
+    /// posted in the chambers) somebody has to.</summary>
+    bool Hand => Role == HumanRole.Scientist && Autonomous && Chamber == null && !NoGroup && !Peaceful && !InParty && !Down && !Surrendered && !Detained && !WearsScp && DisplayName?.StartsWith("SCP-") != true;
+    /// <summary>Who an alarm in this zone is for, by how long it has gone unanswered: its guards at once, its researchers after ten seconds, anybody after twenty.</summary>
+    static bool Called(NpcHuman h, Sight s) => h.PostZone == s.Zone ? h.Beat || h.Hand && Now - s.Since > 70 * 10 : (h.Beat || h.Hand) && Now - s.Since > 70 * 20;
+    /// <summary>Off to see to an alarm: the nearest of those who could go (a leader for the squad), on their own if need be.</summary>
+    bool AnswerAlarm()
+    {
+        if (Group is { } g && g.Leader != this || OnEscort) return false;
+        foreach (var s in Sights.Values)
+        {
+            if (!s.Alarm || !Called(this, s) || Now < s.Rest || Now - s.At > 70 * 20 || s.By is { } by && IsInstanceValid(by) && by != this && !by.Down && !by.IsDead && by._job is { Contain: true } && !(by.P.DistanceTo(s.Where) is var far && far > 120 && P.DistanceTo(s.Where) < far / 2)) continue;   // (one much nearer goes as well)
+            bool Free(NpcHuman h) => Called(h, s) && !h.OnEscort && (h.Group == null || h.Group.Leader == h) && h._job == null && h._goal is not (Goal.Shoot or Goal.Fight or Goal.Flee or Goal.Counter);
+            // (one who found no way there leaves it to the next)
+            float d = P.DistanceTo(s.Where); if (_alarmNo > Now || d > 220) continue;   // (from further off nobody gets there in time)
+            // the nearest first; but not waiting for ever on one who is busy with something after all
+            if (All.Count(h => h != this && IsInstanceValid(h) && !h.IsDead && h._alarmNo <= Now && Free(h) && h.P.DistanceTo(s.Where) < d) > (int)((Now - s.Since) / (70 * 4))) continue;
+            if (Population.NearestNav(s.Where, _ => true) is not { } at || !PlanTo(at) || _route.Count == 0) { _alarmNo = Now + 70 * 60; if (GuardLog) GD.Print($"[CONTAIN] {Name}: no way to SCP-{s.Kind}, {d:0} m off"); continue; }
+            if (Annex.Annex.Current?.Modules.Find(m => m.Number == s.Kind && m.Root != null)?.Recontain(this) is not { } job) continue;
+            s.By = this; s.Tries++;
+            job.End = (h, done) => { if (s.By == h) s.By = null; s.Rest = Now + 70 * 5; if (!done) h._alarmNo = Now + 70 * 60; if (GuardLog) GD.Print($"[CONTAIN] {h.Name} {(done ? "did what it takes for" : "broke off")} SCP-{s.Kind}"); };
+            DropLead(); if (GuardLog) GD.Print($"[CONTAIN] {Name} answers the alarm for SCP-{s.Kind}, {d:0} m off");
+            StartStationJob(job); return true;
+        }
+        return false;
+    }
+    ulong _alarmNo;
+    /// <summary>Test: what the guards of a zone are at, for an alarm nobody answers.</summary>
+    public static string AlarmCheck(int zone, Vector3 to) => string.Join("\n", All.Where(h => IsInstanceValid(h) && h.Role is HumanRole.Guard or HumanRole.Scientist && !h.IsDead && h.PostZone == zone && h.Chamber == null).OrderBy(h => h.P.DistanceTo(to)).Select(h => $"   {h.Name} {h.P.DistanceTo(to):0} m {h.Role} hand {h.Hand} post {h.PostRegion} here {Population.RoomAt(h.P)?.Zone} beat {h.Beat} chamber {h.Chamber != null} nogroup {h.NoGroup} peaceful {h.Peaceful} escort {h.OnEscort} follower {h.Group is { } g && g.Leader != h} leader {h.Group?.Leader.Role} goal {h._goal} job {h._job?.Name} no {(h._alarmNo > Now ? "way" : "-")}"));
+
     /// <summary>A job for this squad: one of theirs loose, nobody on it yet, and something that can be done about it.</summary>
     bool DecideContain()
     {
         if (_job is { Contain: true }) { if (_goal != Goal.Station) SetGoal(Goal.Station); return true; }   // ducked away from something on the way: on with it
-        if (!Beat || NoContain || Sights.Count == 0 || (_containCd -= 10) > 0) return false; _containCd = 70 * 2;
+        if (!Beat && !Hand || NoContain || Sights.Count == 0 || (_containCd -= 10) > 0) return false; _containCd = 70 * 2;
+        if (AnswerAlarm()) return true;
+        if (!Beat) return false;
         if (Group is not { } g || g.Leader != this || g.Members.Count(m => m.Role == HumanRole.Guard && !m.Down && m.P.DistanceTo(P) < 14) < 2) { _seekNext = System.Math.Min(_seekNext, Now); return false; }
         foreach (var s in Sights.Values.ToList())
         {
+            if (s.Alarm) { if (Now - s.At > 70 * 60) Sights.Remove(s.Kind); continue; }
             if (Now - s.At > 70 * 600) { Sights.Remove(s.Kind); continue; }
             if (s.Zone != PostZone || s.Region != PostRegion || Now < s.Rest || s.Tries >= 6 || s.By is { } by && IsInstanceValid(by) && by != this && !by.Down && !by.IsDead && by._job is { Contain: true }) continue;
             if (s.Kind is not ("173" or "106") && Annex.Annex.Current?.Modules.Find(m => m.Number == s.Kind) is { AtLarge: false }) { Sights.Remove(s.Kind); continue; }
@@ -260,7 +301,7 @@ public partial class NpcHuman
     }
 
     /// <summary>On such a job (or with the squad leader who is): through the doors on the way, as with an escort.</summary>
-    bool OnContain => Role == HumanRole.Guard && !Down && _job is { Contain: true };
+    bool OnContain => Role is HumanRole.Guard or HumanRole.Scientist && !Down && _job is { Contain: true };
 
     /// <summary>Test (--containtest=NNN[:n]): this one's squad has just seen it.</summary>
     public void TestReport(string kind) { Sights[kind] = new Sight { Kind = kind, At = Now, Zone = PostZone, Region = PostRegion, Where = kind == "173" && EventSystem.Current?.Scp173 is { } s ? s.GlobalPosition : P }; _containCd = 0; }

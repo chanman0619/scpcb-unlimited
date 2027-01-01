@@ -401,9 +401,11 @@ public partial class Npc106 : Node3D, IShaftUser
             else
             {
                 bool visible = dist < 8 && Visible(me + new Vector3(0, 0.3f, 0), pl);
+                // seen from another level (a catwalk over them): the way there, not straight at them through the air at his own height
+                bool level = Mathf.Abs(pl.Y - 0.14f - me.Y) < 0.7f || PathStatus == 2 || room is "pocketdimension" or "gatea";
                 if (visible)
                 {
-                    if (room != "gatea") PathTimer = 0;
+                    if (room != "gatea" && level) PathTimer = 0;
                     if (InView(GlobalPosition + Vector3.Up)) ScpcbD.Core.Achievements.Give(ScpcbD.Core.Achievements.A106);
                     if (InView(GlobalPosition + Vector3.Up) && Time.GetTicksMsec() - _lastSeen > 60000)
                     {
@@ -415,7 +417,7 @@ public partial class Npc106 : Node3D, IShaftUser
 
                 if (dist > 0.8f)
                 {
-                    if ((dist > 25 || room == "pocketdimension" || visible || PathStatus != 1) && room != "gatea")
+                    if ((dist > 25 || room == "pocketdimension" || visible && level || PathStatus != 1) && room != "gatea")
                     {
                         if (dist > 40 || room == "pocketdimension") B += new Vector3(0, ((pl.Y - 0.14f) - me.Y) / 50f, 0);
                         CurrSpeed = Units.CurveValue(Speed, CurrSpeed, 10);
@@ -424,7 +426,7 @@ public partial class Npc106 : Node3D, IShaftUser
                         PathTimer = Mathf.Max(PathTimer - fps, 0);
                         // no route needed while it walks straight at someone it sees (CB planned one every frame then:
                         // PathTimer is zeroed while visible)
-                        if (PathTimer <= 0 && !visible) { PathStatus = FindPath(pl); PathTimer = 70 * 10; }
+                        if (PathTimer <= 0 && !(visible && level)) { PathStatus = FindPath(pl); PathTimer = 70 * 10; }
                     }
                     else
                     {

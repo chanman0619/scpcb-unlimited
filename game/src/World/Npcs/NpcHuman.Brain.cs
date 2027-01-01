@@ -305,12 +305,13 @@ public partial class NpcHuman
         if (HostileTimer > 0) HostileTimer--;
         // a guard's fall ends slumped sitting (287); lying dead is 288, the pose of CB's placed dead guards like the one on
         // SCP-079's stairs (user 2026-12-14)
-        if (IsDead) { if (Type == Kind.Guard) { if (Frame < 288) { Animate(249, 287, 0.3f, false); if (Frame >= 286.9f) SetFrame(288); } } else Animate(1, 19, 0.25f, false); return; }
+        if (IsDead) { if (Rising) { RiseTick(false); return; } if (Type == Kind.Guard) { if (Frame < 288) { Animate(249, 287, 0.3f, false); if (Frame >= 286.9f) SetFrame(288); } } else Animate(1, 19, 0.25f, false); return; }
         if (KnockedOut > 0)
         {
             KnockedOut--;
-            if (KnockedOut > 60) { if (Type == Kind.Guard) Animate(249, 286, 0.3f, false); else Animate(1, 19, 0.25f, false); }
-            else { if (Type == Kind.Guard) Animate(286, 249, -0.6f, false); else Animate(19, 1, -0.3f, false); }
+            // (hit again on their way up: back down they go)
+            if (KnockedOut > RiseTicks) { if (Rising) RiseTick(false); else LieTick(); }
+            else { KnockedOut = Mathf.Max(KnockedOut, 1); if ((Rising || LieTick()) && RiseTick(true)) KnockedOut = 0; }
             CurrSpeed = 0;
             if (KnockedOut <= 0) { Health = Mathf.Max(Health, KnockoutAt + 10); Fear = 80; Surrendered = false; }
             return;
@@ -1334,7 +1335,7 @@ public partial class NpcHuman
             {
                 _needControl = ctl;
                 if (PopLog) GD.Print($"[MONITOR] {Name} read the lockdown screen at {cpr.Template.Name}: lifted from {ctl}");
-                if (P.DistanceTo(PlayerPos) < 6) Messages.Show($"{Name}: \"It's in lockdown. Screen says it's controlled from {(ctl == "008" ? "the SCP-008 containment" : "the surveillance room")}.\"", 70 * 4);
+                if (P.DistanceTo(PlayerPos) < 6) Messages.Show($"{DisplayName}: \"It's in lockdown. Screen says it's controlled from {(ctl == "008" ? "the SCP-008 containment" : "the surveillance room")}.\"", 70 * 4);
             }
             if (!__can) { if (PopLog && _lastLogDoor != door) { _lastLogDoor = door; GD.Print($"[BLOCK] {Name} goal={_goal} blocked by door #{door.Data.Index} in {door.Data.Room?.Template.Name} wpdisabled={door.Data.DisableWaypoint} key={door.Data.KeyCard} lock={door.Locked} kind={door.Data.Kind} code={door.Data.Code} (myKey={KeyLevel})"); } _route.Clear(); return false; }
             // pressing the button properly: on a linked pair (checkpoint, lockroom) this shuts the other side
@@ -1427,7 +1428,7 @@ public partial class NpcHuman
             {
                 _needControl = ctl;
                 if (PopLog) GD.Print($"[KNOWS] {Name} knows {cpr.Template.Name} is lifted from {ctl}");
-                if (P.DistanceTo(PlayerPos) < 10) Shout($"{Name}: \"Checkpoint's in lockdown. We lift it from {(ctl == "008" ? "SCP-008's containment" : "the surveillance room")}, this way.\"", 70 * 4);
+                if (P.DistanceTo(PlayerPos) < 10) Shout($"{DisplayName}: \"Checkpoint's in lockdown. We lift it from {(ctl == "008" ? "SCP-008's containment" : "the surveillance room")}, this way.\"", 70 * 4);
             }
             return GuardGoToControls();
         }
@@ -1853,7 +1854,7 @@ public partial class NpcHuman
         // fall over from the first frame of the fall (user report 2026-12-09: from a standing frame the
         // animation clamped straight to its last frame, so bodies dropped flat at once)
         NoBlow(); ReachR = ReachL = null; CompelAt = null;
-        SetFrame(Type == Kind.Guard ? 249 : 1);
+        if (!RiseBroken()) SetFrame(Type == Kind.Guard ? 249 : 1);
         Sfx.Play3D(this, "SFX\\General\\BodyFall.ogg", 10);
         if (!quiet && !out_) Scream();
         DropGun();
@@ -1880,7 +1881,7 @@ public partial class NpcHuman
         DropGun();
         Health = Mathf.Max(Health, 1); KnockedOut = 70 * 25; CurrSpeed = 0; _route.Clear(); _goal = Goal.Idle; Surrendered = false;
         NoBlow(); ReachR = ReachL = null; CompelAt = null;
-        SetFrame(Type == Kind.Guard ? 249 : 1);
+        if (!RiseBroken()) SetFrame(Type == Kind.Guard ? 249 : 1);
         Sfx.Play3D(this, "SFX\\General\\BodyFall.ogg", 10);
         if (!Looted && KeyLevel > 0)
         {

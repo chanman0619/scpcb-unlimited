@@ -143,11 +143,11 @@ public static partial class Population
     {
         var (cx, cz) = x.CellOf(p);
         int r = (int)Mathf.Ceil(max / NavIndex.Cell);
-        int best = -1; float bd = max * max;
+        int best = -1; float bd = float.MaxValue;   // (its own level first)
         for (int i = cx - r; i <= cx + r; i++)
             for (int j = cz - r; j <= cz + r; j++)
                 if (x.Grid.TryGetValue((i, j), out var l))
-                    foreach (int w in l) { float d = x.W[w].G3.DistanceSquaredTo(p); if (d < bd) { bd = d; best = w; } }
+                    foreach (int w in l) { var g = x.W[w].G3; float d = g.DistanceSquaredTo(p); if (d >= max * max) continue; d += WaypointGraph.OffLevel(g.Y - p.Y); if (d < bd) { bd = d; best = w; } }
         return best;
     }
 

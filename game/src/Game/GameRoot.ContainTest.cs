@@ -31,7 +31,7 @@ public partial class GameRoot
         ScpcbD.Player.PlayerController.GodMode = true; if (_frames > 400) _player.PlayingDead = true;
         int size = CmdArgs.All.FirstOrDefault(a => a.StartsWith("--containsquad=")) is { } cs ? int.Parse(cs[15..]) : 3;
         if (_frames == 100 && CmdArgs.All.FirstOrDefault(a => a.StartsWith("--rep079=")) is { } rp) AnnexScp079.Stand(int.Parse(rp[9..]));
-        bool Loose(string n) => n == "173" ? Scp173 is { Idle: < 3 } : n == "106" ? !WorldState.Contained106 : Ax.Current?.Modules.Find(m => m.Number == n)?.AtLarge == true;
+        bool Loose(string n) => n == "173" ? Scp173 is { Idle: < 3 } : n == "106" ? !WorldState.Contained106 : Ax.Current?.Modules.Find(m => m.Number == n) is { } lm && (lm.AtLarge == true || lm is Scp037 { Failing: true });
         if (_frames == 420) foreach (var n in _contain) if (Ax.Current?.Modules.Find(x => x.Number == n) is { } m0) { if (m0.Entrance != null) { m0.Entrance.Locked = false; m0.Entrance.Open = true; } if (m0.CanBreach) m0.ForceBreach(); m0.OutTest(); }
         if (_frames == 600)
             foreach (var n in _contain)

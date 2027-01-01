@@ -143,7 +143,7 @@ public static partial class Population
         for (int i = 0; i < ScientistCount && i < sci.Count; i++)
         {
             bool woman = SkinRng.NextDouble() < 0.45;
-            Place(woman ? NpcHuman.Kind.Clerk : NpcHuman.Kind.ClassD, HumanRole.Scientist, sci[i], 2 + Rng.Next(2), () => $"Dr. {Names[Rng.Next(Names.Length)]}", -1, null, PickSkin(woman ? "f_s" : "m_s"));
+            Place(woman ? NpcHuman.Kind.Clerk : NpcHuman.Kind.ClassD, HumanRole.Scientist, sci[i], 2 + Rng.Next(2), NewDoctor, -1, null, PickSkin(woman ? "f_s" : "m_s"));
         }
 
         var humans = NpcHuman.All.Where(h => h.Autonomous).ToList();
@@ -201,7 +201,17 @@ public static partial class Population
     }
 
     static readonly string[] Names = { "Harding", "Okafor", "Lindqvist", "Moreau", "Tanaka", "Reyes", "Brandt", "Kowalski", "Mbeki", "Sato", "Castillo", "Weiss",
-        "Adeyemi", "Nguyen", "Patel", "Haddad", "Kim", "Oyelaran", "Fernandes", "Novak", "Achebe", "Singh", "Larsen", "Mendoza", "Chen", "Ivanova" };
+        "Adeyemi", "Nguyen", "Patel", "Haddad", "Kim", "Oyelaran", "Fernandes", "Novak", "Achebe", "Singh", "Larsen", "Mendoza", "Chen", "Ivanova",
+        "Abara", "Bergman", "Costa", "Dubois", "Eriksen", "Farouk", "Gupta", "Hoffmann", "Ishikawa", "Jansen", "Katz", "Lombardi", "Marchetti", "Nakamura", "Osei", "Petrov", "Quigley", "Rahman", "Santos", "Takeda",
+        "Ueda", "Varga", "Whitlock", "Yilmaz", "Zielinski", "Aziz", "Bianchi", "Cho", "Delgado", "Falk", "Greer", "Horvat", "Iqbal", "Juarez", "Keller", "Laurent", "Mwangi", "Nilsson", "Orlov", "Park" };
+    /// <summary>A scientist's name nobody else here has (two Dr. Chens, and Godot made up a name for the second).</summary>
+    static string NewDoctor()
+    {
+        int at = Rng.Next(Names.Length);
+        for (int i = 0; i < Names.Length; i++) { var n = "Dr. " + Names[(at + i) % Names.Length]; if (!NpcHuman.All.Any(h => GodotObject.IsInstanceValid(h) && h.DisplayName == n)) return n; }
+        return "Dr. " + Names[at];
+    }
+    internal static string SurnameFor(string key) { uint h = 2166136261; foreach (char c in key) h = (h ^ c) * 16777619; return Names[h % (uint)Names.Length]; }
 
     // ---------------------------------------------------------------- looks (user request 2026-12-09)
     // Faces, skin tones, hair and gender vary (tools/annex_assets/npcvariants.py builds the skins from
@@ -253,7 +263,7 @@ public static partial class Population
         // a stand far above/below the start floor reads as a floating person; reject it so the
         // caller re-picks a waypoint on the start's level
         if (startFloorY >= 0 && System.Math.Abs(pos.Y - startFloorY) >= 35 * K) return null;
-        var n = new NpcHuman { Type = kind, Name = name, Player = (ScpcbD.Player.PlayerController)PlayerRef!, Facility = _f, ProcessMode = Node.ProcessModeEnum.Pausable };
+        var n = new NpcHuman { Type = kind, Name = name, DisplayName = name, Player = (ScpcbD.Player.PlayerController)PlayerRef!, Facility = _f, ProcessMode = Node.ProcessModeEnum.Pausable };
         using (ScpcbD.Core.LoadProf.T("Pop.AddChild")) _parent.AddChild(n);
         if (texture >= 0) n.ChangeTexture(texture);
         if (skin != null) using (ScpcbD.Core.LoadProf.T("Pop.Reskin")) n.Reskin(skin);

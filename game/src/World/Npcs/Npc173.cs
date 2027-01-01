@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using Godot;
 using ScpcbD.Core;
@@ -517,20 +518,23 @@ public partial class Npc173 : CharacterBody3D
                         }
                         else
                         {
-                            _yaw = YawTo(pl.X - me.X, pl.Z - me.Z);
-                            move += Forward() * Speed * fps;
+                            var to = CatwalkStep(me, pl);
+                            _yaw = YawTo(to.X - me.X, to.Z - me.Z);
+                            move += Forward() * Stride(me, to, Speed * fps);
                             _branch = "chasing";
                         }
                     }
                     else if (EnemyX != 0)
                     {
                         _branch = "to-last-seen";
-                        if (new Vector2(me.X - EnemyX, me.Z - EnemyZ).Length() > 0.5f)
+                        bool level = !_onCatwalks || Mathf.Abs(EnemyY - me.Y) < 0.8f;
+                        if (!level || new Vector2(me.X - EnemyX, me.Z - EnemyZ).Length() > 0.5f)
                         {
-                            _yaw = YawTo(EnemyX - me.X, EnemyZ - me.Z);
+                            var to = CatwalkStep(me, new Vector3(EnemyX, EnemyY, EnemyZ));
+                            _yaw = YawTo(to.X - me.X, to.Z - me.Z); var go = to;
                             // out of sight of its target, feeling its way round corners: slower than the straight
                             // chase (user 2026-12-19: "moves around corners too fast")
-                            move += Forward() * Speed * CornerSpeed * fps;
+                            move += Forward() * Stride(me, go, Speed * CornerSpeed * fps);
                             if (Rand(500) == 1) EnemyX = EnemyY = EnemyZ = 0;
                         }
                         else EnemyX = EnemyY = EnemyZ = 0;
@@ -538,8 +542,12 @@ public partial class Npc173 : CharacterBody3D
                     else
                     {
                         _branch = "wandering";
-                        if (Rand(400) == 1) _yaw = Rnd(360);
-                        move += Forward() * Speed * CornerSpeed * fps;
+                        if (_onCatwalks && Prowl(me) is { } there) { _yaw = YawTo(there.X - me.X, there.Z - me.Z); move += Forward() * Stride(me, there, Speed * CornerSpeed * fps); }
+                        else
+                        {
+                            if (Rand(400) == 1) _yaw = Rnd(360);
+                            move += Forward() * Speed * CornerSpeed * fps;
+                        }
                     }
                 }
             }
@@ -591,7 +599,10 @@ public partial class Npc173 : CharacterBody3D
         var after = B;
         // (its own chamber, where the guards put it back, is a floor up: that limit pulled it down through the floor there)
         bool inCell = GlobalPosition.Y > 2.5f && ScpcbD.Game.Events.EventSystem.Current?.Cell173 is { } cell && Mathf.Abs(GlobalPosition.Y - cell.Y) < 4f && new Vector2(GlobalPosition.X - cell.X, GlobalPosition.Z - cell.Z).Length() < 26f;
-        if (after.Y > 0.35f && !inCell) SetBlitzPos(new Vector3(after.X, 0.35f, after.Z));
+        bool inRoom = Catwalk(GlobalPosition);
+        // (or just outside one, after somebody in it)
+        _onCatwalks = inRoom || EnemyX != 0 && new Vector2(EnemyX - after.X, EnemyZ - after.Z).Length() < 8 && Catwalk(new Vector3(EnemyX, EnemyY, -EnemyZ) * K);
+        if (after.Y > 0.35f && !inCell && !inRoom) SetBlitzPos(new Vector3(after.X, 0.35f, after.Z));
         Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0);
         LogTick(B.DistanceTo(PB));
     }
@@ -603,6 +614,53 @@ public partial class Npc173 : CharacterBody3D
     {
         float a = Mathf.DegToRad(_yaw + 90f);
         return new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+    }
+
+    // The catwalk crossroads (user 2027-01-01: "scps and npcs should be able to manuever on these catwalks during their search or
+    // attacks"): CB's 173 never leaves the ground and runs straight at whoever it's after; in these it takes the stairs.
+    bool Catwalk(Vector3 g) => Facility.RoomAt(g) is { } r && ScpcbD.Sim.Map.HallRoomSpecs.Is(r.Template.Name) && ScpcbD.Sim.Map.HallRoomSpecs.IsCatwalk(r.Template.Name);
+    public string CatwalkState => $"{_branch} cat {_onCatwalks} enemy ({EnemyX:0.0} {EnemyY:0.0} {EnemyZ:0.0}) way {_wayAt} {(_wayAt < _way.Length && _way[_wayAt] is { } w ? w.B : Vector3.Zero):0.0} of {_way.Count(x => x != null)} res {_wayRes} to {_wayTo:0.0} prowl {_prowl:0.0} me {B:0.0} v {Velocity.Length():0.0}";
+    int _wayRes; bool _onCatwalks; float _wayT; int _wayAt; Vector3 _wayTo; readonly Waypoint?[] _way = new Waypoint?[21];
+    /// <summary>Where to head for to get at 'goal': itself, or on the catwalks the next point of the way there.</summary>
+    Vector3 CatwalkStep(Vector3 me, Vector3 goal)
+    {
+        if (!_onCatwalks) return goal;
+        var space = GetWorld3D().DirectSpaceState;
+        if (Mathf.Abs(goal.Y - me.Y) < 0.6f)   // on its level, and no rail between them: straight there
+        {
+            var a = new Vector3(me.X, me.Y, -me.Z) * K; var b = new Vector3(goal.X, me.Y, -goal.Z) * K;
+            if (space.CastClear(ScpcbD.Core.Ray.Q(a, b, 1)) && WaypointGraph.Wide(space, a, b, 0.4f)) { _wayT = 0; return goal; }
+        }
+        if ((_wayT -= 1) <= 0 || _wayTo.DistanceTo(goal) > 1)
+        {
+            _wayT = 70 * 3; _wayTo = goal; _wayAt = 0;
+            if ((_wayRes = Facility.GetWaypointGraph(space).FindPath(me, goal, _way, (p, q) => space.CastClear(ScpcbD.Core.Ray.Q(new Vector3(p.X, p.Y, -p.Z) * K, new Vector3(q.X, q.Y, -q.Z) * K, 1)), withEnd: true)) != 1) { System.Array.Clear(_way); return goal; }
+            // (not back to a point it's past already)
+            int first = System.Array.FindIndex(_way, w => w != null); if (first >= 0) { _wayAt = first; if (first + 1 < _way.Length && _way[first + 1] is { } n && new Vector2(n.B.X - me.X, n.B.Z - me.Z).Length() < new Vector2(n.B.X - _way[first]!.B.X, n.B.Z - _way[first]!.B.Z).Length() && Mathf.Abs(me.Y - _way[first]!.B.Y) < 0.5f) _wayAt++; }
+        }
+        while (_wayAt < _way.Length && (_way[_wayAt] is not { } w || new Vector2(w.B.X - me.X, w.B.Z - me.Z).Length() < 0.15f && Mathf.Abs(w.B.Y - me.Y) < 0.8f)) _wayAt++;
+        return _wayAt < _way.Length ? _way[_wayAt]!.B : goal;
+    }
+
+    /// <summary>On the catwalks it stops at a turn: at full speed (0.76 m a tick) it shot past each one into the corner behind.</summary>
+    float Stride(Vector3 me, Vector3 to, float full) => _onCatwalks ? Mathf.Min(full, new Vector2(to.X - me.X, to.Z - me.Z).Length()) : full;
+
+    /// <summary>(--catwalkscp)</summary>
+    public void Forget() { EnemyX = EnemyY = EnemyZ = 0; _prowl = null; _wayT = 0; }
+
+    Vector3? _prowl; float _prowlT;
+    /// <summary>Nobody in sight on the catwalks: round the room by its walkways, up and down its stairs, instead of along a wall.</summary>
+    Vector3? Prowl(Vector3 me)
+    {
+        if (_prowl is { } had && ((_prowlT -= 1) <= 0 || had.DistanceTo(me) < 0.6f)) _prowl = null;
+        if (_prowl == null)
+        {
+            var room = Facility.RoomAt(GlobalPosition);
+            var at = Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).All.Where(w => w.Room == room && w.Door == null && w.B.DistanceTo(me) > 1.5f).ToList();
+            if (at.Count == 0) return null;
+            _prowl = at[System.Random.Shared.Next(at.Count)].B; _prowlT = 70 * 15; _wayT = 0;
+        }
+        return CatwalkStep(me, _prowl.Value);
     }
 
     void TeleportCloser()

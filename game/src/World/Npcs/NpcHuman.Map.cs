@@ -158,9 +158,9 @@ public partial class NpcHuman
         if (P.DistanceTo(PlayerPos) < 5 && LineOfSight(Player.Camera.GlobalPosition, P + Vector3.Up * 1.2f))
             Shout(Role switch
             {
-                HumanRole.Guard => $"{Name} studies the map: \"Right. I know where everything's held down here now.\"",
-                HumanRole.Scientist => $"{Name} traces a route on the map with a finger: \"There. That's the way out.\"",
-                _ => $"{Name} stares at the map, lips moving: \"...left, then the checkpoint. Got it.\"",
+                HumanRole.Guard => $"{DisplayName} studies the map: \"Right. I know where everything's held down here now.\"",
+                HumanRole.Scientist => $"{DisplayName} traces a route on the map with a finger: \"There. That's the way out.\"",
+                _ => $"{DisplayName} stares at the map, lips moving: \"...left, then the checkpoint. Got it.\"",
             }, 70 * 4);
     }
 }

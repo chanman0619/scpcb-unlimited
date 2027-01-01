@@ -142,6 +142,7 @@ public sealed class RoomFiller
     {
         foreach (var p in HallRoomSpecs.Points(r.Template.Name)) r.Waypoints.Add(new Vector3(x + p.X / 2, y + 66 * RS, z - p.Y / 2));
         if (HallRoomSpecs.IsEvent(r.Template.Name)) return;   // (what lies in an event room is its own)
+        if (HallRoomSpecs.IsCorner(r.Template.Name)) { FillCorner(x, y, z); return; }
         // the dice its own few things took before 2026-12-27 are still thrown (a spot, a thing, its turn): what comes after is unchanged
         var (old, sum, max) = HallRoomSpecs.OldItems(r.Template.Name);
         int was = max > 0 ? Rand(0, max) : 0;
@@ -161,6 +162,26 @@ public sealed class RoomFiller
                 if (pick > acc) continue;
                 var it = g.Items.Create(iname, temp, x + s.X / 2, y + s.Y / 2, z - s.Z / 2, rng); it.Room = r; it.LocalToRoom = true;
                 break;
+            }
+        }
+    }
+
+    /// <summary>A light containment corner's storerooms: a Level 1 door on each, small things on the shelves and, more often than not, a Level 2
+    /// card (user 2027-01-01). Dice of its own, as the other halls' loot.</summary>
+    void FillCorner(float x, float y, float z)
+    {
+        var rng = new BlitzRandom(BlitzRandom.SeedFromString(g.MapSeed) ^ (r.GridX * 7919 + r.GridY * 104729 + 25013)); for (int i = 0; i < 4; i++) rng.Rand(2);
+        int total = 0; foreach (var l in HallRoomSpecs.CornerLoot) total += l.w;
+        foreach (var (door, yaw, where) in HallRoomSpecs.Stores(r.Template.Name))
+        {
+            Door(r.Zone, x + door.X / 2, y, z - door.Z / 2, yaw, false, 0, HallRoomSpecs.CornerKey);
+            var spots = new List<Vector3>(where);
+            void Put(string iname, string temp) { var s = spots[rng.Rand(0, spots.Count - 1)]; spots.Remove(s); var it = g.Items.Create(iname, temp, x + s.X / 2, y + s.Y / 2, z - s.Z / 2, rng); it.Room = r; it.LocalToRoom = true; }
+            if (rng.Rand(100) <= HallRoomSpecs.CornerKey2) Put("Level 2 Key Card", "key2");
+            for (int n = rng.Rand(0, 2); n > 0; n--)
+            {
+                int pick = rng.Rand(1, total), acc = 0;
+                foreach (var (iname, temp, w) in HallRoomSpecs.CornerLoot) { acc += w; if (pick > acc) continue; Put(iname, temp); break; }
             }
         }
     }

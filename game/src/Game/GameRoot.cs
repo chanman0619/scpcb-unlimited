@@ -1719,7 +1719,7 @@ public partial class GameRoot : Node3D
         if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--aircheck")) is { } acf) AirCheck(acf.Length > 11 ? acf[11..] : "");
         if (_frames == 120 && ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--floorprobe=")) is { } fpr) { FloorProbe(fpr[13..]); ScpcbD.Core.FastExit.Quit(GetTree()); }
         if (_frames == 90 && ScpcbD.Core.CmdArgs.All.FirstOrDefault(a => a.StartsWith("--roomnav=")) is { } rnv) RoomNav(rnv[10..]);
-        TunnelLookTick(); HallTourTick(); HallWalkTick();
+        GetUpCheckTick(); TunnelLookTick(); HallTourTick(); HallWalkTick(); WalkAuditTick(); FloorMapTick(); StairWalkTick(); CatwalkScpTick(); NameTestTick(); Test037Tick(); TrailerTick(1f);
         if (_frames == 120 && ScpcbD.Core.CmdArgs.All.Contains("--streamcheck"))
         {
             var bad = _facility.Streamer.Audit();

@@ -16,7 +16,7 @@ namespace ScpcbD.Annex;
 /// spreading over time. With the coils working you can steer the star in its chamber. The Pituaq
 /// switch: site-wide alarm and an evacuation countdown, the exits thrown open - a last-resort way out.
 /// </summary>
-public sealed class Scp037 : AnnexModule
+public sealed partial class Scp037 : AnnexModule
 {
     public override string Number => "037";
     public override string Title => "Dwarf Star";
@@ -32,6 +32,7 @@ public sealed class Scp037 : AnnexModule
     const float PituaqTicks = 70 * 300;      // evacuation: 5 minutes
     static readonly Vector3 StarHome = new(0, 2.2f, 9.8f);
 
+    static readonly bool Log = System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--annexlog") >= 0 || System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--guardlog") >= 0;
     float _coil = 72, _fluct, _stable;       // coil strength (%), the current dip, ticks of grace after calibration
     bool _started, _breaker = true, _shieldUp, _burst;
     float _shieldT, _burstT, _calibT;
@@ -231,12 +232,15 @@ public sealed class Scp037 : AnnexModule
 
     public override void Tick(float ft)
     {
-        // the coils only start to fail once someone opens the chamber (user 2026-12-12): its door open, with the player or
-        // an NPC at it or inside; until then it sits cool and steady however long you stand in the corridor
+        // the coils only start to fail once someone opens the chamber (user 2026-12-12): its door open, with a player
+        // at it or inside; until then it sits cool and steady however long you stand in the corridor. Not for an NPC (user
+        // 2027-01-01: killed by it in light containment, where nobody hears the alarm or can do anything about it), and with
+        // no player left in its zone it holds as it is
         if (!_started && Entrance != null && Entrance.Open && SomeoneAtDoor())
         { _started = true; GD.Print("[037] the chamber is opened: power fluctuations begin"); }
         if (_calibT > 0) _calibT -= ft;
-        if (_started && !_burst)
+        if ((_zoneT -= ft) <= 0) { _zoneT = 70; _watched = PlayerInZone(); }
+        if (_started && !_burst && _watched)
         {
             // power fluctuations wear the coils down, faster with the breaker off
             if (_aligned && _breaker) { _coil = 100; _fluct = 0; }   // locked in phase: nothing wears them down
@@ -245,6 +249,7 @@ public sealed class Scp037 : AnnexModule
             if (!(_aligned && _breaker) && Rand(0, 600) == 0) _fluct = Rnd(5, 15);
             _fluct = Mathf.Max(0, _fluct - ft * 0.05f);
         }
+        CallGuards(ft);
         float eff = Mathf.Max(0, _coil - _fluct);
         Crackle(ft, eff);
         ShutterTick(ft);
@@ -270,7 +275,7 @@ public sealed class Scp037 : AnnexModule
             Alarm(false);
             if (DistTo(new Vector3(0, 0, Wall)) < 20) Say("Coil field nominal. The shutter rolls back up and the alarm cuts out.", 5);
         }
-        if (_shieldUp && !_burst && (_shieldT -= ft) <= 0) Burst();
+        if (_shieldUp && !_burst && _watched && (_shieldT -= ft) <= 0) Burst();
         if (_burst) BurstTick(ft);
         if (_nova) NovaTick(ft);
         if (_pituaq == 2) PituaqTick(ft);
@@ -339,9 +344,17 @@ public sealed class Scp037 : AnnexModule
     bool SomeoneAtDoor()
     {
         var at = Entrance!.GlobalPosition;
-        if (PlayerInside || Player.GlobalPosition.DistanceTo(at) < 2.5f) return true;
-        foreach (var n in ScpcbD.World.Npcs.NpcHuman.All)
-            if (GodotObject.IsInstanceValid(n) && !n.IsDead && (n.GlobalPosition.DistanceTo(at) < 2.5f || InsideLocal(L(n.GlobalPosition), 0))) return true;
+        foreach (var p in Players.All)
+            if (GodotObject.IsInstanceValid(p) && p.KillTimer >= 0 && (p.GlobalPosition.DistanceTo(at) < 2.5f || InsideLocal(L(p.GlobalPosition), 0))) return true;
+        return false;
+    }
+
+    bool _watched; float _zoneT;
+    /// <summary>Is a living player in the zone this chamber is in?</summary>
+    bool PlayerInZone()
+    {
+        if (Facility.RoomAt(W(new Vector3(0, 1, 2))) is not { } here) return true;
+        foreach (var p in Players.All) if (GodotObject.IsInstanceValid(p) && p.KillTimer >= 0 && Facility.RoomAt(p.GlobalPosition)?.Zone == here.Zone) return true;
         return false;
     }
 
@@ -502,7 +515,7 @@ public sealed class Scp037 : AnnexModule
         _calib.Modulate = Mathf.Abs(n) < 0.18f ? new Color(0.4f, 1f, 0.4f) : new Color(1f, 0.6f, 0.3f);
     }
 
-    public override string Describe() => $"coil {_coil:0} fluct {_fluct:0} breaker {_breaker} shield {(_shieldUp ? $"{_shieldT / 70:0}s" : "down")} burst {_burst} pituaq {_pituaq}";
+    public override string Describe() => $"coil {_coil:0} fluct {_fluct:0} breaker {_breaker} shield {(_shieldUp ? $"{_shieldT / 70:0}s" : "down")} burst {_burst} pituaq {_pituaq} started {_started} watched {_watched}";
 
     public override void Test(string arg)
     {

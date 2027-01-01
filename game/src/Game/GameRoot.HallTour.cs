@@ -22,6 +22,7 @@ public partial class GameRoot
             yield return (new(-5.6f, 7.5f, -5f), 215, -22); yield return (new(0.3f, 5.05f, 7.1f), 25, -2); yield return (new(4f, 1.65f, -1.5f), 205, 12);
         }
         else if (HallRoomSpecs.IsFan(n)) { yield return (new(0.2f, 1.65f, 7.2f), 0, 8); yield return (new(-6.6f, 1.65f, 4.2f), -60, 14); yield return (new(0, 0.5f, HallRoomSpecs.Of(n).Shape == RoomShape.Room3 ? 0.9f : 0.3f), 0, 86); yield return (new(6.5f, 1.65f, -3.8f), 120, 5); }
+        else if (HallRoomSpecs.IsCorner(n)) { yield return (new(0.3f, 1.65f, 7f), 0, -6); yield return (new(7f, 1.65f, -0.2f), 90, -6); yield return (new(-1.2f, 1.65f, -1.4f), 225, -8); if (!n.EndsWith("in")) yield return (new(-2.3f, 1.7f, 2.6f), 42, -12); if (!n.EndsWith("corner")) yield return (new(2.4f, 1.7f, 6.9f), -52, -12); else yield return (new(1.9f, 1.7f, 1.0f), 220, -8); }
         else
         {
             yield return (new(0.2f, 1.65f, z1 - 0.5f), 0, -4); yield return (new(-w + 0.6f, 1.75f, z1 - 0.7f), -32, -10); yield return (new(w - 0.7f, 1.75f, z0 + 0.7f), 180 - 32, -10);

@@ -3,6 +3,27 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.32.2 (2027-01-01)
+Save files from v0.21 to v0.32.1 are compatible with this version and keep their map. In multiplayer, every player needs v0.32.2.
+
+- SCP-037 now only becomes unstable when a player opens its chamber. Staff opening it no longer set it off.
+- SCP-037 now only gets worse while a player is in the same zone, so it can no longer go off while every player is elsewhere.
+- An alarm now sounds through SCP-037's whole section when its coils are failing. Guards answer it and repair the coils, or researchers when no guard is free.
+- Added three corner rooms to Light Containment, with storerooms behind Level 1 doors. They can hold small items and often a Level 2 Key Card. Start a new game for these.
+- New animations for getting up off the floor. People who come round, bodies raised from the dead and revived players now get up from the way they were lying.
+
+BugFixes:
+- Fixed staff and SCPs getting stuck on the catwalks. They now use the stairs and walkways to search them and to chase people there.
+- Fixed SCP-173 being unable to leave the ground floor in the catwalk rooms.
+- Fixed SCP-106 walking through the air towards someone on another level.
+- Fixed staff trying to walk over railings to reach another level.
+- Fixed SCP-017 fading in and out inside its cage.
+- Fixed the crooked horn on SCP-014's gramophone.
+- Fixed staff getting stuck on some narrow stairs.
+- Fixed staff showing garbled names or names with underscores.
+
+----------------------------------------------------------------------------------
+
 v0.32.1 (2027-01-01)
 Save files from v0.21 to v0.32 are compatible with this version and keep their map. In multiplayer, every player needs v0.32.1.
 

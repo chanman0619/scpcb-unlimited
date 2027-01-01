@@ -1,3 +1,4 @@
+using System.Linq;
 using Godot;
 using ScpcbD.Core;
 using ScpcbD.World;
@@ -265,6 +266,8 @@ public partial class PlayerAvatar : Node3D
         else if (Speed < 0.004f) Play(210, 235, 0.1f * ticks, true);
         else if (_running) Play(301, 319, Speed * 18 * ticks * dir, true);
         else Play(236, 260, Speed * 18 * ticks * dir, true);
+        // brought back: they get up off the floor (user 2027-01-01), quicker if they're already walking off
+        bool lies = _p.KillTimer < 0 || _p.PlayingDead; if (_lay && !lies) RiseFrom(); _lay = lies && _frame is >= 18.5f and <= 19; if (lies) _rise = null;
         // crouching sinks the body a little (no crouch animation on the Class-D model)
         _obj.Position = new Vector3(0, -(0.3f * K + 0.05f) - _p.CrouchState * 0.12f * K, 0);
         // the drawn body: toward the real position at their speed (a little faster to catch up), turning smoothly
@@ -273,7 +276,7 @@ public partial class PlayerAvatar : Node3D
         _vis = to.Length() <= move || to.Length() > 1.5f ? now : _vis + to.Normalized() * move;
         _visYaw = Mathf.LerpAngle(_visYaw, _p.GlobalRotation.Y, Mathf.Min(1f, 0.3f * ticks));
         GlobalTransform = new Transform3D(new Basis(Vector3.Up, _visYaw + (TestTurn ? Mathf.Pi : 0)), _vis);
-        SitIfSeated();
+        SitIfSeated(); RiseOn(ticks * (Speed > 0.004f ? 3 : 1));
         // what they wear and carry (PlayerGear): a hazmat suit repaints the body as well
         if (_own) _p.Gear = PlayerGear.Of(_p, ScpcbD.Annex.Annex.Current?.Inventory ?? _p.Inv);   // (nobody else works it out for us)
         var gear = _p.KillTimer < 0 ? _p.Gear & ~(GearBits.Gun | GearBits.Remote | GearBits.Flamer) : _p.Gear;
@@ -285,6 +288,20 @@ public partial class PlayerAvatar : Node3D
         }
         if (GaitLog && Engine.GetPhysicsFrames() % 35 == 0)
             GD.Print($"[gait] {_p.Name}: speed {Speed:0.000} {(_p.KillTimer < 0 ? "dead" : Speed < 0.004f ? "idle" : _running ? "RUN" : "walk")}{(_along < 0 ? " backwards" : "")} frame {_frame:0.0} (drawn {(_vis - now).Length() / K:0.00} behind)");
+    }
+    bool _lay; ScpcbD.World.Npcs.GetUp? _rise; ScpcbD.World.Npcs.RisenBody.Rig? _riseRig; Transform3D[]? _riseLay, _riseG; float _riseU;
+    Skeleton3D? Bones => _obj?.FindChildren("*", "Skeleton3D", true, false).FirstOrDefault() as Skeleton3D;
+    void RiseFrom()
+    {
+        if (Bones is not { } sk) return; int n = sk.GetBoneCount(); var inv = GlobalTransform.AffineInverse(); _anim!.Invalidate(); _anim.SetFrame(19);
+        var at = inv * sk.GlobalTransform; var g = new Transform3D[n]; _riseLay = new Transform3D[n]; _riseG = new Transform3D[n]; for (int b = 0; b < n; b++) { g[b] = sk.GetBoneGlobalPose(b); _riseLay[b] = sk.GetBonePose(b); }
+        _anim.Invalidate(); _anim.SetFrame(210); _riseRig = ScpcbD.World.Npcs.RisenBody.Rig.Measure(sk, at, _obj!.Position.Y); _anim.Invalidate(); _anim.SetFrame(_frame); if (_riseRig == null) return;
+        _rise = ScpcbD.World.Npcs.RisenBody.RiseOf(_riseRig, at, b => g[b], _obj.Position.Y, null, false, NetSlot); _rise.Onto = (new Vector3(0, _obj.Position.Y, 0), _riseRig.Front); _riseU = 0; GD.Print($"[avatar] {_p.Name} gets up, off their {_rise.How}");
+    }
+    void RiseOn(float ticks)
+    {
+        if (_rise == null || _riseRig == null || Bones is not { } sk) return; if (sk.GetBoneCount() != _riseG!.Length || _riseRig.Sk != sk || (_riseU += ticks / 190) >= 1) { _rise = null; _anim!.Invalidate(); return; }
+        _rise.Solve(_riseU); _riseRig.Write(_rise, GlobalTransform.AffineInverse() * sk.GlobalTransform, _riseLay!, Mathf.SmoothStep(0, 1, Mathf.Clamp(_riseU / 0.3f, 0, 1)), _riseG); _anim!.Invalidate();
     }
     static readonly bool GaitLog = System.Array.IndexOf(CmdArgs.All, "--netgaitlog") >= 0;
 
