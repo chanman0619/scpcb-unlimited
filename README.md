@@ -1,7 +1,12 @@
 <p align="center"><img src="docs/images/logo.png" alt="SCP - Containment Breach Unlimited" width="620"></p>
 
 <p align="center"><b>SCP - Containment Breach v1.3.11, rebuilt in Godot 4 (C#), with a much bigger facility,
-174 new SCPs, a living population of staff and Class-D, and new ways to play.</b></p>
+174 new SCPs, a living population of staff and Class-D, and co-op for up to four players.</b></p>
+
+<p align="center">
+<a href="docs/video/trailer.mp4"><img src="docs/images/trailer-preview.gif" alt="Gameplay trailer: click to watch" width="720"></a><br>
+<b><a href="docs/video/trailer.mp4">Watch the trailer</a></b> (1:31, with sound)
+</p>
 
 <p align="center">
 <img src="docs/images/gallery/main-menu.jpg" alt="Main menu" width="400">
@@ -59,23 +64,62 @@ New games take about 10 to 15 seconds to load on the test machine. Allow longer 
 
 ## Major features
 
-- **174 new SCPs.** Each has a containment room built from its article's containment procedures. Most come with readable documents, NPC interactions and its own way out of containment.
-- **A bigger facility.** The map is made of several Light, Heavy and Entrance Zone regions, joined by checkpoints, with tram hubs, signs and zone maps. Several gates lead out.
-- **Event rooms.** Once SCP-008, 017, 019, 023, 054, 056, 058, 060, 075, 080, 082, 088, 098, 121, 137, 140, 149, 150, 153, 157, 160, 165 or 966 has breached containment, opening the door of its event room shows what it does. Each happens once.
-- **A living population.**
-  - Class-D, researchers, guards and MTF are in groups with leaders who know parts of the map.
-  - They try to escape through the facility and fight each other.
-  - They learn how to deal with the SCPs they meet.
-- **Stealth.** Guards have a view cone and hearing. They shoot on sight, so crouching and sneaking matter.
-- **Weapons and combat.** Guns, melee and knockouts. Every NPC can be looted.
-- **New difficulty: Chaos.** It is harder than Keter, and every hostile SCP breaks out at the start. There is no saving: one run, start to finish.
-- **New Game+.** Beat the game to carry your inventory and achievements into a new facility on the next difficulty up.
-- **Cover your ears.** Hold H to shut out all sound and resist SCPs that work through hearing.
-- **New screens:**
-  - the original death screen
-  - the credits, with every article author
-  - an audio options page
-  - new achievements for beating each difficulty
+### The facility
+
+- **The whole original game.** Every room, event, ending and SCP of v1.3.11, rebuilt.
+- **174 new SCPs,** from SCP-002 to SCP-200. Each has a room built from its article's containment procedures, with documents to read and its own effects. Many can get out, and many affect each other.
+- **A much bigger facility,** different with every seed:
+  - six Light Containment areas and a ring of Heavy Containment zones
+  - Super Heavy Containment, behind Level 4 doors
+  - Entrance Zones and Living Quarters
+  - checkpoints between them, and several gates that lead out
+- **Hazard wings.** Containment is divided into Biological, Dangerous, Cognitive, Anomalous and Sentient wings, with signs and outlines on the maps.
+- **Lower levels** under crowded zones, reached by lifts and emergency stairwells. Lifts can break down and be repaired.
+- **Trams** between zones. Each line needs its power switched on from a control room first.
+- **New rooms:** catwalk crossroads, giant fan rooms, new hallways, storerooms, armories, vaults and private quarters.
+- **Zone maps, signs and the S-NAV,** which can hold waypoints and be drawn on. The Ultimate version tracks dangerous SCPs.
+
+### The SCPs
+
+- **24 event rooms.** Once certain hostile SCPs have breached containment, opening the door of their event room shows what they can do. Each happens once.
+- **SCPs roam the whole site.** They travel between zones, hunt staff as well as players, and stay where they are when you save and load.
+- **Recontainment.** Loose SCPs can be put back with the controls in their rooms.
+- **SCP-079 has an opinion of you.** At Safe it may open a storage room for you. At Keter it shuts doors in your face and lets other SCPs out. Talk to it, plug it in, or pull the plug.
+- **Many more SCP-914 and SCP-030 recipes.**
+- **SCP-158 moves souls.** Take them from people and 25 SCPs, and put them in other bodies.
+
+### The people
+
+- **A living population** of Class-D, researchers, guards and Mobile Task Forces, with the numbers you choose.
+  - They form groups with leaders and know only parts of the map.
+  - They look for keycards, weapons and first aid, and remember where they saw them.
+  - They learn how each SCP works, and try to escape or do their jobs.
+- **Guard squads** patrol, look into noises and bodies, call for help, and recontain SCPs.
+- **Mobile Task Forces,** including Omega-7 with SCP-105 and SCP-076-2.
+- **Your own group.** Persuade Class-D to follow you and give them orders.
+- **Stealth.** Guards have a field of view and hearing. Sneak, hide or wear a disguise.
+
+### Surviving
+
+- **Weapons:** the P90, tranquilliser gun and flame projector, hand-to-hand fighting and knockouts.
+- **Equipment:** vests, bandoliers, wallets, clipboards, medical bags and fire extinguishers. Every body can be searched.
+- **Cover your ears** to resist SCPs that work through sound, and **rest on beds** to recover.
+- **Effects you can read,** with an icon for each and sounds from your own body as they get worse.
+- **First-person hands** for every item, and first-person death animations.
+
+### Ways to play
+
+- **Co-op multiplayer (beta)** for up to four players, through Steam or by address. It has custom characters, text, voice and radio chat, reviving, spectating, and saves that players can rejoin.
+- **Chaos difficulty.** Every hostile SCP is out from the start, and there is no saving.
+- **New Game+.** Carry your inventory and achievements into a new facility on the next difficulty up.
+- **Many new achievements.**
+
+### Comfort
+
+- **Gamepad support,** with every button and key rebindable.
+- **Options** for video, audio and controls, and screenshots with F12.
+- **In-game updates,** an installer with everything included, and crash reports.
+- **Short loading times** and a steady frame rate, even with every SCP loose.
 
 ## New SCPs
 
