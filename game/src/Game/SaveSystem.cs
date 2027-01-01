@@ -94,6 +94,7 @@ public sealed class SaveData
     public sealed class DoorSave
     {
         public bool Open, Locked, AutoClose, Gone;   // Gone: destroyed (DoorNode.Dissolve)
+        public bool? Stuck;   // wrecked open (DoorNode.Wreck); null: a save from before that was kept
         public float Timer, TimerState;
     }
 

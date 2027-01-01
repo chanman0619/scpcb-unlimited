@@ -34,8 +34,12 @@ public partial class DoorNode : Node3D
     /// <summary>A dead end's door (key 6, no buttons) is scenery: there is nothing behind it, not even a floor. SCPs that force doors opened
     /// them, and people then walked out into the void for ever (user's save 2026-12-28). It never opens, whoever tries.</summary>
     public bool Dummy => Data is { KeyCard: 6, Kind: 1 } && Data.Room?.Template.Name == "endroom";
-    public bool Open { get => _open; set { if (Glued) value = false; if (Gone && Data.Kind != 3) value = true; if (value && Dummy) value = false; if (_open != value) { _open = value; Wake(); } } }
+    public bool Open { get => _open; set { if (Glued) value = false; else if (Stuck) value = true; if (Gone && Data.Kind != 3) value = true; if (value && Dummy) value = false; if (_open != value) { _open = value; Wake(); } } }
     bool _open;
+    /// <summary>Wrecked and stuck open (melted, eaten, torn: SCP-058, 060, 068, 075, 088): nothing shuts it again. It was only left open and locked, and
+    /// an event room shut it again once nobody was near, or the other half of an airlock did: locked for good (user 2027-01-01).</summary>
+    public bool Stuck;
+    public void Wreck() { Stuck = true; AutoClose = false; Timer = 0; TimerState = 0; Open = true; Locked = true; }
     /// <summary>0 closed .. 180 open.</summary>
     public float OpenState { get => _openState; set { if (_openState != value) { _openState = value; Wake(); } } }
     float _openState;
@@ -297,6 +301,10 @@ public partial class DoorNode : Node3D
     /// <summary>Open fully at once (the start room's big door).</summary>
     public void SnapOpen() { if (Glued) return; Open = true; while (Open && OpenState < 180) Step(1f); }
 
+    /// <summary>A plain button door anybody with a hand can work: no lock, card, code or lift. The rule for SCP-049 and everything else
+    /// on two legs that hunts (user 2027-01-01).</summary>
+    public bool ByButton => !Locked && !Gone && Data.KeyCard == 0 && Data.Code == "" && IsElevatorDoor == 0 && (Data.HasButton[0] || Data.HasButton[1]);
+
     public void SnapClosed() { Open = false; OpenState = 0; PlaceClosed(); }
 
     // ---------------------------------------------------------------- UseDoor
@@ -434,7 +442,7 @@ public partial class DoorNode : Node3D
     /// less than 4 s ago, so they're still in the airlock. Without this, escapees on both sides
     /// pressed every frame, slamming each other's door (and playing two door sounds) 70 times a
     /// second - the 9 fps drops (seed 60rs9zc).</summary>
-    public bool NpcMustWait => LinkedDoor != null && !LinkedInStep && LinkedDoor.Open && Engine.GetPhysicsFrames() - LinkedDoor.NpcOpenedAt < 70 * 4;
+    public bool NpcMustWait => LinkedDoor is { Stuck: false } && !LinkedInStep && LinkedDoor.Open && Engine.GetPhysicsFrames() - LinkedDoor.NpcOpenedAt < 70 * 4;
 
     public void NpcOpen(bool playSfx = true)
     {
@@ -444,7 +452,7 @@ public partial class DoorNode : Node3D
         TimerState = Timer;
         if (LinkedDoor != null && LinkedInStep && !LinkedDoor.Open)
         { LinkedDoor.Open = true; LinkedDoor.NpcOpenedAt = NpcOpenedAt; LinkedDoor.TimerState = LinkedDoor.Timer; if (playSfx) LinkedDoor.PlayDoorSound(true); }
-        else if (LinkedDoor != null && !LinkedInStep && LinkedDoor.Open) { LinkedDoor.Open = false; LinkedDoor.TimerState = 0; LinkedDoor.PlayDoorSound(false); }
+        else if (LinkedDoor is { Stuck: false } && !LinkedInStep && LinkedDoor.Open) { LinkedDoor.Open = false; LinkedDoor.TimerState = 0; LinkedDoor.PlayDoorSound(false); }
         if (playSfx) PlayDoorSound(true);
     }
 

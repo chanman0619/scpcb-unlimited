@@ -374,7 +374,7 @@ public sealed partial class Scp088 : AnnexModule
             if (!GodotObject.IsInstanceValid(d) || d.Open || _melted.Contains(d)) continue;
             if (d.GlobalPosition.DistanceTo(at with { Y = d.GlobalPosition.Y }) > 1.5f || Mathf.Abs(d.GlobalPosition.Y - at.Y) > 2) continue;
             _melted.Add(d);
-            d.Locked = false; d.Open = true; d.Locked = true;   // stuck open: the frame's eaten
+            d.Wreck();   // stuck open: the frame's eaten
             Sfx.Play3D(d, "SFX\\General\\Hiss.ogg", 12, 1f);
             SayNear(d, "It spits at the door. The steel blisters, sags and runs; what's left of it hangs open.", 5, 10);
             if (Log) GD.Print($"[088] melts door {d.Name}");
@@ -864,7 +864,7 @@ public sealed partial class Scp088 : AnnexModule
     public override void LoadPeople(Dictionary<string, string> from, IReadOnlyDictionary<int, ItemNode> items)
     {
         foreach (var z in Root.GetTree().Root.FindChildren("*", "CharacterBody3D", true, false).OfType<NpcZombie>())
-            if (!z.IsQueuedForDeletion() && !z.IsDead && z.Name.ToString().Contains("088-1") && !_converts.Contains(z)) { Lead(z); if (_s == S.Hibernating) z.Passive = true; }
+            if (!z.IsQueuedForDeletion() && !z.IsDead && z.Number == "088-1" && !_converts.Contains(z)) { Lead(z); if (_s == S.Hibernating) z.Passive = true; }
     }
     void Lead(NpcZombie z)
     {

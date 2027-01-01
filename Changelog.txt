@@ -3,6 +3,26 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.32.3 (2027-01-01)
+Save files from v0.21 to v0.32.2 are compatible with this version and keep their map. In multiplayer, every player needs v0.32.3.
+
+- SCP-049-2, SCP-080 and SCP-200 can now open button doors, as SCP-049 does. Keycard, code and locked doors still stop them.
+- When a hostile SCP breaches from a chamber off a tram hall, the hall's Level 3 door now opens for it as well.
+- The population settings now go up to 50 each for Class-D, guards and researchers (was 30).
+- Large numbers of Class-D now start spread over more rooms instead of crowding into four.
+- Improved performance with a large population: people only look at those near them, and two people looking at each other share one check.
+
+BugFixes:
+- Fixed SCP-049-2, and the people turned by SCP-088 and SCP-008, being heard breathing from anywhere in the facility.
+- Fixed the S-NAV and the death screen calling people turned by SCP-088 SCP-049-2.
+- Fixed SCP-049-2, SCP-080 and SCP-200 getting caught on door frames.
+- Fixed SCP-200 and other roaming SCPs being able to sink through the floor at some doorways.
+- Fixed Class-D all running away from any fist fight nearby, even through walls, and fighters being frightened by their own punches.
+- Fixed most of the people turned by SCP-088 no longer following it after loading a save.
+- Fixed doors wrecked by an SCP shutting again and staying locked for good, at event rooms and airlocks. Event room doors stuck this way in older saves open again when the save is loaded.
+
+----------------------------------------------------------------------------------
+
 v0.32.2 (2027-01-01)
 Save files from v0.21 to v0.32.1 are compatible with this version and keep their map. In multiplayer, every player needs v0.32.2.
 

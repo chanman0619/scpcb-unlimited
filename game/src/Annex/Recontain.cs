@@ -31,12 +31,13 @@ public static class Recontainment
         if (_held.TryGetValue(n, out var h) && ScpcbD.Core.Tick.Frame - h.at < 17) return h.pace;
         float p = NpcHuman.Covering(n, at) switch { 0 => 1, 1 => 0.55f, 2 => 0.25f, _ => 0 }; _held[n] = (ScpcbD.Core.Tick.Frame, p); return p;
     }
-    public static void Reset() { _held.Clear(); _out.Clear(); _left.Clear(); _n = 0; }
+    public static void Reset() { _held.Clear(); _out.Clear(); _left.Clear(); _hubOpened.Clear(); _n = 0; }
     public static string Describe() => $"out [{string.Join(" ", _out)}] held [{string.Join(" ", _left.Select(k => $"{k.Key}:{k.Value / 70:0}s"))}] 079 {AnnexScp079.StandingName}{(AnnexScp079.Resents ? " resents" : "")}";
-    public static void Save(Dictionary<string, string> into) { if (_left.Count > 0) into["Annex.again"] = string.Join("|", _left.Select(k => $"{k.Key}={k.Value.ToString("0", CultureInfo.InvariantCulture)}")); }
+    public static void Save(Dictionary<string, string> into) { into["Annex.hubdoors"] = string.Join("|", _hubOpened); if (_left.Count > 0) into["Annex.again"] = string.Join("|", _left.Select(k => $"{k.Key}={k.Value.ToString("0", CultureInfo.InvariantCulture)}")); }
     public static void Load(Dictionary<string, string> from)
     {
-        Reset(); if (!from.TryGetValue("Annex.again", out var s)) return;
+        Reset(); if (from.TryGetValue("Annex.hubdoors", out var hd)) _hubOpened.UnionWith(hd.Split('|', StringSplitOptions.RemoveEmptyEntries));
+        if (!from.TryGetValue("Annex.again", out var s)) return;
         foreach (var p in s.Split('|')) if (p.Split('=') is { Length: 2 } kv && float.TryParse(kv[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var v)) _left[kv[0]] = v;
     }
 
@@ -47,6 +48,7 @@ public static class Recontainment
         if (ev.Scp173 is { } s && GodotObject.IsInstanceValid(s)) One("173", s.Idle < 3, null, () => Free173(ev));
         if (ev.Scp106 is { } o && GodotObject.IsInstanceValid(o)) One("106", !WorldState.Contained106, null, ev.Free106);
         if (Annex.Current is not { } a) return;
+        foreach (var m in a.Modules) if (m.Root != null) HubDoor(a, m);
         foreach (var m in a.Modules) if (m.Root != null && m.AtLarge is { } loose) One(m.Number, loose, () => m.HoldIn(70 * 60 * 5), m.BreachAgain);
     }
 
@@ -62,6 +64,34 @@ public static class Recontainment
         var (n, go) = can[Random.Shared.Next(can.Count)]; _left.Remove(n); go(); return n;
     }
     static void Free173(EventSystem ev) { if (ev.Scp173 is not { } s) return; s.Idle = 0; s.IdleTimer = 0; s.IsDead = false; s.Target = null; s.EnemyX = s.EnemyY = s.EnemyZ = 0; ev.OpenCell173(); }
+
+    // ---- a chamber off a tram hall has the hall's Level 3 door across its way out as well: an SCP that gets out has that open too (user 2027-01-01).
+    // Once each time it gets out: shut after that, it stays shut
+    static readonly HashSet<string> _hubOpened = new();
+    /// <summary>The tram hall's heavy door in front of a chamber; null for one that isn't off a tram hall.</summary>
+    internal static DoorNode? HubDoorOf(Annex a, AnnexModule m)
+    {
+        var at = m.W(new Vector3(0, 0, -Sim.Map.TramHubSpecs.HeavyInset)); DoorNode? best = null; float bd = 3;
+        foreach (var d in a.Facility.Doors)
+            if (GodotObject.IsInstanceValid(d) && d.Data.KeyCard == Sim.Map.TramHubSpecs.HeavyKey && d.Data.Room is { } r && Sim.Map.TramHubSpecs.Is(r.Template.Name) && d.GlobalPosition.DistanceTo(at) is var far && far < bd) { best = d; bd = far; }
+        return best;
+    }
+    /// <summary>Out of its cell, those that aren't put back (AtLarge null) too: what its event room goes by (EvOut), or its own flag.</summary>
+    internal static bool Loose(AnnexModule m)
+    {
+        if (m.AtLarge is { } at) return at;
+        var t = m.GetType();
+        if (!_outBy.TryGetValue(t, out var f))
+            _outBy[t] = f = t.GetProperty("EvOut") is { } p ? x => p.GetValue(x) is true : m.Number is "114" or "129" && t.GetField("_out", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic) is { } o ? x => o.GetValue(x) is true : null;
+        return f != null && f(m);
+    }
+    static readonly Dictionary<Type, Func<AnnexModule, bool>?> _outBy = new();
+    static void HubDoor(Annex a, AnnexModule m)
+    {
+        if (!Loose(m)) { if (m.AtLarge == false) _hubOpened.Remove(m.Number); return; }   // (back in: next time again)
+        if (!_hubOpened.Add(m.Number) || HubDoorOf(a, m) is not { } d || d.Open) return;
+        d.NpcOpen(); if (Log) GD.Print($"[contain] SCP-{m.Number} is out: the tram hall's door is open");
+    }
 
     static void One(string n, bool loose, Action? hold, Action free)
     {

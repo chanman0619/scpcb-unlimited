@@ -88,7 +88,7 @@ public partial class NpcHuman
         if (!Beat) return;
         // noises since the last look: shots, blows, screams, things breaking
         ulong ms = Time.GetTicksMsec(), from = System.Math.Max(_noiseMs, ms > 1500 ? ms - 1500 : 0); _noiseMs = ms; (Vector3 at, float loud)? best = null;
-        foreach (var (at, loud, t) in Noises) if (t > from && P.DistanceTo(at) is var d && d < loud && d > 2.5f && (best is not { } b || d < P.DistanceTo(b.at))) best = (at, loud);
+        foreach (var (at, loud, t, _) in Noises) if (t > from && P.DistanceTo(at) is var d && d < loud && d > 2.5f && (best is not { } b || d < P.DistanceTo(b.at))) best = (at, loud);
         if (best is { } n && !UsedTo(n.at))
         {
             _heardAt = n.at; _heardT = 120;

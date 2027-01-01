@@ -358,7 +358,7 @@ public sealed partial class Scp068 : AnnexModule
             Item("Flame Projector", "flame031", fl);
             SayNear(s.At, "Where the locker stood, a flame projector clatters to the floor - it was stored inside.", 4);
         }
-        if (s.Door is { } d) { _eaten.Add(d); d.Open = true; d.Locked = true; d.AutoClose = false; SayNear(d.GlobalPosition, "The door's panels are gone - unpicked into wire and walked away. It stands open for good.", 5); }
+        if (s.Door is { } d) { _eaten.Add(d); d.Wreck(); SayNear(d.GlobalPosition, "The door's panels are gone - unpicked into wire and walked away. It stands open for good.", 5); }
         if (s.Item is { } it && GodotObject.IsInstanceValid(it)) { Inv.WorldItems.Remove(it); it.QueueFree(); }
         _sources.Remove(s);
     }

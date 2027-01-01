@@ -312,7 +312,7 @@ public sealed partial class Scp054
         if ((int)(was / 70) != (int)(_redDoorT / 70)) Sfx.Play3D(door, AnnexMesh.AssetPath("break068.wav"), 14, 0.7f);
         if (_redDoorT < DoorBreak) return true;
         _redDoorT = 0;
-        door.Locked = false; door.Open = true; door.Locked = true; door.AutoClose = false;
+        door.Wreck();
         SayNear(door.GlobalPosition, "Red frost runs through the door's seams, and the mechanism bursts.", 4);
         if (Log) GD.Print($"[054] red form breaks a door at {L(door.GlobalPosition):0.0}");
         return true;

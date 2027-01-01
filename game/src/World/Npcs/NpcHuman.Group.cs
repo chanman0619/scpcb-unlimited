@@ -167,11 +167,14 @@ public partial class NpcHuman
         // each is looked up again as it's used)
         var parties = Groups.Select(g => (g: (NpcGroup?)g, lone: (NpcHuman?)null)).ToList();
         foreach (var h in All) if (h.Group == null && h.Autonomous && !h.Down && !h.IsDead) parties.Add((null, h));
+        // (how far apart two parties stand, before anything else: nearly every pair is nowhere near)
+        var spread = parties.Select(p => Spread(p.g, p.lone)).ToList();
         IReadOnlyList<NpcHuman>? Live((NpcGroup? g, NpcHuman? lone) p) =>
             p.g != null ? (Groups.Contains(p.g) && p.g.Members.Count > 0 ? p.g.Members : null) : (p.lone!.Group == null && IsInstanceValid(p.lone) ? new[] { p.lone } : null);
         for (int i = 0; i < parties.Count; i++)
             for (int j = i + 1; j < parties.Count; j++)
             {
+                if (!OldCrowd && (parties[i].g == null && parties[j].g == null || spread[i].at.DistanceTo(spread[j].at) > 14f + spread[i].r + spread[j].r)) continue;
                 var a = Live(parties[i]); var b = Live(parties[j]);
                 if (a == null || b == null) continue;
                 if (a.Count < 2 && b.Count < 2) continue; // two people on their own: the joining rules above

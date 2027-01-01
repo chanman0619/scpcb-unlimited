@@ -67,7 +67,7 @@ void fragment(){
     Vector3 _g;
     Vector3 _goal;
     float _goalT, _wob;
-    readonly AnnexWorld.Walker _walk = new() { Door = d => d.Open, Lifts = true };
+    readonly AnnexWorld.Walker _walk = new() { Lifts = true, Buttons = true, Sidestep = true };
     /// <summary>The player's drowsiness, ticks of watching it (DrowsyMax = black out).</summary>
     float _drowsy;
     float _black0 = -1;              // the blackout (ticks), -1 none
@@ -505,6 +505,9 @@ void fragment(){
         return AnnexWorld.LightAt(A, p + Vector3.Up) < DarkMax;
     }
 
+    /// <summary>--doortest: on its way there, if that's dark enough.</summary>
+    public Vector3 NavAt => _g;
+    public bool TestGo(Vector3 at, Vector3 to) { if (!Dark(at) || !Dark(to) || !Dark((at + to) / 2)) return false; _g = at; _goal = to; _goalT = 70 * 999; _walk.Path.Clear(); _form.GlobalPosition = at; return true; }
     void TickMove(float ft)
     {
         float dt = ft / 70f;

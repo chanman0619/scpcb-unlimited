@@ -688,7 +688,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable, IShaftUser
         if (IsDead && WearsScp) DropCollar();
         long __t = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
         PhysicsBody(delta);
-        if (!_coasted) PoseIfSeen();
+        if (!_coasted) using (ScpcbD.Core.LoadProf.T("h.pose")) PoseIfSeen();
         if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add(ScpcbD.Core.Prof.Detail ? $"NpcHuman {Name} {Type} s{State} path{PathStatus} dead{IsDead}" : "NpcHuman", __t);
     }
 
@@ -761,7 +761,7 @@ public partial class NpcHuman : CharacterBody3D, ILootable, IShaftUser
         // a body on the floor stays where it fell (user report 2026-12-09: bodies could be moved): it
         // only collides with the map (above) and only ever falls, never slides sideways
         if (IsDead || KnockedOut > 0) { Velocity = new Vector3(0, Velocity.Y, 0); if (IsOnFloor() && DropSpeed > -0.01f) Velocity = Vector3.Zero; }
-        if (Velocity != Vector3.Zero) NpcMotion.Slide(this);
+        if (Velocity != Vector3.Zero) using (ScpcbD.Core.LoadProf.T("h.slide")) NpcMotion.Slide(this);
         if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("(npc slide)", __s);
         if (AnimByMotion && State == 99 && !IsDead && KnockedOut <= 0)
         {

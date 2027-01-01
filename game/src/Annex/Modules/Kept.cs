@@ -452,7 +452,7 @@ public sealed partial class Scp075
     {
         if (!Live.In(from, Number, 8, out var g)) return;
         if (items.TryGetValue(g.I(7), out var it)) _dormantItem = it;
-        foreach (var d in Live.Doors(A, g.S(6))) { _eaten.Add(d); d.SetLeafMaterial(AnnexMesh.Solid(new Color(0.32f, 0.33f, 0.2f), 0.9f, 0.3f)); }
+        foreach (var d in Live.Doors(A, g.S(6))) { _eaten.Add(d); d.Wreck(); d.SetLeafMaterial(AnnexMesh.Solid(new Color(0.32f, 0.33f, 0.2f), 0.9f, 0.3f)); }
     }
 }
 

@@ -59,7 +59,7 @@ public partial class Npc049 : CharacterBody3D, IShaftUser
         _obj.Position = new Vector3(0, -0.22f * K, 0);
         AddChild(_obj);
         if (ModelBuilder.GetData(path) is { } md) _anim = ModelAnimator.For(_obj, md);
-        _hum = new AudioStreamPlayer3D { AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled };
+        _hum = new AudioStreamPlayer3D { AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled, MaxDistance = 10f * Units.BlitzToMeters };
         if (Sfx.Get("SFX\\Horror\\Horror12.ogg") is AudioStreamOggVorbis h) { h = (AudioStreamOggVorbis)h.Duplicate(); h.Loop = true; _hum.Stream = h; }
         AddChild(_hum);
     }
@@ -303,7 +303,6 @@ public partial class Npc049 : CharacterBody3D, IShaftUser
         var pb = prey.B + new Vector3(0, 0.3f, 0);
         float d = me.DistanceTo(pb);
         if (!_hum.Playing) _hum.Play();
-        _hum.VolumeDb = Mathf.LinearToDb(Mathf.Max(1 - playerDist / 10f, 0.0001f));
         if (PrevState <= 1 && !VoicePlaying) { Say($"SFX\\SCP\\049\\Spotted{Rand(1, 7)}.ogg"); PrevState = 2; }
         PathStatus = 0;
         _yaw = CurveAngle(YawTo(me, pb), _yaw, 10);
@@ -381,7 +380,6 @@ public partial class Npc049 : CharacterBody3D, IShaftUser
                 if (dist < HideDistance * 2 && Idle == 0 && PlayerReachable(true))
                 {
                     if (!_hum.Playing) _hum.Play();
-                    _hum.VolumeDb = Mathf.LinearToDb(Mathf.Max(1 - dist / 10f, 0.0001f));
                     int sees = SeesPlayer();
                     if (sees == 1 || State2 > 0)
                     {
@@ -436,7 +434,6 @@ public partial class Npc049 : CharacterBody3D, IShaftUser
             case 5: // room2sl
             {
                 if (!_hum.Playing) _hum.Play();
-                _hum.VolumeDb = Mathf.LinearToDb(Mathf.Max(1 - dist / 10f, 0.0001f));
                 int sees = SeesPlayer(true);
                 if (sees == 1)
                 {

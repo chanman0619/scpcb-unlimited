@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Godot;
 using ScpcbD.Core;
@@ -186,7 +187,7 @@ public partial class GameRoot
         s.Slots = _inventory.Slots.Select(x => x?.Data.Id ?? -1).ToArray();
         s.Selected = _inventory.SelectedItem?.Data.Id ?? -1;
         foreach (var dn in _facility.Doors)
-            s.Doors.Add(new SaveData.DoorSave { Open = dn.Open, Locked = dn.Locked, AutoClose = dn.AutoClose, Timer = dn.Timer, TimerState = dn.TimerState, Gone = dn.Gone });
+            s.Doors.Add(new SaveData.DoorSave { Open = dn.Open, Locked = dn.Locked, AutoClose = dn.AutoClose, Timer = dn.Timer, TimerState = dn.TimerState, Gone = dn.Gone, Stuck = dn.Stuck });
         var lv = new System.Collections.Generic.List<float>();
         foreach (var l in _facility.Levers)
             if (IsInstanceValid(l)) { var p = l.GlobalPosition; lv.AddRange(new[] { p.X, p.Y, p.Z, l.Pitch }); }
@@ -337,6 +338,16 @@ public partial class GameRoot
             if (ds.Open && !dn.Open) dn.SnapOpen();
             else if (!ds.Open && (dn.Open || dn.OpenState > 0)) dn.SnapClosed();
             if (ds.Gone) dn.Dissolve();
+            else if (ds.Stuck == true) { dn.Wreck(); dn.SnapOpen(); }
+        }
+        // (saves from before v0.32.3 don't say which doors are wrecked, and an event room used to shut the wrecked one at its end: locked for good, user
+        // 2027-01-01. Nothing else locks those but SCP-079 for a while and SCP-170's seals)
+        if (ScpcbD.Annex.Annex.Current is { } axw)
+        {
+            string held = "|" + s.Statics.GetValueOrDefault("Annex.079.locked", "") + "|", glued = "," + s.Statics.GetValueOrDefault("Annex170.live.doors", "").Replace(';', ',').Replace('|', ',') + ",";
+            foreach (var er in axw.EventRooms) foreach (bool far in new[] { false, true })
+                if (er.DoorAt(far) is { } ed && _facility.Doors.IndexOf(ed) is >= 0 and var ei && ei < s.Doors.Count && s.Doors[ei] is { Stuck: null, Locked: true } && !ed.Data.Locked && !held.Contains($"|{ei}|") && !glued.Contains($",{ei},"))
+                { ed.Wreck(); ed.SnapOpen(); GD.Print($"load: wrecked door {ei} of SCP-{er.Scp}'s event room stands open again"); }
         }
         RestoreLevers(s.Levers);
         _events.ImportEvents(s.Events);

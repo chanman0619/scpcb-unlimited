@@ -41,6 +41,7 @@ public static partial class Population
     /// <summary>Once a CB tick on the host.</summary>
     public static void TopUp()
     {
+        NpcHuman.Stats();
         if (ArrivalOff || _f == null || !GodotObject.IsInstanceValid(_f) || _parent == null || !GodotObject.IsInstanceValid(_parent) || _graph == null) return;
         if (PopKill > 0 && ++_popKillT == 70 * 8)   // --popkill=N: that many of them drop dead at once
             foreach (var h in NpcHuman.All.Where(h => Counts(h, h.Role)).OrderBy(_ => Rng.Next()).Take(PopKill).ToList()) h.Die();

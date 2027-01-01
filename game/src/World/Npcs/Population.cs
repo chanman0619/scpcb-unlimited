@@ -91,7 +91,7 @@ public static partial class Population
 
         // Class-D area: the LCZ rooms nearest the start (not the start room itself, not an SCP cell)
         var lczRooms = rooms.Where(r => r.Zone == lcz && r != start && byRoom.ContainsKey(r) && NearStart(r) && Safe(r)).OrderBy(r => RoomCentre(r).DistanceTo(RoomCentre(start))).ToList();
-        var dArea = lczRooms.Where(r => Fit(r, HumanRole.ClassD)).Take(4).ToList();
+        var dArea = lczRooms.Where(r => Fit(r, HumanRole.ClassD)).Take(System.Math.Max(4, ClassDCount / 4)).ToList();   // (four rooms held 25 each with 99 of them: one mass brawl, stress test 2027-01-01)
         if (System.Array.IndexOf(ScpcbD.Core.CmdArgs.All, "--poplog") >= 0)
             GD.Print($"Population: start {start.Template.Name} zone {start.Zone} Y {start.Y}; zone rooms {rooms.Count(r => r.Zone == lcz)}, with waypoints {rooms.Count(r => r.Zone == lcz && byRoom.ContainsKey(r))}, near start {rooms.Count(r => r.Zone == lcz && byRoom.ContainsKey(r) && NearStart(r))}, safe {lczRooms.Count}; zones {string.Join(",", rooms.GroupBy(r => r.Zone).Select(g => $"{g.Key}:{g.Count()}"))}");
         if (dArea.Count > 0) NpcHuman.HoldPoint = Pick(dArea[0])!.G3;

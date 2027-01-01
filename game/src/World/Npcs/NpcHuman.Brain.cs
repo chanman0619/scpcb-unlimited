@@ -159,10 +159,11 @@ public partial class NpcHuman
     /// <summary>A guard is currently giving the player an order (only one at a time).</summary>
     public static NpcHuman? PlayerOrderedBy { get => Me?.OrderedBy; set { if (Me is { } p) p.OrderedBy = value; } }
     /// <summary>Loud noises (gunshots, fights) this second: brains react to them.</summary>
-    static readonly List<(Vector3 at, float loud, ulong ms)> Noises = new();
+    static readonly List<(Vector3 at, float loud, ulong ms, NpcHuman? brawler)> Noises = new();
     /// <summary>The last few noises (where, how far they carry, when), for annex SCPs that react to sound (SCP-097).</summary>
-    public static IReadOnlyList<(Vector3 at, float loud, ulong ms)> RecentNoises() => Noises;
-    public static void Noise(Vector3 at, float loudMetres) { Noises.Add((at, loudMetres, Time.GetTicksMsec())); if (Noises.Count > 32) Noises.RemoveAt(0); }
+    public static IReadOnlyList<(Vector3 at, float loud, ulong ms, NpcHuman? brawler)> RecentNoises() => Noises;
+    /// <param name="brawler">whose punch it was: that only frightens those who see it (Perceive)</param>
+    public static void Noise(Vector3 at, float loudMetres, NpcHuman? brawler = null) { Noises.Add((at, loudMetres, Time.GetTicksMsec(), brawler)); if (Noises.Count > 32) Noises.RemoveAt(0); }
 
     /// <summary>Item temp names guards treat as weapons in a Class-D's hands, and keycards they won't tolerate.</summary>
     public static readonly HashSet<string> WeaponItems = new() { "scp034", "knife", "scalpel", "usp", "gun", "scp1123", "sword143", ScpcbD.World.Guns.P90 };
@@ -296,7 +297,7 @@ public partial class NpcHuman
     {
         _coasted = false;
         long __g = ScpcbD.Core.Prof.On ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-        GroupTick(); ChamberTick();
+        using (ScpcbD.Core.LoadProf.T("h.group")) GroupTick(); ChamberTick();
         if (ScpcbD.Core.Prof.On) ScpcbD.Core.Prof.Add("(group tick)", __g);
         if (_attackCd > 0) _attackCd--;
         if (OpenCheckpointsAt > 0 && Engine.GetPhysicsFrames() == (ulong)OpenCheckpointsAt) TestOpenCheckpoints();
@@ -375,12 +376,14 @@ public partial class NpcHuman
         float bestScare = 0;
         var P = this.P; var eye = P + Vector3.Up * 1.5f;
         // other humans
-        foreach (var h in All)
+        _cast.Clear(); _castAt = ScpcbD.Core.Tick.Frame;
+        foreach (var h in Around(P))
         {
             if (h == this || !IsInstanceValid(h)) continue;
             float d = P.DistanceTo(h.At);
-            if (d > 22 || !LineOfSight(eye, h.P + Vector3.Up * 1.3f)) continue;
+            if (d > SightRange || !ClearTo(eye, h)) continue;
             _seen.Add(h);
+            if (h.IsDead && d < 10) StatFear("body", Role == HumanRole.Guard ? 0.3f : 1.2f);
             if (h.IsDead && d < 10) Fear = Mathf.Min(100, Fear + (Role == HumanRole.Guard ? 0.3f : 1.2f));
         }
         // a scientist is spooked by a nearby agitated or armed D-class; a guard is their protection, never a threat
@@ -390,9 +393,10 @@ public partial class NpcHuman
                 {
                     float d = P.DistanceTo(h.P);
                     if (d < 14 && (h.HostileTimer > 0 || CarriesDanger(h.Carried) || (h.Aggression > 0.6f && d < 9)))
-                    { float sc = 14f - d; if (sc > bestScare) { bestScare = sc; _threat = h.P; _hasThreat = true; } Fear = Mathf.Min(100, Fear + sc * 0.5f); }
+                    { float sc = 14f - d; if (sc > bestScare) { bestScare = sc; _threat = h.P; _hasThreat = true; } StatFear("Class-D near", sc * 0.5f); Fear = Mathf.Min(100, Fear + sc * 0.5f); }
                 }
         // sight and hearing (World/Npcs/Stealth.cs): in front of them, close at their side, or heard and turned to
+        StatLooks++;
         bool wasSeen = _seesPlayer;
         _seesPlayer = false;
         if (Player.KillTimer >= 0 && P.DistanceTo(PlayerPos) < 22)
@@ -435,7 +439,7 @@ public partial class NpcHuman
             if (StandsTo(n) || PressesOn(n, d, eye)) continue;
             float scare = Mathf.Max(0, 16 - d) * (Role == HumanRole.Guard ? (known ? 0.35f : 0.7f) : 1.4f);
             if (trained && ThreatFor(n) is { Hostile: false }) scare = 0;   // they know it does nothing by itself
-            Fear = Mathf.Min(100, Fear + scare);
+            StatFear(n.GetType().Name, scare); Fear = Mathf.Min(100, Fear + scare);
             if (scare > bestScare) { bestScare = scare; _threat = n.GlobalPosition; _hasThreat = true; }
             WatchThreat(n, d);
             if (scare > 0 && HostileScp(n) || ThreatFor(n) is { Hostile: true }) RememberDanger(n.GlobalPosition);
@@ -464,12 +468,22 @@ public partial class NpcHuman
         Notice(); if (Role == HumanRole.Guard) Beam();
         // noises
         ulong now = Time.GetTicksMsec();
-        foreach (var (at, loud, ms) in Noises)
-            if (now - ms < 160 && P.DistanceTo(at) < loud) { Fear = Mathf.Min(100, Fear + (Role == HumanRole.Guard ? 4 : 12)); if (!_hasThreat) { _threat = at; _hasThreat = Role != HumanRole.Guard; } }
+        foreach (var (at, loud, ms, brawler) in Noises)
+        {
+            if (brawler != null && !OldCrowd)
+            {
+                // a fist fight: only who sees it, and isn't in it or with them (with 99 Class-D every punch scared everyone within ten metres,
+                // through walls, the fighters too: one brawl sent seventy running at once, stress test 2027-01-01). Class-D are used to
+                // fights: on edge, no more
+                if (now - ms >= 160 || brawler == this || _goal is Goal.Fight or Goal.Shoot || Group != null && Group == brawler.Group || !_seen.Contains(brawler) || P.DistanceTo(at) >= loud) continue;
+                if (Role == HumanRole.ClassD) { Fear = Mathf.Max(Fear, Mathf.Min(FleeAt - 10, Fear + 6)); continue; }
+            }
+            if (now - ms < 160 && P.DistanceTo(at) < loud) { StatFear($"noise {loud:0}", 12); Fear = Mathf.Min(100, Fear + (Role == HumanRole.Guard ? 4 : 12)); if (!_hasThreat) { _threat = at; _hasThreat = Role != HumanRole.Guard; } }
+        }
         // a guard shooting nearby is a threat to Class-D
         if (Role == HumanRole.ClassD)
             foreach (var h in _seen)
-                if (h.Role == HumanRole.Guard && !h.Down && h._goal == Goal.Shoot && (h._targetNpc == this || h._targetNpc == null)) { _threat = h.P; _hasThreat = true; Fear = Mathf.Min(100, Fear + 6); }
+                if (h.Role == HumanRole.Guard && !h.Down && h._goal == Goal.Shoot && (h._targetNpc == this || h._targetNpc == null)) { StatFear("guard shooting", 6); _threat = h.P; _hasThreat = true; Fear = Mathf.Min(100, Fear + 6); }
     }
 
     /// <summary>The SCPs that roam the map and kill: everyone runs from these.</summary>
@@ -787,8 +801,9 @@ public partial class NpcHuman
         return _targetPlayer ? _provokedByPlayer : _targetNpc != null && _targetNpc == _provoker;
     }
 
-    void SetGoal(Goal g, float timer = 0)
+    void SetGoal(Goal g, float timer = 0, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
     {
+        if (StatsOn && g == Goal.Flee && _goal != Goal.Flee) StatFlee(line);
         if (g is Goal.Fight or Goal.Shoot && !MayAttack()) { g = Goal.Wander; _targetNpc = null; _targetPlayer = false; _groupFight = false; }
         if (g == Goal.Shoot && !HasGun) g = Goal.Fight;
         if (_goal != g) { _route.Clear(); _stuckTimer = 0; if (g == Goal.Hold) { _holdYaw = _yaw; Angle = _yaw; } if (g == Goal.Fetch) { _fetchSince = Engine.GetPhysicsFrames(); _fetchPlans = 0; } }
@@ -839,7 +854,7 @@ public partial class NpcHuman
         if (_thinkTimer > 1) _thinkTimer--;   // (a decision falling due waits for the next full tick)
         if (_heardT > 0) _heardT--;
         float mv = Mathf.Max(0, CurrSpeed);
-        if (mv > 0 && _route.Count > 0) FarMove(mv);
+        if (mv > 0 && _route.Count > 0) using (ScpcbD.Core.LoadProf.T("h.farmove")) FarMove(mv);
         move = 0;
     }
 
@@ -1598,7 +1613,7 @@ public partial class NpcHuman
             if (!LineOfSight(P + Vector3.Up * 1.5f, l.Body.GlobalPosition + Vector3.Up * 0.3f)) return;
             bd = d; best = l;
         }
-        foreach (var h in All) Try(h);
+        foreach (var h in All) if (h.CanLoot) Try(h);   // (the living first: a field each, no asking the engine)
         foreach (var m in NpcMtf.All) Try(m);
         return best;
     }
@@ -1737,7 +1752,7 @@ public partial class NpcHuman
                 if (player) HitPlayer(shove); else foe!.TakeHit(this, shove, P);
             }, player ? Player : foe);
             Stamina -= shove ? 15 : 10;
-            Noise(P, 10);
+            Noise(P, 10, this);
         }
         return 0;
     }

@@ -90,7 +90,7 @@ public sealed class AnnexDoorBurn
         if (T % 35 < ft) _m.Sound("SFX\\General\\Hiss.ogg", _m.L(d.GlobalPosition) + Vector3.Up, 10, 0.5f + k * 0.4f);
         if (T < need) return false;
         // through
-        d.Open = true; d.Locked = true; d.AutoClose = false;
+        d.Wreck();
         Melted.Add(d);
         d.SetLeafMaterial(Burnt());
         if (_fx != null) { var fx = _fx; fx.GetTree().CreateTimer(6).Timeout += () => { if (GodotObject.IsInstanceValid(fx)) fx.QueueFree(); }; _fx = null; }
@@ -112,7 +112,7 @@ public sealed class AnnexDoorBurn
 
     static StandardMaterial3D Burnt() => new() { AlbedoColor = new Color(0.09f, 0.07f, 0.06f), Roughness = 0.95f, EmissionEnabled = true, Emission = new Color(0.6f, 0.15f, 0.02f), EmissionEnergyMultiplier = 0.4f };
     /// <summary>A load: the doors it had burned through.</summary>
-    public void Again(IEnumerable<DoorNode> doors) { foreach (var d in doors) { Melted.Add(d); d.SetLeafMaterial(Burnt()); } }
+    public void Again(IEnumerable<DoorNode> doors) { foreach (var d in doors) { Melted.Add(d); d.Wreck(); d.SetLeafMaterial(Burnt()); } }
 
     /// <summary>Burned-through doors don't shut again.</summary>
     public void KeepOpen() { foreach (var d in Melted) if (GodotObject.IsInstanceValid(d) && !d.Open) d.Open = true; }

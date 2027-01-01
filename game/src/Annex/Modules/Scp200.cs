@@ -27,7 +27,7 @@ public sealed partial class Scp200 : AnnexModule
 
     const float H = 3.0f, Z1 = 4.0f, Lasts = 900, Reach = 1.5f; static readonly Vector3 Bed = new(-0.6f, 0, 8.4f), Top = Bed + new Vector3(0, 0.53f, -0.05f), Desk = new(-2.9f, 0, 3.45f); static bool Log => Array.IndexOf(CmdArgs.All, "--annexlog") >= 0;
     enum St { Cocoon, Hatching, Roam, Stalk, Charge, Strike, Back, Born, Feed }
-    St _st; Node3D _cocoon = null!, _husk = null!, _shell = null!, _n = null!, _pose = null!; Sculpt200.Rig _rig = null!; DoorNode _inner = null!; CpuParticles3D _mist = null!; OmniLight3D _warmLamp = null!; AudioStreamPlayer3D? _wings; Heard? _hh; readonly AnnexWorld.Walker _w = new() { Sidestep = true, Lifts = true };
+    St _st; Node3D _cocoon = null!, _husk = null!, _shell = null!, _n = null!, _pose = null!; Sculpt200.Rig _rig = null!; DoorNode _inner = null!; CpuParticles3D _mist = null!; OmniLight3D _warmLamp = null!; AudioStreamPlayer3D? _wings; Heard? _hh; readonly AnnexWorld.Walker _w = new() { Sidestep = true, Lifts = true, Buttons = true };
     float _wet = 1, _warm = 1, _s, _t, _think, _twitch = 9, _click = 4, _mistFor, _open, _low, _lowTo, _at0, _voice = 6, _openTo, _wound, _cool, _yaw; bool _out, _ev, _drink; Sculpt200.Act _act; Vector3 _meal; Vector3 _at, _goal, _was; NpcHuman? _npc; PlayerController? _pc; Label3D? _screen; int _stepN, _said;
     /// <summary>How long this player has been looking, in seconds, falling off when they don't: what scares them, and what brings it.</summary>
     float _seen, _beat; public override string[] PerPlayer => new[] { "_seen", "_beat" }; readonly Dictionary<int, float> _look = new();
@@ -163,7 +163,7 @@ public sealed partial class Scp200 : AnnexModule
                 _openTo = 0.12f; _lowTo = 1; var to = _meal - _at; if (_s < 0.05f && _act != Sculpt200.Act.Feed) Fx("act", (int)Sculpt200.Act.Feed); if (to with { Y = 0 } is var f && f.Length() > 0.95f) { Face(f, dt * 5); float y = _yaw; _at = AnnexWorld.Step(A, _at, _at + f.Normalized(), 0.9f * dt); _yaw = y; }
                 bool near = false; foreach (var p in Players.All) near |= Huntable(p) && p.GlobalPosition.DistanceTo(_at) < 7 && (_look.GetValueOrDefault(p.Slot) > 1.5f || p.GlobalPosition.DistanceTo(_at) < 2.6f); if (_s > 9 || near && _s > 1) { Fx("act", 0); Pick(); _st = Target != null ? St.Stalk : St.Roam; _s = Target != null ? 0 : 99; _cool = 0.4f; } break;
             }
-            case St.Roam: _openTo = 0.1f; _lowTo = 0.12f; if (_s > 40 || new Vector2(_at.X - _goal.X, _at.Z - _goal.Z).Length() < 1.1f) { _s = 0; _goal = AnnexWorld.Somewhere(A, _at, d => d.Open, 8, 45) ?? (InsideLocal(L(_at)) ? W(new Vector3(0, 0.05f, -3)) : _at); } Walk(_goal, 1.35f, ft, dt); break;
+            case St.Roam: _openTo = 0.1f; _lowTo = 0.12f; if (_s > 40 || new Vector2(_at.X - _goal.X, _at.Z - _goal.Z).Length() < 1.1f) { _s = 0; _goal = AnnexWorld.Somewhere(A, _at, _w.Door, 8, 45) ?? (InsideLocal(L(_at)) ? W(new Vector3(0, 0.05f, -3)) : _at); } Walk(_goal, 1.35f, ft, dt); break;
             case St.Stalk:   // slowly, and quicker for being looked at
             {
                 if (Target is not { } t) { if (_s > 5) { _st = St.Roam; _s = 99; } else Walk(_goal, 1.6f, ft, dt); break; } _goal = t; float l = _pc is { } p ? _look.GetValueOrDefault(p.Slot) : 2, d = _at.DistanceTo(t); _openTo = Mathf.Clamp(l / 5, 0.15f, 0.8f); _lowTo = 0.15f + 0.3f * Mathf.Min(l / 6, 1); Walk(t, 1.5f + 0.22f * Mathf.Min(l, 6), ft, dt);
@@ -174,6 +174,8 @@ public sealed partial class Scp200 : AnnexModule
             case St.Back: _openTo = 0.5f; _lowTo = 0.5f; if (_s < 2.2f) { if (Target is { } v) { var away = (_at - v) with { Y = 0 }; if (away.LengthSquared() > 0.01f) { float y = _yaw; _at = AnnexWorld.Step(A, _at, _at + away.Normalized(), 1.1f * dt); _yaw = y; Face(v - _at, dt * 5); } } } else { _cool = 2.5f; _st = Target != null ? St.Stalk : St.Roam; _s = Target != null ? 0 : 99; } break;
         }
     }
+    /// <summary>--doortest: out, and on its way there.</summary>
+    public void TestGo(Vector3 at, Vector3 to) { _out = true; _st = St.Roam; _s = 0; _n.Visible = true; _cocoon.Visible = false; _at = _was = at; _goal = to; _w.Path.Clear(); _pc = null; _npc = null; _think = 999; _n.GlobalPosition = at; }
     void Hit()
     {
         Fx("claw"); bool got = false; if (_npc is { } h && GodotObject.IsInstanceValid(h) && !h.IsDead && (h.GlobalPosition with { Y = _at.Y }).DistanceTo(_at) < Reach + 0.5f) { got = true; h.Hurt(38); h.Fear = 100; if (Log) GD.Print($"[200] claws {h.DisplayName}: {h.Health:0}"); }

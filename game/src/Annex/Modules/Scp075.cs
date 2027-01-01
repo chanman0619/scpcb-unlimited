@@ -357,7 +357,7 @@ public sealed partial class Scp075 : AnnexModule
             _doorT += ft;
             if ((int)_doorT % 35 == 0) Sound("SFX\\General\\Hiss.ogg", L(_eating.GlobalPosition), 8, 0.6f);
             if (_doorT < 70 * 3) return;
-            _eating.Open = true; _eating.Locked = true;
+            _eating.Wreck();
             _eaten.Add(_eating);
             _eating.SetLeafMaterial(AnnexMesh.Solid(new Color(0.32f, 0.33f, 0.2f), 0.9f, 0.3f));
             SayNear(_eating.GlobalPosition, "The door's lock and frame have sloughed away into a steaming grey-green slurry.", 5);
@@ -506,7 +506,7 @@ public sealed partial class Scp075 : AnnexModule
         if (door != null)
         {
             Inv.RemoveItem(cup);
-            door.Locked = false; door.Open = true; door.Locked = true;
+            door.Wreck();
             door.SetLeafMaterial(AnnexMesh.Solid(new Color(0.32f, 0.33f, 0.2f), 0.9f, 0.3f));
             _eaten.Add(door);
             SayNear(door.GlobalPosition, "You pour it over the lock. It hisses and spits; the reader, the bolt and half the frame slump into grey-green slurry. The door grinds open and won't shut again.", 6);

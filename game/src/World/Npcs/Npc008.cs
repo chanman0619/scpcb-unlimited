@@ -154,11 +154,10 @@ public partial class Npc008 : NpcBasic
     {
         if (_breath == null)
         {
-            _breath = new AudioStreamPlayer3D { AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled };
+            _breath = new AudioStreamPlayer3D { AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled, MaxDistance = 10f * Units.BlitzToMeters };
             if (Sfx.Get("SFX\\SCP\\049\\0492Breath.ogg") is AudioStreamOggVorbis s) { s = (AudioStreamOggVorbis)s.Duplicate(); s.Loop = true; _breath.Stream = s; }
             AddChild(_breath);
         }
         if (!_breath.Playing) _breath.Play();
-        _breath.VolumeDb = Mathf.LinearToDb(Mathf.Max(1 - Shafts.Apart(B, PB) / 10f, 0.0001f));
     }
 }

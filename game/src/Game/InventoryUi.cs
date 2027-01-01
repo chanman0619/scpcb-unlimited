@@ -1224,7 +1224,7 @@ public partial class InventoryUi : Control
         ScpcbD.World.Npcs.NpcHuman hv when ScpcbD.Annex.Scp027.Carries(hv) => "027",
         ScpcbD.World.Npcs.NpcHuman { Is035: true } => "035",
         ScpcbD.World.Npcs.NpcHuman { ScpTag: not "" } h => h.ScpTag,
-        ScpcbD.World.Npcs.Npc173 => "173", ScpcbD.World.Npcs.Npc106 => "106", ScpcbD.World.Npcs.Npc096 => "096", ScpcbD.World.Npcs.Npc049 => "049", ScpcbD.World.Npcs.NpcZombie => "049-2",
+        ScpcbD.World.Npcs.Npc173 => "173", ScpcbD.World.Npcs.Npc106 => "106", ScpcbD.World.Npcs.Npc096 => "096", ScpcbD.World.Npcs.Npc049 => "049", ScpcbD.World.Npcs.NpcZombie z => z.Number,
         ScpcbD.World.Npcs.Npc939 => "939", ScpcbD.World.Npcs.Npc966 => "966", ScpcbD.World.Npcs.Npc860 => "860-2", ScpcbD.World.Npcs.Npc008 => "008-1", ScpcbD.World.Npcs.Npc5131 => "513-1",
         ScpcbD.World.Npcs.Npc1499 => "1499-1", ScpcbD.World.Npcs.NpcTentacle => "035", ScpcbD.World.Npcs.Npc066 => "066", ScpcbD.World.Npcs.Npc372 => "372", ScpcbD.Annex.Scp003Tendril => "003",
         _ => null,

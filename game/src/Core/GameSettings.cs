@@ -50,7 +50,7 @@ public static class GameSettings
     /// <summary>Co-op is offered (the CO-OP menu, the voice options, the chat and voice keys): in every build since v0.18,
     /// as a beta. v0.17 shipped without it (user 2026-12-21: "we will not include coop in this update").</summary>
     public static readonly bool CoopOn = true;   // v0.18: offered to everyone, as a beta (user 2026-12-21)
-    public const int PopMax = 30;
+    public const int PopMax = 50;   // (30 until v0.32.3; 99 was tried in a stress test, user 2027-01-01: "keep it at 50 for now")
 
     // ---------------------------------------------------------------- video (user 2026-12-16: "put video settings in the option menu")
 

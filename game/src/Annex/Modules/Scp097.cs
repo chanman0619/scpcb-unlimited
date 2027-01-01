@@ -237,7 +237,7 @@ public sealed partial class Scp097 : AnnexModule
     bool NoiseNear()
     {
         var c = W(Pumpkin);
-        foreach (var (at, loud, ms) in NpcHuman.RecentNoises())
+        foreach (var (at, loud, ms, _) in NpcHuman.RecentNoises())
             if (ms > _noiseSeen && at.DistanceTo(c) < Mathf.Max(loud, 10)) { _noiseSeen = ms; return true; }
         return false;
     }

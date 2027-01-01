@@ -1,3 +1,4 @@
+using System.Linq;
 using Godot;
 using ScpcbD.Core;
 using ScpcbD.Player;
@@ -36,6 +37,8 @@ public partial class NpcZombie : CharacterBody3D, IShaftUser
     /// <summary>A multiply-tint laid over the model (SCP-088-1: scaled, greenish) and a stoop (y scale).</summary>
     public Color? Tint; public float Stoop = 1f;
     bool _provoked;
+    /// <summary>What it is, by its name: SCP-088's and SCP-124's are this class too. (The engine numbers a second SCP-088-1 on: SCP-088-2.)</summary>
+    public string Number => Name.ToString() is var n && n.Contains("SCP-088") ? "088-1" : n.Contains("SCP-124") ? "124-1" : "049-2";
 
     /// <summary>Shot by the player.</summary>
     public void TakeBullet(float dmg)
@@ -71,7 +74,7 @@ public partial class NpcZombie : CharacterBody3D, IShaftUser
         AddChild(_obj);
         if (ModelBuilder.GetData(path) is { } md) _anim = ModelAnimator.For(_obj, md);
         PoseObj();
-        _breath = new AudioStreamPlayer3D { AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled };
+        _breath = new AudioStreamPlayer3D { AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.Disabled, MaxDistance = 6f * Units.BlitzToMeters, VolumeDb = Mathf.LinearToDb(0.6f) };   // (fades with the distance from whoever listens, not from whoever it is after: it was heard all over the map, user 2027-01-01)
         if (Sfx.Get("SFX\\SCP\\049\\0492Breath.ogg") is AudioStreamOggVorbis s) { s = (AudioStreamOggVorbis)s.Duplicate(); s.Loop = true; _breath.Stream = s; }
         AddChild(_breath);
         if (Body != "" && _anim != null) _risen = RisenBody.Make(this, _obj, _anim, Body, BodyLie, 930, 155, 330, 682);
@@ -124,6 +127,30 @@ public partial class NpcZombie : CharacterBody3D, IShaftUser
     /// <summary>Tests: who it's after (null: the player or no one) and whether SCP-049 is leading it.</summary>
     public string LeadInfo => $"led {_led} tgt {(_tgt != null ? _tgt.Name : "-")} chase {State2 > 0}";
 
+    // (button doors, as SCP-049 opens them: it was a man, and its hands still know how; user 2027-01-01. Cards, codes and locks stop it)
+    /// <summary>A shut button door right in front of it, between it and where it's going, though its path doesn't name it (some rooms' points, room3pit's,
+    /// are linked past the door): opens it.</summary>
+    void PressAhead(Vector3 me, Vector3 goal)
+    {
+        var to = (goal - me) with { Y = 0 }; if (to.LengthSquared() < 0.01f) return; to = to.Normalized();
+        foreach (var d in Facility.Doors)
+        {
+            if (!IsInstanceValid(d) || d.Open || !d.ByButton) continue; var g = d.GlobalPosition; var off = new Vector3(g.X / K, g.Y / K, -g.Z / K) - me;
+            if (Mathf.Abs(off.Y) > 0.6f || (off with { Y = 0 }).Length() is not (> 0.05f and < 0.8f) || (off with { Y = 0 }).Normalized().Dot(to) < 0.6f) continue;
+            d.Use(null, false); return;
+        }
+    }
+    internal string Why() => $"at {GlobalPosition} state {State} path {PathStatus} {PathLocation}/{_path.Length} timer {PathTimer:0} [{string.Join(" ", _path.Take(5).Select(w => w == null ? "-" : $"{w.G3:0.0}{(w.Door != null ? "D" : "")}"))}]";
+    int _jam; Vector3 _jamAt;
+    bool Shut(Waypoint w) => w.Door != null && Facility.DoorFor(w.Door) is { Open: false } d && d.IsElevatorDoor == 0 && !d.ByButton;
+    /// <summary>At a doorway on its way: opens it. False: it can't, and looks for another way.</summary>
+    bool Press(Waypoint w, Vector3 me)
+    {
+        if (w.Door == null || me.DistanceTo(w.B) >= 0.6f || Facility.DoorFor(w.Door) is not { Open: false } d || d.IsElevatorDoor != 0) return true;
+        if (!d.ByButton) { PathStatus = 0; PathTimer = 70; return false; }
+        d.Use(null, false); return true;
+    }
+
     /// <summary>Walking after SCP-049 with nothing to go for: straight at it when it's in sight, else along the waypoints;
     /// stops about 1.8 units off.</summary>
     void FollowLeader(Vector3 me, Vector3 leadB)
@@ -140,13 +167,13 @@ public partial class NpcZombie : CharacterBody3D, IShaftUser
                 if (PathStatus != 1 && PathTimer <= 0)
                 {
                     PathLocation = 0;
-                    PathStatus = Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(me, leadB + new Vector3(0, 0.1f, 0), _path, Visible, lifts: true);
+                    PathStatus = Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(me, leadB + new Vector3(0, 0.1f, 0), _path, Visible, Shut, lifts: true); PressAhead(me, leadB);
                     PathTimer = 70 * 3;
                 }
                 if (PathStatus == 1 && PathLocation < 20 && _path[PathLocation] is { } w)
                 {
                     _yaw = CurveAngle(YawTo(me, w.B), _yaw, 25);
-                    if (me.DistanceTo(w.B) < 0.25f) PathLocation++;
+                    if (Press(w, me) && me.DistanceTo(w.B) < 0.25f) PathLocation++;
                 }
                 else { PathStatus = 0; _yaw = CurveAngle(YawTo(me, leadB), _yaw, 25); }
             }
@@ -181,7 +208,7 @@ public partial class NpcZombie : CharacterBody3D, IShaftUser
         if (Mathf.Abs(Mathf.Wrap(YawTo(me, pl) - _yaw + 180, 0, 360) - 180) > 60) return;
         Sfx.Play2D(this, $"SFX\\Character\\D9341\\Damage{Rand(6, 9)}.ogg");
         Player.HurtBy(DeathKind.Zombie, GlobalPosition).Injuries += Rnd(0.4f, 1.0f);
-        Player.DeathMsg = "Subject D-9341. Cause of death: multiple lacerations and severe blunt force trauma caused by an instance of SCP-049-2.";
+        Player.DeathMsg = $"Subject D-9341. Cause of death: multiple lacerations and severe blunt force trauma caused by an instance of SCP-{Number}.";
     }
 
     public override void _PhysicsProcess(double delta)
@@ -246,7 +273,6 @@ public partial class NpcZombie : CharacterBody3D, IShaftUser
                     if (State2 > 0)
                     {
                         if (!_breath.Playing) _breath.Play();
-                        _breath.VolumeDb = Mathf.LinearToDb(Mathf.Max(0.6f * (1 - Shafts.Apart(me, pl) / 6f), 0.0001f));
                         PathStatus = 0;
                         float dist = Shafts.Apart(me, pl);
                         _yaw = CurveAngle(YawTo(me, pl), _yaw, 30);
@@ -256,7 +282,12 @@ public partial class NpcZombie : CharacterBody3D, IShaftUser
                             CurrSpeed = Units.CurveValue(Speed, CurrSpeed, 20);
                             move = CurrSpeed;
                             Animate(936, 1017, CurrSpeed * 60);
+                            // straight at them, but caught on a door frame or a corner: half a second without getting anywhere, and it takes the path
+                            // round instead, before looking again
+                            _jam = CurrSpeed > Speed * 0.5f && me.DistanceTo(_jamAt) < CurrSpeed * 0.2f ? _jam + 1 : 0;
+                            if (_jam >= 35) { _jam = 0; State2 = 0; State3 = 70 * 3; PathTimer = 0; }
                         }
+                        _jamAt = me;
                         State2 -= fps;
                     }
                     else if (PathStatus == 1)
@@ -273,7 +304,7 @@ public partial class NpcZombie : CharacterBody3D, IShaftUser
                             CurrSpeed = Units.CurveValue(Speed, CurrSpeed, 20);
                             move = CurrSpeed;
                             Animate(936, 1017, CurrSpeed * 60);
-                            if (me.DistanceTo(w.B) < 0.2f) PathLocation++;
+                            if (Press(w, me) && me.DistanceTo(w.B) < 0.2f) PathLocation++;
                         }
                     }
                     else
@@ -284,7 +315,7 @@ public partial class NpcZombie : CharacterBody3D, IShaftUser
                         if (PathTimer <= 0)
                         {
                             PathLocation = 0;
-                            PathStatus = Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(me, pl + new Vector3(0, 0.1f, 0), _path, Visible, lifts: true);
+                            PathStatus = Facility.GetWaypointGraph(GetWorld3D().DirectSpaceState).FindPath(me, pl + new Vector3(0, 0.1f, 0), _path, Visible, Shut, lifts: true); PressAhead(me, pl);
                             PathTimer += 70 * 5;
                         }
                     }

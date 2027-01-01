@@ -171,7 +171,14 @@ public static class AnnexWorld
     /// <summary>Floor height under 'at' (within 3 m down, 1 m up), or at.Y.</summary>
     public static float Floor(Annex a, Vector3 at)
     {
-        return Ray.Hit(Space(a), at + Vector3.Up * 1f, at + Vector3.Down * 3f, out var hit, out _, 1) ? hit.Y : at.Y;
+        var sp = Space(a); bool any = Ray.Hit(sp, at + Vector3.Up * 1f, at + Vector3.Down * 3f, out var hit, out _, 1);
+        if (any && hit.Y > at.Y - 1.2f) return hit.Y;
+        // far down, or nothing at all: a hair's gap between two rooms' floors (under a door, mostly) if there's floor on two sides of it, a
+        // foot away (SCP-200 sank through room2pipes' threshold and never got out, 2027-01-01)
+        int beside = 0; float best = float.MinValue;
+        foreach (var d in new[] { Vector3.Right, Vector3.Left, Vector3.Forward, Vector3.Back })
+            if (Ray.Hit(sp, at + d * 0.3f + Vector3.Up * 1f, at + d * 0.3f + Vector3.Down * 1.2f, out var h, out _, 1)) { beside++; best = Mathf.Max(best, h.Y); }
+        return beside >= 2 ? best : any ? hit.Y : at.Y;
     }
 
     /// <summary>One step of 'dist' from 'at' toward 'to', at knee height 'h': blocked by a wall or a
@@ -364,6 +371,22 @@ public static class AnnexWorld
         /// <summary>It works a lift (the humanoid ones); the rest take the stairs.</summary>
         public bool Lifts;
         float _held, _side; Vector3 _sideDir;
+        /// <summary>It has hands and knows a button: it opens the plain doors on its way, as SCP-049 does (hostile, humanoid SCPs; user 2027-01-01).
+        /// Cards, codes and locks still stop it. The rest go only through open doors, or have a way of their own.</summary>
+        public bool Buttons { get => _buttons; init { _buttons = value; if (value) Door = ForHands; } }
+        readonly bool _buttons; float _press;
+        public static readonly System.Func<DoorNode, bool> ForHands = d => d.Open || d.ByButton;
+        void Press(Annex a, Vector3 at, float ft)
+        {
+            if ((_press -= ft) > 0 || Path.Count == 0) return; _press = 10;
+            foreach (var d in AnnexAble.NearDoors(a, at, 1.5f))
+            {
+                if (d.Open || !d.ByButton || Mathf.Abs(d.GlobalPosition.Y - at.Y) > 1.5f) continue;
+                Vector2 p = new(d.GlobalPosition.X, d.GlobalPosition.Z), f = new(at.X, at.Z), g = new(Path[0].X, Path[0].Z); if (p.DistanceTo(f) > 1.3f) continue;
+                bool on = p.DistanceTo(Geometry2D.GetClosestPointToSegment(p, f, g)) < 0.7f || Path.Count > 1 && p.DistanceTo(Geometry2D.GetClosestPointToSegment(p, g, new Vector2(Path[1].X, Path[1].Z))) < 0.7f;
+                if (on) { d.Use(null, false); _press = 70; return; }
+            }
+        }
 
         /// <summary>Moves 'at' toward 'goal' by 'dist' metres. 'canStep' may veto a step (017: into light).</summary>
         bool _failed;
@@ -389,6 +412,7 @@ public static class AnnexWorld
             }
             while (Path.Count > 1 && new Vector2(Path[0].X - at.X, Path[0].Z - at.Z).Length() < 0.6f) { Path.RemoveAt(0); if (Shafts.Twin(at, Path[0]) is { } tn) Path[0] = tn; }
             if (Path.Count == 0) return at;
+            if (_buttons && dist > 0) Press(a, at, ft);
             var next = Step(a, at, Path[0], dist, skip: Skip);
             if (Sidestep && dist > 0.001f)
             {
