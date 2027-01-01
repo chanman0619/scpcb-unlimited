@@ -5,7 +5,7 @@
 
 <p align="center">
 <a href="docs/video/trailer.mp4"><img src="docs/images/trailer-preview.gif" alt="Gameplay trailer: click to watch" width="720"></a><br>
-<b><a href="docs/video/trailer.mp4">Watch the trailer</a></b> (1:31, with sound)
+<b><a href="docs/video/trailer.mp4">Watch the trailer</a></b> (1:34, with sound)
 </p>
 
 <p align="center">
