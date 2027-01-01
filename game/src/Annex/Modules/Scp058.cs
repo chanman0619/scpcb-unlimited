@@ -255,7 +255,7 @@ public sealed partial class Scp058 : AnnexModule
             var w = new Vector3(b.X * K, b.Y * K, -b.Z * K);
             if (w.DistanceTo(at) < 50) { _goal = w; _still = Mathf.Min(_still, 70 * 3); }   // (no way to where it was going: somewhere else)
         }
-        float speed = (_slow > 0 ? 1.4f : 3.0f) / 70 * ft;
+        float held = Recontainment.Held("058", at), speed = (_slow > 0 ? 1.4f : 3.0f) / 70 * ft * held;
         if (_slow > 0) _slow -= ft;
         float dist = _prey is { } pr ? new Vector2(pr.At.X - at.X, pr.At.Z - at.Z).Length() : 99;
         // a shut door in the way: it stops and burns through it (off the ceiling to do it)
@@ -273,7 +273,7 @@ public sealed partial class Scp058 : AnnexModule
         else { _beast.GlobalPosition = new Vector3(next.X, floor, next.Z); _beast.Rotation = new Vector3(0, yaw, 0); }
         Pose(d.Length(), ft);
         // whips at ~3 m, the stinger now and then
-        if ((_whipT -= ft) <= 0 && _prey is { } t && dist < 3.2f && Mathf.Abs(t.At.Y - floor) < 2 && inReach)
+        if ((_whipT -= ft * held) <= 0 && _prey is { } t && dist < 3.2f && Mathf.Abs(t.At.Y - floor) < 2 && inReach)
         {
             _whipT = 70 * 1.2f;
             Sound("SFX\\General\\Slash" + Rand(1, 2) + ".ogg", L(at) + Vector3.Up, 10);
@@ -285,7 +285,7 @@ public sealed partial class Scp058 : AnnexModule
             }
             else t.Npc.Hurt(45);
         }
-        if ((_stingT -= ft) <= 0 && _prey is { } s && dist < 12 && inReach)
+        if ((_stingT -= ft * held) <= 0 && _prey is { } s && dist < 12 && inReach)
         {
             _stingT = 70 * Rnd(6, 11);
             // it lands between them: a wall of fire to cut them off, not on top of them

@@ -50,7 +50,7 @@ public partial class NpcHuman
     /// <summary>How the player would describe them in a message ("a Class-D", "a scientist", "a guard").</summary>
     public string Described => IsDead ? "the body" : Role switch
     {
-        HumanRole.Scientist => "a scientist", HumanRole.Guard => "a guard", HumanRole.ClassD => "a Class-D",
+        HumanRole.Scientist => "a researcher", HumanRole.Guard => "a guard", HumanRole.ClassD => "a Class-D",
         _ => Type == Kind.Guard ? "a guard" : "a Class-D",
     };
 
@@ -89,6 +89,7 @@ public partial class NpcHuman
     /// 173, contained near the start); everyone has heard something.</summary>
     void StartKnowledge()
     {
+        if (Role == HumanRole.Guard) foreach (var k in Rules.Keys.Concat(new[] { "173", "106", "096", "049", "049-2", "939", "966", "008" })) if (!Knows(k)) Learn(k, KnowsAt + 0.1f - Know(k), "training");   // guards are drilled in all of them (user 2026-12-31)
         if (ScpKnowledge != "") return;
         if (Role is HumanRole.Scientist or HumanRole.Guard && PostRoom() is { } home)
         {
@@ -140,7 +141,16 @@ public partial class NpcHuman
     {
         string kind = ScpKind(n);
         if (kind == "") return false;
-        if (kind == "173" && Engine.GetPhysicsFrames() < _stareUntil) return false;   // gave up a standoff with it: just keep away
+        // guards near each other who weren't together yet: together at the sight of it
+        if (kind == "173" && Role == HumanRole.Guard && Beat && !NoContain && !NoGroups && Group == null && CanStay && !Down
+            && All.Where(h => h != this && IsInstanceValid(h) && h.Role == HumanRole.Guard && h.Beat && !h.Down && h.CanStay && SameBeat(h) && h.P.DistanceTo(P) < 8 && (h.Group == null || h.Group.Leader.Role == HumanRole.Guard && !h.Group.HasScientists && Guards(h.Group) < SquadMax)).MinBy(h => h.P.DistanceTo(P)) is { } mate)
+        {
+            if (mate.Group == null) { var ng = new NpcGroup { Role = HumanRole.Guard }; Groups.Add(ng); Join(mate, ng); }
+            Join(this, mate.Group!); PickLeader(mate.Group!);
+        }
+        bool boxers = kind == "173" && Role == HumanRole.Guard && Beat && !NoContain && Group is { } bg && bg.Leader.Role == HumanRole.Guard && !bg.HasScientists && Guards(bg) >= 2;
+        if (boxers) Fear = Mathf.Min(Fear, 60);   // a squad has come to box it
+        if (kind == "173" && !boxers && Engine.GetPhysicsFrames() < _stareUntil) return false;   // gave up a standoff with it: just keep away
         bool first = _seenKinds.Add(kind);
         Learn(kind, first ? 0.08f : 0.004f, "watching it");
         var boss = Orderer(kind);
@@ -248,6 +258,7 @@ public partial class NpcHuman
         {
             case Tactic.Stare:
             {
+                if (BoxIt(n, at, d, out float closer)) return closer;
                 // eyes on it, backing slowly out of the room along a route away from it, and the door shut behind
                 // them once through (user 2026-12-13: five people stood staring at it in a room; they only gave
                 // way under 7 m). A follower backs after its leader.

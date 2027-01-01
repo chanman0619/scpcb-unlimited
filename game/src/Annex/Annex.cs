@@ -164,7 +164,7 @@ public partial class Annex : Node3D
 
     static void ResetHooks()
     {
-        ScpcbD.World.Npcs.Population.AnnexAt = (p, q) => { if (Current is { } a) foreach (var m in a.Modules) if (m.InsideLocal(m.L(p)) || m.InsideLocal(m.L(q))) return true; return false; }; ScpcbD.World.Npcs.Population.AnnexRoute = AnnexRoute;   // NPCs route through annex modules' doors
+        ScpcbD.World.Npcs.Population.AnnexAt = (p, q) => { if (Current is { } a) foreach (var m in a.Modules) if (m.InsideLocal(m.L(p)) || m.InsideLocal(m.L(q))) return true; return false; }; ScpcbD.World.Npcs.Population.AnnexRoute = AnnexRoute; ScpcbD.World.Npcs.Population.AnnexGridRoute = (p, q) => AnnexWay(p, q, true);   // NPCs route through annex modules' doors
         ScpcbD.Player.Electronics.Jams.Clear();
         AnnexExtinguisher.Sprayed = null;
         ScpcbD.Player.Inventory.ExtraCombine = null;   // SCP-010's battery swap, SCP-067's pen-on-pad (chained)
@@ -245,7 +245,9 @@ public partial class Annex : Node3D
         GD.Print($"exitcheck: {Modules.Count} modules, {badMods} with blocked exits");
     }
 
-    static (List<Vector3> head, List<Vector3> tail)? AnnexRoute(Vector3 from, Vector3 to)
+    static (List<Vector3> head, List<Vector3> tail)? AnnexRoute(Vector3 from, Vector3 to) => AnnexWay(from, to, false);
+    /// <summary><paramref name="grid"/>: only by the rooms' own floor grids (nothing when one of them doesn't get there), not the straight legs door to door.</summary>
+    static (List<Vector3> head, List<Vector3> tail)? AnnexWay(Vector3 from, Vector3 to, bool grid)
     {
         var a = Current; if (a == null) return null;
         AnnexModule? mf = null, mt = null;
@@ -255,8 +257,9 @@ public partial class Annex : Node3D
             if (mt == null && m.InsideLocal(m.L(to))) mt = m;
         }
         if (mf == null && mt == null) return null;
-        var head = mf?.ExitPath(mf.L(from)) ?? new List<Vector3>();
-        var tail = mt?.ExitPath(mt.L(to)) ?? new List<Vector3>();
+        var head = (grid ? mf?.GridExitPath(mf.L(from)) : mf?.ExitPath(mf.L(from))) ?? new List<Vector3>();
+        var tail = (grid ? mt?.GridExitPath(mt.L(to)) : mt?.ExitPath(mt.L(to))) ?? new List<Vector3>();
+        if (grid && (mf != null && head.Count == 0 || mt != null && tail.Count == 0)) return null;
         tail.Reverse();
         if (mf != null && mf == mt)
         {

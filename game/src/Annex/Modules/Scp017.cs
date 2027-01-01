@@ -330,12 +330,13 @@ public sealed partial class Scp017 : AnnexModule
         bool NoUv(Vector3 p) => AnnexUvLamp.On(p + Vector3.Up * 0.5f) <= 0.05f && !(AnnexWorld.UvAt is { } uv && uv.DistanceTo(p) < 2.5f);
         var feet = _g + Vector3.Down;
         float pace = 1.1f * dt * Slowed(AnnexWorld.LightAt(A, _g + Vector3.Down * 0.5f));
+        float held = Recontainment.Held("017", _g); pace *= held;
         Vector3 next;
         if (_slip > 0)
         {
             // under a shut door: flat on the floor, straight through to the other side
-            _slip -= ft;
-            next = feet + _slipDir * 0.7f * dt; next.Y = feet.Y;
+            _slip -= ft * held;
+            next = feet + _slipDir * 0.7f * dt * held; next.Y = feet.Y;
         }
         else
         {
@@ -376,7 +377,7 @@ public sealed partial class Scp017 : AnnexModule
             }
             return;
         }
-        if (prey is not { } pr) return;
+        if (prey is not { } pr || held <= 0) return;
         if (new Vector2(pr.At.X - _g.X, pr.At.Z - _g.Z).Length() > 0.8f) return;
         if (pr.Npc is { } h)
         {

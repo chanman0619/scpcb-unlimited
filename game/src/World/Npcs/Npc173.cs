@@ -347,6 +347,13 @@ public partial class Npc173 : CharacterBody3D
             if (d < best) { best = d; guard = m; }
         }
         bool carried = Target is NpcMtf t && IsInstanceValid(t) && !t.IsDead;
+        // site security can have it too (user 2026-12-31): the guard carrying it, or any left near the box
+        if (!carried && guard == null)
+        {
+            NpcHuman? g = Target is NpcHuman c && IsInstanceValid(c) && !c.Down ? c : null;
+            if (g == null) { float gb = CageGuard * 2; foreach (var h in NpcHuman.All) if (IsInstanceValid(h) && h.Role == HumanRole.Guard && h.Autonomous && !h.Down && h.Chamber == null && h.GlobalPosition.DistanceTo(GlobalPosition) is var gd && gd < gb) { gb = gd; g = h; } }
+            if (g != null) { CageLoose = 0; if (g.TakesCage(this)) Target = g; return; }
+        }
         if (guard != null || carried)
         {
             CageLoose = 0;
@@ -385,7 +392,7 @@ public partial class Npc173 : CharacterBody3D
         // the nearest person, the player counted (user design 2026-12-10)
         float playerDist = Player.Unhunted ? 9999 : dist;
         var prey = Idle == 0 ? _prey.Pick(me, playerDist, 12) : null;
-        if (prey == null && Player.Unhunted) { _branch = "body"; if (_drag.Playing) _drag.Stop(); return; }   // SCP-156: a dead man, and nobody else about
+        if (prey == null && Player.Unhunted && Idle != 2) { _branch = "body"; if (_drag.Playing) _drag.Stop(); return; }   // SCP-156: a dead man, and nobody else about
         if (prey != null) { pl = prey.B; dist = me.DistanceTo(pl); }
         _branch = Idle == 0 ? "?" : Idle == 2 ? "boxed" : "idle"; _logSees = false; _logCanMove = false;
         State3 = 1;
@@ -541,6 +548,15 @@ public partial class Npc173 : CharacterBody3D
         {
             // Idle 2: boxed by the MTF; the box follows its leader (snaps to it when out of sight)
             CageTick();
+            // site security carrying it: close behind them wherever they go, stairs and all (CB's own 173 never leaves the ground floor)
+            if (Idle == 2 && Target is NpcHuman hb && IsInstanceValid(hb))
+            {
+                float hy = Mathf.DegToRad(hb.FacingYaw); var spot = hb.GlobalPosition + new Vector3(Mathf.Sin(hy), 0, Mathf.Cos(hy)) * 1.0f + Vector3.Up * 0.25f;
+                float gap = GlobalPosition.DistanceTo(spot); GlobalPosition = gap > 6 ? spot : GlobalPosition.MoveToward(spot, Mathf.Max(0.035f, gap * 0.06f)); DropSpeed = 0; Velocity = Vector3.Zero;
+                _yaw = CurveAngle(YawTo((hb.GlobalPosition.X - GlobalPosition.X), -(hb.GlobalPosition.Z - GlobalPosition.Z)), _yaw, 10); Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0);
+                if (_box != null) { _box.Visible = true; _obj.Position = new Vector3(0, 0.05f * K, 0); _box.Position = new Vector3(0, -0.05f * K, 0); }
+                return;
+            }
             if (Target != null && IsInstanceValid(Target))
             {
                 var tb = Target.GlobalPosition / K * new Vector3(1, 1, -1);
@@ -573,7 +589,9 @@ public partial class Npc173 : CharacterBody3D
 
         // PositionEntity collider, x, Min(y, 0.35), z
         var after = B;
-        if (after.Y > 0.35f) SetBlitzPos(new Vector3(after.X, 0.35f, after.Z));
+        // (its own chamber, where the guards put it back, is a floor up: that limit pulled it down through the floor there)
+        bool inCell = GlobalPosition.Y > 2.5f && ScpcbD.Game.Events.EventSystem.Current?.Cell173 is { } cell && Mathf.Abs(GlobalPosition.Y - cell.Y) < 4f && new Vector2(GlobalPosition.X - cell.X, GlobalPosition.Z - cell.Z).Length() < 26f;
+        if (after.Y > 0.35f && !inCell) SetBlitzPos(new Vector3(after.X, 0.35f, after.Z));
         Rotation = new Vector3(0, Mathf.DegToRad(_yaw), 0);
         LogTick(B.DistanceTo(PB));
     }

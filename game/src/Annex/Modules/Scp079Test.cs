@@ -367,8 +367,9 @@ public sealed class Scp079Test : AnnexModule
             _beacon.LightEnergy = 0.15f + 1.2f * Mathf.Pow(face, 6);
             _beacon.Position = _beaconHead.Position + new Vector3(Mathf.Sin(_beaconHead.Rotation.Y), 0, Mathf.Cos(_beaconHead.Rotation.Y)) * 0.4f + Vector3.Down * 0.15f;
             long fr = (long)Engine.GetPhysicsFrames();
-            bool fed = !AnnexScp079.Dead;   // the plug pulled: nothing to charge
-            for (int i = 0; i < _chargeLeds.Count; i++)
+            bool fed = !AnnexScp079.Dead, ups = AnnexScp079.OnBattery;   // the plug pulled: running down, lamp after lamp, then nothing
+            if (ups) for (int i = 0; i < _chargeLeds.Count; i++) _chargeLeds[i].AlbedoColor = i < _chargeLeds.Count * AnnexScp079.Battery && fr / 18 % 2 == 0 ? new Color(1f, 0.25f, 0.1f) : new Color(0.25f, 0.05f, 0.03f);
+            else for (int i = 0; i < _chargeLeds.Count; i++)
                 _chargeLeds[i].AlbedoColor = fed && (fr / 25 + i) % 3 == 0 ? new Color(0.3f, 1f, 0.4f) : new Color(0.05f, 0.25f, 0.08f) * (fed ? 1 : 0.4f);
         }
         // the face: up while it lives, flickering now and then; black once it's dead or crashed
@@ -394,6 +395,7 @@ public sealed class Scp079Test : AnnexModule
             _faceMat.AlbedoColor = new Color(1, 1, 1).Lerp(new Color(2.5f, 2.5f, 2.8f), a) * (1 - c);
             return;
         }
+        if (_offT > 0) { _offT = 0; _face.Visible = true; if (_faceScale != default) _face.Scale = _faceScale; _faceMat.AlbedoColor = new Color(1, 1, 1); }   // switched on again
         if ((_flick -= ft) <= 0)
         {
             _flick = 70 * (2 + (float)System.Random.Shared.NextDouble() * 5);

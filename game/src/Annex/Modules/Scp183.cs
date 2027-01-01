@@ -19,7 +19,7 @@ namespace ScpcbD.Annex;
 /// The user, 2026-12-29: it stays in its chamber until its breach timer lets it out, and then it walks; it's a dot on the S-NAV Ultimate and nothing
 /// to look at; its threads hang at any angle and height, and stir now and then while it plays on them; what they do to people sounds like it.
 /// </summary>
-public sealed class Scp183 : AnnexModule
+public sealed partial class Scp183 : AnnexModule
 {
     public override string Number => "183";
     public override string Title => "\"Weaver\"";

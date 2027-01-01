@@ -394,7 +394,7 @@ public partial class GameRoot : INetGame
                     .OrderBy(d => d.GlobalPosition.DistanceTo(_player.GlobalPosition)).FirstOrDefault();
                 if (_ndDoor != null)
                 {
-                    var b0 = _ndDoor.ButtonPicks[0]!.GlobalPosition; var away = (b0 - _ndDoor.GlobalPosition) with { Y = 0 };
+                    var b0 = _ndDoor.ButtonPicks[0]!.GlobalPosition; var fz = _ndDoor.GlobalBasis.Z; var away = (fz * Mathf.Sign((b0 - _ndDoor.GlobalPosition).Dot(fz))) with { Y = 0 };
                     _player.Teleport((b0 + away.Normalized() * 0.45f * Units.BlitzToMeters) with { Y = _ndDoor.GlobalPosition.Y + 0.05f }, 0);
                     GD.Print($"[net] doortest: door #{_facility.Doors.IndexOf(_ndDoor)} at {_ndDoor.GlobalPosition:0.0} open {_ndDoor.Open}");
                 }
@@ -402,7 +402,7 @@ public partial class GameRoot : INetGame
             if (_ndDoor != null && _frames > 600)
             {
                 var d = _ndDoor.ButtonPicks[0]!.GlobalPosition - _player.Camera.GlobalPosition;
-                _player.YawDeg = Mathf.RadToDeg(Mathf.Atan2(-d.X, -d.Z)); _player.PitchDeg = Mathf.RadToDeg(Mathf.Atan2(d.Y, new Vector2(d.X, d.Z).Length()));
+                _player.YawDeg = Mathf.RadToDeg(Mathf.Atan2(-d.X, -d.Z)); _player.PitchDeg = -Mathf.RadToDeg(Mathf.Atan2(d.Y, new Vector2(d.X, d.Z).Length()));
                 if (_frames == 660) _sendButtons |= 3;
                 if (_frames is 659 or 760) GD.Print($"[net] doortest f={_frames}: door open here {_ndDoor.Open}");
             }
@@ -416,7 +416,7 @@ public partial class GameRoot : INetGame
                 _ndDoor = _facility.Doors.Where(d => d.Data.Code != "" && d.ButtonPicks[0] != null).OrderBy(d => d.GlobalPosition.DistanceTo(_player.GlobalPosition)).FirstOrDefault();
                 if (_ndDoor != null)
                 {
-                    var b0 = _ndDoor.ButtonPicks[0]!.GlobalPosition; var away = (b0 - _ndDoor.GlobalPosition) with { Y = 0 };
+                    var b0 = _ndDoor.ButtonPicks[0]!.GlobalPosition; var fz = _ndDoor.GlobalBasis.Z; var away = (fz * Mathf.Sign((b0 - _ndDoor.GlobalPosition).Dot(fz))) with { Y = 0 };
                     _player.Teleport((b0 + away.Normalized() * 0.45f * Units.BlitzToMeters) with { Y = _ndDoor.GlobalPosition.Y + 0.05f }, 0);
                     GD.Print($"[net] keypadtest: door #{_facility.Doors.IndexOf(_ndDoor)} code {_ndDoor.Data.Code} at {_ndDoor.GlobalPosition:0.0}");
                 }

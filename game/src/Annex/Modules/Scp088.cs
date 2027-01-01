@@ -322,7 +322,7 @@ public sealed partial class Scp088 : AnnexModule
         float speed = (_slowT > 0 ? 0.35f : 0.85f) * dt;
         float dist = _prey is { } pr && _s == S.Roam ? new Vector2(pr.At.X - at.X, pr.At.Z - at.Z).Length() : 99;
         var next = at;
-        if (dist > 0.8f) next = _walk.Advance(A, at with { Y = AnnexWorld.Floor(A, at) }, Via(at, _goal, (AirZ, 0f)), speed, ft);
+        if (dist > 0.8f) next = _walk.Advance(A, at with { Y = AnnexWorld.Floor(A, at) }, Via(at, _goal, (AirZ, 0f)), speed * Recontainment.Held("088", at), ft);
         var d = next - at; d.Y = 0;
         float yaw = d.LengthSquared() > 1e-7f ? Mathf.Atan2(-d.X, -d.Z) : (_prey is { } q ? Mathf.Atan2(-(q.At.X - at.X), -(q.At.Z - at.Z)) : _fig.Rotation.Y);
         _fig.GlobalPosition = new Vector3(next.X, AnnexWorld.Floor(A, next), next.Z);
@@ -343,7 +343,7 @@ public sealed partial class Scp088 : AnnexModule
         {
             Touch(dist, ft);
             if ((_sprayT -= ft) <= 0 && _prey is { } sp && dist < 5 && dist > 0.9f) { StartSpit(sp); _sprayT = 70 * Rnd(7, 12); }
-            if ((_gasT -= ft) <= 0) { Exhale(next); _gasT = 70 * Rnd(30, 45); }
+            if ((_gasT -= ft * Recontainment.Held("088", at)) <= 0) { Exhale(next); _gasT = 70 * Rnd(30, 45); }
             if (ColdAt(next)) { if ((_coldT += ft) > 70 * 12) StartSettle(next); }
             else _coldT = Mathf.Max(0, _coldT - ft);
         }

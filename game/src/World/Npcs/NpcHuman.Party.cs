@@ -64,7 +64,7 @@ public partial class NpcHuman
             if (!best.Down) { best.FaceTalker = 70 * 3; best.TurnTo(best.PlayerPos, 1); }
             Messages.Show(best.Down ? "They're in no state to talk."
                 : best.ScpTag != "" ? "No answer."
-                : best.Role == HumanRole.Scientist ? "Scientist: \"Stay away from me. I'm not going anywhere with a Class-D.\""
+                : best.Role == HumanRole.Scientist ? "Researcher: \"Stay away from me. I'm not going anywhere with a Class-D.\""
                 : best.Role == HumanRole.Guard ? "The guard doesn't answer. His hand stays on his weapon."
                 : "They don't seem to hear you.", 70 * 3);
             return true;

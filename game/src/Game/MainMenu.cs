@@ -393,7 +393,7 @@ public partial class MainMenu : Control
                     Text(new Vector2(ar.Position.X + 20 * S, ar.Position.Y + 20 * S), "Population:");
                     GameSettings.PopClassD = Stepper(new Vector2(ar.Position.X + 20 * S, ar.Position.Y + 65 * S), "Class-D", GameSettings.PopClassD);
                     GameSettings.PopGuards = Stepper(new Vector2(ar.Position.X + 20 * S, ar.Position.Y + 105 * S), "Guards", GameSettings.PopGuards);
-                    GameSettings.PopScientists = Stepper(new Vector2(ar.Position.X + 20 * S, ar.Position.Y + 145 * S), "Scientists", GameSettings.PopScientists);
+                    GameSettings.PopScientists = Stepper(new Vector2(ar.Position.X + 20 * S, ar.Position.Y + 145 * S), "Researchers", GameSettings.PopScientists);
                     if (Button(new Rect2(ar.Position.X + 20 * S, ar.Position.Y + 182 * S, 140 * S, 34 * S), "DEFAULTS", false))
                     { GameSettings.PopClassD = 8; GameSettings.PopGuards = 6; GameSettings.PopScientists = 8; }
                     Text(new Vector2(ar.Position.X + 190 * S, ar.Position.Y + 190 * S), $"{GameSettings.PopClassD + GameSettings.PopGuards + GameSettings.PopScientists} people", false, false, new Color(0.6f, 0.6f, 0.6f));

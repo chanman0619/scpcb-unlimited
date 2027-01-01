@@ -59,7 +59,7 @@ public partial class EventSystem
         }
         // (user 2026-12-14: SCP-079 crashed or unplugged no longer takes remote door control with it - the lever is then
         // the only thing between you and the gates)
-        if (remote != null) DoorNode.RemoteDoorOn = remote.On;
+        if (remote != null) { DoorNode.RemoteDoorOn = remote.On; ScpcbD.Annex.AnnexScp079.Control(remote.On, remote.GlobalPosition); }
         return false;
     }
 
@@ -116,7 +116,7 @@ public partial class EventSystem
             if (Audio != null) Audio.EventMusic = 4;
             var d0 = Facility.DoorFor(r.RoomDoors[0]);
             var ai = Obj(e, 0);
-            bool gone079 = ScpcbD.Annex.AnnexScp079.Dead || ScpcbD.Player.Electronics.Crashed079;
+            bool gone079 = !ScpcbD.Annex.AnnexScp079.ShutsDoors || ScpcbD.Player.Electronics.Crashed079;
             if (DoorNode.RemoteDoorOn && !gone079)
             {
                 // SCP-079 holds its door shut while it controls the doors

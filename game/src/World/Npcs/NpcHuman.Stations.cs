@@ -16,6 +16,8 @@ public partial class NpcHuman
         /// <summary>Where to stand (global); null: wherever it is now (inside a booth while the machine runs).</summary>
         public Vector3? At;
         public Vector3? Face;
+        /// <summary>Something that moves, to get within <see cref="Range"/> of and in sight of (null: it's gone).</summary>
+        public System.Func<Vector3?>? Target; public float Range;
         /// <summary>Ticks to stand there before acting.</summary>
         public float Wait;
         /// <summary>Polled once it's there and has waited: true = done, on to the next step.</summary>
@@ -26,6 +28,13 @@ public partial class NpcHuman
     public sealed class StationJob
     {
         public string Name = "";
+        /// <summary>Putting an SCP back (NpcHuman.Guard.cs), and the SCP they have come for, which they don't run from.</summary>
+        public bool Contain; public Node3D? Foe;
+        /// <summary>How close it may come before they dodge it on the way, and whether they keep their torches on it (SCP-017).</summary>
+        public float Near = 3.5f; public bool Torches;
+        public System.Func<Node3D, bool>? Foes;
+        public StationJob Chase(System.Func<Vector3?> target, float range, float wait, System.Func<NpcHuman, bool> act)
+        { Steps.Add(new StationStep { Target = target, Range = range, Wait = wait, Act = act, Timeout = 70 * 150 }); return this; }
         public readonly List<StationStep> Steps = new();
         /// <summary>Called once, when the job ends early (fled, hurt, timed out) or finishes.</summary>
         public System.Action<NpcHuman, bool>? End;
@@ -38,7 +47,7 @@ public partial class NpcHuman
 
     StationJob? _job;
     int _jobStep;
-    float _jobWait, _jobT, _jobPlanCd;
+    float _jobWait, _jobT, _jobPlanCd, _jobStall; ulong _jobAt; int _jobFails; Vector3 _jobStallAt;
     float _stationCd = 70 * 20 + (float)System.Random.Shared.NextDouble() * 70 * 60;
     public bool OnStationJob => _job != null;
     public string? StationJobName => _job?.Name;
@@ -88,23 +97,40 @@ public partial class NpcHuman
         var j = _job;
         if (j == null || _jobStep >= j.Steps.Count) { EndJob(j != null); SetGoal(Goal.Idle); return 0; }
         var st = j.Steps[_jobStep];
-        if ((_jobT += 1) > st.Timeout) { EndJob(false); SetGoal(Goal.Idle); return 0; }
-        if (st.At is { } at && new Vector2(at.X - P.X, at.Z - P.Z).Length() > 0.6f)
+        // somebody far from the player thinks a few times a second only: the waits go by the clock, not by how often they're asked
+        float dt = Mathf.Clamp((float)(Now - _jobAt), 1, 30); _jobAt = Now;
+        if (j.Contain && (_jobT > 70 * 600 || _jobFails > 12)) { _jobFails = 0; EndJob(false); SetGoal(Goal.Idle); return 0; }
+        if (st.Target != null)
         {
-            if (_jobPlanCd > 0) _jobPlanCd--;
+            if (st.Target() is not { } tp) { _jobStep++; _jobWait = 0; _jobT = 0; _route.Clear(); return 0; }
+            float td = new Vector2(tp.X - P.X, tp.Z - P.Z).Length(); _jobT += dt; if (_jobWait > 0) _jobWait -= dt;
+            if (td > st.Range || !LineOfSight(P + Vector3.Up * 1.4f, tp + Vector3.Up * 0.3f)) { if (_jobPlanCd > 0) _jobPlanCd -= dt; else { _jobPlanCd = 50; if (!PlanTo(tp)) _jobFails++; } _running = td > 6 && Stamina > 15; return _route.Count > 0 ? Walk() : 0; }
+            _route.Clear(); TurnTo(tp, 4); if (_jobWait > 0) return 0; _jobWait = st.Wait; _jobFails = 0;
+            if (st.Act!(this)) { _jobStep++; _jobWait = 0; _jobT = 0; } return 0;
+        }
+        bool going = st.At is { } gp && new Vector2(gp.X - P.X, gp.Z - P.Z).Length() > (j.Contain ? 1.4f : 0.6f);
+        if ((_jobT += dt) > st.Timeout && !(j.Contain && going)) { EndJob(false); SetGoal(Goal.Idle); return 0; }
+        if (st.At is { } at && new Vector2(at.X - P.X, at.Z - P.Z).Length() > (j.Contain ? 1.4f : 0.6f))
+        {
+            // standing about far from it: each ten seconds of that counts as a few tries (a door that stays shut, a way that isn't there any more)
+            if (j.Contain && (_jobStall += dt) > 700) { if (P.DistanceTo(_jobStallAt) < 2 && P.DistanceTo(at) > 3) { _jobFails += 4; _route.Clear(); } _jobStall = 0; _jobStallAt = P; }
+            if (_jobPlanCd > 0) _jobPlanCd -= dt;
             if ((_route.Count == 0 || _routeGoal.DistanceTo(at) > 1f) && _jobPlanCd <= 0)
             {
                 _jobPlanCd = 70;
-                if (!PlanTo(at)) { _route.Clear(); _route.Add(at); _routeGoal = at; }
+                if (!PlanTo(at)) { _route.Clear(); if (!j.Contain || P.DistanceTo(at) < 8) { _route.Add(at); _routeGoal = at; } if (j.Contain) _jobFails++; }
+                else if (j.Contain && P.DistanceTo(at) > 6 && (_route.Count == 0 || _route.Count < 3 && _route[^1].DistanceTo(P) < 2.5f)) _jobFails++;   // no further this way: a door that stays shut
+
             }
-            _running = false;
+            _running = j.Contain && Stamina > (_running ? 5 : 40) && P.DistanceTo(at) > 4;
             if (_route.Count > 0) return Walk();
+            if (j.Contain && P.DistanceTo(at) > 3) return 0;
             TurnTo(at, 5);
             return StuckCheck(WalkSpeed);
         }
-        _route.Clear();
+        _route.Clear(); _jobFails = 0; if (j.Contain && _jobWait == 0) _jobT = 0;
         if (st.Face is { } f) TurnTo(f, 6);
-        if ((_jobWait += 1) < st.Wait) return 0;
+        if ((_jobWait += dt) < st.Wait) return 0;
         if (st.Act == null || st.Act(this))
         {
             _jobStep++; _jobWait = 0; _jobT = 0;

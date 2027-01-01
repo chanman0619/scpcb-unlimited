@@ -531,7 +531,7 @@ public sealed partial class Scp054 : AnnexModule
         // wet footprints behind her
         if ((_stepT += moved) > 0.7f) { _stepT = 0; Footprint(); }
         // take hold
-        if (prey is { } t && dPrey < 0.85f && Mathf.Abs(t.At.Y - _pos.Y) < 1.6f)
+        if (prey is { } t && dPrey < 0.85f && Recontainment.Held("054", _pos) > 0 && Mathf.Abs(t.At.Y - _pos.Y) < 1.6f)
         {
             if (t.Npc == null)
             {
@@ -638,9 +638,9 @@ public sealed partial class Scp054 : AnnexModule
         {
             var door = W(AnnexWorld.DoorOutside);
             if (new Vector2(door.X - _pos.X, door.Z - _pos.Z).Length() < 0.7f) return AnnexWorld.Step(A, _pos, W(AnnexWorld.DoorInside), dist);
-            return _walker.Advance(A, _pos, door, dist, ft);
+            return _walker.Advance(A, _pos, door, dist * Recontainment.Held("054", _pos), ft);
         }
-        return _walker.Advance(A, _pos, goal, dist, ft);
+        return _walker.Advance(A, _pos, goal, dist * Recontainment.Held("054", _pos), ft);
     }
 
     public override bool UseItem(ItemNode item)

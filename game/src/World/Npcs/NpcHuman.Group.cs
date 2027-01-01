@@ -71,7 +71,7 @@ public partial class NpcHuman
         foreach (var g in Groups.ToList())
         {
             foreach (var m in g.Members.ToList())
-                if (!IsInstanceValid(m) || !m.CanStay || !Fits(g.Role, m) || (m != g.Leader && g.Rival == null && IsInstanceValid(g.Leader) && !g.Leader.IsDead && !m.Down && m.P.DistanceTo(g.Leader.P) > LeaveRange))
+                if (!IsInstanceValid(m) || !m.CanStay || !Fits(g.Role, m) || (m != g.Leader && g.Rival == null && IsInstanceValid(g.Leader) && !g.Leader.IsDead && !m.Down && m.P.DistanceTo(g.Leader.P) > (g.Leader.OnContain ? LeaveRange * 2.5f : LeaveRange)))
                     Leave(m, g, !IsInstanceValid(m) ? "gone" : !m.CanStay ? $"dead={m.IsDead} surr={m.Surrendered} det={m.Detained} scp={m.WearsScp} at {m.P.ToString("0")}" : !Fits(g.Role, m) ? "role" : $"left behind {m.P.DistanceTo(g.Leader.P):0}m");
             if (g.Members.Count < 2 || !g.Members.Exists(m => m.Role == g.Role)) { Disband(g); continue; }
             if (!g.Members.Contains(g.Leader)) PickLeader(g);
@@ -93,6 +93,7 @@ public partial class NpcHuman
                 if (!o.CanJoin) continue;
                 var role = o.Group?.Role ?? (o.Seen == HumanRole.Guard || h.Seen == HumanRole.Guard ? HumanRole.Guard : h.Seen);
                 if (!Fits(role, h) || !Fits(role, o)) continue;
+                if (h.Role == HumanRole.Guard && o.Role == HumanRole.Guard && !h.SameBeat(o)) continue;   // each zone its own squads
                 if (o.Group is { } og && og.Members.Count >= (og.Leader.Is035 ? NpcGroup.MergeMax : NpcGroup.Max)) continue;
                 if (!h.Sees(o)) continue;
                 if (o.Group is { } join) { Join(h, join); PickLeader(join); }
@@ -212,6 +213,7 @@ public partial class NpcHuman
     {
         if (into.Count + from.Count > NpcGroup.MergeMax) return;
         if (!into.All(m => m.CanStay) && into.Count == 1) return;
+        if (into[0].Role == HumanRole.Guard && from[0].Role == HumanRole.Guard && (!into[0].SameBeat(from[0]) || into.Count(m => m.Role == HumanRole.Guard) + from.Count(m => m.Role == HumanRole.Guard) > SquadMax)) return;
         var g = into[0].Group;
         if (g == null)
         {
@@ -228,6 +230,7 @@ public partial class NpcHuman
         }
         if (old != null && old != g) { old.Rival = null; foreach (var m in old.Members.ToList()) Leave(m, old); Groups.Remove(old); }
         if (GroupLog) GD.Print($"[GROUP] merged into {g.Role} group of {g.Members.Count}");
+        if (g.Leader is not { _job: { Contain: true } } && g.Members.FirstOrDefault(m => m.OnContain) is { } busy) g.Leader = busy;   // the one with an SCP to put back goes on leading
         PickLeader(g);
     }
 
@@ -453,10 +456,10 @@ public partial class NpcHuman
             {
                 // out of the player's way the follow can be looser: a fresh route every 3 s, not every second
                 // (perf 2026-12-17: these re-plans were ~33 routes a second in the stress run)
-                _gPlanCd = !far ? 70 : lead.OnEscort ? 40 : 210;   // (being taken out: at 3 s they ran out of route and stood, and the guard with them)
+                _gPlanCd = !far ? 70 : lead.LongTrip ? 40 : lead.Role == HumanRole.Guard ? 80 : 210;   // (being taken out: at 3 s they ran out of route and stood, and the guard with them)
                 if (!PlanTo(lead.P)) _route.Clear();
             }
-            _running = toLead > 6;
+            _running = toLead > (lead.OnContain && lead._running ? 2.5f : 6);
             if (_route.Count > 0) return Walk();
             // no way found: close by, go straight for the leader; further, wait for it to come back
             if (toLead > 5 || far) return 0;
@@ -556,6 +559,7 @@ public partial class NpcHuman
 
     /// <summary>A leader slows for followers who have fallen behind, and stops for one well back (for
     /// up to 5 s at a time: one stuck for good drops out at LeaveRange instead).</summary>
+    ulong _waitSince;
     float LeaderPace(float want)
     {
         if (want <= 0) return want;
@@ -563,6 +567,12 @@ public partial class NpcHuman
         if (Group is not { } g) { if (!WardFollows) return want; lag = _ward!.P.DistanceTo(P); }   // a scientist being taken out
         else if (g.Leader != this) return want;
         else foreach (var m in g.Members) if (m != this && IsInstanceValid(m)) lag = Mathf.Max(lag, m.P.DistanceTo(P));
+        if (OnContain)   // in a hurry, and they run with it; a few seconds for those who fell behind (by the clock: far from the player it's asked a few times a second only), none when it's nearly there
+        {
+            if (lag <= 9) _waitSince = 0; else if (lag > 12 && _waitSince == 0) _waitSince = Now;
+            bool there = _job is { } j && _jobStep < j.Steps.Count && j.Steps[_jobStep].At is { } at && P.DistanceTo(at) < 7;
+            return there ? want : _waitSince > 0 && Now - _waitSince < 210 ? 0 : lag > 6 ? want * 0.6f : want;
+        }
         if (lag > 7 && _waitFor < 70 * 5) { _waitFor++; return 0; }
         if (lag <= 7) _waitFor = Mathf.Max(0, _waitFor - 2);
         if (lag > 3.5f) return want * 0.6f;

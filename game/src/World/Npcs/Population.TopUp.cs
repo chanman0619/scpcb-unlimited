@@ -30,7 +30,7 @@ public static partial class Population
     static List<(RoomInstance room, List<Waypoint> at)>? _arrivalRooms;
     static readonly List<NpcHuman> _bodies = new();
     static readonly bool ArrivalLog = CmdArgs.All.Contains("--arrivallog");
-    static readonly bool ArrivalOff = CmdArgs.All.Contains("--no-arrivals") || CmdArgs.All.Any(a => a.StartsWith("--groupscene="));
+    static readonly bool ArrivalOff = CmdArgs.All.Contains("--no-arrivals") || CmdArgs.All.Any(a => a.StartsWith("--groupscene=") || a.StartsWith("--containtest="));
     static readonly float ArrivalSpeed = CmdArgs.All.FirstOrDefault(a => a.StartsWith("--arrivalspeed=")) is { } s ? float.Parse(s[15..], System.Globalization.CultureInfo.InvariantCulture) : 1;
 
     static readonly int PopKill = CmdArgs.All.FirstOrDefault(a => a.StartsWith("--popkill=")) is { } pk ? int.Parse(pk[10..]) : 0; static int _popKillT;

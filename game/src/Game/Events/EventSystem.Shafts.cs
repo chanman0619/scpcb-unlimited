@@ -110,7 +110,7 @@ public partial class EventSystem
             Try106(s, a, b); if (_taking?.S == s) continue; if (AiTick(s, a, b, ref want) || s.Broken) continue;
             float was = s.State; s.State = UpdateElevators(s.State, a, b, B(s.Of(true) * new Vector3(S.Cabin.X, 1.6f, S.Cabin.Z)), B(s.Of(false) * new Vector3(S.Cabin.X, 1.6f, S.Cabin.Z)), e, want, s);
             // SCP-079, in the rare ride: likelier with a copy of it loose in the network
-            if (s.Ai <= 0 && Mathf.Abs(was) < 120 && Mathf.Abs(s.State) >= 120 && Free079 && Rand(1, ScpcbD.Annex.AnnexScp079.Out ? 8 : 30) == 1 && InCar(s, s.State < 0).Count > 0) Seize(s);
+            if (s.Ai <= 0 && Mathf.Abs(was) < 120 && Mathf.Abs(s.State) >= 120 && Free079 && ScpcbD.Annex.AnnexScp079.ShutsDoors && Rand(1, ScpcbD.Annex.AnnexScp079.Out ? 8 : 30) == 1 && InCar(s, s.State < 0).Count > 0) Seize(s);
             if (Mathf.Abs(was) > 400 && s.State == 0) { Shafts.Rides++; s.Want = 0; if (Shafts.Log) GD.Print($"[shaft] {Facility.Layout.Regions[s.P.Sub].Label}/{s.P.Index}: the car is {(was < 0 ? "down" : "up")}"); if (Rand(1, 40) == 1) Break(s); }
         }
         if (++_shaftItems % 30 == 0) foreach (var it in Facility.Items) if (IsInstanceValid(it) && !it.Data.Picked && Shafts.Settle(it.GlobalPosition) is { } m) it.GlobalPosition = m;

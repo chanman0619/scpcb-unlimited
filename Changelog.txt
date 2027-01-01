@@ -3,6 +3,30 @@ A rebuild of SCP - Containment Breach v1.3.11 in Godot 4 (C#), with a bigger fac
 
 ----------------------------------------------------------------------------------
 
+v0.32 (2026-12-31)
+Save files from v0.21 to v0.31 are compatible with this version and keep their map. In multiplayer, every player needs v0.32.
+
+- Guards now patrol the zone they start in and form squads with other guards there. Only guards who start in an SCP's room stand guard at it.
+- Guards now look into noises, screams, gunfire, bodies and people running away. They call other guards when they see the player, and search the area where they lost sight of them.
+- Guard squads now try to recontain hostile SCPs they come across, using the controls in that SCP's room.
+- SCP-079 now has a standing with the player: Euclid at first, Keter once remote door control is switched off, or Safe. Talking to it can raise or lower its standing.
+- At Keter, SCP-079 closes doors on a player running from an SCP and tries to let an SCP out every ten minutes. It is more likely to succeed the fewer achievements the player has.
+- At Safe, SCP-079 never closes doors on the player, and may open a storage room as they pass.
+- Unplugging SCP-079 now leaves it on battery power for 15 minutes, letting an SCP out every minute. It can be plugged back in, before or after its battery runs out.
+- Recontained SCPs can breach again after 15 minutes. That time only passes while SCP-079 is at Keter or unplugged.
+- SCP-173 can be boxed by a guard squad and carried back to its chamber.
+- Scientists are now called researchers.
+
+BugFixes:
+- In multiplayer, fixed joined players being unable to press buttons, pick up items or search bodies because the host did not follow where they were looking.
+- Fixed staff getting stuck on patches of floor they could not find a way off.
+- Fixed staff getting stuck in corners, such as beside the railings in the pit rooms, and being left behind by their escort.
+- Fixed staff far from the player taking much longer over their work than staff nearby.
+- Fixed staff sometimes not noticing SCP-173 or SCP-106 for a moment.
+- Fixed SCP-149's swarm climbing out of the map.
+
+----------------------------------------------------------------------------------
+
 v0.31 (2026-12-31)
 Save files from v0.21 to v0.30 are compatible with this version and keep their map; start a new game for the new SCPs and lower levels. In multiplayer, every player needs v0.31.
 
@@ -47,7 +71,7 @@ v0.29 (2026-12-30)
 Save files from v0.21 to v0.28.1 are compatible with this version and keep their map; start a new game for the new event rooms. In multiplayer, every player needs v0.29.
 
 - Added an event room each for SCP-008, SCP-017, SCP-019, SCP-023, SCP-054, SCP-056, SCP-058, SCP-060, SCP-075, SCP-080, SCP-082, SCP-088, SCP-098, SCP-121, SCP-137, SCP-140, SCP-149, SCP-150, SCP-153, SCP-157, SCP-160, SCP-165 and SCP-966. Every facility has one of each. An event starts when the door of its room is opened while that SCP is out of containment, and happens once.
-- New hand-to-hand fighting for Class-D, scientists and guards: they put their fists up, throw different punches, strike with their guns, and show it when they are hit.
+- New hand-to-hand fighting for Class-D, researchers and guards: they put their fists up, throw different punches, strike with their guns, and show it when they are hit.
 - A blow now lands when it reaches you, so it can be stepped away from.
 - New eating animation and sounds for SCP-082.
 - SCP-098 now calls with the voice of SCP-106's lure subject.
@@ -73,7 +97,7 @@ v0.28.1 (2026-12-30)
 Save files from v0.21 to v0.28 are compatible with this version. People already shut in a containment room in a save stay there; start a new game to be rid of them.
 
 BugFixes:
-- Fixed Class-D and scientists starting the game inside SCP containment rooms.
+- Fixed Class-D and researchers starting the game inside SCP containment rooms.
 - Fixed new arrivals and starting people turning up in places they could not walk out of.
 
 ----------------------------------------------------------------------------------
@@ -114,7 +138,7 @@ Save files from v0.21 to v0.27 are compatible with this version. In multiplayer,
 
 - The best items in SCP-167's chests are now much rarer than ordinary ones.
 - Medical bags no longer fit in a vest's slots.
-- The numbers of Class-D, guards and scientists set for a game are now kept up all the time: when one dies or escapes, a new one arrives in a random room far from the players within seconds. Saves remember the numbers.
+- The numbers of Class-D, guards and researchers set for a game are now kept up all the time: when one dies or escapes, a new one arrives in a random room far from the players within seconds. Saves remember the numbers.
 
 BugFixes:
 - Fixed SCP-131's bodies, SCP-137's toys, the ball of twine, the red paint and other items and creatures being invisible in games started from the main menu.
@@ -149,7 +173,7 @@ Save files from v0.21 to v0.26 are compatible with this version. In multiplayer,
 - SCP-031 has new models: its growths, the sample in the tank, and who you see.
 
 BugFixes:
-- Fixed scientists and Class-D wearing each other's clothes after loading a save, with leaders and groups that looked mixed. Older saves are put right when they are loaded.
+- Fixed researchers and Class-D wearing each other's clothes after loading a save, with leaders and groups that looked mixed. Older saves are put right when they are loaded.
 - Fixed bodies changing their clothes after loading a save.
 - Fixed people wearing a face borrowed with SCP-034 keeping the wrong body for good after loading a save.
 - Fixed people in multiplayer looking different to each player.
@@ -265,7 +289,7 @@ Save files from v0.21 to v0.23 are compatible with this version. In multiplayer,
 
 - SCP-105 now photographs four-way junctions, gates, checkpoints, tram halls and other notable places before ordinary junctions.
 - SCP-049 now stops at any dead body it sees and works on it for five minutes, whoever else is nearby. The body then rises as SCP-049-2.
-- When fewer than ten Class-D, guards or scientists are left alive, new ones now arrive in random rooms far from the players.
+- When fewer than ten Class-D, guards or researchers are left alive, new ones now arrive in random rooms far from the players.
 
 BugFixes:
 - Fixed the game freezing for a few seconds the first time SCP-105's hand appeared.
@@ -477,7 +501,7 @@ BugFixes:
 - Fixed the bandolier in each armory lying on the floor between the benches. It is now on the bench by the door. In existing saves it stays on the floor.
 - Fixed the S-NAV 300, S-NAV 310 and radios getting a full battery every time a save was loaded. Radios also keep their channel.
 - Fixed Nine-Tailed Fox arriving when the player entered parts of the Heavy Containment Zone. They now arrive when the player enters the Entrance Zone.
-- Fixed guards escorting scientists getting stuck at the Entrance Zone checkpoint. They now go to SCP-008's chamber to lift the lockdown, then lead the scientist through.
+- Fixed guards escorting researchers getting stuck at the Entrance Zone checkpoint. They now go to SCP-008's chamber to lift the lockdown, then lead the researcher through.
 - Fixed SCP-037's document lying on the floor.
 - Fixed SCP-049 being able to teleport into the same room as the player.
 - Fixed the player only coughing once in decontamination gas.
@@ -598,7 +622,7 @@ Save files from v0.15 are compatible with this version: they keep the facility l
 - NPCs wearing SCP-010's collar now catch up to you when they fall far behind, like Class-D who follow you.
 - SCP-966 can now be killed, by you or by armed NPCs, while wearing night vision goggles. It has a death animation.
 - NPCs now pick up useful gear they find: night vision goggles, an S-NAV, a battery, a radio and a first aid kit.
-- NPCs now use SCP-914: scientists and guards refine their key cards, Class-D try random items and settings, and a group of Class-D may send one of their own through it.
+- NPCs now use SCP-914: researchers and guards refine their key cards, Class-D try random items and settings, and a group of Class-D may send one of their own through it.
 - NPCs now bring things to SCP-030 to be made into something better, and turn its light on if it's dark.
 - SCP-914 now finishes a run when you leave the room, instead of stopping.
 - New games use a new facility layout.
@@ -908,7 +932,7 @@ Save files from v0.7 are compatible with this version.
 - SCP-092's archive lockers swing open with the sound of a small steel locker door, and eight of them hold a disc you can see and pick up.
 - SCP-098's crabs stay in their chamber and the rooms right next to it.
 - SCP-093's test chamber has more equipment: a locked display case for the disc on a lab table, hazard tape round the mirror, an instrument rack, a tripod camera, a harness bench, caged lamps, a live camera feed in the observation room, an overhead harness rail to the test spot, stage lights on the mirror, a first-aid post with a stretcher, pipe runs, a floor drain, a painted walkway, supply crates and a test schedule board. SCP-093 itself is modelled in more detail.
-- NPCs no longer know the whole facility. Each one knows the rooms it has been through: scientists also know the zone they work in, and Class-D only the cell block they were held in. Someone who knows no way out searches toward the gates the way the signs point, and leaders (or anyone on their own) who pass a zone map on a wall or an S-NAV on the floor memorise that zone and head straight for a gate. Guards still know the facility, and a map shows them which rooms in that zone hold SCPs. A new group leader knows whatever the old one knew, and what everyone has learned is kept in save files.
+- NPCs no longer know the whole facility. Each one knows the rooms it has been through: researchers also know the zone they work in, and Class-D only the cell block they were held in. Someone who knows no way out searches toward the gates the way the signs point, and leaders (or anyone on their own) who pass a zone map on a wall or an S-NAV on the floor memorise that zone and head straight for a gate. Guards still know the facility, and a map shows them which rooms in that zone hold SCPs. A new group leader knows whatever the old one knew, and what everyone has learned is kept in save files.
 - Added the bandolier, found on a shelf in every armory. It holds six items of ammunition (P90 magazines and tranquilizer darts) in two rows of three pouches, and reloading takes ammunition from a bandolier in the inventory.
 - Guards with nothing to do no longer stand at their post forever: they walk rounds of nearby rooms in their wing (and in any zone whose map they have read), keeping out of SCP chambers, then return to their post.
 - SCP-500 and SCP-006 now fit in the Medical Bag, alongside first aid kits, and can be used straight from it.
@@ -953,7 +977,7 @@ Save files from v0.7 are compatible with this version.
 - The console on a powered station's platform sends the player to any other station. Nearby followers ride along.
 - The state of the tram line and of each station's power is saved with the game.
 - Tram stations are marked on the zone maps.
-- Guards now shoot to kill on sight, instead of ordering the player to stop and escorting them back to their cell. A guard's or scientist's uniform, or SCP-034, still fools them until the player attacks someone.
+- Guards now shoot to kill on sight, instead of ordering the player to stop and escorting them back to their cell. A guard's or researcher's uniform, or SCP-034, still fools them until the player attacks someone.
 - Guards, including every Mobile Task Force unit, now see only what is in front of them: a wide cone ahead, shorter while crouching, and close by at their sides. Behind them, they can only hear the player: sprinting carries far, walking less, crouch walking barely at all, and a guard who hears something turns to look.
 - Guards at their posts look around within their post's view instead of turning in every direction.
 - The middle mouse button and the side mouse buttons (mouse 4 and 5) can now be bound to any control in the options.
@@ -1325,7 +1349,7 @@ Save files from v0.5 are compatible with this version.
 - SCP-034 is held in the right hand like a combat knife, thumb on the handle.
 - Retook the photos on the SCP containment labels.
 - SCP-035 now leaves its area once released and roams the facility like other NPCs. Each host lasts 15-20 minutes and rots as it goes.
-- SCP-035 kills guards and scientists on sight and talks Class-D into following it. Near the end of a host it may kill one of its followers, but never its second.
+- SCP-035 kills guards and researchers on sight and talks Class-D into following it. Near the end of a host it may kill one of its followers, but never its second.
 - At the end of a host, SCP-035 tries to talk a follower into putting the mask on. If nobody agrees, the body dies and the mask falls to the floor.
 - SCP-035's mask on the floor draws in anyone who sees it from close by. An NPC who reaches it becomes the new host.
 - SCP-035 leaves the player alone while it has Class-D with it, and attacks when it has none. The player can fight SCP-035, and it fights back when hurt.
@@ -1413,16 +1437,16 @@ Save files from earlier versions are not compatible with this version.
 - The facility is now much bigger: several Light Containment, Heavy Containment and Entrance Zones joined by checkpoints, with more exits. Gates C, D, E and beyond each lead to an ending of their own. The classic map is still available (--cbmap).
 - Every room from the original appears once, spread over the zones.
 - Annex containment rooms now sit along hallways and at junctions, and some come in clusters of three of the same object class.
-- NPCs travel in groups. Leaders of three or more are marked (a sash for Class-D, a second lab coat for scientists, a helmet band for guards) and carry the group's best keycard.
-- Groups react to each other: Class-D attack scientists and other Class-D, and flee guards unless well armed. Scientists join guard escorts, and same-role groups merge.
+- NPCs travel in groups. Leaders of three or more are marked (a sash for Class-D, a second lab coat for researchers, a helmet band for guards) and carry the group's best keycard.
+- Groups react to each other: Class-D attack researchers and other Class-D, and flee guards unless well armed. Researchers join guard escorts, and same-role groups merge.
 - NPCs learn from the dangers they run into and defend themselves to match. Groups split up and panic unless their leader knows what to do.
-- Added an advanced population panel to the new game screen (Class-D, guards and scientists, 0-30 each).
+- Added an advanced population panel to the new game screen (Class-D, guards and researchers, 0-30 each).
 - Much faster loading (about 10 seconds for the big facility).
 
 BugFixes:
 - Fixed messages showing an NPC's internal name instead of their role.
 - Fixed NPCs following a leader through a tesla gate getting killed by the arc.
-- Fixed the scientist leader's coat clipping through their legs.
+- Fixed the researcher leader's coat clipping through their legs.
 
 ----------------------------------------------------------------------------------
 

@@ -106,7 +106,7 @@ public sealed partial class Scp165 : AnnexModule
     void Slide(float ft, float dt)
     {
         if (_rest > 0) { _rest -= dt; } if (_st == St.Return) { _goal = W(Home); if (new Vector2(_at.X - _goal.X, _at.Z - _goal.Z).Length() < 0.6f) { _st = St.Fenced; _at = _goal; _mass = Mathf.Min(1, _mass + 0.1f); SayNear(W(Con), "The dune settles back between its four lamps, and combs itself flat.", 5, 12); if (Log) GD.Print("[165] home"); return; } } else if ((_think -= dt) <= 0 && _rest <= 0) Think();
-        var feet = _at + Vector3.Up * 0.1f; float v = Walk * (_whom != "" ? 1.15f : 0.8f) * (0.7f + 0.3f * _mass); Under(dt); var next = _w.Advance(A, feet, Scp158.WayIn(feet, Via(feet, _goal, (Z1, 2.6f))), v * dt, ft); if (_st == St.Loose && Shuns(next) && !Shuns(_at)) { next = feet; _still = 0; _think = 0; _goal = _at; } _at = next with { Y = AnnexWorld.Floor(A, next) };
+        var feet = _at + Vector3.Up * 0.1f; float v = Walk * (_whom != "" ? 1.15f : 0.8f) * (0.7f + 0.3f * _mass); Under(dt); var next = _w.Advance(A, feet, Scp158.WayIn(feet, Via(feet, _goal, (Z1, 2.6f))), v * dt * (_st == St.Loose ? Recontainment.Held("165", _at) : 1), ft); if (_st == St.Loose && Shuns(next) && !Shuns(_at)) { next = feet; _still = 0; _think = 0; _goal = _at; } _at = next with { Y = AnnexWorld.Floor(A, next) };
     }
     /// <summary>Closed doors don't stop it: it goes underneath.</summary>
     void Under(float dt)
@@ -126,7 +126,7 @@ public sealed partial class Scp165 : AnnexModule
     float _rode;   // somebody else is in the sand (SCP-158) and has just moved it
     public override void Tick(float ft)
     {
-        float dt = ft / 70f; _t += dt; if (Annex.PhotoMode) return; foreach (var l in _lamps) l.Visible = _st != St.Loose; _fh!.Play(_st != St.Loose); _fh.Hear(this, dt); bool go = _st is St.Loose or St.Return && !Held; if (go && !_ev) Slide(ft, dt); if (go && (!_ev || _evBites)) Feed(dt); if ((_rode -= dt) <= 0) Show(dt); _hh!.Play(go); _hh.Hear(this, dt);
+        float dt = ft / 70f; _t += dt; if (Annex.PhotoMode) return; foreach (var l in _lamps) l.Visible = _st != St.Loose; _fh!.Play(_st != St.Loose); _fh.Hear(this, dt); bool go = _st is St.Loose or St.Return && !Held; if (go && !_ev) Slide(ft, dt); if (go && (!_ev || _evBites)) Feed(dt * (_st == St.Loose ? Recontainment.Held("165", _at) : 1)); if ((_rode -= dt) <= 0) Show(dt); _hh!.Play(go); _hh.Hear(this, dt);
     }
     void Show(float dt)
     {

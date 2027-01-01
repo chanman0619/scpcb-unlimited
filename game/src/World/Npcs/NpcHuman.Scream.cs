@@ -19,6 +19,7 @@ public partial class NpcHuman
     void Scream()
     {
         ulong now = Engine.GetPhysicsFrames(); if (_cries[_cryAt] != 0 && now >= _cries[_cryAt] && now - _cries[_cryAt] < 140) return; _cries[_cryAt] = Math.Max(1, now); _cryAt = (_cryAt + 1) % _cries.Length;
+        Noise(P, 24);
         bool woman = Type == Kind.Clerk && Skin.StartsWith("f_"); var path = ScreamOf(woman); if (Sfx.Play3D(this, path, 15) is { } p) p.PitchScale = Rnd(0.94f, 1.07f);
         if (ScreamLog) GD.Print($"[scream] {Name} ({Role}) {System.IO.Path.GetFileName(path)}");
     }

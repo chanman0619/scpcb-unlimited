@@ -14,7 +14,7 @@ namespace ScpcbD.Annex;
 /// Local frame: the entrance door sits at the origin in the front wall (z = 0), the module's
 /// interior lies toward +z, x runs from -Width/2 to +Width/2, floor at y = 0. Units are metres.
 /// </summary>
-public abstract class AnnexModule
+public abstract partial class AnnexModule
 {
     public abstract string Number { get; }
     public abstract string Title { get; }
@@ -404,13 +404,13 @@ public abstract class AnnexModule
     }
 
     /// <summary>The cells joined to the one at <paramref name="start0"/>, and the way back to it from each.</summary>
-    Dictionary<(int, int), (int, int)>? Flood(Vector3 start0, (int, int)? until, out (int, int) start)
+    Dictionary<(int, int), (int, int)>? Flood(Vector3 start0, (int, int)? until, out (int, int) start, bool anyDoor = false)
     {
         start = default;
         if (Mathf.Abs(start0.Y) > 1.6f) return null;
         if (_walk == null) BuildGrid();
         if (NearestCell(start0, 3) is not { } s) return null;
-        LookAtDoors(); start = s; var prev = new Dictionary<(int, int), (int, int)> { [s] = s }; var q = new Queue<(int, int)>(); q.Enqueue(s);
+        if (anyDoor) _shutDoors.Clear(); else LookAtDoors(); start = s; var prev = new Dictionary<(int, int), (int, int)> { [s] = s }; var q = new Queue<(int, int)>(); q.Enqueue(s);
         while (q.Count > 0)
         {
             var c = q.Dequeue(); if (c == until) break; var a = CellLocal(c.Item1, c.Item2);
@@ -428,11 +428,11 @@ public abstract class AnnexModule
 
     /// <summary>World points from one local spot to another over the room's floor, round its furniture; null when there's no way.
     /// A spot nobody can stand on is taken as the nearest one that can be reached.</summary>
-    public List<Vector3>? RoomPath(Vector3 start0, Vector3 to)
+    public List<Vector3>? RoomPath(Vector3 start0, Vector3 to, bool anyDoor = false)
     {
         if (_walk == null) BuildGrid();
         var goal = NearestCell(to, 1);
-        if (Flood(start0, goal, out var s) is not { } prev) return null;
+        if (Flood(start0, goal, out var s, anyDoor) is not { } prev) return null;
         if (goal is not { } g || !prev.ContainsKey(g)) g = prev.Keys.MinBy(c => new Vector2(CellLocal(c.Item1, c.Item2).X - to.X, CellLocal(c.Item1, c.Item2).Z - to.Z).LengthSquared());
         var cells = new List<Vector3>(); for (var c = g; ; c = prev[c]) { cells.Add(CellLocal(c.Item1, c.Item2)); if (c == s) break; }
         cells.Add(start0 with { Y = 0 }); cells.Reverse();
@@ -454,6 +454,9 @@ public abstract class AnnexModule
     /// <summary>Everywhere in the room somebody at <paramref name="start0"/> can walk to and stand with space round them, local.</summary>
     public List<Vector3> RoomSpots(Vector3 start0) =>
         Flood(start0, null, out _) is { } all ? all.Keys.Where(c => _links![c.Item1, c.Item2] == 15).Select(c => CellLocal(c.Item1, c.Item2)).Where(p => p.Z > 0.9f && !GuardKeepsOff(p)).ToList() : new();
+
+    /// <summary>All the floor of the room somebody gets to from its way in, its own doors open to them.</summary>
+    protected List<Vector3> EntrySpots() => Flood(new Vector3(0, 0, 0.9f), null, out _, true) is { } all ? all.Keys.Select(c => CellLocal(c.Item1, c.Item2)).Where(p => p.Z > 0.9f).ToList() : new();
 
     public bool InsideLocal(Vector3 p, float margin = 0) =>
         p.X > -Width / 2 - margin && p.X < Width / 2 + margin && p.Z > 0.1f - margin && p.Z < Depth + margin && p.Y > -3 && p.Y < 12;

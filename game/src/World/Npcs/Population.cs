@@ -517,7 +517,7 @@ public static partial class Population
     static float RoomPenalty(NpcHuman n, Waypoint w, Waypoint c)
     {
         var r = c.Room;
-        if (r == null || r == w.Room) return 0;
+        if (r == null || r == w.Room || n.ToContain) return 0;   // (a squad on its way to put something back goes in where it has to)
         return (n.RemembersDanger(r) ? 60 : 0) + (n.AvoidsChamber(r) ? 200 : 0) + n.Role switch
         {
             HumanRole.Scientist => IsDangerRoom(r) ? 400 : 0,

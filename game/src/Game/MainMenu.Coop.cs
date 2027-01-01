@@ -223,7 +223,7 @@ public partial class MainMenu
                 Text(new Vector2(ar.Position.X + 20 * S, ar.Position.Y + 20 * S), "Population:");
                 GameSettings.PopClassD = Stepper(new Vector2(ar.Position.X + 20 * S, ar.Position.Y + 65 * S), "Class-D", GameSettings.PopClassD);
                 GameSettings.PopGuards = Stepper(new Vector2(ar.Position.X + 20 * S, ar.Position.Y + 105 * S), "Guards", GameSettings.PopGuards);
-                GameSettings.PopScientists = Stepper(new Vector2(ar.Position.X + 20 * S, ar.Position.Y + 145 * S), "Scientists", GameSettings.PopScientists);
+                GameSettings.PopScientists = Stepper(new Vector2(ar.Position.X + 20 * S, ar.Position.Y + 145 * S), "Researchers", GameSettings.PopScientists);
                 // the intro (user 2026-12-21): everyone wakes in a cell of their own and follows the escort
                 GameSettings.CoopIntro = Tick(new Vector2(ar.Position.X + 20 * S, ar.Position.Y + 186 * S), GameSettings.CoopIntro);
                 Text(new Vector2(ar.Position.X + 50 * S, ar.Position.Y + 184 * S), "Start with the intro", false, false, null, 16, ar.Size.X - 60 * S);
@@ -240,7 +240,7 @@ public partial class MainMenu
             Text(new Vector2(x + 20 * S, cy + 42 * S), "Difficulty:");
             Text(new Vector2(x + 185 * S, cy + 42 * S), diffNames[d], false, false, diffCols[d]);
             Text(new Vector2(x + 20 * S, cy + 84 * S), "Population:");
-            Text(new Vector2(x + 20 * S, cy + 114 * S), $"{net.PopClassD} Class-D, {net.PopGuards} guards, {net.PopScientists} scientists", false, false, null, 16, w - 40 * S);   // its own line, kept inside the panel
+            Text(new Vector2(x + 20 * S, cy + 114 * S), $"{net.PopClassD} Class-D, {net.PopGuards} guards, {net.PopScientists} researchers", false, false, null, 16, w - 40 * S);   // its own line, kept inside the panel
             Text(new Vector2(x + 20 * S, cy + 146 * S), net.Intro ? "Starts with the intro: a cell each, then the escort." : "No intro: everyone starts in SCP-173's chamber.", false, false, Grey, 16, w - 40 * S);
             Text(new Vector2(x + 20 * S, y + h - 50 * S), net.Started ? "The host is loading the game..." : me!.Ready ? "Waiting for the host to start." : "Press READY when you are.", false, false, net.Started ? Green : Grey);
             if (!net.Started && Button(new Rect2(x + w - 180 * S, y + h + 20 * S, 180 * S, 70 * S), me!.Ready ? "NOT READY" : "READY", false)) net.SetReady(!me.Ready);

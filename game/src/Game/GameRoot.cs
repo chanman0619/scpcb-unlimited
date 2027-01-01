@@ -149,7 +149,7 @@ public partial class GameRoot : Node3D
         // The inventory pauses the tree (CB FPSfactor = 0); this node keeps the HUD and test hooks alive.
         ProcessMode = ProcessModeEnum.Always;
 
-        WorldState.Reset();
+        WorldState.Reset(); ScpcbD.Annex.Recontainment.Reset(); ScpcbD.World.Npcs.NpcHuman.ResetGuards();
         Achievements.Reset();
         ScpcbD.Player.DocCollection.Reset();
         // the afflictions kept in statics start clean every game (user 2026-12-16: debuffs carried into a load or a
@@ -415,7 +415,7 @@ public partial class GameRoot : Node3D
                 ScpcbD.World.Npcs.Population.ClassDCount = ScpcbD.World.Npcs.Population.GuardCount = ScpcbD.World.Npcs.Population.ScientistCount = ScpcbD.Core.GameSettings.PopMax;
             if (ScpcbD.Core.CmdArgs.All.FirstOrDefault(x => x.StartsWith("--pop=")) is { } popArg)
                 ScpcbD.World.Npcs.Population.ClassDCount = ScpcbD.World.Npcs.Population.GuardCount = ScpcbD.World.Npcs.Population.ScientistCount = int.Parse(popArg[6..]);
-            if (ScpcbD.Core.CmdArgs.All.Any(x => x.StartsWith("--groupscene="))) // only the staged parties (nav and exits still set up)
+            if (ScpcbD.Core.CmdArgs.All.Any(x => x.StartsWith("--groupscene=") || x.StartsWith("--containtest="))) // only the staged parties (nav and exits still set up)
                 ScpcbD.World.Npcs.Population.ClassDCount = ScpcbD.World.Npcs.Population.GuardCount = ScpcbD.World.Npcs.Population.ScientistCount = 0;
             // co-op: the population is spawned once, on the host, by its lobby settings; a joining player gets the host's
             // people with the game (user 2026-12-20) - nav and exits are still set up here
@@ -517,7 +517,7 @@ public partial class GameRoot : Node3D
             if (h.PdState > 0) pd++;
             switch (h.Role) { case ScpcbD.World.Npcs.HumanRole.ClassD: d++; break; case ScpcbD.World.Npcs.HumanRole.Scientist: sci++; break; case ScpcbD.World.Npcs.HumanRole.Guard: grd++; break; }
         }
-        return $"population: {d + sci + grd} alive (Class-D {d}, scientists {sci}, guards {grd})   dead {dead}   pocket dim {pd}   escaped {ScpcbD.World.Npcs.NpcHuman.Escaped}";
+        return $"population: {d + sci + grd} alive (Class-D {d}, researchers {sci}, guards {grd})   dead {dead}   pocket dim {pd}   escaped {ScpcbD.World.Npcs.NpcHuman.Escaped}";
     }
     System.Collections.Generic.List<ScpcbD.Sim.Map.RoomInstance>? _tour; int _tourAt;
     /// <summary>--walktour=SECONDS[:N]: the player carried room to room at a sprint (6 m/s) from the Nth start, always to the nearest one not seen
@@ -3080,6 +3080,7 @@ public partial class GameRoot : Node3D
             if (_frames % 60 == 0 && _frames <= 60 * 60)
                 GD.Print($"party t={_frames / 60f:0}s: " + string.Join(" ", ScpcbD.World.Npcs.NpcHuman.Party.Select(h => $"{h.Name}:{h.GlobalPosition.DistanceTo(_player.GlobalPosition):0.0}m")));
         }
+        ContainTest();
         // --groupscene=A:B (e.g. D3:D3, S3:D3, G2:D3, G2:D3a, G2:S3, S2:S2, D3): two parties of NPCs set
         // in a corridor 9 m apart (G guard, S scientist, D Class-D; a trailing 'a' arms them with a P90),
         // the player a room away; logs the groups every second (test of NpcHuman.Group.cs)

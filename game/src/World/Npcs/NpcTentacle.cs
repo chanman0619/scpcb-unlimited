@@ -94,7 +94,7 @@ public partial class NpcTentacle : NpcBasic
         Sfx.Play2D(this, $"SFX\\Character\\D9341\\Damage{Rand(3, 4)}.ogg");
         if (Player.Injuries <= 3) return;
         Player.KillAs(DeathKind.Whip, GlobalPosition, Facility.PlayerRoom?.Template.Name == "room2offices"
-            ? "\"One large and highly active tentacle-like appendage seems to have grown outside the dead body of a scientist within office area [REDACTED]. Its level of aggression is unlike anything we've seen before - it looks like it has beaten some unfortunate Class D to death at some point during the breach.\""
+            ? "\"One large and highly active tentacle-like appendage seems to have grown outside the dead body of a researcher within office area [REDACTED]. Its level of aggression is unlike anything we've seen before - it looks like it has beaten some unfortunate Class D to death at some point during the breach.\""
             : "\"We will need more than the regular cleaning team to take care of this. Two large and highly active tentacle-like appendages seem to have formed inside the chamber. Their level of aggression is unlike anything we've seen before - it looks like they have beaten some unfortunate Class D to death at some point during the breach.\"");
     }
 }

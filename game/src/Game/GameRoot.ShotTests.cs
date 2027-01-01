@@ -141,7 +141,7 @@ public partial class GameRoot
             var lk = lay.Doors.Where(d => d.Room == _escCp && d.KeyCard == 5).Select(d => _facility.DoorFor(d)).ToList();
             int t = (_frames - 200) / 70;
             if ((_frames - 200) % 700 == 0)
-                GD.Print($"[escortcp] t={t}s guard {(gOk ? Wh(_escG!) + " | " + _escG!.WatchState + $" key {_escG.KeyLevel}" : "gone")} || scientist {(sOk ? Wh(_escS!) + " | " + _escS!.WatchState + " follows " + _escS.TestLeader : "gone")} || locked {lk.Count(d => d?.Locked == true)}/{lk.Count}");
+                foreach (var w in new[] { _escG, _escS }) if (w != null && IsInstanceValid(w)) GD.Print($"[esctouch] {t}s {w.Name} {w.TouchLog}"); GD.Print($"[escortcp] t={t}s guard {(gOk ? Wh(_escG!) + " | " + _escG!.WatchState + $" key {_escG.KeyLevel}" : "gone")} || scientist {(sOk ? Wh(_escS!) + " | " + _escS!.WatchState + " follows " + _escS.TestLeader : "gone")} || locked {lk.Count(d => d?.Locked == true)}/{lk.Count}");
             bool through = sOk && _facility.RoomAt(_escS!.GlobalPosition) is { Region: >= 0 } sr && lay.Regions[sr.Region] is { Type: 2, Kind: 0 } && sr != _escCp;
             if (through || !gOk && !sOk || t >= 900) { GD.Print($"[escortcp] {(through ? "ok: the scientist is in the entrance zone" : "BAD: not through")} at {t} s"); FastExit.Quit(GetTree()); }
         }

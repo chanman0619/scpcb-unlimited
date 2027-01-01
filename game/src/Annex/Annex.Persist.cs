@@ -38,6 +38,8 @@ public partial class Annex
         ["088"] = m => E(m, "_s") is "Rising" or "Roam",
     };
 
+    internal static bool? IsOut(AnnexModule m) => m.Number != "027" && OutNow.TryGetValue(m.Number, out var f) ? f(m) : null;
+
     bool _loaded;   // this annex came from a save
 
     /// <summary>Schedule fields (plain numbers) carried across a load.</summary>
@@ -92,6 +94,7 @@ public partial class Annex
             }
         }
         foreach (var ev in EventRooms) ev.SaveLive(into);
+        Recontainment.Save(into);
         OutReport("save");
         GD.Print($"[annex] save: {into.Count - n0} state values ({Modules.Count} modules)");
     }
@@ -119,6 +122,7 @@ public partial class Annex
             catch (Exception e) { GD.PushWarning($"[annex] load: SCP-{m.Number} live state: {e.Message}"); }
         }
         foreach (var ev in EventRooms) ev.LoadLive(from);
+        Recontainment.Load(from);
         GD.Print($"[annex] load: {restored} schedule values restored, {broken} SCPs out again ({Modules.Count} modules, {from.Keys.Count(k => k.StartsWith("AnnexS."))} saved values)");
     }
 

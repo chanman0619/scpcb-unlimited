@@ -16,7 +16,7 @@ namespace ScpcbD.Annex;
 /// it carries round with it) shake, and then fly at the walls and at people: heavy things hurt a lot, small ones are like bullets. Only
 /// along a line of sight; people and what they carry are never thrown. Clear the wheel and give it a spin, and it comes home.
 /// </summary>
-public sealed class Scp128 : AnnexModule
+public sealed partial class Scp128 : AnnexModule
 {
     public override string Number => "128";
     public override string Title => "Kinetic Energy Entity";

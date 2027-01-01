@@ -1,3 +1,4 @@
+using System.Linq;
 using Godot;
 using ScpcbD.Core;
 using ScpcbD.World;
@@ -207,7 +208,7 @@ public partial class Interaction : Node
     {
         if (!Player.UseHit || Player.KillTimer < 0 || Player.EarsCovered) return;
         if (ScpcbD.Net.CoopNet.Log) GD.Print($"[net] remote use (player {Player.Slot + 1}) at {Player.GlobalPosition:0.00} cam {Player.Camera.GlobalPosition:0.00} pitch {Player.Camera.Rotation.X:0.00}: item {Player.Inv?.ClosestItem?.Data.TempName ?? "-"} lever {ClosestLever != null} door {(ClosestDoor == null ? "-" : ClosestDoor.GlobalPosition.ToString("0.0") + " open " + ClosestDoor.Open)}");
-        if (Player.Inv?.ClosestItem is { } it) { Player.Inv.PickItem(it); return; }
+        if (Player.Inv?.ClosestItem is { } it) { Player.Inv.PickItem(it); if (ScpcbD.Net.CoopNet.Log) GD.Print($"[net] remote use: {it.Data.TempName} #{it.Data.Id} picked {it.Data.Picked}, pockets [{string.Join(",", Player.Inv.Slots.Where(s => s != null).Select(s => s!.Data.TempName))}]"); return; }
         if (Player.Inv?.ClosestBody is { } body) { Player.Inv.LootBody(body); return; }   // a joiner searching a body
         if (ClosestLever != null) { Grab(ClosestLever); return; }
         Press();

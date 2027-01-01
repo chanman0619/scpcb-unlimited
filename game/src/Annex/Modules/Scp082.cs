@@ -420,7 +420,7 @@ public sealed partial class Scp082 : AnnexModule
         _bowT = 70 * 20;
         foreach (var h in NpcHuman.All)
             if (h != _f && GodotObject.IsInstanceValid(h) && !h.IsDead && h.Role == HumanRole.Scientist && h.GlobalPosition.DistanceTo(Me) < 4f)
-            { SayNear(h, "The scientist bows low. \"Your Majesty.\" Fernand inclines his head, gracious.", 3, 8); break; }
+            { SayNear(h, "The researcher bows low. \"Your Majesty.\" Fernand inclines his head, gracious.", 3, 8); break; }
     }
 
     float _snagT; Vector3 _snagAt;

@@ -441,6 +441,7 @@ public static partial class Population
         }
     }
 
+    public static void TestFreshBudget() { _budgetTicks = 0; _budgetCalls = 0; }
     static ulong _budgetFrame; static long _budgetTicks; static int _budgetCalls;
     // NAVWHO=1 NAVWHOKEY=<Goal>: counts who asks for routes while in that goal (method chain), printed every 40 calls
     static readonly bool NavWho = System.Environment.GetEnvironmentVariable("NAVWHO") == "1";
@@ -451,7 +452,7 @@ public static partial class Population
 
     /// <summary>Annex modules have no waypoints: the annex gives the leg out of the module <c>from</c> is in (head)
     /// and the leg into the one <c>to</c> is in (tail); the facility's own route joins them. Null outside modules.</summary>
-    public static System.Func<Vector3, Vector3, (List<Vector3> head, List<Vector3> tail)?>? AnnexRoute;
+    public static System.Func<Vector3, Vector3, (List<Vector3> head, List<Vector3> tail)?>? AnnexRoute, AnnexGridRoute;
 
     /// <summary>Whether either end is inside an annex SCP's room.</summary>
     public static System.Func<Vector3, Vector3, bool>? AnnexAt;
@@ -469,7 +470,10 @@ public static partial class Population
             // (navreach 2026-12-15: 190 of 840 points). The exit path stays for points the grid doesn't join up.
             // the grid covers both ends but doesn't join them (a sealed chamber, a shut door): as far as it goes, not the
             // exit path's straight lines through the chamber wall (SCP-003's sealed cell, navreach 2026-12-15)
-            if (Nav(n) is { } nx && NearestWp(nx, from, 2.2f) >= 0 && NearestWp(nx, to, 2.2f) >= 0) return RouteCore(n, from, to);
+            // (a few rooms have floor the network isn't joined to although nothing is in the way, no door either: somebody in there never got out, and
+            // the squads sent to put SCPs back walked round half the site. By the room's own floor grid then, where that gets there.)
+            if ((Hole(n, from) || Hole(n, to)) && AnnexGridRoute?.Invoke(from, to) is { } gridWay) ar = gridWay;
+            else if (Nav(n) is { } nx && NearestWp(nx, from, 2.2f) >= 0 && NearestWp(nx, to, 2.2f) >= 0) return RouteCore(n, from, to);
             var a0 = ar.head.Count > 0 ? ar.head[^1] : from;
             var b0 = ar.tail.Count > 0 ? ar.tail[0] : to;
             var mid = ar.head.Count > 0 && ar.tail.Count > 0 && a0.DistanceTo(b0) < 0.5f ? new List<Vector3>() : RouteCore(n, a0, b0) ?? new List<Vector3> { b0 };
@@ -678,6 +682,21 @@ public static partial class Population
                 int c = r.Comp[x.Area[e.Id]];
                 return $"{e.Room?.Template.Name} {(cs.Contains(c) ? "open" : "cut")} areas {r.Areas[c].Count} by " + string.Join(" ", r.Edge[c].Select(q => q.door).Distinct().Take(8).Select(d => $"#{d.Index}:{d.Room?.Template.Name}/k{d.KeyCard}{(_f.DoorFor(d)?.Locked == true ? "L" : "")}"));
             }));
+    }
+
+    /// <summary>A spot on a piece of the network that's joined to nothing, by a door or otherwise.</summary>
+    static bool Hole(NpcHuman n, Vector3 at)
+    {
+        var x = Nav(n); if (x == null) return false; int w = NearestWp(x, at, 2.2f); if (w < 0) return false;
+        var r = ReachFor(x, 5); int c = r.Comp[x.Area[w]]; return r.Areas[c].Count < 40 && r.Edge[c].Count == 0;
+    }
+
+    /// <summary>Test: whether somebody gets from one point to another, and the shut doors round where they're going.</summary>
+    public static string ReachTest(NpcHuman n, Vector3 from, Vector3 to)
+    {
+        var x = Nav(n); if (x == null) return "no network"; int a = NearestWp(x, from, 8), b = NearestWp(x, to, 8); if (a < 0 || b < 0) return $"off the network ({a}, {b})";
+        var r = ReachFor(x, n.DoorLevel); var cs = StartComps(x, r, a, n.DoorLevel); int c = r.Comp[x.Area[b]]; TestFreshBudget(); var rt = Route(n, from, to); string way = rt == null ? "no route" : $"{rt.Count} legs, {rt.Zip(rt.Skip(1), (p, q) => p.DistanceTo(q)).Sum() + from.DistanceTo(rt[0]):0} m, grid: {GridFail}, ends {string.Join(" ", rt.TakeLast(9).Select(p => p.ToString("0.0")))}, straight to {string.Join(" ", (RouteCore(n, from, AnnexGridRoute?.Invoke(from, to) is { tail: { Count: > 0 } tl } ? tl[0] : to) ?? new()).TakeLast(4).Select(p => p.ToString("0.0")))}"; if (cs.Contains(c)) return "reached: " + way; if ((Hole(n, from) || Hole(n, to)) && AnnexGridRoute?.Invoke(from, to) is { } gw) return $"reached by the room's own floor ({gw.head.Count}+{gw.tail.Count} legs)";
+        return $"CUT OFF (level {n.DoorLevel}; their end {x.W[b].G3.DistanceTo(to):0.0} m off it, {r.Areas[c].Count} areas) by " + string.Join(" ", r.Edge[c].Select(q => q.door).Distinct().Take(8).Select(d => $"#{d.Index}:{d.Room?.Template.Name} key {d.KeyCard} code '{d.Code}' kind {d.Kind} {(_f.DoorFor(d) is { } dn ? $"locked {dn.Locked} open {dn.Open} {dn.Name} at {dn.GlobalPosition:0.0}" : "no node")}"));
     }
 
     /// <summary>A lockdown was lifted: the reach maps (kept a moment) are out of date now, not when they next run out.</summary>

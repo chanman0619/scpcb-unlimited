@@ -214,6 +214,7 @@ public partial class EventSystem : Node3D
             return;
         }   // co-op client: the host runs the events (the tunnels' floor is built here too)
         using (ScpcbD.Core.LoadProf.T("EV.TopUp")) Population.TopUp();
+        ScpcbD.Annex.Recontainment.Tick(this);
         if (Audio != null) Audio.EventMusic = -1;
         using (ScpcbD.Core.LoadProf.T("EV.ShaftTick")) ShaftTick();
         DoorNode.PlayerInRoom2Elevator = PlayerRoom?.Template.Name == "room2elevator";

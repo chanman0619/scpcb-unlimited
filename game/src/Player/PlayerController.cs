@@ -72,7 +72,8 @@ public partial class PlayerController : CharacterBody3D
         // (the view the same way as the pushes: a running total, and held here till their report has it. It overshot when it was set each tick,
         // or together with a move; 2026-12-24)
         float dy = Mathf.Wrap(_yaw - _bYaw, -Mathf.Pi, Mathf.Pi), dp = _pitch - _bPitch;
-        if (dy != 0 || dp != 0) { NudgeYaw += dy; NudgePitch += dp; Cmd.Yaw = _yaw; Cmd.Pitch = _pitch; }
+        // (not "!= 0": the wrap gives -9e-8 for no turn at all, and every tick then put their view back to what it was before their report)
+        if (Mathf.Abs(dy) > 1e-5f || Mathf.Abs(dp) > 1e-5f) { NudgeYaw += dy; NudgePitch += dp; Cmd.Yaw = _yaw; Cmd.Pitch = _pitch; }
         if (BlinkTimer < 0 && BlinkTimer != _bBlink) NudgeEyes = Mathf.Min(NudgeEyes, BlinkTimer);   // shut: as it is
         else NudgeBlink += BlinkTimer - _bBlink;
         var push = GlobalPosition - _bPos;

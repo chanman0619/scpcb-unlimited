@@ -124,7 +124,7 @@ public sealed class Ev082 : EventRoom
         void Line(NpcHuman? who, string s) { if (who != null && here) Say(s, 4); }
         switch (_beat)
         {
-            case 0: if (_bt > 3.2f && here) { Line(_sci, "The scientist bows until his badge swings. \"Your Majesty.\" The giant inclines his head, very graciously."); Next(); } break;
+            case 0: if (_bt > 3.2f && here) { Line(_sci, "The researcher bows until his badge swings. \"Your Majesty.\" The giant inclines his head, very graciously."); Next(); } break;
             case 1: if (_bt > 4.2f) { Line(_d, "The Class-D laughs. \"You're all kidding, right? That's no king. That's a fat guy in a curtain.\""); Next(); } break;
             case 2:
                 if (!_rising) { if (_bt < 2.3f) break; _rising = true; _rise = 0; _from = it.EvHim.GlobalPosition; Hear("ev082_rise.wav", L(_from) with { Y = 0.8f }, 26); Line(it.EvHim, "The music has stopped. \"Pardon, mon ami...\""); break; }

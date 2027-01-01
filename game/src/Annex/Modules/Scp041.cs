@@ -376,7 +376,7 @@ public sealed class Scp041 : AnnexModule
             var near = NpcHuman.All.Where(h => GodotObject.IsInstanceValid(h) && !h.IsDead && h.GlobalPosition.DistanceTo(Player.GlobalPosition) < Range).OrderBy(_ => Rng.Next()).FirstOrDefault();
             if (Rand(0, 2) == 0 && DistTo(_sitter.Position) < Range)
                 Thought("the sitter", Rand(0, 2) switch { 0 => "Don't look at the screen. Don't look at the screen.", 1 => "Three weeks. Then they said I can go.", _ => "He's in my head again. He likes this part." });
-            else if (near != null && ThoughtOf(near) is { } t) Thought(near.Role switch { HumanRole.Guard => "a guard", HumanRole.Scientist => "a scientist", _ => "someone hiding" }, t);
+            else if (near != null && ThoughtOf(near) is { } t) Thought(near.Role switch { HumanRole.Guard => "a guard", HumanRole.Scientist => "a researcher", _ => "someone hiding" }, t);
             else if (Rand(0, 2) == 0) Thought("the TV static", Rand(0, 1) == 0 ? "...don't know that tune..." : "...she likes me, she likes me not...");
         }
     }
